@@ -201,6 +201,7 @@ export function scheduleLayout() {
     side.style.setProperty("--sz", `${size}px`);
     root.style.setProperty("--rail-space", `${size + 10}px`);
     root.style.setProperty("--dock-space", `${dockHeight}px`);
+    root.style.setProperty("--hud-bottom", `${Math.round(hud.getBoundingClientRect().bottom) + 8}px`); // the war alert sits under the town's banners, never over them
   });
 }
 addEventListener("resize", () => { resizeCanvas = true; scheduleLayout(); });
@@ -712,13 +713,13 @@ export function inspect(x, y) {
   const d = B[t.b.id];
   const works = t.b.works !== false;
   const title = levelName(t.b), up = bizLevel(t.b);
-  let html = `<div class="ins-head"><img alt="" src="${thumbnail(modelKey(t.b.id, t.b.lvl), t.t)}"><div><h2>${title}</h2><p>${d.text}</p></div></div><div class="rows">`;
+  let html = `<div class="ins-head"><img alt="" src="${thumbnail(modelKey(t.b.id, t.b.lvl), t.t)}"><div><h2>${title}</h2><p>${d.text}</p></div></div><div class="rows">`, repairBtn = "";
   if (repairCost(t.b) > 0 || t.b.ruin) {
     const c = Math.round(t.b.cond ?? 100), cost = repairCost(t.b);
     html += `<div class="row"><span>حالة المبنى</span><b class="${c < 40 ? "minus" : ""}">${ar(c)}٪</b></div><i class="prog cond"><i style="width:${c}%" class="${c < 40 ? "low" : ""}"></i></i>`;
     if (t.b.ruin) html += `<div class="need">خربان ووقف عن الشغل! إذا ما رممته خلال ${ar(Math.max(1, 48 - t.b.ruin))} ساعة بيطيح.</div>`;
     else if (c < 40) html += `<div class="need">متهالك: يشتغل بـ٦٠٪ بس من طاقته.</div>`;
-    if (!visiting) html += `<div class="sheet-actions"><button class="btn go block" id="repairOne" type="button" ${S.money < cost ? "disabled" : ""}>رمّمه بـ${money(cost)} ريال</button></div>`;
+    if (!visiting) repairBtn = `<button class="btn go block" id="repairOne" type="button" ${S.money < cost ? "disabled" : ""}>🔧 رمّمه بـ${money(cost)} ريال</button>`;
   }
   if (t.b.build > 0) {
     const pct = Math.round((1 - t.b.build / d.buildHours) * 100);
@@ -775,9 +776,9 @@ export function inspect(x, y) {
     html += row("السيارات وقت الذروة", `${ar(ld)} من ${ar(cp)} يشيلها`, cg > 0.3 ? "minus" : "plus");
     if (cg > 0.3) html += `<div class="need">زحمة هنا! ${t.b.id === "road" ? "سفلته أو حوله شارع رئيسي" : t.b.id === "asphalt" ? "حوله شارع رئيسي، أو حط دوار على التقاطع" : "فك الزحمة بطرق ثانية توصل الحارات بالشغل"}.</div>`;
   }
-  if (d.jobs) html += row("الوظائف", ar(Math.round(d.jobs * up.jobs)));
-  if (d.income) html += row("الدخل بالساعة (تقريبًا)", `${money(Math.round(d.income * up.income))} ريال`, "plus");
-  if (d.upkeep) html += row("المصروف بالساعة", `${money(Math.round(d.upkeep * up.upkeep))} ريال`, "minus");
+  // the building's numbers in small tiles (the owner, 28 Nov 2026), not a long list
+  { const tiles = [d.jobs ? [ar(Math.round(d.jobs * up.jobs)), "وظيفة", ""] : null, d.income ? [`+${money(Math.round(d.income * up.income))}`, "دخل بالساعة", "plus"] : null, d.upkeep ? [`−${money(Math.round(d.upkeep * up.upkeep))}`, "مصروف بالساعة", "minus"] : null].filter(Boolean);
+    if (tiles.length) html += `<div class="ins-stats">${tiles.map(([v, n, c]) => `<div><b class="${c}">${v}</b><small>${n}</small></div>`).join("")}</div>`; }
   if (t.b.id === "vault") { html += row("تشيل", `${money(VAULT[t.b.lvl || 0].cap)} ريال`, "plus"); html += row("الخزنة كلها (مع البلدية)", `${money(Math.max(0, S.money))} من ${money(moneyCap(S))}`); }
   if (d.water > 0) html += row("يعطي ماء", ar(Math.round(d.water * (up.capacity || 1))), "plus");
   if (d.power > 0) html += row("يعطي كهرباء", ar(Math.round(d.power * (up.capacity || 1))), "plus");
@@ -789,7 +790,7 @@ export function inspect(x, y) {
   if (d.radius && (d.happy || d.pollute)) { const line = reachLine(t.b.id, [{ x, y }], up.radius || 0); if (line) html += d.pollute && line.startsWith("⚠️") ? `<div class="need">${line}. الحل: أبعده عن البيوت، أو حط حديقة أو شجر بينهم.</div>` : row(d.pollute ? "الإزعاج" : "يخدم", line.replace(/^يخدم /, "")); }
   if (d.service === "mosque") { const u = mosqueGaps(); html += u ? `<div class="need">${ar(u)} ${u >= 3 && u <= 10 ? "بيوت" : "بيت"} برا مدى المساجد: ابنِ مسجد قريب منها.</div>` : `<div class="need ok">كل البيوت داخل مدى المساجد ✓</div>`; html += `<button class="btn block" id="showMosques" type="button">🕌 اعرض وين توصل المساجد كلها</button>`; }
   const rNext = roadNext(t.b), rWhy = rNext ? roadUpWhy(x, y) : "";
-  html += `</div><div class="sheet-actions">${rNext && !visiting ? `<button class="btn go block" id="roadUpOne" type="button" ${rWhy ? "disabled" : ""}>⬆ طوّره إلى ${B[rNext].name} (${money(B[rNext].cost)} ريال)</button>${rWhy ? `<p class="hint">${rWhy}</p>` : ""}` : ""}${canTurn(t.b.id) && !visiting ? `<button class="btn block" id="turnOne" type="button">↻ لفّ المبنى (ببلاش)</button>` : ""}${visiting ? "" : `<button class="btn danger block" id="demolish" type="button">أزل المبنى (يرجع لك ${money(removalRefund(t.b))} ريال)</button>`}</div>`;
+  html += `</div><div class="sheet-actions">${repairBtn}${rNext && !visiting ? `<button class="btn go block" id="roadUpOne" type="button" ${rWhy ? "disabled" : ""}>⬆ طوّره إلى ${B[rNext].name} (${money(B[rNext].cost)} ريال)</button>${rWhy ? `<p class="hint">${rWhy}</p>` : ""}` : ""}${canTurn(t.b.id) && !visiting ? `<button class="btn block" id="turnOne" type="button">↻ لفّ المبنى (ببلاش)</button>` : ""}</div>${visiting ? "" : `<button class="ins-remove" id="demolish" type="button">أزل المبنى (يرجع لك ${money(removalRefund(t.b))} ريال)</button>`}`;
   const reachR = d.cat === "road" ? 0 : (d.radius ? d.radius + (up.radius || 0) : 0) || d.reach || 0; // (a road's cheer reaches only its own neighbours)
   if (reachR) html = html.replace('<div class="sheet-actions">', `<div class="sheet-actions"><button class="btn block" id="seeReach" type="button">🗺️ شوف مداه على الخريطة</button>`);
   sheet(html, "inspect");
@@ -1717,7 +1718,8 @@ export function settingsSheet(fromMenu) {
   if (pushStatus === "off" && id?.plot != null) pushKey().catch(() => {});
   const deviceCopy = id?.plot != null ? store.get(conflictCopyKey(id)) : null;
   sheet(`<h2>الإعدادات</h2>
-    <h3>الرسوم</h3><p>«عالية» فيها توهّج الانفجارات والأضواء وأعلى دقة. لو الجوال يسخن أو البطارية تخلص بسرعة، اختر «متوسطة» أو «خفيفة».</p>
+    <details class="set-sec" open><summary>🎨 الرسوم والصوت</summary>
+    <p>«عالية» فيها توهّج الانفجارات والأضواء وأعلى دقة. لو الجوال يسخن أو البطارية تخلص بسرعة، اختر «متوسطة» أو «خفيفة».</p>
     <div class="seg seg-wrap">${[["auto", "✨ تلقائي"], ["saver", "🔋 توفير"], ["low", "خفيفة"], ["medium", "متوازنة"], ["high", "عالية"], ["ultra", "فائقة"]].map(([k, n]) => `<button type="button" class="${q === k ? "on" : ""}" data-q="${k}">${n}</button>`).join("")}</div>
     <p class="hint">${{ auto: "يختار لحاله حسب جوالك، ويخفف إذا الجوال تعب أو سخن، ويرجع يرفع إذا ارتاح.", saver: "أقل استهلاك للبطارية والحرارة: ٣٠ إطار بالكثير، بدون ظلال ولا زحمة سيارات.", low: "للجوالات الضعيفة: بدون ظلال ولا توهج.", medium: "جودة حلوة واستهلاك معتدل.", high: "ظلال ناعمة وتوهج الأضواء بالليل، ٦٠ إطار.", ultra: "أعلى دقة وأنعم ظلال، للجوالات والكمبيوترات القوية." }[q]}</p>
     <div class="rows" style="margin-top:10px">
@@ -1728,20 +1730,29 @@ ${WAR_MUSIC_ON ? `
       <label class="row toggle"><span>أصوات الحرب (إنذار وانفجارات)</span><input type="checkbox" id="setWarSound" ${warSfx.on ? "checked" : ""}></label>
       ${pushStatus !== "no" ? `<label class="row toggle"><span>🔔 التنبيهات على الجوال <small>(عالم الجوف)</small></span><input type="checkbox" id="setPush" ${pushStatus === "on" ? "checked" : pushStatus === "checking" ? "disabled" : ""}></label>` : ""}
     </div>
-    ${me()?.plot != null ? `<h3>🔔 تنبيهات الجوف</h3><p>الهجوم والحرب، ولما أحد يذكرك بالشات، ولما مواطنينك يبونك. حتى واللعبة مسكّرة.</p>
+    </details>
+    <details class="set-sec"><summary>🔔 التنبيهات</summary>
+    ${me()?.plot != null ? `<p>الهجوم والحرب، ولما أحد يذكرك بالشات، ولما مواطنينك يبونك. حتى واللعبة مسكّرة.</p>
     <div class="rows">${(() => { const st = pushStatus; return st === "checking" ? `<p class="hint">نتأكد من اشتراك هالجهاز…</p>` : st === "on" ? `<button class="btn go block" id="pushTest" type="button">📲 جرّب التنبيه</button><div id="pushTestStatus" role="status" aria-live="polite"></div>` : st === "denied" ? `<button class="btn block" id="pushDenied" type="button">🔒 التنبيهات مقفلة: كيف أرجّعها؟</button>` : st === "no" ? `<div class="need">${isIOS ? "تنبيهات الآيفون تحتاج iOS 16.4 أو أحدث، واللعب من أيقونة الشاشة الرئيسية." : "هالمتصفح ما يدعم التنبيهات. جرّب Chrome أو متصفح يدعم إشعارات المواقع."}</div>` : `<p class="hint">شغّلها من «🔔 التنبيهات على الجوال» فوق.</p>`; })()}</div>` : ""}
-    ${isIOS && !standalone() && onlineOk() && !globalThis.RAFAYA_PREVIEW ? `<h3>📲 التطبيق</h3><p>حاط اللعبة تطبيق بشاشتك؟ انقل لها لعبتك من هنا.</p><button class="btn block" id="moveCode" type="button">📲 انقل لعبتك للتطبيق</button>` : ""}
-    ${me()?.plot != null ? `<h3>🔄 مدينتك بالجوف</h3><p>تبي تبدأ من الصفر؟ نفس الأرض ونفس الاسم، بس كل شي يرجع من أول.</p><button class="btn danger block" id="worldRestart" type="button">🔄 ابدأ مدينتي من جديد</button>` : ""}
-    ${id && onlineOk() ? `<h3>✏️ اسمك</h3><div id="nameBox"><p class="hint">نشيّك…</p></div>` : ""}
-    ${id && onlineOk() && me()?.plot != null ? `<h3>🏙️ اسم مدينتك ومكانها</h3><div id="townBox"><p class="hint">نشيّك…</p></div>` : ""}
-    ${id && onlineOk() && !globalThis.RAFAYA_PREVIEW ? `<h3>🔐 حسابك وقوقل</h3><div id="googleBox"><p class="hint">نشيّك…</p></div>` : ""}
-    <h3>نسخة احتياطية</h3>
+    ${isIOS && !standalone() && onlineOk() && !globalThis.RAFAYA_PREVIEW ? `<h4>📲 التطبيق</h4><p>حاط اللعبة تطبيق بشاشتك؟ انقل لها لعبتك من هنا.</p><button class="btn block" id="moveCode" type="button">📲 انقل لعبتك للتطبيق</button>` : ""}
+    </details>
+    <details class="set-sec"><summary>👤 اسمك ومدينتك وحسابك</summary>
+    ${id && onlineOk() ? `<h4>✏️ اسمك</h4><div id="nameBox"><p class="hint">نشيّك…</p></div>` : ""}
+    ${id && onlineOk() && me()?.plot != null ? `<h4>🏙️ اسم مدينتك ومكانها</h4><div id="townBox"><p class="hint">نشيّك…</p></div>` : ""}
+    ${id && onlineOk() && !globalThis.RAFAYA_PREVIEW ? `<h4>🔐 حسابك وقوقل</h4><div id="googleBox"><p class="hint">نشيّك…</p></div>` : ""}
+    </details>
+    <details class="set-sec"><summary>💾 النسخة الاحتياطية</summary>
+    
     <p>المدينة تنحفظ لحالها في جوالك. تبي تنقلها لجهاز ثاني؟ اطلع لها كود قصير، واكتبه بالجهاز الثاني. الكود يبقى ٦٠ يوم.</p>
     <div id="backupBox"></div>
     <div class="sheet-actions two"><button class="btn" id="copySave" type="button">🔑 اطلع كود</button><button class="btn" id="loadSave" type="button">استرجع من كود</button></div>
     ${deviceCopy ? `<button class="btn block" id="copyDeviceSave" type="button">نسخة الجهاز قبل المزامنة</button>` : ""}
-    <h3>عن اللعبة</h3>
-    <p>صُنعت في الرافعية بيد Vamos. الرسم ثلاثي الأبعاد بمكتبة three.js (ترخيص MIT)، وكل المباني مصممة داخل اللعبة.</p>`, fromMenu ? "settings-menu" : "settings");
+    </details>
+    <details class="set-sec"><summary>📜 عن اللعبة</summary>
+    
+    <p>صُنعت في الرافعية بيد Vamos. الرسم ثلاثي الأبعاد بمكتبة three.js (ترخيص MIT)، وكل المباني مصممة داخل اللعبة.</p>
+    </details>
+    ${me()?.plot != null ? `<details class="set-sec danger"><summary>⚠️ ابدأ مدينتي من جديد</summary><p>تبي تبدأ من الصفر؟ نفس الأرض ونفس الاسم، بس كل شي يرجع من أول.</p><button class="btn danger block" id="worldRestart" type="button">🔄 ابدأ مدينتي من جديد</button></details>` : ""}`, fromMenu ? "settings-menu" : "settings");
   $("sheetBody").querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => {
     store.set("rafaya-quality", b.dataset.q); save();
     toast("نطبّق الإعداد…"); setTimeout(() => location.reload(), 300);

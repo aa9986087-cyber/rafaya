@@ -26,6 +26,8 @@ export function lockReason(id) {
   if (!techUnlocked(S, d)) return `تحتاج بحث «${TECH[d.tech].name}»`;
   return "";
 }
+/** The build bar's sorting, per part (kept while the game runs). */
+const CARD_FILTER = {};
 export function renderCards() {
   scheduleLayout();
   const box = $("cards");
@@ -49,7 +51,12 @@ export function renderCards() {
     return `<button type="button" class="card ${tool?.id === "house" && tool.lvl === lvl ? "on" : ""} ${S.money < p.total ? "poor" : ""}" data-build="house" data-lvl="${lvl}">
       <img alt="" src="${thumbnail(modelKey("house", lvl))}"><b>${L.name}</b><span class="price">${money(p.total)} ريال</span><span class="hours">جاهز على طول · يسكن ${ar(cap)}</span></button>`;
   }).join("") : "";
-  box.innerHTML = upgradeCard + levelCards + ids.map((id, i) => {
+  // a sorting row when a part holds many buildings (the owner, 28 Nov 2026): all, the ones I can build now, the ones I have
+  const owned = (id) => S.tiles.some((t) => t.b?.id === id), many = ids.length > 8, f = many ? CARD_FILTER[openCat] || "all" : "all";
+  const counts = { all: ids.length, can: ids.filter((id) => !lockReason(id)).length, have: ids.filter(owned).length };
+  const shown = ids.filter((id) => f === "all" || (f === "can" ? !lockReason(id) : owned(id)));
+  const filterRow = many ? `<div class="card-filter">${[["all", "الكل"], ["can", "أقدر أبنيه"], ["have", "عندي منه"]].map(([k, n]) => `<button type="button" class="${f === k ? "on" : ""}" data-cardf="${k}">${n} ${ar(counts[k])}</button>`).join("")}</div>` : "";
+  box.innerHTML = filterRow + (f === "all" ? upgradeCard + levelCards : "") + shown.map((id, i) => {
     const lock = lockReason(id);
     const afford = S.money >= priceOf(S, id);
     return `<button type="button" class="card ${tool?.id === id && !tool.lvl ? "on" : ""} ${lock ? "locked" : ""} ${!lock && !afford ? "poor" : ""}" data-build="${id}" style="--i:${i}">
@@ -61,6 +68,7 @@ export function renderCards() {
       ${id === "vault" ? `<span class="hours">+${money(VAULT[0].cap)} سعة · كل خزنة زيادة أغلى</span>` : ""}
       ${!lock && (B[id].income || B[id].upkeep) ? `<span class="money-line">${B[id].income ? `<i class="plus">+${money(B[id].income)}</i>` : ""}${B[id].upkeep ? `<i class="minus">−${money(B[id].upkeep)}</i>` : ""}<small>بالساعة</small></span>` : ""}</button>`;
   }).join("");
+  box.querySelectorAll("[data-cardf]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); CARD_FILTER[openCat] = b.dataset.cardf; renderCards(); box.scrollLeft = 0; }));
   box.querySelectorAll("[data-build]").forEach((b) => b.addEventListener("click", () => {
     const id = b.dataset.build, lock = lockReason(id), lvl = Number(b.dataset.lvl) || 0;
     if (lvl) { sfx.tap(); setTool(tool?.id === "house" && tool.lvl === lvl ? null : { id: "house", lvl }); return; } // a house at a level reached before
