@@ -227,7 +227,7 @@ canvas.addEventListener("pointerdown", (e) => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
-    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: world.view.zoom, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: world.view.zoom, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, ang: Math.atan2(b.y - a.y, b.x - a.x), turn: 0, turning: false };
     if (arrange?.held && arrange.dragging) arrDrop(null);
     arrUnstroke();
     restoreTapPreview();
@@ -250,6 +250,13 @@ canvas.addEventListener("pointermove", (e) => {
     else if (distance > 0) { pinch.d = distance; pinch.zoom = world.view.zoom; }
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     world.pan(mid.x - pinch.mid.x, mid.y - pinch.mid.y); pinch.mid = mid;
+    // two fingers turning around each other turn the town (the owner, 28 Nov 2026): it starts past a small twist,
+    // so a pinch to zoom never turns it by accident
+    const ang = Math.atan2(b.y - a.y, b.x - a.x); let da = ang - pinch.ang; pinch.ang = ang;
+    if (da > Math.PI) da -= 2 * Math.PI; else if (da < -Math.PI) da += 2 * Math.PI;
+    pinch.turn += da;
+    if (!pinch.turning && Math.abs(pinch.turn) > 0.15) { pinch.turning = true; da = pinch.turn; }
+    if (pinch.turning) { world.view.yaw -= da; world.view.yawTarget = world.view.yaw; world.updateCamera(); }
     return;
   }
   if (!drag) return;
