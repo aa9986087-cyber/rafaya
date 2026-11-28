@@ -713,7 +713,7 @@ export function inspect(x, y) {
   const d = B[t.b.id];
   const works = t.b.works !== false;
   const title = levelName(t.b), up = bizLevel(t.b);
-  let html = `<div class="ins-head"><img alt="" src="${thumbnail(modelKey(t.b.id, t.b.lvl), t.t)}"><div><h2>${title}</h2><p>${d.text}</p></div></div><div class="rows">`, repairBtn = "";
+  let html = `<div class="ins-head"><img alt="" src="${thumbnail(modelKey(t.b.id, t.b.lvl), t.t)}"><div><h2>${title}</h2><p>${d.text}</p></div></div><div class="rows">`, repairBtn = "", houseFamilies = "";
   if (repairCost(t.b) > 0 || t.b.ruin) {
     const c = Math.round(t.b.cond ?? 100), cost = repairCost(t.b);
     html += `<div class="row"><span>حالة المبنى</span><b class="${c < 40 ? "minus" : ""}">${ar(c)}٪</b></div><i class="prog cond"><i style="width:${c}%" class="${c < 40 ? "low" : ""}"></i></i>`;
@@ -727,12 +727,11 @@ export function inspect(x, y) {
   } else if (!works) html += `<div class="need">ما يشتغل: ${idleWhy(S, x, y) || "يحتاج طريق جنبه"}.</div>`;
   if (t.b.id === "house") {
     const cap = Math.round(d.levels[t.b.lvl].cap * (S.tech.concrete ? 1.25 : 1));
-    html += row("السكان", `${ar(t.b.res || 0)} من ${ar(cap)}`);
-    html += row("الحارة", districtName(S, districtOf(idx(x, y))));
-    html += familiesHtml(idx(x, y));
-    const i = idx(x, y);
-    html += row("الماء", A.watered[i] ? "واصل ✓" : "ما يوصله ✕", A.watered[i] ? "plus" : "minus");
-    if (A.grid || t.b.lvl >= 2) html += row("الكهرباء", A.powered[i] ? "واصلة ✓" : "ما توصله ✕", A.powered[i] ? "plus" : "minus");
+    // a house in tiles (the owner, 28 Nov 2026): its people, its quarter, water and power at a glance; the families fold below
+    const i = idx(x, y), power = A.grid || t.b.lvl >= 2;
+    html += `<div class="ins-stats"><div><b>${ar(t.b.res || 0)}<small> من ${ar(cap)}</small></b><small>ساكن</small></div><div><b class="ins-q">${districtName(S, districtOf(i))}</b><small>الحارة</small></div>
+      <div><b class="${A.watered[i] ? "plus" : "minus"}">${A.watered[i] ? "✓" : "✕"}</b><small>${A.watered[i] ? "الماء واصل" : "ما يوصله ماء"}</small></div>${power ? `<div><b class="${A.powered[i] ? "plus" : "minus"}">${A.powered[i] ? "✓" : "✕"}</b><small>${A.powered[i] ? "الكهرباء واصلة" : "ما توصله كهرباء"}</small></div>` : ""}</div>`;
+    { const fam = familiesHtml(i); if (fam) houseFamilies = `<details class="ins-fold"><summary>👨‍👩‍👧 العوايل اللي ساكنة هنا (${ar(familiesAt(S, i).length)})</summary>${fam.replace(/^<h3>[^<]*<\/h3>/, "")}</details>`; }
     const levels = d.levels.filter((l) => l.era !== GREATER_CITY_STAGE || (S.world && S.era >= GREATER_CITY_STAGE)).map((l, k) => `<i class="${k <= t.b.lvl ? "on" : ""}">${l.name}</i>`).join("");
     html += `<div class="ladder">${levels}</div>`;
     const block = houseBlocker(S, A, x, y), next = d.levels[t.b.lvl + 1];
@@ -790,7 +789,7 @@ export function inspect(x, y) {
   if (d.radius && (d.happy || d.pollute)) { const line = reachLine(t.b.id, [{ x, y }], up.radius || 0); if (line) html += d.pollute && line.startsWith("⚠️") ? `<div class="need">${line}. الحل: أبعده عن البيوت، أو حط حديقة أو شجر بينهم.</div>` : row(d.pollute ? "الإزعاج" : "يخدم", line.replace(/^يخدم /, "")); }
   if (d.service === "mosque") { const u = mosqueGaps(); html += u ? `<div class="need">${ar(u)} ${u >= 3 && u <= 10 ? "بيوت" : "بيت"} برا مدى المساجد: ابنِ مسجد قريب منها.</div>` : `<div class="need ok">كل البيوت داخل مدى المساجد ✓</div>`; html += `<button class="btn block" id="showMosques" type="button">🕌 اعرض وين توصل المساجد كلها</button>`; }
   const rNext = roadNext(t.b), rWhy = rNext ? roadUpWhy(x, y) : "";
-  html += `</div><div class="sheet-actions">${repairBtn}${rNext && !visiting ? `<button class="btn go block" id="roadUpOne" type="button" ${rWhy ? "disabled" : ""}>⬆ طوّره إلى ${B[rNext].name} (${money(B[rNext].cost)} ريال)</button>${rWhy ? `<p class="hint">${rWhy}</p>` : ""}` : ""}${canTurn(t.b.id) && !visiting ? `<button class="btn block" id="turnOne" type="button">↻ لفّ المبنى (ببلاش)</button>` : ""}</div>${visiting ? "" : `<button class="ins-remove" id="demolish" type="button">أزل المبنى (يرجع لك ${money(removalRefund(t.b))} ريال)</button>`}`;
+  html += `</div>${houseFamilies}<div class="sheet-actions">${repairBtn}${rNext && !visiting ? `<button class="btn go block" id="roadUpOne" type="button" ${rWhy ? "disabled" : ""}>⬆ طوّره إلى ${B[rNext].name} (${money(B[rNext].cost)} ريال)</button>${rWhy ? `<p class="hint">${rWhy}</p>` : ""}` : ""}${canTurn(t.b.id) && !visiting ? `<button class="btn block" id="turnOne" type="button">↻ لفّ المبنى (ببلاش)</button>` : ""}</div>${visiting ? "" : `<button class="ins-remove" id="demolish" type="button">أزل المبنى (يرجع لك ${money(removalRefund(t.b))} ريال)</button>`}`;
   const reachR = d.cat === "road" ? 0 : (d.radius ? d.radius + (up.radius || 0) : 0) || d.reach || 0; // (a road's cheer reaches only its own neighbours)
   if (reachR) html = html.replace('<div class="sheet-actions">', `<div class="sheet-actions"><button class="btn block" id="seeReach" type="button">🗺️ شوف مداه على الخريطة</button>`);
   sheet(html, "inspect");
