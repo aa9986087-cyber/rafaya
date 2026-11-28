@@ -1233,3 +1233,14 @@ button.wr-step:not(.done) > i { color: #ff8a7d; background: rgba(224, 87, 74, .1
 details.wn-more { margin-top: 12px; border: 1px solid rgba(184,145,63,.35); border-radius: 14px; padding: 8px 12px; }
 details.wn-more > summary { cursor: pointer; font-weight: 700; color: #8a6a24; }
 .sheet.wm-full .wm-wrap { background: rgba(184, 145, 63, .12); }
+/* نشرة الجوف, ordered (the owner, 28 Nov 2026) */
+.wn-weather { border: 1px solid rgba(184,145,63,.3); border-radius: 14px; padding: 8px 10px; display: grid; gap: 6px; margin-top: 8px; }
+.wn-weather .rows { gap: 4px; } .wn-weather .row { padding: 6px 10px; font-size: 13px; }
+.wn-boards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+@media (max-width: 380px) { .wn-boards { grid-template-columns: 1fr; } }
+.wn-board { border: 1px solid rgba(184,145,63,.3); border-radius: 14px; padding: 8px 10px; min-width: 0; display: grid; gap: 4px; }
+.wn-board ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.wn-board li { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; align-items: baseline; min-width: 0; }
+.wn-board li > span { min-width: 0; overflow-wrap: anywhere; } .wn-board li .linkish { font-size: 12px; }
+.wn-board li b { white-space: nowrap; font-size: 12px; } .wn-board li b small { display: block; font-weight: 400; font-size: 10px; opacity: .7; text-align: end; }
+details.wn-war > summary { flex-direction: column; } .wn-meta { font-size: 12px; opacity: .85; }
