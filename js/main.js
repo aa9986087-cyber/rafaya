@@ -736,7 +736,7 @@ export function inspect(x, y) {
     html += `<div class="ladder">${levels}</div>`;
     const block = houseBlocker(S, A, x, y), next = d.levels[t.b.lvl + 1];
     if (block === "أعلى مستوى") html += `<div class="need ok">وصل أعلى مستوى.</div>`;
-    else if (block) html += `<div class="need">عشان تطوره «${next.name}»: ${block}</div>`;
+    else if (block) html += `<div class="need">عشان تطوره «${next.name}»: ${ar(block)}</div>`;
     else if (!visiting) { const pr = upgradePrice(S, t.b); html += `<div class="sheet-actions"><button class="btn go block" id="upgradeOne" type="button" ${S.money < pr.total ? "disabled" : ""}>طوّره إلى «${next.name}» بـ${money(pr.total)} ريال</button></div>${effectHtml(t.b)}${matsNote(pr)}`; }
   }
   const civic = S.world && S.era === GREATER_CITY_STAGE ? greaterCityUpgrade(t.b) : null;
