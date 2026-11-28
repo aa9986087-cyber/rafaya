@@ -1702,7 +1702,7 @@ function happySheet() {
   $("showMosques")?.addEventListener("click", () => { sfx.tap(); mosqueMap(); });
 }
 
-$("turnBtn").addEventListener("click", () => { sfx.tap(); world.turn(1); });
+// (the «لفّ» button is gone: two fingers turn the town, the owner 28 Nov 2026)
 $("worldBtn").addEventListener("click", () => { sfx.tap(); if (worldMode) worldMapSheet(); else openWorld(); }); // solo too: the way into al-Jouf, on the game screen
 $("deputyBtn").addEventListener("click", () => { sfx.tap(); deputySheet(); });
 

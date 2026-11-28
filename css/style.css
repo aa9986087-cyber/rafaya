@@ -1261,5 +1261,3 @@ details.set-sec.danger { margin-top: 18px; border-color: rgba(178,58,42,.45); } 
 .ins-stats b small { font-size: 11px; font-weight: 400; } .ins-stats b.ins-q { font-size: 13px; }
 details.ins-fold { border: 1px solid var(--line); border-radius: 14px; padding: 4px 12px; margin-top: 10px; }
 details.ins-fold > summary { cursor: pointer; font-weight: 800; padding: 8px 0; } details.ins-fold[open] { padding-bottom: 10px; }
-/* on a touch screen two fingers turn the town, so the turn button is for the mouse only (the owner, 28 Nov 2026) */
-@media (pointer: coarse) { #turnBtn { display: none !important; } }
