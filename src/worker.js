@@ -210,6 +210,7 @@ export class Board extends DurableObject {
     this.stockTrim();
     this.stockTrimHalf();
     this.rubbleRestore("rubble_restore_v1", ["الرافعية", "حي القدس"]);
+    this.renameAgain("rename_again_v1", "ابو سعود", "الطويل"); // the owner, 28 Nov 2026: أبو سعود (الطويل) may rename once more, quietly
     this.pushAllOnce("reopen_push_v1", "🎮 رجعت الرافعية!", "اللعبة رجعت تشتغل، ومعها تحديثات جديدة: أسلحة مدمّرة، ومنظومة الحصن، ومباني عسكرية أكثر. ادخل وشوف وش الجديد 🔥");
     this.clockBan();
     this.clockChat();
@@ -555,6 +556,27 @@ export class Board extends DurableObject {
     this.sql.exec("DELETE FROM comments WHERE code = ?", `w${plot}`);
     // no line in the bulletin: the owner wants removed towns left unannounced (why stays for the caller)
     this.live({ t: "town", plot });
+  }
+  /**
+   * Once (by its meta key): one player may change his name and his town's name once more (the owner's gift, told to
+   * nobody else). Found by both words, in his name or his town's ('ابو' and 'أبو' alike); nothing is done unless
+   * exactly one player matches.
+   */
+  renameAgain(key, who, town) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    const n = (t) => String(t || "").replace(/[أإآ]/g, "ا").replace(/\s+/g, "");
+    const rows = this.sql.exec("SELECT p.name, p.plot, t.town FROM players p LEFT JOIN plots t ON t.plot = p.plot").toArray();
+    const both = (r) => (n(r.name) + "|" + n(r.town)).includes(n(who)) && (n(r.name) + "|" + n(r.town)).includes(n(town));
+    let hit = rows.filter(both);
+    if (hit.length !== 1) hit = rows.filter((r) => n(r.name).includes(n(who)));
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, JSON.stringify({ at: Date.now(), found: hit.map((r) => r.name) }));
+    if (hit.length !== 1) return;
+    const r = hit[0];
+    this.sql.exec("UPDATE players SET renamed = 0 WHERE name = ?", r.name);
+    if (r.plot != null) {
+      this.sql.exec("UPDATE plots SET renamed = 0 WHERE plot = ?", r.plot);
+      try { this.war.note(r.plot, "rename", "✏️ تقدر تغيّر اسمك واسم مدينتك مرة ثانية: من «القائمة ← الإعدادات ← اسمك ومدينتك وحسابك».", {}); } catch { /* the note is a courtesy */ }
+    }
   }
   /** Called inside the ban transaction. Keep only the moderator's ban record and linked identity hash. */
   purgePlayer(name, reason) {
