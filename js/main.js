@@ -251,8 +251,8 @@ canvas.addEventListener("pointermove", (e) => {
     if (da > Math.PI) da -= 2 * Math.PI; else if (da < -Math.PI) da += 2 * Math.PI;
     pinch.turn += da;
     if (!pinch.mode && pinch.d0 > 0 && Math.abs(Math.log(distance / pinch.d0)) > 0.1) pinch.mode = "zoom";
-    else if (!pinch.mode && Math.abs(pinch.turn) > 0.35) { pinch.mode = "turn"; da = pinch.turn; }
-    if (pinch.mode === "turn") { world.view.yaw -= da; world.view.yawTarget = world.view.yaw; world.updateCamera(); return; }
+    else if (!pinch.mode && Math.abs(pinch.turn) > 0.26) { pinch.mode = "turn"; da = pinch.turn; }
+    if (pinch.mode === "turn") { const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; world.turnAt(m.x, m.y, da); world.pan(m.x - pinch.mid.x, m.y - pinch.mid.y); pinch.mid = m; return; } // the town turns with the fingers, around the spot between them
     if (distance > 0 && pinch.d > 0) { world.view.zoom = pinch.zoom; world.zoomBy(distance / pinch.d); }
     else if (distance > 0) { pinch.d = distance; pinch.zoom = world.view.zoom; }
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };

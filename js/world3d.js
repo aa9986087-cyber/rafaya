@@ -1936,6 +1936,20 @@ export class World {
     this.updateCamera();
   }
 
+  /**
+   * Turn the town by da (radians, the way the fingers turned on the screen) around the ground under a screen point,
+   * so the spot between the fingers stays under them, as maps do (the owner, 28 Nov 2026).
+   */
+  turnAt(sx, sy, da) {
+    const ndc = new THREE.Vector2((sx / this.w) * 2 - 1, -(sy / this.h) * 2 + 1), ray = new THREE.Raycaster(), hit = new THREE.Vector3();
+    this.camera.updateMatrixWorld(); ray.setFromCamera(ndc, this.camera);
+    const ok = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit);
+    this.view.yaw += da; this.view.yawTarget = this.view.yaw; this.updateCamera();
+    if (!ok) return;
+    this.camera.updateMatrixWorld();
+    const p = hit.clone().project(this.camera), px = (p.x + 1) / 2 * this.w, py = (1 - p.y) / 2 * this.h;
+    this.pan(sx - px, sy - py);
+  }
   zoomBy(f) { this.view.zoom = Math.max(0.45, Math.min(3.2, this.view.zoom * f)); this.updateCamera(); }
   turn(dir) { this.view.yawTarget += dir * Math.PI / 2; }
   focus(x, y) { const p = tileCenter(x, y); this.view.x = p.x; this.view.z = p.z; this.updateCamera(); }
