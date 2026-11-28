@@ -1126,11 +1126,12 @@ function mapZoom(svg, W, H, onPick, focus = null) {
   if (!svg) return;
   // the box is taller than the map (the owner, 28 Nov 2026: a bigger map): the view keeps the box's shape, so at its
   // widest it shows the map's full height and part of its width, and a finger drags it sideways
-  const box = svg.getBoundingClientRect(), ratio = box.width > 0 && box.height > 0 ? box.height / box.width : H / W, maxW = Math.min(W, H / ratio);
-  let v = wmView || (focus ? { x: focus[0] - maxW / 2, y: 0, w: maxW, h: maxW * ratio } : { x: 0, y: 0, w: maxW, h: maxW * ratio });
+  // zoomed all the way out the whole map shows (the owner: «خلني أشوف كل الخريطة»), centred with room above and below
+  const box = svg.getBoundingClientRect(), ratio = box.width > 0 && box.height > 0 ? box.height / box.width : H / W, maxW = W, fitW = Math.min(W, H / ratio);
+  let v = wmView || (focus ? { x: focus[0] - fitW / 2, y: 0, w: fitW, h: fitW * ratio } : { x: 0, y: 0, w: fitW, h: fitW * ratio });
   const apply = () => {
     v.w = Math.min(maxW, Math.max(W / 6, v.w)); v.h = v.w * ratio;
-    v.x = Math.min(W - v.w, Math.max(0, v.x)); v.y = Math.min(H - v.h, Math.max(0, v.y));
+    v.x = v.w >= W ? (W - v.w) / 2 : Math.min(W - v.w, Math.max(0, v.x)); v.y = v.h >= H ? (H - v.h) / 2 : Math.min(H - v.h, Math.max(0, v.y));
     svg.setAttribute("viewBox", `${v.x} ${v.y} ${v.w} ${v.h}`);
     wmView = { ...v };
   };

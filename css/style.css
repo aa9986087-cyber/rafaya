@@ -1232,3 +1232,4 @@ button.wr-step:not(.done) > i { color: #ff8a7d; background: rgba(224, 87, 74, .1
 .wr-guard2 span b { font-size: 20px; }
 details.wn-more { margin-top: 12px; border: 1px solid rgba(184,145,63,.35); border-radius: 14px; padding: 8px 12px; }
 details.wn-more > summary { cursor: pointer; font-weight: 700; color: #8a6a24; }
+.sheet.wm-full .wm-wrap { background: rgba(184, 145, 63, .12); }
