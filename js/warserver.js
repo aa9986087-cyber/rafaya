@@ -306,6 +306,7 @@ export class WarServer {
     }
     for (const r of this.db.rowsNaming(from)) this.db.put(r.tbl, r.id, fix(r.row), { k1: r.k1, k2: r.k2, at: r.at }); // other towns' damage and hits that it made
     const c = this.db.get("castle", "main"); if (c && c.holder === from) { c.holder = to; this.saveCastle(c); } // the castle's holder moved
+    { const m = this.db.get("allym", T), al = m && this.db.get("ally", m.aid); if (al?.members) { al.members = al.members.map((p) => (p === from ? to : p)); this.db.put("ally", al.id, al, { at: al.since }); } } // its alliance names it
   }
   /**
    * The town's map grew and the town moved by `off` tiles each way (72 → 100 on 29 Nov 2026: 14): everything of its

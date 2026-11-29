@@ -196,3 +196,21 @@ test("«حق الفزعة» needs the helper bigger than the attacker, and the a
   assert.equal(W.war.handle("rel", { req: req(), other: ally.plot, act: "war" }, foe).ok, true);
   assert.ok(W.war.handle("ally", { req: req(), act: "fazaa", enemy: foe.plot }, small).error); // a بلدة never takes on a حاضرة
 });
+
+test("an alliance of three: a member invites a third town, it pays its own fee, and all are allies", () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { era: 2, mil: BASE }), b = W.addTown(2, "ب", { era: 2 }), c = W.addTown(3, "ج", { era: 3 }), d = W.addTown(4, "د", { era: 2 });
+  assert.equal(W.war.handle("ally", { req: req(), act: "offer", to: b.plot, allyName: "الثلاثي", color: "#2f5f9e", badge: "🛡️" }, a).ok, true);
+  assert.equal(W.war.handle("ally", { req: req(), act: "accept", from: a.plot }, b).ok, true);
+  assert.equal(W.war.handle("ally", { req: req(), act: "offer", to: c.plot }, b).ok, true); // b invites the third
+  const before = W.war.db.list("charge", { k1: "1" }).length;
+  assert.equal(W.war.handle("ally", { req: req(), act: "accept", from: b.plot }, c).ok, true);
+  assert.equal(W.war.db.list("charge", { k1: "1" }).length, before); // the founders pay nothing more
+  assert.deepEqual(W.war.allyOf(c.plot).members.sort(), [1, 2, 3]);
+  assert.equal(W.war.allyOf(a.plot).name, "الثلاثي");
+  assert.match(W.war.handle("ally", { req: req(), act: "offer", to: d.plot }, a).error, /كامل/); // three at most
+  assert.match(W.war.handle("rel", { req: req(), other: c.plot, act: "war" }, a).error, /حليفك/);
+  // one leaves: the other two stay allies
+  assert.equal(W.war.handle("ally", { req: req(), act: "leave" }, c).ok, true);
+  assert.deepEqual(W.war.allyOf(a.plot).members.sort(), [1, 2]);
+  assert.equal(W.war.allyOf(c.plot), null);
+});

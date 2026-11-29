@@ -14,6 +14,7 @@ export const JOUF = {
   winDinar: 2,            // the winner of a war with real strikes
   winAgainMs: 72 * JH,     // …not again from the same town within three days
   fazaaDinar: 1,          // the ally who came to help in a war that was won
+  allyMax: 3,             // towns in one alliance (the owner, 29 Nov 2026: was two)
   allyCool: 24 * JH,       // after an alliance ends: no new one and no war on the former ally
   allyIntcDay: 15,        // interceptors sent to the ally a day (+5 a level of وزارة الخارجية)
   radarBonus: 0.05,       // a working radar at the ally: +5% interception

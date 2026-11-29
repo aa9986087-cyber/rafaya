@@ -42,7 +42,7 @@ export async function sovHub() {
   const h = jHome(), a = j.ally, c = j.council || {};
   const card = (tab, icon, title, line, dot, accent = "") => `<button type="button" class="sov-card ${accent}" data-sov="${tab}"><span class="sov-ic">${icon}</span><span class="sov-txt"><b>${title}</b><small>${line}</small></span>${dot ? '<i class="sov-dot"></i>' : ""}<span class="sov-go">‹</span></button>`;
   const stateLine = j.state ? `${jEsc(j.state.title)} · ${Object.values(SOV).filter((d, i) => h.tiles.some((t) => t.b?.id === SOV_IDS[i])).length} من ١٢ مبنى سيادي` : (h.era || 0) >= GREATER_CITY_STAGE ? "جاهز: أعلن مدينتك دولة" : `تفتح من «${ERAS[GREATER_CITY_STAGE].name}»`;
-  const allyLine = a ? `${a.badge} «${jEsc(a.name)}» مع «${jEsc(a.town)}»${a.wars.length ? ` · ⚔️ حليفك بحرب` : ""}` : (j.offers.in || []).length ? `🔔 ${ar(j.offers.in.length)} عرض تحالف ينتظرك` : "ما عندك تحالف: اعرضه من خريطة الجوف";
+  const allyLine = a ? `${a.badge} «${jEsc(a.name)}» مع ${a.members.filter((m) => !m.me).map((m) => `«${jEsc(m.town)}»`).join(" و")}${a.wars.length ? ` · ⚔️ حليفك بحرب` : ""}` : (j.offers.in || []).length ? `🔔 ${ar(j.offers.in.length)} عرض تحالف ينتظرك` : "ما عندك تحالف: اعرضه من خريطة الجوف";
   const councilLine = `${c.open ? `🗳️ ${ar(c.open)} تصويت ينتظر صوتك` : "ما فيه تصويت ينتظرك"}${(c.effects || []).length ? ` · ${ar(c.effects.length)} قرار شغّال` : ""}`;
   sheet(`<h2>👑 السيادة</h2><p class="hint">دولتك، حلفك، وصوتك بالجوف.</p>
     <div class="sov-cards">
@@ -117,38 +117,48 @@ function j_mineCard(m) {
 // ---------- the alliance ----------
 function j_allyTab(j) {
   const h = jHome(), a = j.ally;
-  const offersIn = (j.offers.in || []).map((o) => `<div class="jf-card" style="--ally:${o.color}"><div class="jf-top"><b>${o.badge} تحالف «${jEsc(o.name)}»</b><small>عرض من «${jEsc(o.town)}»</small></div>
+  const offersIn = (j.offers.in || []).map((o) => `<div class="jf-card" style="--ally:${o.color}"><div class="jf-top"><b>${o.badge} تحالف «${jEsc(o.name)}»</b><small>${o.aid ? `دعوة تنضم من «${jEsc(o.town)}»` : `عرض من «${jEsc(o.town)}»`}</small></div>
     <div class="rows">${row("رسوم مرحلتك", jCost(o.fee))}</div>
     <div class="sheet-actions keep"><button class="btn go" type="button" data-aaccept="${o.from}">🤝 اقبل</button><button class="btn" type="button" data-areject="${o.from}">✋ ارفض</button></div></div>`).join("");
   if (!a) {
     return `${offersIn}
       ${(j.offers.out || []).map((o) => `<div class="need ok">أرسلت عرض تحالف «${jEsc(o.name)}» لـ«${jEsc(o.town)}»: ننتظر ردهم. <button class="btn" type="button" id="jfCancel">اسحب العرض</button></div>`).join("")}
       ${j.allyCool ? `<div class="need">فكّيت تحالف: تقدر تدخل تحالف جديد بعد ${jLeft(j.allyCool.until)}.</div>` : ""}
-      <p>التحالف بين <b>مدينتين بس</b>، من مرحلة «${ERAS[1].name}» وفوق. من خريطة الجوف أو «القيادة» اضغط أي مدينة واختر <b>«🤝 اعرض تحالف»</b>.</p>
+      <p>التحالف لين <b>٣ مدن</b>، من مرحلة «${ERAS[1].name}» وفوق. من خريطة الجوف أو «القيادة» اضغط أي مدينة واختر <b>«🤝 اعرض تحالف»</b>.</p>
       <h3>وش يعطيك التحالف؟</h3>
       <div class="rows">${row("⚔️ الفزعة", "لو أحد حارب حليفك، تقدر تدخل معه الحرب")}${row("🛡️ رادار مشترك", "+٥٪ تصدي لو رادار حليفك شغّال")}${row("🚀 دعم اعتراضيات", `ترسل له لين ${ar(JOUF.allyIntcDay)} باليوم`)}${row("🔧 فزعة الإعمار", "مرة باليوم: ربع وقت إصلاحه ينختصر")}${row("📈 خط تجارة", "+١٠٪ دخل التجارة والزوار للثنين")}${row("📡 شات خاص وإنذار", "تنبيه لو انضرب حليفك")}${row(`${DINAR.icon} دينار الفزعة`, "فزعت وانتصر: ١ لك")}</div>
       <h3>الرسوم (كل طرف يدفع رسوم مرحلته وقت القبول بس)</h3>
       <div class="rows">${[1, 2, 3, 4, 5].map((e) => row(ERAS[e].name, jCost(allyFee(e, false)))).join("")}${row("دولة", jCost(allyFee(0, true)))}</div>
       <p class="hint">مدينتك الحين: ${h.state ? "دولة" : ERAS[h.era || 0].name}.</p>`;
   }
-  const wars = a.wars.map((w) => `<div class="row"><span><b>⚔️ «${jEsc(w.town)}»</b><small>${w.starter === w.enemy ? "هي اللي بدأت" : "حليفك بدأ"} · تخلص بعد ${jLeft(w.warEnd)}</small></span>${w.joined ? `<b class="plus">فزعت ✓</b>` : `<button class="btn danger" type="button" data-fazaa="${w.enemy}">افزع لحليفك</button>`}</div>`).join("");
-  return `${offersIn}<div class="jf-card ally" style="--ally:${a.color}"><div class="jf-top"><b>${a.badge} تحالف «${jEsc(a.name)}»</b><small>مع «${jEsc(a.town)}» (العمدة ${jEsc(a.owner)}) · من ${new Date(a.since - (WARX.offset || 0)).toLocaleDateString("ar-SA", { month: "short", day: "numeric" })}</small></div>
+  const many = a.others.length > 1, allies = a.members.filter((m) => !m.me);
+  const wars = a.wars.map((w) => `<div class="row"><span><b>⚔️ «${jEsc(w.town)}»${many ? ` ضد «${jEsc(w.allyTown)}»` : ""}</b><small>${w.starter === w.enemy ? "هي اللي بدأت" : "حليفك بدأ"} · تخلص بعد ${jLeft(w.warEnd)}</small></span>${w.joined ? `<b class="plus">فزعت ✓</b>` : `<button class="btn danger" type="button" data-fazaa="${w.enemy}">افزع لحليفك</button>`}</div>`).join("");
+  return `${offersIn}<div class="jf-card ally" style="--ally:${a.color}"><div class="jf-top"><b>${a.badge} تحالف «${jEsc(a.name)}»</b><small>مع ${allies.map((m) => `«${jEsc(m.town)}» (${jEsc(m.owner)})`).join(" و")} · من ${new Date(a.since - (WARX.offset || 0)).toLocaleDateString("ar-SA", { month: "short", day: "numeric" })}</small></div>
     <div class="rows">${row("📈 خط التجارة", `+${ar(Math.round(tradeBonusOf(j.fm) * 100))}٪ تجارة وزوار`)}${row("🛡️ رادار حليفك", a.radar ? "شغّال: +٥٪ تصدي لك" : "ما عنده رادار شغّال")}</div></div>
-    ${a.incoming.length ? `<div class="need">🚨 ضربات بالجو على حليفك: ${a.incoming.map((o) => `من «${jEsc(o.from)}» على ${jEsc(o.bname)} (بعد ${fmtLeft(o.arriveAt - warNow())})`).join(" · ")}</div>` : ""}
+    ${a.full ? "" : `<div class="need ok">➕ تقدر تدعو <b>مدينة ثالثة</b> لتحالفكم: من خريطة الجوف أو «القيادة» اضغط المدينة ← «🤝 ادعُها للتحالف». هي بس تدفع رسوم مرحلتها.</div>`}
+    ${a.incoming.length ? `<div class="need">🚨 ضربات بالجو على ${many ? "حلفائك" : "حليفك"}: ${a.incoming.map((o) => `${many ? `على «${jEsc(o.allyTown)}» ` : ""}من «${jEsc(o.from)}» على ${jEsc(o.bname)} (بعد ${fmtLeft(o.arriveAt - warNow())})`).join(" · ")}</div>` : ""}
     <h3>⚔️ حروب حليفك</h3>
     ${wars ? `<div class="rows">${wars}</div><p class="hint">الفزعة تدخلك الحرب على المعتدي (بقواعد تكافؤ المراحل). لو المعتدي أصغر منك وهو اللي بدأ على حليفك: <b>حق الفزعة</b>، تدخل وتضربه بنص الضرر.</p>` : `<p class="hint">حليفك مو بحرب الحين.</p>`}
     <h3>🤲 ساعده</h3>
-    <div class="sheet-actions keep"><button class="btn go block" type="button" id="jfRebuild" ${a.rebuildToday ? "disabled" : ""}>🔧 ساعده بالإعمار${a.rebuildToday ? "<small>ساعدته اليوم</small>" : "<small>ربع وقت إصلاحه وإزالة ركامه</small>"}</button>
-      <button class="btn block" type="button" id="jfIntc" ${a.intcLeft && WARX.st.arsenal?.intc ? "" : "disabled"}>🚀 أرسل ٥ اعتراضيات<small>باقي لك اليوم ${ar(a.intcLeft)} · عندك ${ar(WARX.st.arsenal?.intc || 0)}</small></button></div>
+    ${allies.map((m) => `<div class="sheet-actions keep">${many ? `<b class="jf-who">«${jEsc(m.town)}»</b>` : ""}<button class="btn go block" type="button" data-rebuild="${m.plot}" ${a.rebuildToday ? "disabled" : ""}>🔧 ساعده بالإعمار${a.rebuildToday ? "<small>ساعدت اليوم</small>" : "<small>ربع وقت إصلاحه وإزالة ركامه</small>"}</button>
+      <button class="btn block" type="button" data-intc="${m.plot}" ${a.intcLeft && WARX.st.arsenal?.intc ? "" : "disabled"}>🚀 أرسل ٥ اعتراضيات<small>باقي لك اليوم ${ar(a.intcLeft)} · عندك ${ar(WARX.st.arsenal?.intc || 0)}</small></button></div>`).join("")}
     <h3>📡 الشات الخاص</h3>
-    <div class="jf-chat">${a.chat.length ? a.chat.map((l) => `<p class="${l.by === me()?.plot ? "me" : ""}"><b>${l.by === me()?.plot ? "أنت" : `«${jEsc(a.town)}»`}</b> ${jEsc(l.text)}</p>`).join("") : `<p class="hint">ما فيه كلام للحين.</p>`}</div>
+    <div class="jf-chat">${a.chat.length ? a.chat.map((l) => `<p class="${l.by === me()?.plot ? "me" : ""}"><b>${l.by === me()?.plot ? "أنت" : `«${jEsc(a.members.find((m) => m.plot === l.by)?.town || a.town)}»`}</b> ${jEsc(l.text)}</p>`).join("") : `<p class="hint">ما فيه كلام للحين.</p>`}</div>
     <div class="jf-say"><input type="text" id="jfSay" maxlength="200" placeholder="اكتب لحليفك…"><button class="btn go" type="button" id="jfSend">أرسل</button></div>
-    <button class="btn danger block" type="button" id="jfLeave">💔 فك التحالف<small>بعدها ٢٤ ساعة بلا تحالف جديد وبلا حرب عليه</small></button>`;
+    <button class="btn danger block" type="button" id="jfLeave">💔 ${many ? "اطلع من التحالف" : "فك التحالف"}<small>بعدها ٢٤ ساعة بلا تحالف جديد وبلا حرب على حلفائك</small></button>`;
 }
 /** From a town's card on the map of al-Jouf: offer it an alliance (a name, a colour, a badge). */
 export function allyOfferSheet(plot, town) {
   const j = jSt();
-  if (j?.ally) { toast("عندك تحالف: لكل مدينة تحالف واحد", "bad"); return; }
+  if (j?.ally?.full) { toast(`تحالفكم كامل: ${ar(j.ally.max)} مدن بالكثير`, "bad"); return; }
+  if (j?.ally) { // an invitation into our alliance: its name and colours stay
+    sheet(`<h2>🤝 ادعُ «${jEsc(town)}» لتحالف «${jEsc(j.ally.name)}»</h2>
+      <p>تنضم لكم وتصيرون ${ar(j.ally.members.length + 1)} مدن. كل الحلفاء يوصلهم خبرها.</p>
+      <div class="rows">${row("رسوم الانضمام", "تدفعها هي بس، حسب مرحلتها، لو قبلت")}</div>
+      <button class="btn go block" type="button" id="aSend">🤝 أرسل الدعوة</button>`, "jouf-offer");
+    $("aSend").addEventListener("click", async () => { $("aSend").disabled = true; const r = await jAct("ally", { act: "offer", to: plot }, `✓ أرسلنا الدعوة لـ«${town}»`); if (r) joufSheet("ally"); else $("aSend").disabled = false; });
+    return;
+  }
   let color = ALLY_COLORS[0], badge = ALLY_BADGES[0];
   const fee = allyFee(jHome().era, !!jHome().state);
   sheet(`<h2>🤝 تحالف مع «${jEsc(town)}»</h2>
@@ -310,8 +320,8 @@ function j_bindTab(tab, j, sb) {
       const r = await jAct("ally", { act: "fazaa", enemy: Number(b.dataset.fazaa) });
       if (r) { toast(r.half ? "⚔️ حق الفزعة: دخلت الحرب، ضرباتك بنص الضرر" : "⚔️ فزعت لحليفك ودخلت الحرب", "goal"); joufSheet("ally"); }
     });
-    $("jfRebuild")?.addEventListener("click", async () => { const r = await jAct("ally", { act: "rebuild" }); if (r) { toast(`🔧 فزعت لحليفك بالإعمار (${ar(r.n)})`, "goal"); joufSheet("ally"); } });
-    $("jfIntc")?.addEventListener("click", async () => { const n = Math.min(5, j.ally.intcLeft, WARX.st.arsenal?.intc || 0); if (await jAct("ally", { act: "intc", n }, `🚀 أرسلت ${ar(n)} اعتراضيات لحليفك`)) joufSheet("ally"); });
+    on("[data-rebuild]", async (b) => { const r = await jAct("ally", { act: "rebuild", to: Number(b.dataset.rebuild) }); if (r) { toast(`🔧 فزعت لحليفك بالإعمار (${ar(r.n)})`, "goal"); joufSheet("ally"); } });
+    on("[data-intc]", async (b) => { const n = Math.min(5, j.ally.intcLeft, WARX.st.arsenal?.intc || 0); if (await jAct("ally", { act: "intc", n, to: Number(b.dataset.intc) }, `🚀 أرسلت ${ar(n)} اعتراضيات لحليفك`)) joufSheet("ally"); });
     const send = async () => { const t = $("jfSay").value.trim(); if (!t) return; $("jfSend").disabled = true; if (await jAct("ally", { act: "say", text: t })) joufSheet("ally"); else $("jfSend").disabled = false; };
     $("jfSend")?.addEventListener("click", send);
     $("jfSay")?.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
@@ -366,10 +376,10 @@ export function withFlags(html) {
 
 // ---------- «📖 شرح تحديث الدولة»: pages shown once after the update, and kept in «النشرة ← التحديثات» ----------
 const GUIDE = [
-  ["👑", "تحديث الدولة", "أكبر تحديث بالجوف: مدينتك تقدر تصير <b>دولة</b> بعلم ومباني سيادية، وتتحالف، وتصوّت بمجلس الجوف.", [["🪙", "دينار الجوف", "عملة نادرة"], ["🤝", "التحالف", "مدينتين"], ["👑", "الدولة", "علم و١٢ مبنى"], ["🏛️", "المجلس", "قرارات ورئيس"]]],
+  ["👑", "تحديث الدولة", "أكبر تحديث بالجوف: مدينتك تقدر تصير <b>دولة</b> بعلم ومباني سيادية، وتتحالف، وتصوّت بمجلس الجوف.", [["🪙", "دينار الجوف", "عملة نادرة"], ["🤝", "التحالف", "لين ٣ مدن"], ["👑", "الدولة", "علم و١٢ مبنى"], ["🏛️", "المجلس", "قرارات ورئيس"]]],
   ["🪙", "دينار الجوف", "عملة نادرة جنب ميزانيتك فوق. السيرفر يحفظها، وتحتاجها للدولة ومبانيها.", [["🏆", "نصر بحرب فيها ضربات", "٢ دينار"], ["🤝", "فزعتك لحليف وانتصر", "١ دينار"], ["🏅", "بطل وسام", "٣ لكل وسام"], ["⛏️", "منجم الدينار", "للدول"]], "نفس المدينة ما تعطيك دنانير نصر إلا مرة كل ٣ أيام."],
   ["🏅", "الأوسمة كل ٣ أيام", "الأوسمة الأربعة صارت سباق يتجدد كل ٣ أيام.", [["🎯", "القائد الذكي", "أكثر ضربات"], ["💥", "قاهر الدفاعات", "ضرب الدفاعات"], ["🛡️", "حامي الجوف", "أكثر اعتراضات"], ["🏆", "بطل الجوف", "أكثر انتصارات"]], "بنهاية الدورة: البطل ياخذ ٣ دنانير لكل وسام، ويتصفر العداد للكل."],
-  ["🤝", "التحالف", "تحالف بين مدينتين بس، من «بلدة» وفوق. اعرضه من خريطة الجوف أو «القيادة» ← اضغط المدينة ← «🤝 اعرض تحالف».", [["📈", "تجارة مشتركة", "+١٠٪"], ["🛡️", "رادار الحليف", "+٥٪ تصدي"], ["🚀", "اعتراضيات لحليفك", "١٥ باليوم"], ["🔧", "فزعة الإعمار", "ربع الوقت"]], "الرسوم حسب مرحلتك (١٠ آلاف للبلدة لين ٣٥٠ ألف للحاضرة الكبرى) وتنخصم بس لو قبلوا. وفيه شات خاص وتنبيه لو انضرب حليفك."],
+  ["🤝", "التحالف", "تحالف لين ٣ مدن، من «بلدة» وفوق. اعرضه من خريطة الجوف أو «القيادة» ← اضغط المدينة ← «🤝 اعرض تحالف».", [["📈", "تجارة مشتركة", "+١٠٪"], ["🛡️", "رادار الحليف", "+٥٪ تصدي"], ["🚀", "اعتراضيات لحليفك", "١٥ باليوم"], ["🔧", "فزعة الإعمار", "ربع الوقت"]], "الرسوم حسب مرحلتك (١٠ آلاف للبلدة لين ٣٥٠ ألف للحاضرة الكبرى) وتنخصم بس لو قبلوا. وفيه شات خاص وتنبيه لو انضرب حليفك."],
   ["⚔️", "الفزعة", "لو أحد أعلن الحرب على حليفك، يطلع لك زر <b>«افزع لحليفك»</b> وتدخل الحرب معه.", [["⚖️", "قريب من حجمك", "مثل أي حرب"], ["💪", "حق الفزعة", "لو أنت أكبر"], ["½", "بنص الضرر", "على المعتدي بس"], ["🪙", "انتصر حليفك", "دينار لك"]], "حق الفزعة: لو حليفك صغير وانهجم، وأنت أكبر من المعتدي، تقدر تدخل وتضربه بنص الضرر، بس على اللي بدأ."],
   ["👑", "الدولة", "الحاضرة الكبرى تقدر تعلن نفسها دولة بـ<b>٤ مليون + ١٠ دنانير</b>.", [["🚩", "علم تصممه", "٨ أشكال و١٣ شعار"], ["📉", "ما تنزل درجة", "أبد"], ["⚔️", "تحارب", "الدول والحاضرة الكبرى"], ["🗺️", "أراضي الدولة", "١٦ قطعة جديدة"]], "علمك يرفرف فوق قصرك، ويطلع جنب اسمك بالخريطة والشات والنشرة، ومدينتك تتزين ٣ أيام."],
   ["🏛️", "المباني السيادية", "١٢ مبنى للدول بس، كل واحد مرة، و٣ مستويات (المنجم ٤). من «البناء ← الدولة».", [["🏛️", "قصر الحكم", "رضا واستقرار"], ["🏦", "البنك المركزي", "خزنة أكبر"], ["🛰️", "وزارة الدفاع", "سلاح ومباني أكثر"], ["🔬", "مركز الأبحاث", "٥ أبحاث"]], "وفيه: ساحة العلم، المحكمة، الخارجية، القطار السريع، المطار الدولي، الاستخبارات، الجامع الكبير، ومنجم الدينار. الأسعار ريال + دينار."],

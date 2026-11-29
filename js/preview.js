@@ -238,15 +238,14 @@ const PV_SCENARIOS = [
   ["jallyoffer", "🤝 عرض تحالف يوصلك", "«النبك» تعرض عليك تحالف: اقبل وشوف التحالف (الرسوم، الشات، الإعمار، الاعتراضيات).", () => {
     const me = pvMe(), bot = pvBot("calm");
     for (const p of [me.plot, bot.plot]) { const a = pvWar.acct(p); delete a.allyCool; pvWar.saveAcct(p, a); }
-    pvDb.del("ally", me.plot < bot.plot ? `${me.plot}:${bot.plot}` : `${bot.plot}:${me.plot}`);
+    { const al = pvWar.allyOf(me.plot); if (al) pvWar.handle("ally", { req: `pl${Date.now()}`, act: "leave" }, me); for (const p of [me.plot, bot.plot]) { const a = pvWar.acct(p); delete a.allyCool; pvWar.saveAcct(p, a); } }
     pvWar.saveRel(me.plot, bot.plot, { a: Math.min(me.plot, bot.plot), b: Math.max(me.plot, bot.plot), state: "peace", since: Date.now(), hist: [], lastThreat: {} });
     const r = pvWar.handle("ally", { req: `ao${Date.now()}`, act: "offer", to: me.plot, allyName: "درع الشمال", color: "#2f5f9e", badge: "🛡️" }, bot);
     return { msg: r.error ? `ما زبط: ${r.error}` : "🤝 وصلك عرض تحالف من «النبك»", room: "none", jouf: "ally" };
   }],
   ["jfazaa", "⚔️ حليفك انهجم: افزع له", "تصير حليف «النبك»، و«هجرة الشعيب» تعلن عليها الحرب وتضربها: يطلع لك زر «افزع لحليفك».", () => {
     const me = pvMe(), ally = pvBot("calm"), enemy = pvBot("enemy");
-    const key = me.plot < ally.plot ? `${me.plot}:${ally.plot}` : `${ally.plot}:${me.plot}`;
-    if (!pvDb.get("ally", key)) pvDb.put("ally", key, { a: Math.min(me.plot, ally.plot), b: Math.max(me.plot, ally.plot), name: "درع الشمال", color: "#2f5f9e", badge: "🛡️", since: Date.now(), chat: [{ by: ally.plot, at: Date.now(), text: "يا خوي لا تخلينا 🙏" }] }, { k1: String(Math.min(me.plot, ally.plot)), k2: String(Math.max(me.plot, ally.plot)), at: Date.now() });
+    if (!pvWar.allyOf(me.plot)) pvWar.allyCreate([me.plot, ally.plot], "درع الشمال", "#2f5f9e", "🛡️", Date.now(), [{ by: ally.plot, at: Date.now(), text: "يا خوي لا تخلينا 🙏" }]);
     const now = Date.now(), r = { a: Math.min(ally.plot, enemy.plot), b: Math.max(ally.plot, enemy.plot), state: "war", since: now, warStart: now, warEnd: now + 3600000, rules: 2, hist: [{ at: now, by: enemy.plot, kind: "war", text: "إعلان حرب" }], lastThreat: {} };
     pvWar.saveRel(ally.plot, enemy.plot, r);
     pvWar.note(me.plot, "allyHit", "🚨 حليفك «النبك» انضرب من «هجرة الشعيب»! تقدر تفزع له من «🤝 التحالف».", { from: enemy.plot });

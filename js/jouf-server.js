@@ -97,44 +97,75 @@ export const joufMixin = {
       this.addDinar(w, JOUF.winDinar, `النصر على «${this.townName(l)}»`, wa);
     }
     this.saveAcct(w, wa);
-    // the ally who came to help against the same enemy
-    const al = this.allyOf(w);
-    if (al) {
-      const hr = this.db.get("rel", jPair(al.other, l));
+    // an ally who came to help against the same enemy (an alliance may have three towns)
+    for (const helper of this.allyOf(w)?.others || []) {
+      const hr = this.db.get("rel", jPair(helper, l));
       const sameWar = hr?.fazaa && (!war?.warStart || (hr.fazaa.at >= war.warStart - 1000 && hr.fazaa.at <= (war.warEnd || now))); // a fazaa of this war, not an old one
-      if (hr?.fazaa?.by === al.other && hr.fazaa.for === w && sameWar) this.addDinar(al.other, JOUF.fazaaDinar, `فزعتك لحليفك «${this.townName(w)}» انتصرت`);
+      if (hr?.fazaa?.by === helper && hr.fazaa.for === w && sameWar) this.addDinar(helper, JOUF.fazaaDinar, `فزعتك لحليفك «${this.townName(w)}» انتصرت`);
     }
   },
 
-  // ---------- the alliance ----------
-  allyOf(plot) {
-    const r = this.db.list("ally", { either: String(plot) })[0];
-    return r ? { ...r, other: r.a === Number(plot) ? r.b : r.a } : null;
+  // ---------- the alliance (up to JOUF.allyMax towns, the owner 29 Nov 2026) ----------
+  /** Alliances made before there could be three (rows by the pair «a:b»): moved once to the new rows. */
+  allyMigrate() {
+    if (this.allyMig || this.db.get("jmeta", "ally_v2")) { this.allyMig = true; return; }
+    for (const r of this.db.list("ally", {})) {
+      if (r.members || r.a == null) continue;
+      this.db.del("ally", jPair(r.a, r.b));
+      this.allyCreate([r.a, r.b], r.name, r.color, r.badge, r.since, r.chat || []);
+    }
+    this.db.put("jmeta", "ally_v2", { at: this.now() }, { at: this.now() });
+    this.allyMig = true;
   },
+  /** The alliance of a town: { id, members, name, color, badge, since, chat, others: the other members, other: the first }. */
+  allyOf(plot) {
+    this.allyMigrate();
+    const m = this.db.get("allym", String(plot)), r = m && this.db.get("ally", m.aid);
+    if (!r) return null;
+    const others = r.members.filter((p) => p !== Number(plot));
+    return { ...r, others, other: others[0] };
+  },
+  allyCreate(members, name, color, badge, since = this.now(), chat = []) {
+    const id = `al${members.join("_")}_${since.toString(36)}`;
+    const row = { id, members: members.map(Number), name, color, badge, since, chat };
+    this.allySave(row);
+    for (const p of row.members) this.db.put("allym", String(p), { plot: p, aid: id }, { k1: String(p), at: since });
+    return row;
+  },
+  allySave(row) { this.db.put("ally", row.id, row, { at: row.since }); },
   allyAct(body, me) {
     const now = this.now(), act = String(body.act || ""), a = this.acct(me.plot), mine = this.townInfo(me.plot);
     if (!mine) return { error: "زامن مدينتك أول" };
     const myName = mine.town, cur = this.allyOf(me.plot);
     const fresh = (plot) => (this.acct(plot).allyCool?.until || 0) > now;
+    const full = (al) => al && al.members.length >= JOUF.allyMax;
     if (act === "offer") {
       const to = Math.round(Number(body.to)), them = this.townInfo(to);
       if (!them || to === me.plot) return { error: "ما لقيت المدينة" };
       if ((mine.snap.era || 0) < ALLY_MIN_ERA && !a.state) return { error: `التحالف يفتح من «${ERAS[ALLY_MIN_ERA].name}»` };
       if ((them.snap.era || 0) < ALLY_MIN_ERA && !this.isState(to)) return { error: `«${them.town}» للحين ${ERAS[them.snap.era || 0].name}: التحالف من «${ERAS[ALLY_MIN_ERA].name}»` };
-      if (cur) return { error: "عندك تحالف: لكل مدينة تحالف واحد" };
+      if (cur?.members.includes(to)) return { error: "هي معك بالتحالف" };
+      if (full(cur)) return { error: `تحالفكم كامل: ${jNf(JOUF.allyMax)} مدن بالكثير` };
       if (this.allyOf(to)) return { error: `«${them.town}» عندها تحالف` };
       if (fresh(me.plot)) return { error: `فكّيت تحالف قريب: تقدر بعد ${minutesText(a.allyCool.until - now)}` };
       if (fresh(to)) return { error: `«${them.town}» فكّت تحالف قريب` };
-      const r = relNow(this.rel(me.plot, to), now, this.cfg);
-      if (["hostile", "warning", "war"].includes(r.state)) return { error: "بينكم عداوة أو حرب: التحالف بعد ما تنتهي" };
-      const name = jClean(body.allyName, 24); // (not «name»: that field is the player's own name, the request's signature)
-      if (name.length < 2) return { error: "اكتب اسم التحالف" };
-      if (this.world?.badText?.(name)) return { error: "الاسم هذا ما يصلح" };
-      const color = ALLY_COLORS.includes(body.color) ? body.color : ALLY_COLORS[0], badge = ALLY_BADGES.includes(body.badge) ? body.badge : ALLY_BADGES[0];
+      for (const p of [me.plot, ...(cur?.others || [])]) {
+        const r = relNow(this.rel(p, to), now, this.cfg);
+        if (["hostile", "warning", "war"].includes(r.state)) return { error: p === me.plot ? "بينكم عداوة أو حرب: التحالف بعد ما تنتهي" : `«${them.town}» بينها وبين «${this.townName(p)}» حرب أو عداوة` };
+      }
+      let name, color, badge;
+      if (cur) ({ name, color, badge } = cur); // an invitation into our alliance: its own name and colours
+      else {
+        name = jClean(body.allyName, 24); // (not «name»: that field is the player's own name, the request's signature)
+        if (name.length < 2) return { error: "اكتب اسم التحالف" };
+        if (this.world?.badText?.(name)) return { error: "الاسم هذا ما يصلح" };
+        color = ALLY_COLORS.includes(body.color) ? body.color : ALLY_COLORS[0]; badge = ALLY_BADGES.includes(body.badge) ? body.badge : ALLY_BADGES[0];
+      }
       for (const o of this.db.list("aoffer", { k1: String(me.plot) })) this.db.del("aoffer", `${o.from}>${o.to}`); // one offer out at a time
-      this.db.put("aoffer", `${me.plot}>${to}`, { from: me.plot, to, name, color, badge, at: now }, { k1: String(me.plot), k2: String(to), at: now });
+      this.db.put("aoffer", `${me.plot}>${to}`, { from: me.plot, to, name, color, badge, aid: cur?.id || null, at: now }, { k1: String(me.plot), k2: String(to), at: now });
       const fee = allyFee(them.snap.era, this.isState(to));
-      this.note(to, "allyOffer", `🤝 «${myName}» تعرض عليك تحالف «${name}». لو قبلت تدفع رسوم مرحلتك ${jNf(fee.money)} ريال${fee.dinar ? ` و${jNf(fee.dinar)} ${DINAR.name}` : ""}.`, { from: me.plot });
+      this.note(to, "allyOffer", cur ? `🤝 «${myName}» تدعوك تنضم لتحالف «${name}» (${cur.members.map((p) => `«${this.townName(p)}»`).join(" و")}). لو قبلت تدفع رسوم مرحلتك ${jNf(fee.money)} ريال${fee.dinar ? ` و${jNf(fee.dinar)} ${DINAR.name}` : ""}.`
+        : `🤝 «${myName}» تعرض عليك تحالف «${name}». لو قبلت تدفع رسوم مرحلتك ${jNf(fee.money)} ريال${fee.dinar ? ` و${jNf(fee.dinar)} ${DINAR.name}` : ""}.`, { from: me.plot });
       return { ok: true };
     }
     if (act === "cancel") { for (const o of this.db.list("aoffer", { k1: String(me.plot) })) this.db.del("aoffer", `${o.from}>${o.to}`); return { ok: true }; }
@@ -142,48 +173,67 @@ export const joufMixin = {
       const from = Math.round(Number(body.from)), o = this.db.get("aoffer", `${from}>${me.plot}`);
       if (!o) return { error: "العرض انتهى" };
       this.db.del("aoffer", `${from}>${me.plot}`);
-      this.note(from, "allyReject", `✋ «${myName}» رفضت التحالف.`, { from: me.plot });
+      this.note(from, "allyReject", `✋ «${myName}» رفضت ${o.aid ? "الانضمام للتحالف" : "التحالف"}.`, { from: me.plot });
       return { ok: true };
     }
     if (act === "accept") {
       const from = Math.round(Number(body.from)), o = this.db.get("aoffer", `${from}>${me.plot}`), them = this.townInfo(from);
       if (!o || !them) return { error: "العرض انتهى" };
-      if (cur || this.allyOf(from)) { this.db.del("aoffer", `${from}>${me.plot}`); return { error: "واحد منكم صار عنده تحالف" }; }
-      const r = relNow(this.rel(me.plot, from), now, this.cfg);
-      if (["hostile", "warning", "war"].includes(r.state)) return { error: "بينكم عداوة أو حرب" };
-      const fa = this.acct(from), feeMe = allyFee(mine.snap.era, !!a.state), feeThem = allyFee(them.snap.era, !!fa.state);
+      const theirs = this.allyOf(from);
+      if (cur) { this.db.del("aoffer", `${from}>${me.plot}`); return { error: "عندك تحالف" }; }
+      if (o.aid ? theirs?.id !== o.aid : !!theirs) { this.db.del("aoffer", `${from}>${me.plot}`); return { error: "تغيّر حالهم: العرض انتهى" }; }
+      if (o.aid && full(theirs)) { this.db.del("aoffer", `${from}>${me.plot}`); return { error: "تحالفهم صار كامل" }; }
+      for (const p of [from, ...(theirs?.others || [])]) if (["hostile", "warning", "war"].includes(relNow(this.rel(me.plot, p), now, this.cfg).state)) return { error: `بينك وبين «${this.townName(p)}» حرب أو عداوة` };
+      const feeMe = allyFee(mine.snap.era, !!a.state);
       if (this.available(mine, a) < feeMe.money) return { error: `تحتاج ${jNf(feeMe.money)} ريال لرسوم التحالف` };
       if ((a.dinar || 0) < feeMe.dinar) return { error: `تحتاج ${jNf(feeMe.dinar)} ${DINAR.name}` };
-      if (this.available(them, fa) < feeThem.money || (fa.dinar || 0) < feeThem.dinar) return { error: `«${them.town}» ما عندها رسوم التحالف الحين` };
+      let fa = null, feeThem = null;
+      if (!o.aid) { // a new alliance: both pay; joining one: the newcomer only
+        fa = this.acct(from); feeThem = allyFee(them.snap.era, !!fa.state);
+        if (this.available(them, fa) < feeThem.money || (fa.dinar || 0) < feeThem.dinar) return { error: `«${them.town}» ما عندها رسوم التحالف الحين` };
+      }
       this.charge(me.plot, a, feeMe.money, `رسوم تحالف «${o.name}»`); if (feeMe.dinar) this.addDinar(me.plot, -feeMe.dinar, `رسوم تحالف «${o.name}»`, a);
       this.saveAcct(me.plot, a);
-      this.charge(from, fa, feeThem.money, `رسوم تحالف «${o.name}»`); if (feeThem.dinar) this.addDinar(from, -feeThem.dinar, `رسوم تحالف «${o.name}»`, fa);
-      this.saveAcct(from, fa);
-      for (const x of this.db.list("aoffer", { either: String(me.plot) }).concat(this.db.list("aoffer", { either: String(from) }))) this.db.del("aoffer", `${x.from}>${x.to}`);
-      const row = { a: Math.min(me.plot, from), b: Math.max(me.plot, from), name: o.name, color: o.color, badge: o.badge, since: now, chat: [] };
-      this.db.put("ally", jPair(me.plot, from), row, { k1: String(row.a), k2: String(row.b), at: now });
-      for (const [p, n] of [[me.plot, them.town], [from, myName]]) this.note(p, "ally", `🤝 تحالف «${o.name}» قام بينك وبين «${n}». تجارة مشتركة +١٠٪، رادار مشترك، فزعة، وشات خاص.`, { from: p === me.plot ? from : me.plot });
-      this.news("ally", `🤝 تحالف جديد بالجوف: «${o.name}» بين «${them.town}» و«${myName}»`, from);
+      if (fa) { this.charge(from, fa, feeThem.money, `رسوم تحالف «${o.name}»`); if (feeThem.dinar) this.addDinar(from, -feeThem.dinar, `رسوم تحالف «${o.name}»`, fa); this.saveAcct(from, fa); }
+      for (const x of this.db.list("aoffer", { either: String(me.plot) })) this.db.del("aoffer", `${x.from}>${x.to}`);
+      let row;
+      if (o.aid) {
+        row = { ...this.db.get("ally", o.aid) }; row.members = [...row.members, me.plot]; this.allySave(row);
+        this.db.put("allym", String(me.plot), { plot: me.plot, aid: row.id }, { k1: String(me.plot), at: now });
+        for (const p of row.members) if (p !== me.plot) this.note(p, "ally", `🤝 «${myName}» انضمت لتحالفكم «${row.name}»: صرتوا ${jNf(row.members.length)} مدن.`, { from: me.plot });
+        this.note(me.plot, "ally", `🤝 انضميت لتحالف «${row.name}» مع ${row.members.filter((p) => p !== me.plot).map((p) => `«${this.townName(p)}»`).join(" و")}.`, { from: from }, false);
+        this.news("ally", `🤝 «${myName}» انضمت لتحالف «${row.name}» مع ${row.members.filter((p) => p !== me.plot).map((p) => `«${this.townName(p)}»`).join(" و")}`, me.plot);
+      } else {
+        for (const x of this.db.list("aoffer", { either: String(from) })) this.db.del("aoffer", `${x.from}>${x.to}`);
+        row = this.allyCreate([from, me.plot], o.name, o.color, o.badge, now);
+        for (const [p, n] of [[me.plot, them.town], [from, myName]]) this.note(p, "ally", `🤝 تحالف «${o.name}» قام بينك وبين «${n}». تجارة مشتركة +١٠٪، رادار مشترك، فزعة، وشات خاص. وتقدرون تدعون مدينة ثالثة.`, { from: p === me.plot ? from : me.plot });
+        this.news("ally", `🤝 تحالف جديد بالجوف: «${o.name}» بين «${them.town}» و«${myName}»`, from);
+      }
       return { ok: true };
     }
     if (!cur) return { error: "ما عندك تحالف" };
-    const other = cur.other, them = this.townInfo(other), theirName = them?.town || "حليفك";
+    const pick = Math.round(Number(body.to)), other = cur.others.includes(pick) ? pick : cur.other; // which ally (an alliance of three has two)
+    const them = this.townInfo(other), theirName = them?.town || "حليفك";
     if (act === "leave") {
-      this.db.del("ally", jPair(me.plot, other));
-      for (const p of [me.plot, other]) { const x = this.acct(p); x.allyCool = { until: now + JOUF.allyCool, ex: p === me.plot ? other : me.plot }; this.saveAcct(p, x); }
-      this.note(other, "allyEnd", `💔 «${myName}» فكّت تحالف «${cur.name}». ما فيه حرب بينكم ولا تحالف جديد ${minutesText(JOUF.allyCool)}.`, { from: me.plot });
-      this.note(me.plot, "allyEnd", `💔 فكّيت تحالف «${cur.name}» مع «${theirName}».`, { from: other }, false);
-      this.news("allyEnd", `💔 انفك تحالف «${cur.name}» بين «${myName}» و«${theirName}»`, other);
+      const row = this.db.get("ally", cur.id), left = row.members.filter((p) => p !== me.plot);
+      this.db.del("allym", String(me.plot));
+      if (left.length < 2) { this.db.del("ally", row.id); for (const p of left) this.db.del("allym", String(p)); }
+      else this.allySave({ ...row, members: left });
+      a.allyCool = { until: now + JOUF.allyCool, ex: left }; this.saveAcct(me.plot, a);
+      for (const p of left) { const x = this.acct(p); x.allyCool = { until: now + JOUF.allyCool, ex: [me.plot] }; this.saveAcct(p, x); }
+      for (const p of left) this.note(p, "allyEnd", `💔 «${myName}» طلعت من تحالف «${cur.name}»${left.length < 2 ? " وانفك التحالف" : ""}. ما فيه حرب بينكم ولا تحالف جديد معها ${minutesText(JOUF.allyCool)}.`, { from: me.plot });
+      this.note(me.plot, "allyEnd", `💔 طلعت من تحالف «${cur.name}».`, { from: other }, false);
+      this.news("allyEnd", left.length < 2 ? `💔 انفك تحالف «${cur.name}» بين «${myName}» و«${theirName}»` : `💔 «${myName}» طلعت من تحالف «${cur.name}»`, other);
       return { ok: true };
     }
     if (act === "say") {
       const text = jClean(body.text, 200);
       if (!text) return { error: "اكتب شي" };
       if (this.world?.badText?.(text)) return { error: "الكلام هذا ما يصلح" };
-      const row = this.db.get("ally", jPair(me.plot, other));
+      const row = this.db.get("ally", cur.id);
       row.chat = [...(row.chat || []), { by: me.plot, at: now, text }].slice(-60);
-      this.db.put("ally", jPair(me.plot, other), row, { k1: String(row.a), k2: String(row.b), at: row.since });
-      this.note(other, "allySay", `💬 حليفك «${myName}»: ${text}`, { from: me.plot });
+      this.allySave(row);
+      for (const p of cur.others) this.note(p, "allySay", `💬 حليفك «${myName}»: ${text}`, { from: me.plot });
       return { ok: true };
     }
     if (act === "rebuild") {
@@ -229,7 +279,8 @@ export const joufMixin = {
    * owner, 29 Nov 2026): an ally bigger than the attacker may strike it, if it attacked first, at half the damage.
    */
   fazaa(enemy, me, cur, now) {
-    const ally = cur.other, er = this.rel(ally, enemy), v = relNow(er, now, this.cfg);
+    const ally = cur.others.find((o) => ["war", "warning"].includes(relNow(this.rel(o, enemy), now, this.cfg).state)) ?? cur.other; // the ally at war with it
+    const er = this.rel(ally, enemy), v = relNow(er, now, this.cfg);
     if (!er || !["war", "warning"].includes(v.state)) return { error: "حليفك مو بحرب مع هالمدينة" };
     if (enemy === me.plot) return { error: "هذي مدينتك" };
     const mine = this.townInfo(me.plot), them = this.townInfo(enemy);
@@ -239,7 +290,7 @@ export const joufMixin = {
     if (v0.state === "truce") return { error: `بينك وبين «${this.townName(enemy)}» هدنة` };
     if ((r0?.tributePeace || 0) > now) return { error: `بينك وبين «${this.townName(enemy)}» سلام الجزية` };
     if ((r0?.cool || 0) > now) return { error: `تصالحت مع «${this.townName(enemy)}» قريب: ما فيه حرب ${minutesText(r0.cool - now)}` };
-    if (this.allyOf(enemy)?.other === me.plot) return { error: "هذا حليفك" };
+    if (this.allyOf(enemy)?.members.includes(me.plot)) return { error: "هذا حليفك" };
     if (this.shieldUntil(them, now)) return { error: `«${them.town}» عليها درع حماية` };
     if (this.notOpen(now)) return { error: this.notOpen(now) };
     const block = conflictBlocker({ ...mine, era: mine.snap.era || mine.era, created: me.created || mine.created }, { ...them, era: them.snap.era || them.era }, now, this.cfg, null);
@@ -276,8 +327,7 @@ export const joufMixin = {
   allyRadarBonus(plot) {
     const al = this.allyOf(plot);
     if (!al) return 0;
-    const info = this.townInfo(al.other);
-    return info && this.profileOf(info).radars.some((r) => r.wd < 85) ? JOUF.radarBonus : 0;
+    return al.others.some((o) => { const info = this.townInfo(o); return info && this.profileOf(info).radars.some((r) => r.wd < 85); }) ? JOUF.radarBonus : 0; // any ally's radar
   },
   intelBonus(plot) { const l = this.sovLevel(plot, "intel"); return l ? SOV.intel.detect[l - 1] : 0; },
   /** Damage factor of a strike from → to: «حق الفزعة» halves it. */
@@ -285,15 +335,15 @@ export const joufMixin = {
   /** The ally hears of a strike on its ally. */
   tellAlly(op, res) {
     const al = this.allyOf(op.to);
-    if (al && res.dmg > 0) this.note(al.other, "allyHit", `🚨 حليفك «${op.toTown}» انضرب من «${op.fromTown}»! تقدر تفزع له من «🤝 التحالف».`, { from: op.from, op: op.id });
+    if (al && res.dmg > 0) for (const o of al.others) this.note(o, "allyHit", `🚨 حليفك «${op.toTown}» انضرب من «${op.fromTown}»! تقدر تفزع له من «🤝 التحالف».`, { from: op.from, op: op.id });
   },
   /** War limits of the state update: allies, the cooling after an alliance, a state's matches, the council's truce. */
   joufWarBlock(me, other, act, now) {
     if (!["war", "tribute"].includes(act)) return "";
     const al = this.allyOf(me);
-    if (al?.other === other) return "هذا حليفك";
+    if (al?.members.includes(other)) return "هذا حليفك";
     const cool = this.acct(me).allyCool;
-    if (cool?.ex === other && cool.until > now) return `كنتم حلفاء: ما فيه حرب ${minutesText(cool.until - now)}`;
+    if ([].concat(cool?.ex ?? []).includes(other) && cool.until > now) return `كنتم حلفاء: ما فيه حرب ${minutesText(cool.until - now)}`;
     const sb = this.stateBlock(me, other);
     if (sb) return sb;
     if (this.councilOn("truce", now)) return "🕊️ هدنة الجوف العامة: ما فيه إعلان حروب جديدة الحين";
@@ -579,14 +629,21 @@ export const joufMixin = {
     const offers = { in: this.db.list("aoffer", { k2: String(me.plot) }).map((o) => ({ ...o, town: this.townName(o.from), fee: allyFee(this.eraOf(me.plot), !!a.state) })), out: this.db.list("aoffer", { k1: String(me.plot) }).map((o) => ({ ...o, town: this.townName(o.to) })) };
     let ally = null;
     if (al) {
-      const wars = this.db.list("rel", { either: String(al.other) }).filter((r) => ["war", "warning"].includes(relNow(r, now, this.cfg).state)).map((r) => {
-        const enemy = r.a === al.other ? r.b : r.a, mineRel = this.db.get("rel", jPair(me.plot, enemy));
-        return { enemy, town: this.townName(enemy), starter: this.starterOf(r), warEnd: r.warEnd, joined: ["war", "warning"].includes(relNow(mineRel, now, this.cfg).state), me: enemy === me.plot };
-      }).filter((w) => !w.me);
-      const incoming = this.db.list("op", { k2: String(al.other), limit: 20 }).filter((o) => o.status === "flying").map((o) => ({ id: o.id, from: o.fromTown, arriveAt: o.arriveAt, bname: o.bname }));
+      const wars = [], incoming = [];
+      for (const o of al.others) {
+        for (const r of this.db.list("rel", { either: String(o) })) {
+          if (!["war", "warning"].includes(relNow(r, now, this.cfg).state)) continue;
+          const enemy = r.a === o ? r.b : r.a;
+          if (enemy === me.plot || al.members.includes(enemy)) continue;
+          const mineRel = this.db.get("rel", jPair(me.plot, enemy));
+          wars.push({ ally: o, allyTown: this.townName(o), enemy, town: this.townName(enemy), starter: this.starterOf(r), warEnd: r.warEnd, joined: ["war", "warning"].includes(relNow(mineRel, now, this.cfg).state) });
+        }
+        for (const op of this.db.list("op", { k2: String(o), limit: 20 })) if (op.status === "flying") incoming.push({ id: op.id, ally: o, allyTown: this.townName(o), from: op.fromTown, arriveAt: op.arriveAt, bname: op.bname });
+      }
       const help = a.help || {};
       a.help = help;
-      ally = { other: al.other, town: this.townName(al.other), owner: this.townRow(al.other)?.owner || "", name: al.name, color: al.color, badge: al.badge, since: al.since, chat: (al.chat || []).slice(-40), wars, incoming,
+      ally = { id: al.id, other: al.other, town: this.townName(al.other), owner: this.townRow(al.other)?.owner || "", name: al.name, color: al.color, badge: al.badge, since: al.since, chat: (al.chat || []).slice(-40), wars, incoming,
+        members: al.members.map((p) => ({ plot: p, town: this.townName(p), owner: this.townRow(p)?.owner || "", me: p === me.plot })), others: al.others, max: JOUF.allyMax, full: al.members.length >= JOUF.allyMax,
         rebuildToday: help.rebuild === jDay(now), intcLeft: Math.max(0, allyIntcDay(this.sovLevel(me.plot, "foreignmin")) - (help.intcDay === jDay(now) ? help.intc || 0 : 0)), radar: this.allyRadarBonus(me.plot) > 0 };
     }
     const effects = this.councilEffects(now).map((p) => ({ kind: p.kind, target: p.target, end: p.effectEnd }));
@@ -606,7 +663,8 @@ export const joufMixin = {
   mapTags() {
     const out = {};
     for (const a of this.db.list("acct", {})) if (a.state && a.plot != null) out[a.plot] = { flag: a.state.flag, title: a.state.title, motto: a.state.motto || "", town: this.townName(a.plot) };
-    for (const r of this.db.list("ally", {})) for (const [p, o] of [[r.a, r.b], [r.b, r.a]]) out[p] = { ...(out[p] || {}), ally: { with: o, name: r.name, color: r.color, badge: r.badge } };
+    this.allyMigrate();
+    for (const r of this.db.list("ally", {})) if (r.members) for (const p of r.members) out[p] = { ...(out[p] || {}), ally: { with: r.members.find((x) => x !== p), withAll: r.members.filter((x) => x !== p), name: r.name, color: r.color, badge: r.badge } };
     const pr = this.db.get("jmeta", "pres");
     if (pr?.president != null && pr.termEnd > this.now()) out[pr.president] = { ...(out[pr.president] || {}), pres: true };
     return out;
@@ -619,7 +677,8 @@ export const joufMixin = {
   adminView() {
     const now = this.now(), accts = this.db.list("acct", {}).filter((a) => a.plot != null);
     const states = accts.filter((a) => a.state).map((a) => ({ plot: a.plot, town: this.townName(a.plot), owner: this.townRow(a.plot)?.owner || "", flag: a.state.flag, title: a.state.title, motto: a.state.motto || "", at: a.state.at, dinar: a.dinar || 0 }));
-    const allies = this.db.list("ally", {}).map((r) => ({ a: r.a, b: r.b, townA: this.townName(r.a), townB: this.townName(r.b), name: r.name, color: r.color, badge: r.badge, since: r.since, chat: (r.chat || []).length }));
+    this.allyMigrate();
+    const allies = this.db.list("ally", {}).filter((r) => r.members).map((r) => ({ members: r.members, towns: r.members.map((p) => this.townName(p)), townA: this.townName(r.members[0]), townB: r.members.slice(1).map((p) => this.townName(p)).join(" + "), name: r.name, color: r.color, badge: r.badge, since: r.since, chat: (r.chat || []).length }));
     const props = this.db.list("cprop", {}).slice(0, 20).map((p) => ({ kind: p.kind, by: this.townName(p.by), target: p.target != null ? this.townName(p.target) : "", status: p.status === "passed" && p.effectEnd > now ? "live" : p.status, yes: p.yes.length, no: p.no.length, at: p.at, end: p.end, effectEnd: p.effectEnd || 0 }));
     const pr = this.db.get("jmeta", "pres");
     const dinars = accts.filter((a) => a.dinar).sort((x, y) => y.dinar - x.dinar).slice(0, 30).map((a) => ({ plot: a.plot, town: this.townName(a.plot), dinar: a.dinar, log: (a.dlog || []).slice(-5).reverse() }));
