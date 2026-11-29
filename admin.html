@@ -141,13 +141,14 @@ async function players(q = lastQ) {
   lastQ = q;
   const { list } = await api("players?q=" + encodeURIComponent(q));
   frame(`<input id="q" placeholder="دوّر باسم اللاعب أو المدينة" value="${esc(q)}">
-    ${list.map((p) => `<div class="card"><div class="row"><span><b>${esc(p.town || "بدون مدينة")}</b> <small>${esc(p.name)}</small></span>${p.banned ? `<span class="tag">${p.purged ? "محظور ومحتواه محذوف" : "محظور"}</span>` : ""}</div>
+    ${list.map((p) => `<div class="card"><div class="row"><span><b>${esc(p.town || "بدون مدينة")}</b> <small>${esc(p.name)}</small>${p.hidden ? ' <span class="tag">👻 مخفية</span>' : ""}</span>${p.banned ? `<span class="tag">${p.purged ? "محظور ومحتواه محذوف" : "محظور"}</span>` : ""}</div>
       <small>${p.town ? `${n(p.pop)} ساكن · ${ERAS[p.era] || ""} · ${n(p.money)} ريال · آخر دخول ${ago(p.updated)}` : "ما أسس مدينة"}${p.banned && p.ban_reason ? ` · السبب: ${esc(p.ban_reason)}` : ""}</small>
       ${p.town ? `<div><small>🔔 ${(p.phones || []).length ? p.phones.map((x) => `<span dir="ltr">${esc(x.host)}</span> · ${x.status == null ? "ما انرسل له شي للحين" : x.status >= 200 && x.status < 300 ? `✅ آخر تنبيه انقبل (${x.status}) ${ago(x.at)}` : `❌ آخر تنبيه انرفض (${x.status || "ما وصل للمزوّد"}) ${ago(x.at)}`} · اشترك ${ago(x.created)}`).join("<br>🔔 ") : "التنبيهات مو مشغّلة"}</small></div>` : ""}
       <div class="acts">${p.banned ? `<button class="btn go" data-unban="${esc(p.name)}">فك الحظر</button>` : `<button class="btn bad" data-ban="${esc(p.name)}">⛔ احظر</button>`}
       ${p.purged ? "" : `${purgeButton(p.name)}<button class="btn" data-fix="${esc(p.name)}">✏️ اطلب تغيير الاسم</button>`}
       ${p.plot != null ? `<button class="btn" data-stmt="${p.plot}">🧾 كشف الحساب</button>` : ""}
       ${p.plot != null ? `<button class="btn" data-arms="${p.plot}">🚀 الأسلحة</button>` : ""}
+      ${p.plot != null ? `<button class="btn ${p.hidden ? "go" : ""}" data-hide="${p.plot}" data-on="${p.hidden ? "" : "1"}" data-town="${esc(p.town)}">${p.hidden ? "👁️ أظهره" : "👻 أخفِ"}</button>` : ""}
       ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
   $("q").onchange = () => players($("q").value);
   bindActs();
@@ -361,6 +362,11 @@ function bindActs() {
   }));
   document.querySelectorAll("[data-stmt]").forEach((b) => (b.onclick = () => statement(b.dataset.stmt)));
   document.querySelectorAll("[data-arms]").forEach((b) => (b.onclick = () => arms(b.dataset.arms)));
+  document.querySelectorAll("[data-hide]").forEach((b) => (b.onclick = async () => {
+    const on = !!b.dataset.on;
+    if (!confirm(on ? `تخفي «${b.dataset.town}» من كل شي؟ ما أحد يشوفها ولا يوصلها، وهي ما تحارب أحد، لين تظهرها.` : `ترجع «${b.dataset.town}» تبان للكل؟`)) return;
+    const r = await api("hide", { plot: b.dataset.hide, on }); toast(r.error || (on ? "انخفت 👻" : "رجعت تبان 👁️")); show();
+  }));
   document.querySelectorAll("[data-fix]").forEach((b) => (b.onclick = () => fixForm(b.dataset.fix, b.dataset.what)));
   document.querySelectorAll("[data-rename]").forEach((b) => (b.onclick = async () => {
     const town = prompt(`الاسم الجديد بدل «${b.dataset.town}»`, "");

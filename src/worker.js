@@ -613,6 +613,17 @@ export class Board extends DurableObject {
    * Once (by its meta key, the owner 29 Nov 2026): past 100 players, every town not banned gets 10,000 riyals, with the
    * owner's thanks in the middle of its screen (the gift box), and a word in the chat and the bulletin.
    */
+  /**
+   * The towns the owner hid (29 Nov 2026, «👻 أخفِ»): gone from everything others see (the map, the bulletin, the chat,
+   * the war's log, visits) and out of every war action, until the owner shows them again. Nothing of the town is lost.
+   */
+  hiddenPlots() {
+    const row = this.sql.exec("SELECT value FROM meta WHERE key = 'hidden_plots'").toArray()[0];
+    try { return new Set((row ? JSON.parse(row.value) : []).map(Number)); } catch { return new Set(); }
+  }
+  hiddenNames(hid = this.hiddenPlots()) {
+    return hid.size ? this.sql.exec(`SELECT town, owner FROM plots WHERE plot IN (${[...hid].map(Number).join(",")})`).toArray() : [];
+  }
   /** The welcome gift (js/data.js WELCOME) to one player's town: once per player, never twice (a fresh start too). */
   welcomeGift(name, plot) {
     const row = this.sql.exec("SELECT welcomed, banned FROM players WHERE name = ?", name).toArray()[0];
@@ -1045,6 +1056,7 @@ export class Board extends DurableObject {
         r.phones = r.plot == null ? [] : this.sql.exec("SELECT endpoint, created, last_status, last_at, p256dh IS NOT NULL AS keyed FROM pushsubs WHERE plot = ? ORDER BY created DESC", r.plot).toArray()
           .map((x) => { let host = ""; try { host = new URL(x.endpoint).host; } catch { /* blank */ } return { host, created: x.created, status: x.last_status, at: x.last_at, keyed: !!x.keyed }; });
       }
+      { const hid = this.hiddenPlots(); for (const r of list) r.hidden = r.plot != null && hid.has(r.plot); }
       return json({ list });
     }
     if (post && p[0] === "waropen") { // ساعة الصفر: { at } (ms), { days } from now, or { open: true } for now
@@ -1096,6 +1108,14 @@ export class Board extends DurableObject {
       return json({ ok: true, town: t.town });
     }
     if (!post && p[0] === "jouf") return json(this.war.adminView()); // the states, the alliances, the council, the dinars
+    if (post && p[0] === "hide") { // «👻 أخفِ»: a town gone from everything others see, until shown again (nothing is lost)
+      const plot = int(body.plot), hid = this.hiddenPlots();
+      if (!one("SELECT 1 FROM plots WHERE plot = ?", plot)) return json({ error: "ما لقيت المدينة" });
+      if (body.on) hid.add(plot); else hid.delete(plot);
+      this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('hidden_plots', ?)", JSON.stringify([...hid]));
+      this.live({ t: "news" });
+      return json({ ok: true, hidden: [...hid] });
+    }
     if (post && p[0] === "dinar") { // «🪙 دينار الجوف»: give (or take, with a minus) dinars, logged on the town
       const plot = int(body.plot), n = Math.max(-100, Math.min(100, int(body.n)));
       if (!n) return json({ error: "اكتب العدد" });
@@ -1243,6 +1263,7 @@ export class Board extends DurableObject {
       const messages = after > 0
         ? this.sql.exec("SELECT id, name, plot, town, text, at FROM chat WHERE id > ? ORDER BY id ASC LIMIT 100", after).toArray()
         : this.sql.exec("SELECT id, name, plot, town, text, at FROM chat ORDER BY id DESC LIMIT 50", ).toArray().reverse();
+      { const hid = this.hiddenPlots(); if (hid.size) return json({ messages: messages.filter((m) => !hid.has(m.plot)), now: Date.now() }); }
       return json({ messages, now: Date.now() });
     }
     if (!post && p[0] === "news") {
@@ -1254,7 +1275,8 @@ export class Board extends DurableObject {
       const hits = this.sql.exec("SELECT id, kind, plot, text, at FROM wnews WHERE id > ? AND at >= ? AND kind IN ('hit', 'intercept') ORDER BY id DESC LIMIT 200", after, day).toArray();
       let items = [...main, ...hits].sort((a, b) => b.id - a.id);
       if (items.length < 60) items = this.sql.exec("SELECT id, kind, plot, text, at FROM wnews WHERE id > ? ORDER BY id DESC LIMIT 60", after).toArray();
-      return json({ items: items.filter((item) => !this.moderation.blockedExplicitName(item.text)), now: Date.now() });
+      const hid = this.hiddenPlots(), hidTowns = this.hiddenNames(hid).map((t) => `«${t.town}»`);
+      return json({ items: items.filter((item) => !this.moderation.blockedExplicitName(item.text) && !hid.has(item.plot) && !hidTowns.some((x) => item.text.includes(x))), now: Date.now() });
     }
     if (!post && p[0] === "manifest") { // the app's manifest, opening at /?link=TOKEN: the home-screen app takes the account over by itself
       const q = new URL(request.url).searchParams, t = String(q.get("t") || "").replace(/[^a-f0-9]/g, "").slice(0, 32), mv = String(q.get("m") || "").replace(/[^a-f0-9]/g, "").slice(0, 32);
@@ -1299,12 +1321,14 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
     if (!post && p[0] === "map") {
       const plots = this.sql.exec("SELECT plot, owner, town, terrain, pop, happy, money, era, updated, renamed, moved >= ? AS moved FROM plots ORDER BY plot LIMIT 3000", MOVE_ROUND_AT).toArray();
       let fronts = [], flights = [], tags = {}; try { fronts = this.war.fronts(); flights = this.war.flights(); tags = this.war.mapTags(); } catch { /* the map never fails for the war */ }
+      const hid = this.hiddenPlots();
+      if (hid.size) return json({ plots: plots.filter((t) => !hid.has(t.plot)), fronts: fronts.filter((f) => !hid.has(f.a) && !hid.has(f.b)), flights: flights.filter((f) => !hid.has(f.from) && !hid.has(f.to)), tags: Object.fromEntries(Object.entries(tags).filter(([k]) => !hid.has(Number(k)))) });
       return json({ plots, fronts, flights, tags });
     }
     if (!post && p[0] === "town" && p[1]) {
       const plot = int(p[1]);
       const town = this.sql.exec("SELECT plot, owner, town, terrain, pop, happy, money, era, updated, snapshot, restarted, save_version AS saveVersion FROM plots WHERE plot = ?", plot).toArray()[0];
-      if (!town) return json({ error: "no such town" }, 404);
+      if (!town || (this.hiddenPlots().has(plot) && town.owner !== name)) return json({ error: "no such town" }, 404);
       const comments = this.sql.exec("SELECT author, text, at FROM comments WHERE code = ? ORDER BY id DESC LIMIT 30", `w${plot}`).toArray();
       return json({ town, comments, damage: this.war.publicDamage(plot) });
     }
@@ -1621,7 +1645,14 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
     }
     if (p[0] === "war" && p[1]) {
       const who = this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0];
+      const hid = this.hiddenPlots();
+      if (hid.size) { // a hidden town: nobody reaches it, and it reaches nobody
+        const target = [body.other, body.to, body.plot, body.enemy, body.from, body.target, body.cand].map((v) => (v == null ? null : Math.round(Number(v)))).find((v) => v != null && hid.has(v));
+        if (target != null && p[1] !== "state") return json({ error: "ما لقيت المدينة" });
+        if (who && hid.has(who.plot) && ["rel", "launch", "salvo", "ally", "council", "march", "train"].includes(p[1])) return json({ error: "مدينتك موقوفة مؤقتًا من الحروب" });
+      }
       const res = this.war.handle(p[1], body, who);
+      if (hid.size && p[1] === "feed" && Array.isArray(res.items)) res.items = res.items.filter((it) => ![it.from, it.to, it.by, it.other].some((x) => hid.has(x)));
       await this.armWar(); // the next strike lands on time, even if nobody asks
       if (p[1] === "state") { // what the owner asks of this player, and whether the town is still on the map
         if (fix) res.namefix = { what: fix.what, reasons: JSON.parse(fix.reasons || "[]").map((r) => NAMEFIX_REASONS[r]).filter(Boolean), note: fix.note || "", due: fix.due, removed: !!fix.removed };
