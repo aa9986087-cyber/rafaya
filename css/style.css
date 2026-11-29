@@ -1359,3 +1359,16 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .sg-grid small { color: var(--ink-2); font-size: 12px; }
 .sg-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: #f3ead6; font-size: 13px; line-height: 1.6; }
 .wn-guide { margin-top: 6px; padding: 6px 12px; font-size: 13px; }
+
+/* the side rail, redesigned: each button a colour of its own (the town's in teal and green, al-Jouf's warm,
+   war red, sovereignty gold), its icon in a soft tinted chip, the label under it */
+.side-btn { --c: #4a3a2c; border: 1px solid rgba(120, 90, 50, .22); border-radius: 15px; background: linear-gradient(180deg, #fffaf0, #f3e6c9); box-shadow: 0 1px 0 #fff inset, 0 6px 14px -8px rgba(60, 40, 20, .55); gap: 2px; }
+.side-btn svg { box-sizing: content-box; width: min(18px, calc(var(--sz, 44px) * .38)); height: min(18px, calc(var(--sz, 44px) * .38)); padding: min(4px, calc(var(--sz, 44px) * .07)); border-radius: 9px; background: color-mix(in srgb, var(--c) 15%, transparent); stroke: var(--c); stroke-width: 1.9; }
+.side-btn svg .d { fill: color-mix(in srgb, var(--c) 30%, transparent); stroke: none; }
+.side-btn > span { color: color-mix(in srgb, var(--c) 70%, #2a221d); font-weight: 800; }
+.side-btn:active { background: linear-gradient(180deg, #f3e6c9, #ead8b2); }
+#councilBtn { --c: #1f7a68; } #budgetBtn { --c: #2a8a5e; } #findBtn { --c: #3a6c8e; } #advisorBtn { --c: #9a6a2f; } #deputyBtn { --c: #6a55a0; }
+#newsBtn { --c: #c0602a; } #chatBtn { --c: #2b78b5; } #worldBtn { --c: #3f8a3a; } #warBtn { --c: #b3261e; } #sovBtn { --c: #b07d0c; } #pauseMenuBtn { --c: #5a4632; }
+#newsBtn, #pauseMenuBtn { margin-top: 0; }
+#sovBtn { background: linear-gradient(180deg, #fff6d8, #f2dc9e); border-color: rgba(176, 125, 12, .4); }
+#warBtn.wr-hot svg { background: rgba(255, 255, 255, .2); stroke: #fff; } #warBtn.wr-hot svg .d { fill: rgba(255, 255, 255, .3); } #warBtn.wr-hot > span { color: #fff; }
