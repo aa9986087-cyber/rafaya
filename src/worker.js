@@ -27,7 +27,7 @@
 //        state · buy · rel · launch · op · repair · settings · enemy
 import { DurableObject } from "cloudflare:workers";
 import { WarServer, sqlWarDb } from "../js/warserver.js";
-import { fastWar, milTrimPlan, milValue, snapBuildings, stockTrimPlan, WEAPONS } from "../js/war.js";
+import { fastWar, milTrimPlan, milValue, relNow, snapBuildings, stockTrimPlan, WEAPONS } from "../js/war.js";
 import { B, CITY_MILESTONE, ERAS, WORLD, WELCOME, worldPlace, townNameKey, MAP_SIZE } from "../js/data.js";
 import { AWAY_CAP, dayOf, joufHours, joufDayStart, pack, unpack } from "../js/sim.js";
 import { VERSION, REQUIRED } from "../js/version.js";
@@ -621,6 +621,21 @@ export class Board extends DurableObject {
     const row = this.sql.exec("SELECT value FROM meta WHERE key = 'hidden_plots'").toArray()[0];
     try { return new Set((row ? JSON.parse(row.value) : []).map(Number)); } catch { return new Set(); }
   }
+  /** Every war, hostility, demand or offer of a town ends as it stands: no winner, nobody pays, no stage lost (the owner). */
+  endWarsOf(plot) {
+    const now = Date.now(), name = this.sql.exec("SELECT town FROM plots WHERE plot = ?", plot).toArray()[0]?.town || "مدينة";
+    for (const r0 of this.war.db.list("rel", { either: String(plot) })) {
+      const st = relNow(r0, now, this.war.cfg).state;
+      if (!["war", "warning", "hostile", "tension"].includes(st) && !r0.tribute && !r0.offer) continue;
+      const r = ["war", "warning"].includes(st) ? this.war.judge(r0, now, "agreed") : { ...r0 };
+      Object.assign(r, { state: "peace", since: now, offer: null, tribute: null });
+      if (r.chat) r.chat.open = false;
+      r.hist = [...(r.hist || []), { at: now, by: plot, kind: "peace", text: "انتهت بقرار إدارة الجوف" }].slice(-30);
+      this.war.saveRel(r.a, r.b, r);
+      const other = r.a === plot ? r.b : r.a;
+      if (["war", "warning"].includes(st)) this.war.note(other, "peace", `🕊️ انتهت حربك مع «${name}» بقرار إدارة الجوف: بدون فوز ولا خسارة، وما أحد دفع شي.`, { from: plot });
+    }
+  }
   hiddenNames(hid = this.hiddenPlots()) {
     return hid.size ? this.sql.exec(`SELECT town, owner FROM plots WHERE plot IN (${[...hid].map(Number).join(",")})`).toArray() : [];
   }
@@ -1111,7 +1126,7 @@ export class Board extends DurableObject {
     if (post && p[0] === "hide") { // «👻 أخفِ»: a town gone from everything others see, until shown again (nothing is lost)
       const plot = int(body.plot), hid = this.hiddenPlots();
       if (!one("SELECT 1 FROM plots WHERE plot = ?", plot)) return json({ error: "ما لقيت المدينة" });
-      if (body.on) hid.add(plot); else hid.delete(plot);
+      if (body.on) { hid.add(plot); this.endWarsOf(plot); } else hid.delete(plot);
       this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('hidden_plots', ?)", JSON.stringify([...hid]));
       this.live({ t: "news" });
       return json({ ok: true, hidden: [...hid] });
