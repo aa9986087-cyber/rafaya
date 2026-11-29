@@ -17,7 +17,7 @@ import {
   MOSQUES, blastArea, shieldPrice, tributeMax, casualties, economic, SPOILS, MEDALS, worthOf, ruinOf, warPrize, demotedEra, deputyBudget
 } from "./war.js";
 import { joufMixin, JOUF_ACTIONS } from "./jouf-server.js";
-import { SOV } from "./jouf.js";
+import { SOV, JOUF } from "./jouf.js";
 import { CASTLE_ON, TROOPS, TROOP_IDS, CASTLE, troopCount, troopClean, barracksCap, trainFactor, finishTraining, castleBattle } from "./castle.js";
 
 const SALVO_MAX = 6; // targets in one «دفعة»
@@ -1098,7 +1098,7 @@ export class WarServer {
       const nowT = this.now(), j = [];
       const c = this.db.get("jmeta", "cycle"); if (c) j.push(c.end);
       for (const p of this.db.list("cprop", {})) if (p.status === "open") j.push(p.end);
-      const pr = this.db.get("jmeta", "pres"); if (pr) j.push(pr.start + 2 * 24 * 3600000, pr.start + 7 * 24 * 3600000);
+      const pr = this.db.get("jmeta", "pres"); if (pr) j.push(pr.start + JOUF.runMs + JOUF.electMs, pr.start + JOUF.termMs);
       for (const at of j) if (at > nowT) all.push({ at });
     } catch { /* the war's own timers still wake it */ }
     return all.length ? Math.min(...all.map((f) => f.at)) : 0;

@@ -15,7 +15,7 @@ import {
 const jPair = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
 const jNf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 const jClean = (v, n) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
-const jDay = (now) => Math.floor(now / (24 * 3600000));
+const jDay = (now) => Math.floor(now / JOUF.dayMs);
 
 export const JOUF_ACTIONS = new Set(["ally", "jstate", "spend", "mine", "council", "councilview", "dinarlog"]);
 
@@ -390,7 +390,7 @@ export const joufMixin = {
     const info = this.townInfo(plot), b = a.state && info?.snap.list.find((x) => x.id === "dinarmine" && !(x.build > 0));
     a.mine ||= { at: now, store: 0, prog: 0 };
     if (!b) { a.mine.at = now; a.mine.prog = 0; return null; }
-    const lvl = Math.min(MINE.length - 1, b.lvl || 0), m = MINE[lvl], per = m.hours * 3600000 * (a.research?.mining ? 0.9 : 1);
+    const lvl = Math.min(MINE.length - 1, b.lvl || 0), m = MINE[lvl], per = m.hours * JOUF.hourMs * (a.research?.mining ? 0.9 : 1);
     const d = this.damage(plot).get(`${b.x}:${b.y}`), hurt = !!d && (d.flat || d.wd > 0);
     if (hurt || a.mine.store >= m.store) { a.mine.at = now; if (a.mine.store >= m.store) a.mine.prog = 0; }
     else {

@@ -21,7 +21,8 @@ export const JOUF = {
   fazaaHalf: 0.5,         // «حق الفزعة»: a state striking a smaller town that attacked its ally: half the damage
   statePrice: { money: 4000000, dinar: 10 },
   voteMs: 24 * JH, effectMs: 72 * JH, proposeFee: 2, runFee: 1,
-  termMs: 7 * 24 * JH, runMs: 24 * JH, electMs: 24 * JH
+  termMs: 7 * 24 * JH, runMs: 24 * JH, electMs: 24 * JH,
+  hourMs: JH, dayMs: 24 * JH // the mine's hour and the alliance's day (the trial makes them short)
 };
 /** What founding an alliance costs this side, by its stage (a state: 500,000 and one dinar). Paid on acceptance only. */
 export const ALLY_FEE = [10000, 10000, 25000, 60000, 150000, 350000];
