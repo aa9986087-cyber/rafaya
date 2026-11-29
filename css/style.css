@@ -1326,13 +1326,12 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .jf-back { border: 1px solid var(--line); background: #fffaf0; border-radius: 12px; padding: 6px 12px; font: inherit; font-weight: 700; white-space: nowrap; }
 .wr-head .wr-guide { margin-inline-start: auto; border: 1px solid rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .12); color: inherit; border-radius: 12px; padding: 6px 10px; font: inherit; font-size: 13px; white-space: nowrap; }
 
-/* «🪙 دينار الجوف»: a gold coin on the budget's corner (tap: the dinar, the medals, the log) */
-.money-wrap { position: relative; display: grid; min-width: 0; }
-.money-wrap > .stat { min-width: 0; }
-.dinar-pill { position: absolute; top: 5px; inset-inline-end: 6px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px 2px 6px; border-radius: 999px;
-  background: linear-gradient(180deg, #ffe9a8, #e0b04a); border: 1px solid #b8862b; color: #5a3a08; box-shadow: 0 3px 8px -4px rgba(90, 58, 8, .7), inset 0 1px 0 rgba(255, 255, 255, .6); cursor: pointer; z-index: 2; }
-.dinar-pill[hidden] { display: none; }
-.dinar-pill svg { width: 14px; height: 14px; fill: #f6d27a; stroke: #8a5d14; stroke-width: 1.6; stroke-linecap: round; }
-.dinar-pill b { font: 800 12.5px/1 var(--body); font-variant-numeric: tabular-nums; }
-.dinar-pill .dot { position: absolute; top: -3px; inset-inline-start: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); border: 1.5px solid #fff; }
-.dinar-pill:active { transform: scale(.94); }
+/* «🪙 دينار الجوف»: a small tile, a gold coin and the count (tap: the dinar, the medals, the log) */
+.stats:has(#statDinar:not([hidden])) { grid-template-columns: minmax(0, 1.25fr) 46px minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr); }
+.stat.dinar { position: relative; padding: 5px 2px; justify-items: center; align-content: center; gap: 2px; background: linear-gradient(180deg, #fff6d8, #f3dc9a); border-color: #d6ad55; }
+.stat.dinar svg { width: 24px; height: 24px; }
+.stat.dinar .c-out { fill: #e2b24a; stroke: #9a6a17; stroke-width: 1.6; }
+.stat.dinar .c-in { fill: #f7d77e; stroke: #b98425; stroke-width: 1.2; }
+.stat.dinar .c-t { font: 800 14px/1 var(--body), sans-serif; fill: #7a4f0c; }
+.stat.dinar b { font-size: 13px; color: #6b4a12; overflow: visible; text-overflow: clip; }
+.stat.dinar .dot { position: absolute; top: 3px; inset-inline-end: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
