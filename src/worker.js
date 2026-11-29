@@ -210,6 +210,7 @@ export class Board extends DurableObject {
     this.stockTrim();
     this.stockTrimHalf();
     this.rubbleRestore("rubble_restore_v1", ["الرافعية", "حي القدس"]);
+    this.thanksGift("thanks_100_v1"); // the owner, 29 Nov 2026: 10,000 riyals to every town, for passing 100 players
     this.renameAgain("rename_again_v1", "ابو سعود", "الطويل"); // the owner, 28 Nov 2026: أبو سعود (الطويل) may rename once more, quietly
     this.pushAllOnce("reopen_push_v1", "🎮 رجعت الرافعية!", "اللعبة رجعت تشتغل، ومعها تحديثات جديدة: أسلحة مدمّرة، ومنظومة الحصن، ومباني عسكرية أكثر. ادخل وشوف وش الجديد 🔥");
     this.clockBan();
@@ -556,6 +557,25 @@ export class Board extends DurableObject {
     this.sql.exec("DELETE FROM comments WHERE code = ?", `w${plot}`);
     // no line in the bulletin: the owner wants removed towns left unannounced (why stays for the caller)
     this.live({ t: "town", plot });
+  }
+  /**
+   * Once (by its meta key, the owner 29 Nov 2026): past 100 players, every town not banned gets 10,000 riyals, with the
+   * owner's thanks in the middle of its screen (the gift box), and a word in the chat and the bulletin.
+   */
+  thanksGift(key) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    const amount = 10000, title = "تخطّينا ١٠٠ لاعب في الرافعية!", sign = "ابراهيم";
+    const thanks = "شكرًا لكل واحد فيكم. وصلنا لشي ما توقعت أوصله، وهذا كله بفضلكم وبفضل كل واحد نشر الرافعية وعزم ربعه عليها. هديتي لكم ١٠٬٠٠٠ ريال لكل مدينة.";
+    const towns = this.sql.exec(`SELECT t.plot FROM plots t JOIN players p ON p.plot = t.plot AND p.name = t.owner WHERE p.banned = 0`).toArray();
+    const now = Date.now();
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, JSON.stringify({ at: now, towns: towns.length }));
+    for (const { plot } of towns) {
+      try { this.war.fine(plot, -amount, "gift", `🎉 ${title} ${thanks} — ${sign}`, "gift", { amount, text: thanks, title, sign }); } catch { /* the next town still gets it */ }
+    }
+    const text = `🎉 ${title} ${thanks} — ${sign}`;
+    this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, NULL, '', ?, ?)", DEV_NAME, text, now);
+    this.sql.exec("DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 500)");
+    this.news("thanks", text, null, null, false);
   }
   /**
    * Once (by its meta key): one player may change his name and his town's name once more (the owner's gift, told to
