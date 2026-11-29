@@ -1741,6 +1741,13 @@ export default {
       return board.fetch(request);
     }
     const response = await env.ASSETS.fetch(request);
+    // the game's own code and style: always asked again (a quick «not changed» when it is the same), so an installed
+    // app never keeps old files after a release (29 Nov 2026: some apps kept the old game after updating)
+    if (/^\/(js|css)\//.test(url.pathname) || url.pathname === "/admin" || url.pathname.endsWith(".html")) {
+      const headers = new Headers(response.headers);
+      headers.set("Cache-Control", "no-cache");
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    }
     if (url.pathname === "/" || ["/index.html", "/sw.js", "/manifest.webmanifest"].includes(url.pathname)) {
       const headers = new Headers(response.headers);
       headers.set("Cache-Control", "no-cache, must-revalidate");
