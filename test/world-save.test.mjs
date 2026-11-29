@@ -166,8 +166,10 @@ test("the 80th eligible city credits all current towns once and announces it in 
   db.exec("DROP TRIGGER fail_celebration");
 
   assert.equal((await request("claim", claim)).ok, true);
-  assert.equal(charges().length, goal);
-  assert.ok(charges().every(({ why, amount: value }) => why === "cityMilestone" && value === -amount));
+  const milestone = charges().filter(({ why }) => why === "cityMilestone"); // (the founder's own welcome gift is a bill of its own)
+  assert.equal(milestone.length, goal);
+  assert.ok(milestone.every(({ amount: value }) => value === -amount));
+  assert.ok(charges().every(({ why }) => why === "cityMilestone" || why === "gift"));
   assert.equal(sql("SELECT money FROM plots WHERE plot = 80")[0].money, amount, "the founding city gets the gift with everyone else");
   assert.equal(sql("SELECT money FROM plots WHERE plot = 100")[0].money, 5000);
   assert.equal((await request("chat")).messages.filter(hasAnnouncement).length, 1);
@@ -190,7 +192,8 @@ test("the 80th eligible city credits all current towns once and announces it in 
   sql("DELETE FROM plots WHERE plot = 80");
   assert.equal((await request("claim", { ...claim, name: "LaterMayor", plot: 81, town: "City later" })).ok, true);
   assert.equal(sql("SELECT money FROM plots WHERE plot = 81")[0].money, 0, "reaching 80 again does not give a second gift");
-  assert.equal(charges().length, goal);
+  assert.equal(charges().filter(({ why }) => why === "cityMilestone").length, goal);
+  assert.equal(charges().filter(({ why }) => why === "gift").length, 2, "the two new towns: one welcome each");
   assert.equal((await request("chat")).messages.filter(hasAnnouncement).length, 1);
   assert.equal((await request("news")).items.filter(hasAnnouncement).length, 1);
 });
@@ -295,4 +298,15 @@ test("half of the stock refund is taken back once, quietly", async (t) => {
   assert.equal(db.prepare("SELECT money FROM plots WHERE plot = 51").get().money, 700000);
   const c = board.war.db.list("charge", { k1: "51" }).find((x) => x.why.startsWith("تصحيح"));
   assert.equal(c.amount, 300000);
+});
+
+test("the welcome gift: a new town gets 10,000 once, and never again for the same player", async (t) => {
+  const { request } = worldFixture(t);
+  const first = await request("join", { name: "welcomeMayor" });
+  assert.ok((await request("claim", { ...first, plot: 31, town: "Welcome town" })).ok);
+  const st = await request("war/state", { ...first, since: 0, seq: 0 });
+  const gifts = st.charges.filter((c) => c.why === "gift");
+  assert.equal(gifts.length, 1);
+  assert.equal(gifts[0].amount, -10000);
+  assert.ok(st.notes.some((n) => n.kind === "gift" && /حيّاك الله/.test(n.title || "")));
 });

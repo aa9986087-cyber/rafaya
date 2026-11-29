@@ -152,3 +152,9 @@ export function joufMult(s) {
   if (d.sanctioned) out.trade *= 0.8;
   return out;
 }
+
+/** The welcome gift of every new town (the owner, 29 Nov 2026): once per player, from the game's owner. */
+export const WELCOME = {
+  amount: 10000, title: "حيّاك الله بالجوف! 🌴", sign: "ابراهيم",
+  text: "أهلًا فيك بعالم الجوف. هذي هدية ترحيب ١٠٬٠٠٠ ريال تبدأ فيها مدينتك. ابنِ وكبّر، وإذا احتجت شي ارجع لـ«📖 الدليل»."
+};
