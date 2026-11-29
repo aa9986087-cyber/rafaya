@@ -413,6 +413,7 @@ function pvRoute(p, body) {
     me.plot = Number(body.plot);
     pvState.plots[me.plot] = { plot: me.plot, owner: me.name, town: body.town || "هجرة", terrain: body.terrain || "plain", pop: 9, happy: 55, money: 0, era: 0, updated: Date.now(), snapshot: "" };
     pvNews("town", `🏕️ تأسست «${pvState.plots[me.plot].town}» بأرض الجوف. حيّاهم الله`, me.plot, 0);
+    if (!me.welcomed) { me.welcomed = true; pvWar.fine(me.plot, -WELCOME.amount, "gift", `🌴 ${WELCOME.title} ${WELCOME.text} — ${WELCOME.sign}`, "gift", { amount: WELCOME.amount, text: WELCOME.text, title: WELCOME.title, sign: WELCOME.sign }); } // the welcome gift, like the live one
     return { ok: true, plot: me.plot };
   }
   if (p[0] === "newname") { // the player's own name, once only (like the live one)

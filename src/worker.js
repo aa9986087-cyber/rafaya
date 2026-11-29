@@ -28,7 +28,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { WarServer, sqlWarDb } from "../js/warserver.js";
 import { fastWar, milTrimPlan, milValue, snapBuildings, stockTrimPlan, WEAPONS } from "../js/war.js";
-import { B, CITY_MILESTONE, ERAS, WORLD, worldPlace, townNameKey } from "../js/data.js";
+import { B, CITY_MILESTONE, ERAS, WORLD, WELCOME, worldPlace, townNameKey } from "../js/data.js";
 import { AWAY_CAP, dayOf, joufHours, joufDayStart } from "../js/sim.js";
 import { VERSION, REQUIRED } from "../js/version.js";
 import { pendingSaveMatches } from "../js/save-version.js";
@@ -124,6 +124,7 @@ export class Board extends DurableObject {
     try { this.sql.exec("ALTER TABLE plots ADD COLUMN pending TEXT"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE plots ADD COLUMN ledger TEXT"); } catch { /* already there */ } // the town's money moves, as its phone keeps them (the owner's statement)
     try { this.sql.exec("ALTER TABLE players ADD COLUMN banned INTEGER DEFAULT 0"); } catch { /* already there */ }
+    try { this.sql.exec("ALTER TABLE players ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ } // the welcome gift, once per player
     try { this.sql.exec("ALTER TABLE players ADD COLUMN renamed INTEGER DEFAULT 0"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE players ADD COLUMN device TEXT"); } catch { /* already there */ } // the phone's own random number, hashed: a ban keeps the phone out (no name, no number)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS banned_devices (device TEXT PRIMARY KEY, name TEXT, at INTEGER)`); // the player changed their own name (once only) // stopped by the owner
@@ -210,7 +211,8 @@ export class Board extends DurableObject {
     this.stockTrim();
     this.stockTrimHalf();
     this.rubbleRestore("rubble_restore_v1", ["الرافعية", "حي القدس"]);
-    this.thanksGift("thanks_100_v1"); // the owner, 29 Nov 2026: 10,000 riyals to every town, for passing 100 players
+    this.thanksGift("thanks_100_v1");
+    this.welcomeCatchUp("welcome_v1"); // the owner, 29 Nov 2026: a welcome for every new town, and now for those who came after the gift // the owner, 29 Nov 2026: 10,000 riyals to every town, for passing 100 players
     this.renameAgain("rename_again_v1", "ابو سعود", "الطويل"); // the owner, 28 Nov 2026: أبو سعود (الطويل) may rename once more, quietly
     this.pushAllOnce("reopen_push_v1", "🎮 رجعت الرافعية!", "اللعبة رجعت تشتغل، ومعها تحديثات جديدة: أسلحة مدمّرة، ومنظومة الحصن، ومباني عسكرية أكثر. ادخل وشوف وش الجديد 🔥");
     this.clockBan();
@@ -562,6 +564,30 @@ export class Board extends DurableObject {
    * Once (by its meta key, the owner 29 Nov 2026): past 100 players, every town not banned gets 10,000 riyals, with the
    * owner's thanks in the middle of its screen (the gift box), and a word in the chat and the bulletin.
    */
+  /** The welcome gift (js/data.js WELCOME) to one player's town: once per player, never twice (a fresh start too). */
+  welcomeGift(name, plot) {
+    const row = this.sql.exec("SELECT welcomed, banned FROM players WHERE name = ?", name).toArray()[0];
+    if (!row || row.welcomed || row.banned || plot == null) return false;
+    this.sql.exec("UPDATE players SET welcomed = 1 WHERE name = ?", name);
+    try { this.war.fine(plot, -WELCOME.amount, "gift", `🌴 ${WELCOME.title} ${WELCOME.text} — ${WELCOME.sign}`, "gift", { amount: WELCOME.amount, text: WELCOME.text, title: WELCOME.title, sign: WELCOME.sign }); } catch { return false; }
+    return true;
+  }
+  /**
+   * Once (by its meta key): the players who had the thanks gift count as welcomed; every other town with no gift yet
+   * (they came after it) gets the welcome now.
+   */
+  welcomeCatchUp(key) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(Date.now()));
+    const thanks = this.sql.exec("SELECT value FROM meta WHERE key = 'thanks_100_v1'").toArray()[0];
+    const at = thanks ? (() => { try { return JSON.parse(thanks.value).at || 0; } catch { return 0; } })() : 0;
+    if (at) { // the towns that had the 10,000 of the thanks gift (its bills, written in its minute): their owners count as welcomed
+      const got = this.sql.exec("SELECT k1, data FROM war WHERE tbl = 'charge' AND at >= ? AND at <= ?", at - 60000, at + 10 * 60000).toArray()
+        .filter((r) => { try { const c = JSON.parse(r.data); return c.why === "gift" && c.amount === -10000; } catch { return false; } }).map((r) => Number(r.k1));
+      for (const plot of got) this.sql.exec("UPDATE players SET welcomed = 1 WHERE plot = ?", plot);
+    }
+    for (const p of this.sql.exec("SELECT name, plot FROM players WHERE welcomed = 0 AND banned = 0 AND plot IS NOT NULL").toArray()) this.welcomeGift(p.name, p.plot);
+  }
   thanksGift(key) {
     if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
     const amount = 10000, title = "تخطّينا ١٠٠ لاعب في الرافعية!", sign = "ابراهيم";
@@ -1316,6 +1342,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       });
       if (celebration) this.publishCityMilestone(celebration);
       else this.live({ t: "news" });
+      this.welcomeGift(name, plot); // a new town: the welcome gift (once per player)
       return json({ ok: true, plot });
     }
     if (post && p[0] === "move") { // «انقل مدينتك»: the whole town goes to other land, with everything in it

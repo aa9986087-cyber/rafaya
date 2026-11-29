@@ -38,6 +38,11 @@ export const MIL_SLOTS = [0, 4, 6, 9, 12, 15]; // raised by the owner, 28 Nov 20
 export const milSlotsUsed = (s) => s.tiles.filter((t) => t.b && B[t.b.id]?.slot).length;
 export const milSlotsMax = (s) => MIL_SLOTS[Math.min(s.era || 0, MIL_SLOTS.length - 1)];
 
+/** The welcome gift of every new town (the owner, 29 Nov 2026): once per player, from the game's owner. */
+export const WELCOME = {
+  amount: 10000, title: "حيّاك الله بالجوف! 🌴", sign: "ابراهيم",
+  text: "أهلًا فيك بعالم الجوف. هذي هدية ترحيب ١٠٬٠٠٠ ريال تبدأ فيها مدينتك. ابنِ وكبّر، وإذا احتجت شي ارجع لـ«📖 الدليل»."
+};
 export const CITY_MILESTONE = {
   goal: 80,
   amount: 1000,
