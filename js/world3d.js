@@ -2230,7 +2230,8 @@ export class World {
     const wet = this.previewWet ?? rain;
     weather.wet.value += (wet - weather.wet.value) * (1 - Math.exp(-dt * (wet > weather.wet.value ? 0.29 : 0.043)));
     const v = this.view, far = v.zoom < 0.75; // zoomed out: the palms' sway and the little people's steps can't be seen, so they rest (phone heat), the picture stays the same
-    this.breezeStrength.value = this.quality === "low" || far ? 0 : 0.026 + weather.rain.value * 0.036;
+    { const to = this.quality === "low" || far ? 0 : 0.026 + weather.rain.value * 0.036; // fades, never snaps (a sudden stop looked like a flicker)
+      this.breezeStrength.value += (to - this.breezeStrength.value) * Math.min(1, dt * 2.5); }
     if (Math.abs(v.yaw - v.yawTarget) > 1e-3) { v.yaw += (v.yawTarget - v.yaw) * Math.min(1, dt * 8); this.updateCamera(); }
     if (this.groups && this.clock - (this.cullAt || 0) > 0.12) { this.cullAt = this.clock; this.cull(); } // what the camera sees, a few times a second
     this.setTimeOfDay(this.dayCycle || this.previewTod != null ? todT : 0.42);
@@ -2244,17 +2245,19 @@ export class World {
     }
     this.stepFollow(dt);
     this.stepSmoke(dt);
-    if (far) { this.lifeDt = (this.lifeDt || 0) + dt; if (this.clock - (this.lifeAt || 0) > 0.1) { this.lifeAt = this.clock; this.stepLife(this.lifeDt); this.lifeDt = 0; } }
-    else { this.stepLife((this.lifeDt || 0) + dt); this.lifeDt = 0; }
+    this.stepLife(dt); // every frame, near or far: stepping them less often made the town look like it stuttered (29 Nov 2026)
     this.stepEffects(dt);
     this.stepWeather(dt);
     this.stepFlood(dt);
     this.fx?.step(dt);
     this.stepLightning(dt);
-    this.sun.target.position.set(v.x, 0, v.z);
+    // the shadows' box: its size in steps and its centre on whole shadow texels, so the shadows do not swim or blink
+    // as the camera moves or zooms out (on the 100 × 100 map the box is big and every redraw showed)
+    const rRaw = Math.max(13, 9 / v.zoom * Math.max(1.6, this.aspect * 0.85)), r = Math.ceil(rRaw / 4) * 4;
+    const texel = (2 * r) / (this.sun.shadow.mapSize.x || 2048);
+    this.sun.target.position.set(Math.round(v.x / texel) * texel, 0, Math.round(v.z / texel) * texel);
     this.sun.position.add(this.sun.target.position);
     if (this.renderer.shadowMap.enabled && (this.shadowDirty || this.clock >= (this.nextShadow || 0))) {
-      const r = Math.max(13, 9 / v.zoom * Math.max(1.6, this.aspect * 0.85));
       const camera = this.sun.shadow.camera;
       if (camera.right !== r) { Object.assign(camera, { left: -r, right: r, top: r, bottom: -r }); camera.updateProjectionMatrix(); }
       this.renderer.shadowMap.needsUpdate = true;
