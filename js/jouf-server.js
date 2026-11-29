@@ -226,7 +226,7 @@ export const joufMixin = {
   },
   /**
    * «افزع لحليفك»: the ally is at war with an enemy; I enter the war against it (stage rules apply). «حق الفزعة» (the
-   * owner, 29 Nov 2026): a state may strike a smaller town that attacked its ally first, at half the damage.
+   * owner, 29 Nov 2026): an ally bigger than the attacker may strike it, if it attacked first, at half the damage.
    */
   fazaa(enemy, me, cur, now) {
     const ally = cur.other, er = this.rel(ally, enemy), v = relNow(er, now, this.cfg);
@@ -250,8 +250,12 @@ export const joufMixin = {
     const gap = eraGap(mine.snap.era || mine.era, them.snap.era || them.era, this.cfg);
     if (block && block !== gap) return { error: block };
     if (block || sBlock) {
-      const starter = this.starterOf(er);
-      if (!this.isState(me.plot) || starter !== enemy || (them.snap.era || 0) < this.cfg.minEra) return { error: block || sBlock };
+      // «حق الفزعة» (the owner, 29 Nov 2026): any ally BIGGER than the attacker (a state or not) may come in against the
+      // town that attacked its ally first, at half the damage. A smaller helper never takes on a much bigger attacker.
+      const starter = this.starterOf(er), mineE = mine.snap.era || mine.era || 0, themE = them.snap.era || them.era || 0;
+      const bigger = this.isState(me.plot) ? !this.isState(enemy) : mineE > themE;
+      if (!bigger || starter !== enemy || themE < this.cfg.minEra) return { error: block || sBlock };
+      if (sBlock && !this.isState(me.plot)) return { error: sBlock };
       half = true; // حق الفزعة
     }
     if (this.warsOf(me.plot, now) >= this.cfg.maxWars) return { error: `عندك ${jNf(this.cfg.maxWars)} حروب: هذا الحد` };

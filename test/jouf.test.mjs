@@ -81,13 +81,12 @@ test("الفزعة: the ally enters the war; «حق الفزعة» lets a state 
   const W = makeWorld(), st = W.addTown(1, "الدولة", { era: 5, mil: BASE }), ally = W.addTown(2, "الحليف", { era: 2 }), foe = W.addTown(3, "المعتدي", { era: 2, mil: BASE });
   W.war.db.put("ally", "1:2", { a: 1, b: 2, name: "حلف", color: "#2f5f9e", badge: "🤝", since: W.now(), chat: [] }, { k1: "1", k2: "2", at: W.now() });
   assert.equal(W.war.handle("rel", { req: req(), other: ally.plot, act: "war" }, foe).ok, true); // the foe attacks the ally first
-  // not a state yet: the stage rules apply (الحاضرة الكبرى and مدينة are too far apart)
-  assert.ok(W.war.handle("ally", { req: req(), act: "fazaa", enemy: foe.plot }, st).error);
-  const sa = W.war.acct(st.plot); sa.state = { flag: { c1: "#0f6b3a" }, title: "أمير", at: W.now() }; W.war.saveAcct(st.plot, sa);
+  // a bigger ally, a state or not (the owner, 29 Nov 2026): «حق الفزعة» at half the damage
   const r = W.war.handle("ally", { req: req(), act: "fazaa", enemy: foe.plot }, st);
   assert.equal(r.ok, true); assert.equal(r.half, true);
   assert.equal(W.war.strikeFactor(st.plot, foe.plot), JOUF.fazaaHalf);
   assert.equal(W.war.strikeFactor(foe.plot, st.plot), 1); // only the state's strikes are halved
+  const sa = W.war.acct(st.plot); sa.state = { flag: { c1: "#0f6b3a" }, title: "أمير", at: W.now() }; W.war.saveAcct(st.plot, sa);
   // a state never fights a smaller town by its own choice
   const d = W.addTown(4, "مدينة", { era: 2 });
   assert.ok(W.war.handle("rel", { req: req(), other: d.plot, act: "war" }, st).error);
@@ -189,4 +188,11 @@ test("الفزعة respects a truce with the enemy", () => {
   assert.equal(W.war.handle("rel", { req: req(), other: ally.plot, act: "war" }, foe).ok, true);
   W.war.saveRel(1, 3, { a: 1, b: 3, state: "truce", since: W.now(), truceEnd: W.now() + 10 * HOUR, hist: [], lastThreat: {} });
   assert.match(W.war.handle("ally", { req: req(), act: "fazaa", enemy: foe.plot }, a).error, /هدنة/);
+});
+
+test("«حق الفزعة» needs the helper bigger than the attacker, and the attacker to have started", () => {
+  const W = makeWorld(), small = W.addTown(1, "صغير", { era: 1, mil: BASE }), ally = W.addTown(2, "الحليف", { era: 4 }), foe = W.addTown(3, "المعتدي", { era: 4, mil: BASE });
+  W.war.db.put("ally", "1:2", { a: 1, b: 2, name: "حلف", color: "#2f5f9e", badge: "🤝", since: W.now(), chat: [] }, { k1: "1", k2: "2", at: W.now() });
+  assert.equal(W.war.handle("rel", { req: req(), other: ally.plot, act: "war" }, foe).ok, true);
+  assert.ok(W.war.handle("ally", { req: req(), act: "fazaa", enemy: foe.plot }, small).error); // a بلدة never takes on a حاضرة
 });
