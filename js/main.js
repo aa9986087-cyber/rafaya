@@ -25,7 +25,7 @@ import { arrBill, arrDrop, arrMovable, arrMove, arrPush, arrRemove, arrRender, a
 import { WARX, apologyBox, cityMilestonePopup, followTown, milHtml, relSheet, startTargeting, targetTap, warBack, warDamageHtml, warKey, warNews, warPoll, warRepairAt, warRubbleHtml, warClearAt, warSeen, warSheet, warTownKey, warWatch } from "./ui-war.js";
 import { F, FIX, NAME_KEEP, face, floatAt, here, nameLandmarks, renderCards, row, toast, toolsBar } from "./ui-build.js";
 import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, showNewsCount, whenSheet, wnewsPoll } from "./ui-news.js";
-import { deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
+import { googleResume, deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay } from "./ui-jouf.js";
 import { SOV, joufMult } from "./jouf.js";
@@ -1689,6 +1689,7 @@ $("statUtil").addEventListener("click", () => { sfx.tap(); utilSheet(); });
 
 for (const id of ["budgetBtn", "statMoney"]) $(id).addEventListener("click", () => { sfx.tap(); budget(); });
 bindJoufHud();
+setTimeout(googleResume, 2500); // back from Google's page on an iPhone: finish the sign-in
 $("statPop").addEventListener("click", () => { sfx.tap(); popSheet(); });
 /** The people: how many, how many homes for them, who is coming or leaving and why, work, the homes by level. */
 function popSheet() {

@@ -1575,10 +1575,27 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
   }
 }
 
+/**
+ * «الدخول بحساب قوقل» on the iPhone: Google posts the sign-in here (ux_mode "redirect"). It is checked (the double
+ * cookie Google sets, and the token itself), then handed to the game in this tab only (sessionStorage), and the game
+ * opens and finishes it (js/ui-account.js googleResume). Nothing is stored on the server here.
+ */
+async function googleBack(request) {
+  const page = (js) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>الرافعية</title><body style="background:#1d1915"><script>${js};location.replace("/")</script>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+  if (request.method !== "POST") return page("");
+  let form;
+  try { form = await request.formData(); } catch { return page(""); }
+  const credential = String(form.get("credential") || ""), token = String(form.get("g_csrf_token") || "");
+  const cookie = (request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith("g_csrf_token="))?.slice(13) || "";
+  if (!credential || !token || token !== cookie || !(await googleSub(credential))) return page(`try{sessionStorage.removeItem("rafaya-gcred")}catch(e){}`);
+  return page(`try{sessionStorage.setItem("rafaya-gcred",${JSON.stringify(credential).replace(/</g, "\\u003c")})}catch(e){}`);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/api/version") return new Response(JSON.stringify({ version: REQUIRED ?? VERSION, latest: VERSION }), { headers: { "content-type": "application/json", "cache-control": "no-store" } }); // the game checks it: an old copy must update
+    if (url.pathname === "/google-back") return googleBack(request); // the iPhone's Google sign-in comes back here
     if (url.pathname.startsWith("/api/")) {
       const board = env.BOARD.get(env.BOARD.idFromName("rafaya"));
       return board.fetch(request);
