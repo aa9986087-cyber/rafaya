@@ -1263,9 +1263,10 @@ details.ins-fold { border: 1px solid var(--line); border-radius: 14px; padding: 
 details.ins-fold > summary { cursor: pointer; font-weight: 800; padding: 8px 0; } details.ins-fold[open] { padding-bottom: 10px; }
 
 /* ---------- the state update (js/ui-jouf.js): دينار الجوف, التحالف, الدولة, المجلس ---------- */
-.stats:has(#statDinar:not([hidden])) { grid-template-columns: minmax(0, 1.4fr) minmax(0, .5fr) minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr); }
+.stats:has(#statDinar:not([hidden])) { grid-template-columns: minmax(0, 1.35fr) minmax(0, .62fr) minmax(0, 1fr) minmax(0, .72fr) minmax(0, .95fr); gap: 5px; }
 .stat.dinar { position: relative; background: linear-gradient(160deg, #fff4d6, #f3d98f); border-color: #d9b45a; }
-.stat.dinar b { font-size: 16px; color: #6b4a12; }
+.stat.dinar { padding: 5px 3px; justify-items: center; text-align: center; }
+.stat.dinar b { font-size: 15px; color: #6b4a12; overflow: visible; text-overflow: clip; }
 .stat.dinar .dot { position: absolute; top: 4px; inset-inline-start: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
 .jf-tabs button { flex: 1 1 0; }
 .jf-sub { margin-top: 2px; }

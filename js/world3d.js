@@ -2012,7 +2012,7 @@ export class World {
 
   // ---------- pointers, previews and overlays ----------
 
-  setHover(tile, ok) {
+  setHover(tile, ok, span = 1) {
     if (!this.hoverMesh) {
       const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
       this.hoverMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.35, depthWrite: false }));
@@ -2022,10 +2022,11 @@ export class World {
     this.hoverMesh.visible = !!tile;
     if (!tile) return;
     this.hoverMesh.position.copy(tileCenter(tile.x, tile.y)).setY(0.04); // above the wadi's water when it rains
+    this.hoverMesh.position.x += (span - 1) / 2; this.hoverMesh.position.z += (span - 1) / 2; this.hoverMesh.scale.set(span, 1, span); // a big building's whole footprint
     this.hoverMesh.material.color.set(ok === false ? "#ff5a4a" : "#ffffff");
   }
 
-  setGhost(tile, key, ok, ground, angle = 0) {
+  setGhost(tile, key, ok, ground, angle = 0, span = 1) {
     this.ghost.clear();
     if (!tile || !key) return;
     const geo = model(key, ground);
@@ -2035,6 +2036,7 @@ export class World {
       if (!geo[set] || set === "lights" || set === "glow") continue;
       const mesh = new THREE.Mesh(geo[set], ok ? this.mats.ghost : this.mats.ghostBad);
       mesh.position.copy(tileCenter(tile.x, tile.y));
+      if (span > 1) { mesh.position.x += (span - 1) / 2; mesh.position.z += (span - 1) / 2; mesh.scale.setScalar(span); } // as it will stand: across its span, at its size
       mesh.rotation.y = angle;
       this.ghost.add(mesh);
     }
