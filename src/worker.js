@@ -60,6 +60,9 @@ const CITIZEN3_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة �
 // the fourth round (the owner, 27 Nov 2026): once, 7,664 riyals for every town in al-Jouf
 const CITIZEN4_AMOUNT = 7664, CITIZEN4_LIMIT = 1e15;
 const CITIZEN4_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة ٧٬٦٦٤ ريال 🏃🏻";
+// the fifth round (تعديل أوضاع): 2,500 once to every town whose balance is under 3,000
+const CITIZEN5_AMOUNT = 2500, CITIZEN5_LIMIT = 3000;
+const CITIZEN5_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة ٢٬٥٠٠ ريال تعديل أوضاع 🏃🏻";
 // Maintenance switch for the world of al-Jouf: while false, every /api/world/* call answers 503
 // { error: "maintenance" } and nothing in the world tables is read or changed. Towns stay saved;
 // the solo game keeps working. Set back to true to reopen.
@@ -488,7 +491,7 @@ export class Board extends DurableObject {
       }
       this.sql.exec("UPDATE citizen_support SET paid_at = ?, recipients = ? WHERE day = ?", now, plots.length, round.day);
       this.news("citizenSupport", plots.length
-        ? (round.round === "c4" ? "💰 نزل حساب المواطن ٧٬٦٦٤ ريال لكل مدن الجوف 🏃🏻" : round.round === "c3" ? "💰 نزل حساب المواطن ٧٤٤ ريال للي رصيدهم أقل من ١٬٥٠٠ 🏃🏻" : round.round === "c2" ? "💰 نزل حساب المواطن للي رصيدهم أقل من ألف 🏃🏻" : "💰 صُرفت دفعة حساب المواطن اليوم للمدن المستحقة في عالم الجوف.")
+        ? (round.round === "c5" ? "💰 نزل حساب المواطن ٢٬٥٠٠ ريال تعديل أوضاع للي رصيدهم أقل من ٣٬٠٠٠ 🏃🏻" : round.round === "c4" ? "💰 نزل حساب المواطن ٧٬٦٦٤ ريال لكل مدن الجوف 🏃🏻" : round.round === "c3" ? "💰 نزل حساب المواطن ٧٤٤ ريال للي رصيدهم أقل من ١٬٥٠٠ 🏃🏻" : round.round === "c2" ? "💰 نزل حساب المواطن للي رصيدهم أقل من ألف 🏃🏻" : "💰 صُرفت دفعة حساب المواطن اليوم للمدن المستحقة في عالم الجوف.")
         : "💰 جرت مراجعة دفعة حساب المواطن اليوم. ما كانت فيه مدن مستحقة.", null, null, false);
       return plots;
     });
@@ -1264,6 +1267,7 @@ export class Board extends DurableObject {
       this.startCitizenSupport2(clock, now);
       this.startCitizenSupport3(now);
       this.startCitizenSupport3(now, "c4", CITIZEN4_AMOUNT, CITIZEN4_NOTE, CITIZEN4_LIMIT); // the fourth round: everyone
+      this.startCitizenSupport3(now, "c5", CITIZEN5_AMOUNT, CITIZEN5_NOTE, CITIZEN5_LIMIT); // the fifth: under 3,000
       this.publishCityMilestone(this.ctx.storage.transactionSync(() => this.celebrateCityCount(now)));
       if (this.sql.exec("SELECT 1 FROM citizen_support WHERE paid_at IS NULL AND due <= ? LIMIT 1", now).toArray().length) {
         await this.armWar();
