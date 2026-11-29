@@ -54,7 +54,7 @@ export async function sovHub() {
   $("sovDinar").addEventListener("click", () => { sfx.tap(); joufSheet("dinar"); });
 }
 export function bindJoufHud() {
-  $("sovBtn")?.addEventListener("click", () => { sfx.tap(); sovHub(); }); $("statDinar")?.addEventListener("click", () => { sfx.tap(); joufSheet("dinar"); }); }
+  $("sovBtn")?.addEventListener("click", () => { sfx.tap(); sovHub(); }); $("statDinar")?.addEventListener("click", (e) => { e.stopPropagation(); sfx.tap(); joufSheet("dinar"); }); }
 
 async function jAct(action, body, ok) {
   const r = await warApi(action, { req: warReq(), ...body });
