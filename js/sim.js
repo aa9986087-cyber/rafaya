@@ -309,11 +309,11 @@ export function cantBuild(s, x, y, id) {
   if (def.max && s.tiles.filter((t) => t.b?.id === id).length >= def.max) return `الحد ${def.max} بالمدينة`;
   if (def.slot && milSlotsUsed(s) >= milSlotsMax(s)) return `عندك ${milSlotsUsed(s)} مباني عسكرية، وهذا حد ${ERAS[s.era].name} (${milSlotsMax(s)}). كبّر مدينتك يزيد عددك`;
   if (def.monument && t.b?.id === "roundabout") return t.b.monument ? "الدوار فيه نصب من قبل" : s.money < def.cost ? "ما يكفي المال" : ""; // in the middle of a roundabout
-  if (def.span) { // a big decoration: its 2×2 must all be free and yours
+  if (def.span) { // a big building: its span × span must all be free and yours
     for (let dy = 0; dy < def.span; dy++) for (let dx = 0; dx < def.span; dx++) {
       if (!dx && !dy) continue;
       const tt = inMap(x + dx, y + dy) && s.tiles[idx(x + dx, y + dy)];
-      if (!tt || !owns(s, x + dx, y + dy) || tt.b || tt.t === "lake") return "تحتاج ٢×٢ مربعات فاضية: هذا المربع واللي يمينه وتحته";
+      if (!tt || !owns(s, x + dx, y + dy) || tt.b || tt.t === "lake") return `تحتاج ${def.span === 3 ? "٣×٣" : "٢×٢"} مربعات فاضية: هذا المربع واللي يمينه وتحته`;
     }
   }
   if (t.b && def.quarter && t.b.id === id && (t.b.n || 1) < 4) return s.money < def.cost ? "ما يكفي المال" : ""; // another in the same tile

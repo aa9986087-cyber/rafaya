@@ -3142,156 +3142,236 @@ export function modelKey(id, lvl) {
 export const COLORS = C;
 
 // ---------- the sovereign buildings of a state (js/jouf.js) ----------
-// The flag of the state being drawn (set by the world before it lays out a town): its colours go into the palace's
-// and the flag square's flags, so each state's flag gets its own model key (see sovModelKey).
+// Drawn in a unit tile and scaled by their span (js/world3d.js): the palace, the international airport and the grand
+// mosque cover 3 × 3, the rest 2 × 2. Their flags are real cloth that waves (world3d placeFlags at FLAG_POLES).
 let SOV_FLAG = null;
 export function setSovFlag(f) { SOV_FLAG = f && f.c1 ? f : null; }
-const flagId = () => (SOV_FLAG ? `${SOV_FLAG.c1}${SOV_FLAG.c2}${SOV_FLAG.pat}${SOV_FLAG.em}`.replace(/#/g, "") : "none");
-/** A flag on a pole: w × h cloth at (x, top, z), in the state's colours (a plain green one before a flag is chosen). */
-function sovFlag(b, x, z, top, w, h, f = SOV_FLAG) {
-  const c1 = f?.c1 || "#0f6b3a", c2 = f?.c2 || "#ffffff", pat = f?.pat || "plain";
-  b.cyl(.012 * (w / .3 + .4), .016 * (w / .3 + .4), top, "#c9c3b4", { x, z }, 8, "metal");
-  b.add(new THREE.SphereGeometry(.018 * (w / .3 + .4), 8, 6), C.gold, { x, z, y: top + .01 }, "metal");
-  const fx = x + w / 2 + .01, fy = top - h / 2 - .02;
-  if (pat === "stripes") {
-    b.box(w, h / 3, .008, c1, { x: fx, y: fy + h / 3, z, wind: .35 });
-    b.box(w, h / 3, .008, c2, { x: fx, y: fy, z, wind: .35 });
-    b.box(w, h / 3, .008, c1, { x: fx, y: fy - h / 3, z, wind: .35 });
-  } else if (pat === "frame") {
-    b.box(w, h, .008, c2, { x: fx, y: fy - h / 2, z, wind: .35 });
-    b.box(w * .8, h * .74, .01, c1, { x: fx, y: fy - h * .37, z, wind: .35 });
-  } else b.box(w, h, .008, c1, { x: fx, y: fy - h / 2, z, wind: .35 });
-  b.box(w * .22, h * .32, .012, pat === "stripes" ? c1 : c2, { x: fx, y: fy - h * .16, z: z + .002, wind: .35 }); // the emblem, as a small mark
+/** Where each building's flags fly, in its own unit tile: [x, top of the pole, z, width of the cloth]. */
+export const FLAG_POLES = {
+  palace: (l) => [[0, .9 + l * .04, -.06, .2]],
+  flagsq: (l) => [[0, .92 + l * .06, 0, .36], ...(l >= 1 ? [[-.36, .42, -.36, .1], [.36, .42, -.36, .1], [-.36, .42, .36, .1], [.36, .42, .36, .1]] : [])],
+  defmin: () => [[-.38, .5, .38, .12]],
+  court: () => [[.38, .48, .36, .1]]
+};
+const SOVC = { stone: "#d9ccb2", cream: "#efe6d2", sand: "#cdb48f", gold: "#d6a843", dark: "#3d4547", green: "#2f6b4f", white: "#f2efe6", navy: "#2c3e57", lawn: "#5f9a57" };
+function sovPole(b, x, z, top, r = .012) {
+  b.cyl(r * .8, r, top, "#d8d2c4", { x, z }, 8, "metal");
+  b.add(new THREE.SphereGeometry(r * 1.6, 10, 8), SOVC.gold, { x, z, y: top + r }, "metal");
 }
-const SOVC = { stone: "#d9ccb2", cream: "#efe6d2", sand: "#cdb48f", gold: "#d4a446", dark: "#3d4547", green: "#2f6b4f", glass: "#4f7f99", white: "#f2efe6", navy: "#2c3e57" };
-function sovPlinth(b, w = .94, color = SOVC.stone) { b.box(w, .04, w, color, {}, "stone"); }
-function colonnade(b, n, w, z, y, h, color = SOVC.cream) { for (let i = 0; i < n; i++) b.cyl(.022, .026, h, color, { x: -w / 2 + (i + .5) * w / n, z, y }, 10, "stone"); }
+function sovPalm(b, x, z, s = 1) {
+  b.cyl(.012 * s, .018 * s, .2 * s, "#7a5638", { x, z }, 6, "wood");
+  for (let i = 0; i < 7; i++) { const a = i * Math.PI * 2 / 7; b.box(.11 * s, .008 * s, .028 * s, i % 2 ? "#3f7a4c" : "#2f6a40", { x: x + Math.cos(a) * .05 * s, z: z + Math.sin(a) * .05 * s, y: .195 * s, ry: -a, rz: -.35, wind: .5 }); }
+}
+function sovLamp(b, x, z, h = .09) { b.cyl(.004, .005, h, "#3d3d3d", { x, z }, 6, "metal"); b.box(.014, .012, .014, "#ffe2a0", { x, z, y: h }, "lights"); }
+function sovPlaza(b, color = "#d8cdb6") { b.box(.99, .02, .99, color, {}, "stone"); }
+function columns(b, n, w, z, y, h, r = .014, color = SOVC.cream) { for (let i = 0; i < n; i++) b.cyl(r * .85, r, h, color, { x: -w / 2 + (i + .5) * w / n, z, y }, 12, "stone"); }
+function archWindows(b, n, w, x0, y, z, h, color = "#ffd98a") { for (let i = 0; i < n; i++) { const x = x0 - w / 2 + (i + .5) * w / n; b.box(w / n * .5, h, .006, "#2a2622", { x, y, z }, "glass"); b.box(w / n * .5, h * .5, .007, color, { x, y: y + h * .25, z }, "lights"); b.add(new THREE.CylinderGeometry(w / n * .25, w / n * .25, .007, 10, 1, false, 0, Math.PI), "#2a2622", { x, y: y + h, z, rx: Math.PI / 2, rz: Math.PI / 2 }, "glass"); } }
+function goldDome(b, r, x, y, z, color = SOVC.gold) {
+  b.cyl(r * 1.02, r * 1.06, r * .45, SOVC.cream, { x, y, z }, 20, "stone");
+  b.lathe([[r, 0], [r, r * .2], [r * .92, r * .55], [r * .7, r * .85], [r * .38, r * 1.05], [r * .08, r * 1.15], [0, r * 1.18]], color, { x, y: y + r * .45, z }, 24, "metal");
+  b.cyl(.004, .006, r * .5, color, { x, z, y: y + r * 1.6 }, 6, "metal");
+}
 const SOV_MAKERS = {
   palace(b, lvl = 0) {
-    sovPlinth(b, .96, "#cbbd9f");
-    b.box(.9, .03, .3, "#b9a47c", { y: .04, z: .32 }, "stone"); // the forecourt
-    b.box(.56 + lvl * .06, .34 + lvl * .05, .42, SOVC.cream, { y: .04, z: -.12 }, "plaster");
-    for (const u of [-1, 1]) b.box(.18, .26 + lvl * .03, .5, SOVC.stone, { x: u * (.34 + lvl * .03), y: .04, z: -.08 }, "stone");
-    colonnade(b, 6, .5, .1, .07, .26 + lvl * .04);
-    b.box(.6, .03, .1, SOVC.gold, { y: .33 + lvl * .04, z: .1 }, "metal");
-    b.cyl(.12, .14, .06, SOVC.cream, { y: .38 + lvl * .05, z: -.12 }, 16, "stone");
-    b.lathe([[.13, 0], [.13, .03], [.11, .09], [.07, .13], [.02, .155], [.004, .17]], SOVC.gold, { y: .44 + lvl * .05, z: -.12 }, 18, "metal");
-    for (const u of [-1, 1]) for (const z of [.08, -.3]) b.box(.05, .06, .012, C.light, { x: u * .2, y: .16, z: z + .21 * (z > 0 ? 0 : 1) }, "lights");
-    sovFlag(b, 0, -.12, .78 + lvl * .06, .2, .13);
-    if (lvl >= 2) for (const u of [-1, 1]) { b.cyl(.04, .05, .5, SOVC.stone, { x: u * .42, z: -.36 }, 10, "stone"); b.cone(.05, .08, SOVC.gold, { x: u * .42, z: -.36, y: .5 }, 8, "metal"); }
-    pot(b, -.36, .4, .9); pot(b, .36, .4, .9);
-  },
-  cbank(b, lvl = 0) {
-    sovPlinth(b);
-    b.box(.78, .08, .6, "#c4b797", { y: .04, z: -.06 }, "stone"); // the steps
-    b.box(.7, .42 + lvl * .08, .46, "#e7e0cf", { y: .12, z: -.12 }, "stone");
-    colonnade(b, 6, .62, .14, .12, .34 + lvl * .06, "#f1ebdd");
-    b.plate([[-.36, 0], [.36, 0], [0, .12]], .06, "#e7e0cf", { y: .46 + lvl * .08, z: .14 }, "stone");
-    b.box(.74, .025, .06, SOVC.gold, { y: .455 + lvl * .08, z: .14 }, "metal");
-    b.add(new THREE.CylinderGeometry(.045, .045, .012, 18), SOVC.gold, { y: .5 + lvl * .08, z: .175, rx: Math.PI / 2 }, "metal"); // the coin on the front
-    if (lvl >= 1) b.rbox(.36, .3 + lvl * .1, .3, .02, "#3e5f6d", { y: .54 + lvl * .08, z: -.2 }, "glass");
-  },
-  defmin(b, lvl = 0) {
-    sovPlinth(b, .94, "#9da08f");
-    b.rbox(.7, .36 + lvl * .1, .48, .03, "#5b6b4f", { y: .04, z: -.1 }, "paint");
-    for (let f = 0; f < 3 + lvl; f++) b.box(.66, .03, .012, "#2d3a46", { y: .1 + f * .1, z: .145 }, "glass");
-    b.cyl(.13, .13, .01, "#4a4f4c", { x: .26, z: .3, y: .04 }, 18, "paint"); // a helipad
-    b.box(.12, .012, .02, C.white, { x: .26, z: .3, y: .052 }); b.box(.02, .012, .1, C.white, { x: .26, z: .3, y: .052 });
-    b.cyl(.012, .012, .3, "#c9c9c9", { x: -.24, z: -.24, y: .4 + lvl * .1 }, 6, "metal");
-    b.dome(.08, "#e8e8e8", { x: .12, z: -.2, y: .4 + lvl * .1, rx: -.6 }, "paint");
-    sovFlag(b, -.3, .3, .5, .14, .09);
-  },
-  foreignmin(b, lvl = 0) {
-    sovPlinth(b);
-    b.rbox(.72, .3 + lvl * .07, .44, .03, SOVC.white, { y: .04, z: -.12 }, "paint");
-    glassWall(b, 0, .11, .07, .66, .2 + lvl * .05, 6);
-    b.box(.78, .03, .5, SOVC.navy, { y: .34 + lvl * .07, z: -.12 }, "paint");
-    const cols = ["#b3132b", "#0f6b3a", "#1c3f94", "#d4a017", "#111111", "#0b8a8a"];
-    for (let i = 0; i < 5 + lvl; i++) sovFlag(b, -.36 + i * (.72 / (4 + lvl)), .36, .32, .08, .05, { c1: cols[i % cols.length], c2: "#ffffff", pat: i % 2 ? "stripes" : "plain" });
+    // the grounds: a stone court, lawns, palms, lamps and a fountain on the axis
+    sovPlaza(b, "#d6c9ad");
+    for (const u of [-1, 1]) { b.box(.3, .012, .22, SOVC.lawn, { x: u * .3, y: .02, z: .33 }, "matte"); for (const z of [.25, .41]) sovPalm(b, u * .3 + u * .1, z, .9); sovPalm(b, u * .2, .4, .8); }
+    b.box(.16, .014, .4, "#c9b78f", { y: .02, z: .28 }, "stone"); // the avenue to the gate
+    b.cyl(.07, .075, .03, "#bfae8c", { z: .36, y: .02 }, 18, "stone"); b.cyl(.06, .06, .006, "#4aa3a0", { z: .36, y: .05 }, 18, "shiny"); b.cyl(.008, .012, .05, SOVC.cream, { z: .36, y: .05 }, 8, "stone");
+    for (const x of [-.09, .09]) for (const z of [.14, .3, .46]) sovLamp(b, x, z);
+    // the terrace and its wide stairs
+    b.box(.86, .06, .5, "#cbbb98", { y: .02, z: -.17 }, "stone");
+    for (let i = 0; i < 4; i++) b.box(.3 - i * .02, .015, .02, "#d2c3a2", { y: .02 + i * .015, z: .1 - i * .02 }, "stone");
+    // the wings with arcades
+    const wh = .2 + lvl * .03;
+    for (const u of [-1, 1]) {
+      b.box(.27, wh, .34, SOVC.cream, { x: u * .29, y: .08, z: -.2 }, "plaster");
+      b.box(.29, .018, .36, SOVC.gold, { x: u * .29, y: .08 + wh, z: -.2 }, "metal");
+      archWindows(b, 4, .24, u * .29, .1, -.028, .07);
+      archWindows(b, 4, .24, u * .29, .19, -.028, .05);
+      // the corner towers with gold caps
+      b.cyl(.04, .045, wh + .14, SOVC.stone, { x: u * .41, z: -.36, y: .08 }, 12, "stone");
+      b.lathe([[.045, 0], [.04, .04], [.02, .08], [0, .1]], SOVC.gold, { x: u * .41, z: -.36, y: .22 + wh }, 12, "metal");
+      b.cyl(.04, .045, wh + .1, SOVC.stone, { x: u * .41, z: -.04, y: .08 }, 12, "stone");
+      b.lathe([[.045, 0], [.04, .04], [.02, .08], [0, .1]], SOVC.gold, { x: u * .41, z: -.04, y: .18 + wh }, 12, "metal");
+    }
+    // the great hall: a portico of columns, a pediment, and the gold dome
+    const hh = .3 + lvl * .04;
+    b.box(.3, hh, .36, "#f3ead6", { y: .08, z: -.2 }, "plaster");
+    b.box(.34, .03, .12, "#e9dfc7", { y: .08, z: .01 }, "stone");
+    columns(b, 6, .3, .05, .11, hh - .03, .013, "#f7f1e4");
+    b.box(.34, .025, .1, SOVC.gold, { y: .08 + hh, z: .03 }, "metal");
+    b.plate([[-.17, 0], [.17, 0], [0, .07]], .09, "#f3ead6", { y: .105 + hh, z: .03 }, "stone");
+    b.box(.06, .03, .005, SOVC.gold, { y: .12 + hh, z: .076 }, "metal"); // the state's mark on the pediment
+    b.box(.32, .02, .38, SOVC.gold, { y: .08 + hh, z: -.2 }, "metal");
+    goldDome(b, .12 + lvl * .01, 0, .1 + hh, -.2);
+    sovPole(b, 0, -.06, .9 + lvl * .04 - .0, .01);
+    // the guard posts at the gate
+    for (const u of [-1, 1]) { b.box(.05, .09, .05, SOVC.stone, { x: u * .12, y: .02, z: .47 }, "stone"); b.cone(.04, .04, SOVC.gold, { x: u * .12, y: .11, z: .47 }, 4, "metal"); }
+    if (lvl >= 2) for (const u of [-1, 1]) { b.box(.98, .05, .015, SOVC.stone, { y: .02, z: u * .49 }, "stone"); b.box(.015, .05, .98, SOVC.stone, { x: u * .49, y: .02 }, "stone"); }
   },
   flagsq(b, lvl = 0) {
-    b.cyl(.47, .47, .02, "#d8cdb6", {}, 32, "stone");
-    b.cyl(.4, .4, .006, "#c9b48a", { y: .02 }, 32, "stone");
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; b.box(.08, .02, .02, "#8b6f4e", { x: Math.cos(a) * .34, z: Math.sin(a) * .34, y: .03, ry: -a }, "wood"); }
-    b.cyl(.06, .07, .05, SOVC.stone, { y: .02 }, 12, "stone");
-    sovFlag(b, 0, 0, .78 + lvl * .1, .3, .2);
-    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + .3; b.cyl(.006, .006, .1, "#555", { x: Math.cos(a) * .42, z: Math.sin(a) * .42, y: .02 }, 6, "metal"); b.box(.018, .018, .018, C.light, { x: Math.cos(a) * .42, z: Math.sin(a) * .42, y: .13 }, "lights"); }
-    if (lvl >= 1) for (const [x, z] of [[-.3, -.3], [.3, -.3], [-.3, .3], [.3, .3]]) sovFlag(b, x, z, .34, .1, .06);
+    sovPlaza(b, "#ddd2bb");
+    b.cyl(.44, .46, .025, "#cdbf9f", { y: .02 }, 40, "stone");
+    b.cyl(.34, .34, .006, "#b89c66", { y: .045 }, 40, "stone");
+    for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; b.box(.04, .008, .012, i % 2 ? "#e9dcc0" : "#a88b5a", { x: Math.cos(a) * .25, z: Math.sin(a) * .25, y: .05, ry: -a }, "stone"); }
+    b.cyl(.07, .09, .06, SOVC.stone, { y: .045 }, 16, "stone");
+    b.cyl(.05, .06, .03, SOVC.gold, { y: .105 }, 16, "metal");
+    sovPole(b, 0, 0, .92 + lvl * .06, .014);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; sovLamp(b, Math.cos(a) * .42, Math.sin(a) * .42, .12); }
+    for (const [x, z] of [[-.44, 0], [.44, 0], [0, -.44]]) sovPalm(b, x, z, 1);
+    if (lvl >= 1) for (const [x, z] of [[-.36, -.36], [.36, -.36], [-.36, .36], [.36, .36]]) sovPole(b, x, z, .42, .006);
+    if (lvl >= 2) for (const u of [-1, 1]) b.box(.5, .025, .04, SOVC.gold, { x: 0, y: .045, z: u * .47 }, "metal");
+  },
+  cbank(b, lvl = 0) {
+    sovPlaza(b, "#d3ccbd");
+    b.box(.8, .05, .62, "#c8bfa9", { y: .02, z: -.08 }, "stone");
+    for (let i = 0; i < 3; i++) b.box(.5, .015, .03, "#d6cdb6", { y: .02 + i * .015, z: .25 - i * .03 }, "stone");
+    const h = .34 + lvl * .06;
+    b.box(.7, h, .46, "#ece6d6", { y: .07, z: -.14 }, "stone");
+    columns(b, 8, .64, .12, .07, h - .02, .017, "#f5f0e3");
+    b.box(.74, .03, .14, "#e2d9c3", { y: .07 + h - .02, z: .1 }, "stone");
+    b.plate([[-.37, 0], [.37, 0], [0, .1]], .12, "#ece6d6", { y: .08 + h, z: .1 }, "stone");
+    b.box(.76, .02, .5, SOVC.gold, { y: .07 + h, z: -.14 }, "metal");
+    b.add(new THREE.CylinderGeometry(.05, .05, .012, 24), SOVC.gold, { y: .12 + h, z: .165, rx: Math.PI / 2 }, "metal");
+    archWindows(b, 6, .6, 0, .12, -.37, .12);
+    if (lvl >= 1) { b.rbox(.34, .26 + lvl * .12, .26, .02, "#3c6070", { y: .09 + h, z: -.2 }, "glass"); b.box(.36, .015, .28, SOVC.gold, { y: .35 + lvl * .12 + h, z: -.2 }, "metal"); }
+    for (const x of [-.36, .36]) sovLamp(b, x, .4, .1);
+  },
+  defmin(b, lvl = 0) {
+    sovPlaza(b, "#a7aa98");
+    const h = .3 + lvl * .1;
+    b.rbox(.62, h, .42, .03, "#5b6b4f", { x: -.1, y: .02, z: -.18 }, "paint");
+    for (let f = 0; f < 3 + lvl; f++) b.box(.6, .03, .008, "#22303a", { x: -.1, y: .07 + f * .085, z: .035 }, "glass");
+    b.rbox(.26, h * .7, .3, .03, "#4c5a42", { x: .3, y: .02, z: -.24 }, "paint");
+    b.cyl(.15, .15, .012, "#4a4f4c", { x: .25, z: .28, y: .02 }, 24, "paint");
+    b.box(.13, .013, .02, C.white, { x: .25, z: .28, y: .033 }); b.box(.02, .013, .13, C.white, { x: .25, z: .28, y: .033 });
+    b.cyl(.01, .012, .32, "#c9c9c9", { x: -.32, z: -.3, y: .02 + h }, 6, "metal");
+    b.dome(.08, "#e8e8e8", { x: .3, z: -.24, y: .03 + h * .7, rx: -.6 }, "paint");
+    sovPole(b, -.38, .38, .5);
+    for (const x of [-.4, -.2]) b.box(.12, .04, .06, "#6b7457", { x, y: .02, z: .3 }, "paint"); // vehicles
+  },
+  foreignmin(b, lvl = 0) {
+    sovPlaza(b, "#d9d4c8");
+    const h = .3 + lvl * .07;
+    b.rbox(.76, h, .4, .03, SOVC.white, { y: .02, z: -.18 }, "paint");
+    glassWall(b, 0, .03, .03, .7, h - .06, 8);
+    b.box(.82, .03, .46, SOVC.navy, { y: .02 + h, z: -.18 }, "paint");
+    b.rbox(.3, .14, .2, .02, "#e9e6de", { y: .05 + h, z: -.2 }, "paint");
+    const cols = ["#b3132b", "#0f6b3a", "#1c3f94", "#d4a017", "#111111", "#0b8a8a", "#5a2d82"];
+    for (let i = 0; i < 6 + lvl; i++) { const x = -.42 + i * (.84 / (5 + lvl)); b.cyl(.004, .005, .3, "#d8d2c4", { x, z: .38 }, 6, "metal"); b.box(.07, .045, .004, cols[i % cols.length], { x: x + .036, y: .26, z: .38, wind: .4 }); }
   },
   court(b, lvl = 0) {
-    sovPlinth(b, .94, "#cfc3aa");
-    b.box(.72, .06, .52, "#bfb092", { y: .04, z: -.05 }, "stone");
-    b.box(.64, .32 + lvl * .06, .38, "#ece4d3", { y: .1, z: -.1 }, "stone");
-    colonnade(b, 5, .56, .1, .1, .28 + lvl * .05, "#f4eee2");
-    b.plate([[-.33, 0], [.33, 0], [0, .1]], .05, "#ece4d3", { y: .42 + lvl * .06, z: .1 }, "stone");
-    b.cyl(.1, .1, .05, "#ece4d3", { y: .42 + lvl * .06, z: -.12 }, 14, "stone");
-    b.dome(.1, "#6f8f86", { y: .47 + lvl * .06, z: -.12 }, "shiny");
-    b.box(.004, .08, .004, SOVC.gold, { y: .49 + lvl * .06, z: .13 }, "metal"); b.box(.08, .006, .006, SOVC.gold, { y: .57 + lvl * .06, z: .13 }, "metal"); // the scales
+    sovPlaza(b, "#d4c9b2");
+    b.box(.78, .05, .56, "#c5b796", { y: .02, z: -.08 }, "stone");
+    for (let i = 0; i < 3; i++) b.box(.44, .015, .03, "#d2c4a6", { y: .02 + i * .015, z: .22 - i * .03 }, "stone");
+    const h = .3 + lvl * .06;
+    b.box(.64, h, .4, "#efe8da", { y: .07, z: -.14 }, "stone");
+    columns(b, 6, .56, .09, .07, h - .02, .016, "#f6f1e6");
+    b.plate([[-.33, 0], [.33, 0], [0, .1]], .1, "#efe8da", { y: .07 + h, z: .08 }, "stone");
+    b.cyl(.11, .12, .06, "#efe8da", { y: .07 + h, z: -.16 }, 18, "stone");
+    b.dome(.11, "#6f8f86", { y: .13 + h, z: -.16 }, "shiny");
+    b.box(.004, .1, .004, SOVC.gold, { y: .1 + h, z: .135 }, "metal"); b.box(.1, .006, .006, SOVC.gold, { y: .2 + h, z: .135 }, "metal");
+    for (const x of [-.05, .05]) b.cyl(.02, .005, .015, SOVC.gold, { x, y: .175 + h, z: .135 }, 10, "metal"); // the scales
+    sovPole(b, .38, .36, .48);
   },
   express(b, lvl = 0) {
-    sovPlinth(b, .96, "#bdb8aa");
-    b.box(.94, .05, .26, "#8d8a82", { y: .04, z: .26 }, "stone"); // the platform
-    for (const x of [-.47, .47]) b.box(.02, .02, .02, "#555", { x, y: .09, z: .32 });
-    b.box(.94, .012, .02, "#6b6b6b", { y: .09, z: .3 }, "metal"); b.box(.94, .012, .02, "#6b6b6b", { y: .09, z: .38 }, "metal");
-    b.rbox(.8, .07, .08, .03, "#f4f4f0", { y: .1, z: .34 }, "paint"); b.box(.8, .02, .085, "#1f7a56", { y: .14, z: .34 }, "paint"); b.box(.7, .025, .086, "#2d3a46", { y: .12, z: .34 }, "glass"); // the train
-    b.rbox(.86, .24 + lvl * .05, .4, .04, "#dfe4e2", { y: .04, z: -.14 }, "paint");
-    glassWall(b, 0, .07, .07, .8, .18 + lvl * .05, 8);
-    b.lathe([[.46, 0], [.4, .06], [.2, .11], [0, .12]], "#c9d4d6", { y: .28 + lvl * .05, z: -.14, sz: .5 }, 20, "metal");
+    sovPlaza(b, "#bdb8aa");
+    b.box(.98, .05, .26, "#8d8a82", { y: .02, z: .3 }, "stone");
+    for (const z of [.26, .34]) b.box(.98, .012, .012, "#6b6b6b", { y: .07, z }, "metal");
+    // the train: a long white nose and green stripe
+    b.rbox(.7, .08, .08, .035, "#f4f4f0", { x: -.08, y: .075, z: .3 }, "paint");
+    b.box(.7, .018, .082, "#1f7a56", { x: -.08, y: .12, z: .3 }, "paint");
+    b.box(.62, .025, .083, "#22303a", { x: -.1, y: .1, z: .3 }, "glass");
+    b.add(new THREE.SphereGeometry(.04, 12, 8), "#f4f4f0", { x: .27, y: .115, z: .3, sx: 2, sy: 1, sz: 1 }, "paint");
+    // the hall under a wide arched roof
+    const h = .22 + lvl * .05;
+    b.rbox(.9, h, .44, .04, "#e2e7e5", { y: .02, z: -.16 }, "paint");
+    glassWall(b, 0, .07, .03, .84, h - .05, 10);
+    b.add(new THREE.CylinderGeometry(.24, .24, .94, 24, 1, false, 0, Math.PI), "#cfd9dc", { y: .02 + h, z: -.16, rz: Math.PI / 2, sy: 1, sz: .55 }, "metal");
+    for (let i = 0; i < 9; i++) b.box(.006, .006, .44, "#9aa7ab", { x: -.44 + i * .11, y: .02 + h + .01, z: -.16 }, "metal");
+    for (const x of [-.4, 0, .4]) sovLamp(b, x, .44, .12);
   },
   intlairport(b, lvl = 0) {
-    airportTerminal(b);
-    b.cyl(.04, .05, .62 + lvl * .12, "#e0ded8", { x: -.36, z: -.34 }, 10, "paint");
-    b.cyl(.08, .07, .07, "#2d3a46", { x: -.36, z: -.34, y: .62 + lvl * .12 }, 10, "glass");
-    b.cyl(.085, .085, .015, "#e0ded8", { x: -.36, z: -.34, y: .69 + lvl * .12 }, 10, "paint");
-    b.box(.02, .02, .02, "#ff4b3a", { x: -.36, z: -.34, y: .72 + lvl * .12 }, "glow");
+    // the runway along the front, a long terminal, gates with jet bridges, the tower and a plane
+    sovPlaza(b, "#c9c6bc");
+    b.box(.98, .008, .2, "#47484a", { y: .02, z: .36 }, "paint");
+    for (let i = 0; i < 10; i++) b.box(.05, .004, .008, "#e9e6dc", { x: -.45 + i * .1, y: .029, z: .36 });
+    b.box(.98, .006, .1, "#5a5b5d", { y: .02, z: .2 }, "paint");
+    const h = .12 + lvl * .02;
+    b.rbox(.8, h, .22, .03, "#e7ebec", { y: .02, z: -.08 }, "paint");
+    glassWall(b, 0, .03, .03, .76, h - .03, 14);
+    b.add(new THREE.CylinderGeometry(.16, .16, .84, 24, 1, false, 0, Math.PI), "#d6dde0", { y: .02 + h, z: -.08, rz: Math.PI / 2, sz: .7, sy: .35 }, "metal");
+    for (let i = 0; i < 4 + lvl; i++) { const x = -.32 + i * (.64 / (3 + lvl)); b.box(.02, .025, .1, "#cfd6d8", { x, y: .05, z: .08 }, "paint"); }
+    // the plane
+    const px = .1, pz = .21;
+    b.add(new THREE.CylinderGeometry(.018, .016, .24, 12), "#f4f4f4", { x: px, y: .055, z: pz, rz: Math.PI / 2 }, "paint");
+    b.box(.07, .004, .26, "#f0f0f0", { x: px - .01, y: .05, z: pz }, "paint");
+    b.box(.03, .05, .004, "#1c5d8f", { x: px - .11, y: .07, z: pz }, "paint");
+    b.box(.03, .003, .08, "#f0f0f0", { x: px - .11, y: .06, z: pz }, "paint");
+    // the control tower
+    b.cyl(.025, .035, .4 + lvl * .06, "#e0ded8", { x: -.42, z: -.36 }, 12, "paint");
+    b.cyl(.06, .045, .05, "#2d3a46", { x: -.42, z: -.36, y: .4 + lvl * .06 }, 12, "glass");
+    b.cyl(.065, .065, .012, "#e0ded8", { x: -.42, z: -.36, y: .45 + lvl * .06 }, 12, "paint");
+    b.box(.012, .012, .012, "#ff4b3a", { x: -.42, z: -.36, y: .48 + lvl * .06 }, "glow");
+    for (const x of [-.2, 0, .2]) b.box(.08, .02, .05, "#a8b0b4", { x, y: .02, z: -.34 }, "paint"); // the car park
   },
   intel(b, lvl = 0) {
-    sovPlinth(b, .94, "#a9aca4");
-    b.rbox(.56, .26, .4, .03, "#4a575a", { y: .04, z: -.12 }, "paint");
-    for (let f = 0; f < 2; f++) b.box(.52, .025, .012, "#26415e", { y: .1 + f * .1, z: .085 }, "glass");
-    b.cyl(.03, .05, .5 + lvl * .15, "#c8cfca", { x: .26, z: .22, y: .04 }, 8, "metal");
-    for (let i = 0; i < 2 + lvl; i++) b.dome(.06, "#f0f0f0", { x: .26, z: .22 + .02, y: .25 + i * .12, rx: -1.2, ry: i * 1.4 }, "paint");
-    b.dome(.12, "#efefef", { x: -.18, z: -.12, y: .3, rx: -.5 }, "paint");
-    b.box(.02, .02, .02, "#ff4b3a", { x: .26, z: .22, y: .56 + lvl * .15 }, "glow");
+    sovPlaza(b, "#a9aca4");
+    b.rbox(.5, .26 + lvl * .05, .4, .03, "#4a575a", { x: -.16, y: .02, z: -.16 }, "paint");
+    for (let f = 0; f < 3; f++) b.box(.46, .02, .008, "#26415e", { x: -.16, y: .07 + f * .07, z: .045 }, "glass");
+    b.cyl(.025, .045, .55 + lvl * .12, "#c8cfca", { x: .28, z: .2, y: .02 }, 8, "metal");
+    for (let i = 0; i < 2 + lvl; i++) b.dome(.07, "#f0f0f0", { x: .28, z: .23, y: .28 + i * .11, rx: -1.2, ry: i * 1.6 }, "paint");
+    b.dome(.14, "#efefef", { x: -.16, z: -.16, y: .28 + lvl * .05 }, "paint");
+    b.dome(.1, "#e3e3e3", { x: .25, z: -.28, y: .02, rx: -.7 }, "paint");
+    b.box(.015, .015, .015, "#ff4b3a", { x: .28, z: .2, y: .58 + lvl * .12 }, "glow");
   },
   grandmosque(b, lvl = 0) {
-    MAKERS.bigmosque(b);
-    for (const [x, z] of [[-.42, -.42], [.42, -.42], [-.42, .32], [.42, .32]].slice(0, 2 + Math.min(2, lvl * 2))) {
-      b.cyl(.035, .042, .62 + lvl * .06, "#ece9de", { x, z }, 10, "plaster");
-      b.cyl(.05, .05, .02, "#bac1b6", { x, z, y: .46 + lvl * .04 }, 10, "stone");
-      b.cone(.04, .1, "#467a76", { x, z, y: .62 + lvl * .06 }, 10, "shiny");
-      b.box(.012, .012, .012, C.light, { x, z: z + .036, y: .5 }, "lights");
+    // a wide courtyard (sahn) with arcades, the prayer hall under a great dome, and four minarets
+    sovPlaza(b, "#e4ddd0");
+    b.box(.94, .02, .94, "#efe9dc", { y: .02 }, "stone");
+    for (const u of [-1, 1]) { b.box(.9, .09, .06, "#f3eee3", { y: .04, z: u * .43 }, "plaster"); b.box(.06, .09, .9, "#f3eee3", { x: u * .43, y: .04 }, "plaster"); }
+    archWindows(b, 10, .8, 0, .05, .403, .05);
+    b.box(.72, .2 + lvl * .02, .36, "#f4efe4", { y: .04, z: -.2 }, "plaster");
+    archWindows(b, 6, .6, 0, .08, -.018, .09);
+    goldDome(b, .16 + lvl * .01, 0, .24 + lvl * .02, -.2, "#3f8a84");
+    for (const x of [-.24, .24]) goldDome(b, .06, x, .24 + lvl * .02, -.2, "#3f8a84");
+    b.cyl(.06, .065, .01, "#5aa7a2", { y: .04, z: .14 }, 18, "shiny"); // the ablution fountain
+    for (const [x, z] of [[-.44, -.44], [.44, -.44], [-.44, .44], [.44, .44]]) {
+      b.cyl(.026, .034, .6 + lvl * .06, "#f4efe4", { x, z, y: .02 }, 12, "plaster");
+      for (const y of [.3, .48]) b.cyl(.04, .04, .015, "#c9bfa9", { x, z, y: y + lvl * .03 }, 12, "stone");
+      b.cone(.03, .09, "#3f8a84", { x, z, y: .62 + lvl * .06 }, 12, "shiny");
+      b.box(.01, .01, .01, C.light, { x, z: z + .03, y: .5 }, "lights");
     }
+    for (const [x, z] of [[-.3, .2], [.3, .2]]) sovPalm(b, x, z, 1);
   },
   research(b, lvl = 0) {
-    sovPlinth(b, .94, "#c6c9c2");
-    b.rbox(.5, .22 + lvl * .06, .36, .03, "#e9ecea", { x: -.16, y: .04, z: -.16 }, "paint");
-    glassWall(b, -.16, .03, .06, .46, .16 + lvl * .05, 5);
-    b.dome(.2 + lvl * .02, "#7fb3c4", { x: .2, z: .12, y: .04 }, "glass");
-    b.cyl(.205 + lvl * .02, .205 + lvl * .02, .03, "#d9dcd8", { x: .2, z: .12, y: .03 }, 20, "paint");
-    b.box(.03, .03, .03, "#8fe0ff", { x: .2, z: .12, y: .28 + lvl * .02 }, "glow");
+    sovPlaza(b, "#c6c9c2");
+    b.rbox(.52, .24 + lvl * .06, .38, .03, "#eef1ef", { x: -.18, y: .02, z: -.2 }, "paint");
+    glassWall(b, -.18, -.005, .03, .48, .18 + lvl * .05, 6);
+    b.dome(.22 + lvl * .02, "#7fb3c4", { x: .22, z: .14, y: .03 }, "glass");
+    b.cyl(.23 + lvl * .02, .23 + lvl * .02, .03, "#d9dcd8", { x: .22, z: .14, y: .02 }, 24, "paint");
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; b.box(.004, .2, .004, "#cfd8dc", { x: .22 + Math.cos(a) * .2, z: .14 + Math.sin(a) * .2, y: .03, rx: Math.sin(a) * .5, rz: -Math.cos(a) * .5 }, "metal"); }
+    b.box(.03, .03, .03, "#8fe0ff", { x: .22, z: .14, y: .3 + lvl * .02 }, "glow");
+    for (const [x, z] of [[-.4, .3], [-.25, .38]]) sovPalm(b, x, z, .9);
   },
   dinarmine(b, lvl = 0) {
-    b.box(.96, .03, .96, "#a68a63", {}, "stone");
-    b.box(.3, .3 + lvl * .05, .26, "#7a5a3c", { x: -.24, y: .03, z: -.22 }, "wood");
-    // the headframe over the shaft
-    for (const [x, z] of [[.08, -.1], [.32, -.1], [.08, .1], [.32, .1]]) b.box(.02, .5 + lvl * .08, .02, "#5c6366", { x, z, y: .03, rz: x < .2 ? .12 : -.12 }, "metal");
-    b.box(.28, .02, .24, "#5c6366", { x: .2, y: .5 + lvl * .08 }, "metal");
-    b.add(new THREE.TorusGeometry(.06, .01, 6, 16), "#3d4547", { x: .2, y: .55 + lvl * .08 }, "metal");
-    b.box(.2, .02, .2, "#2a2420", { x: .2, y: .035 }, "matte");
-    // the dinars: a gold heap that grows with the level, and a cart
-    for (let i = 0; i < 4 + lvl * 2; i++) b.add(new THREE.CylinderGeometry(.03, .03, .01, 12), SOVC.gold, { x: -.2 + (i % 3) * .05, z: .26 + Math.floor(i / 3) * .05, y: .04 + (i % 2) * .012 }, "metal");
-    b.add(new THREE.ConeGeometry(.1 + lvl * .02, .08 + lvl * .02, 12), "#c99a3a", { x: .22, z: .3, y: .07 }, "metal");
-    b.box(.14, .06, .08, "#6b4a2a", { x: -.3, z: .1, y: .05 }, "wood");
-    b.box(.012, .012, .012, C.light, { x: -.24, z: -.08, y: .2 }, "lights");
+    b.box(.98, .025, .98, "#a68a63", {}, "stone");
+    b.cyl(.2, .26, .04, "#8b7050", { x: .2, z: -.2 }, 16, "stone"); // the pit
+    b.cyl(.14, .14, .005, "#2a2420", { x: .2, z: -.2, y: .04 }, 16, "matte");
+    for (const [x, z] of [[.08, -.32], [.32, -.32], [.08, -.08], [.32, -.08]]) b.box(.018, .5 + lvl * .08, .018, "#5c6366", { x, z, y: .04, rz: x < .2 ? .1 : -.1 }, "metal");
+    b.box(.3, .02, .3, "#5c6366", { x: .2, y: .54 + lvl * .08, z: -.2 }, "metal");
+    b.add(new THREE.TorusGeometry(.07, .012, 6, 18), "#3d4547", { x: .2, y: .6 + lvl * .08, z: -.2 }, "metal");
+    b.box(.3, .24 + lvl * .04, .26, "#7a5a3c", { x: -.26, y: .025, z: -.22 }, "wood");
+    b.box(.32, .02, .28, "#6b4a2a", { x: -.26, y: .265 + lvl * .04, z: -.22 }, "wood");
+    // the dinars: a gold heap that grows with the level, carts on a rail
+    b.add(new THREE.ConeGeometry(.12 + lvl * .03, .1 + lvl * .03, 16), "#d0a23e", { x: .22, z: .28, y: .075 + lvl * .015 }, "metal");
+    for (let i = 0; i < 6 + lvl * 3; i++) b.add(new THREE.CylinderGeometry(.022, .022, .008, 12), SOVC.gold, { x: -.3 + (i % 4) * .05, z: .26 + Math.floor(i / 4) * .05, y: .03 + (i % 2) * .01 }, "metal");
+    b.box(.7, .006, .02, "#5c5146", { x: -.05, y: .027, z: .08 }, "metal");
+    for (const x of [-.3, 0]) b.box(.1, .05, .07, "#6b4a2a", { x, y: .03, z: .08 }, "wood");
+    sovLamp(b, -.44, .44, .14); sovLamp(b, .44, .44, .14);
   }
 };
 for (const [id, make] of Object.entries(SOV_MAKERS)) for (let lvl = 0; lvl < 4; lvl++) MAKERS[`sov_${id}${lvl}`] = (b) => make(b, lvl);
-/** The model of a sovereign building at a level (the palace and the flag square carry the state's flag). */
-export function sovModelKey(id, lvl) {
-  const base = `sov_${id}${Math.min(3, lvl || 0)}`;
-  if (id !== "palace" && id !== "flagsq") return base;
-  const key = `${base}_${flagId()}`, f = SOV_FLAG;
-  MAKERS[key] ||= (b) => { const keep = SOV_FLAG; SOV_FLAG = f; SOV_MAKERS[id](b, Math.min(3, lvl || 0)); SOV_FLAG = keep; };
-  return key;
-}
+/** The model of a sovereign building at a level. */
+export function sovModelKey(id, lvl) { return `sov_${id}${Math.min(3, lvl || 0)}`; }

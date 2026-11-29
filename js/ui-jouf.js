@@ -201,7 +201,7 @@ function j_stateTab(j) {
   const st = j.state, built = new Map(h.tiles.filter((t) => t.b && SOV[t.b.id]).map((t) => [t.b.id, t.b]));
   const sov = SOV_IDS.map((id) => {
     const d = SOV[id], b = built.get(id), lvl = b ? (b.lvl || 0) + 1 : 0, next = lvl < sovMax(id) ? sovCost(id, lvl) : null;
-    return `<div class="row"><span><b>${d.icon} ${b ? d.levels[b.lvl || 0] : d.name}${d.span ? " (٢×٢)" : ""}</b><small>${d.text}</small></span><b>${b ? (b.build > 0 ? "تحت البناء" : `م${ar(lvl)}`) : next ? `<small>${jCost(next)}</small>` : ""}</b></div>`;
+    return `<div class="row"><span><b>${d.icon} ${b ? d.levels[b.lvl || 0] : d.name}${d.span ? ` (${ar(d.span)}×${ar(d.span)})` : ""}</b><small>${d.text}</small></span><b>${b ? (b.build > 0 ? "تحت البناء" : `م${ar(lvl)}`) : next ? `<small>${jCost(next)}</small>` : ""}</b></div>`;
   }).join("");
   return `<div class="jf-card state"><div class="jf-top"><b>${flagSvg(st.flag, 42)} دولة «${jEsc(h.name || "")}»</b><small>${jEsc(st.title)} ${jEsc(me()?.name || "")}${st.motto ? ` · «${jEsc(st.motto)}»` : ""}</small></div></div>
     <h3>🏛️ المباني السيادية</h3>

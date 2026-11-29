@@ -6,7 +6,8 @@ import { buildingMaterials } from "./building-surfaces.js";
 import { tileLane, lanePosition, ISLAND_RADIUS } from "./traffic-path.js";
 import { worldWater, rainField, wetSurface } from "./world-weather.js";
 import { makeNightLighting, bakeNightLighting, addNightLighting, makeHeadlightMaterial } from "./world-lighting.js";
-import { setSovFlag, model, modelFar, modelKey, baseKey, makerSeeded, VARIANTS, SETS, FAIR_WHEEL, STREET_LAMP_HEAD, POLE_INSULATORS, POLE_WIRE_HEIGHT } from "./models.js";
+import { flagSvg } from "./jouf.js";
+import { FLAG_POLES, setSovFlag, model, modelFar, modelKey, baseKey, makerSeeded, VARIANTS, SETS, FAIR_WHEEL, STREET_LAMP_HEAD, POLE_INSULATORS, POLE_WIRE_HEIGHT } from "./models.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
@@ -854,6 +855,7 @@ export class World {
     this.smokers = [];
     this.fountains = [...(this.roadFountains || [])];
     this.siteMotion = { pivot_b: [], themepark_b: [] };
+    this.flagSpots = []; // the state's flags (a real cloth that waves, over the palace and the flag square)
     const seen = new Map(), where = new Map(), lights = [];
     this.anims ||= new Map();
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -874,6 +876,7 @@ export class World {
       if (t.b.wd >= 25) { const [tx, tz] = warTilt(t.b.wd, x, y); q.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(tx, 0, tz))); sc.set(1, warSquash(t.b.wd), 1); }
       if (t.b.span) { p.x += (t.b.span - 1) / 2; p.z += (t.b.span - 1) / 2; sc.multiplyScalar(t.b.span); } // a big decoration: across its 2×2, at twice the size
       m4.compose(p, q, sc);
+      if (!(t.b.build > 0) && FLAG_POLES[t.b.id]) for (const [fx, fy, fz, fw] of FLAG_POLES[t.b.id](t.b.lvl || 0)) this.flagSpots.push({ m: m4.clone(), at: new THREE.Vector3(fx, fy, fz), w: fw * (t.b.span || 1), wd: t.b.wd || 0 });
       sc.set(1, 1, 1);
       // Building sites, and a colour variant per house so streets do not look copied.
       let key = t.b.build > 0 ? "construction" : baseKey(modelKey(t.b.id, t.b.lvl));
@@ -952,6 +955,41 @@ export class World {
     this.fx?.syncTown(s); // war: moving parts of military buildings, damage smoke and fire
   }
 
+  /** The state's flags: one cloth each at its pole's top, in the state's colours and emblem, waving in the wind. */
+  placeFlags(flag) {
+    if (this.flagGroup) { this.scene.remove(this.flagGroup); this.flagGroup.traverse((o) => { o.geometry?.dispose(); }); }
+    this.flagGroup = new THREE.Group();
+    this.scene.add(this.flagGroup);
+    if (!this.flagSpots?.length) return;
+    const key = JSON.stringify(flag || {});
+    if (this.flagTexKey !== key) {
+      this.flagTexKey = key;
+      const cv = document.createElement("canvas"); cv.width = 240; cv.height = 160;
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const img = new Image();
+      img.onload = () => { cv.getContext("2d").drawImage(img, 0, 0, 240, 160); tex.needsUpdate = true; };
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(flagSvg(flag || {}, 240).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
+      this.flagTime ||= { value: 0 };
+      const mat = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.75 });
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.flagTime = this.flagTime;
+        sh.vertexShader = "uniform float flagTime;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+          float fk = uv.x; transformed.z += sin(uv.x * 7.0 - flagTime * 5.0) * 0.09 * fk; transformed.y += sin(uv.x * 5.0 - flagTime * 4.0) * 0.03 * fk;`);
+      };
+      this.flagMat?.dispose(); this.flagMat = mat;
+    }
+    for (const f of this.flagSpots) {
+      const h = f.w * 2 / 3, g = new THREE.PlaneGeometry(f.w, h, 12, 4);
+      g.translate(f.w / 2, -h / 2, 0);
+      const m = new THREE.Mesh(g, this.flagMat);
+      const at = f.at.clone().applyMatrix4(f.m), q = new THREE.Quaternion(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
+      f.m.decompose(pos, q, scl);
+      m.position.copy(at); m.quaternion.copy(q);
+      if (f.wd >= 85) m.rotation.z -= 0.9; // a pole hit hard: the flag hangs
+      m.castShadow = true;
+      this.flagGroup.add(m);
+    }
+  }
   sync(s, what = { tiles: true, roads: true, buildings: true }) {
     this.shadowDirty = true;
     // While a flood sweeps the wadi the old buildings must stay on screen to be carried away;
@@ -971,6 +1009,7 @@ export class World {
     if (what.buildings || what.roads) {
       const { wires } = powerNet(s), poles = polePoses(s, wires);
       this.syncBuildings(s, poles); this.syncScenery(s); this.syncWires(wires, poles);
+      this.placeFlags(s.state ? s.war?.jouf?.flag : null);
     }
     this.roads = [];
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (roadAt(s.tiles[idx(x, y)])) this.roads.push([x, y]);
@@ -2182,6 +2221,7 @@ export class World {
   frame(dt, todT) {
     this.clock += dt;
     this.breeze.value = this.clock;
+    if (this.flagTime) this.flagTime.value = this.clock; // the state's flags wave (near or far: they are few)
     const weather = this.waterWeather, rain = this.previewStorm ?? Number(!!this.raining);
     weather.time.value = this.clock;
     weather.rain.value += (rain - weather.rain.value) * (1 - Math.exp(-dt * 1.9));
