@@ -91,10 +91,25 @@ export async function googleButton(box, onToken) {
   if (inAppBrowser()) { box.innerHTML = `<p class="hint">قوقل ما يسمح بالدخول من داخل سناب وتيك توك وإنستقرام. افتح اللعبة في كروم أو سفاري وادخل بحساب قوقل من هناك.</p>`; return; }
   try {
     const g = await gsi();
-    g.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r) => r?.credential && onToken(r.credential), ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true });
+    // the iPhone and iPad (Safari, 29 Nov 2026): Google's popup page stays white and never gets back to the game.
+    // There Google opens in the same page and comes back to /google-back, which hands the sign-in to the game (googleResume).
+    if (appleTouch()) {
+      try { sessionStorage.setItem("rafaya-gwant", onToken === googleLogin ? "login" : "link"); } catch { /* private mode: the popup below */ }
+      g.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, ux_mode: "redirect", login_uri: `${location.origin}/google-back`, auto_select: false });
+    } else g.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r) => r?.credential && onToken(r.credential), ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true });
     box.innerHTML = "";
     g.accounts.id.renderButton(box, { theme: "outline", size: "large", shape: "pill", text: "continue_with", locale: "ar", width: Math.min(320, box.clientWidth || 300) });
   } catch { box.innerHTML = `<p class="hint">ما قدرنا نفتح قوقل الحين، جرّب بعد شوي.</p>`; }
+}
+const appleTouch = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+/** Back from Google's page (the iPhone's way): sign in, or link the player, with what /google-back handed over. */
+export function googleResume(tries = 0) {
+  let cred = "", want = "";
+  try { cred = sessionStorage.getItem("rafaya-gcred") || ""; want = sessionStorage.getItem("rafaya-gwant") || ""; } catch { return; }
+  if (!cred) return;
+  if (want === "link" && !me()) { if (tries < 20) setTimeout(() => googleResume(tries + 1), 2000); return; }
+  try { sessionStorage.removeItem("rafaya-gcred"); } catch { /* read once */ }
+  (want === "link" ? googleLink : googleLogin)(cred);
 }
 /** Once per player, on entering al-Jouf: a screen to link the account to Google (after any screen in front closes). */
 export async function googleOffer(tries = 0) {
