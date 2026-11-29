@@ -9,6 +9,7 @@ import { sfx } from "./sound.js";
 import { B, ERAS, GREATER_CITY_STAGE, PLOTS } from "./data.js";
 import { MEDALS } from "./war.js";
 import { medalSvg } from "./icons.js";
+import { emblemSvg } from "./jouf.js";
 import {
   DINAR, JOUF, allyFee, ALLY_COLORS, ALLY_BADGES, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMBLEMS, RULER_TITLES, flagSvg, cleanFlag,
   SOV, SOV_IDS, sovCost, sovMax, MINE, RESEARCH, COUNCIL_DECISIONS, statePlotPrice, tradeBonusOf
@@ -175,8 +176,9 @@ function j_flagForm(f, title, motto) {
   return `<div class="jf-flag" id="jfFlag">${flagSvg(JFLAG, 150)}</div>
     <h3>اللون الأول</h3><div class="jf-pick" id="fC1">${FLAG_COLORS.map((c) => `<button type="button" class="sw ${c === JFLAG.c1 ? "on" : ""}" data-v="${c}" style="background:${c}"></button>`).join("")}</div>
     <h3>اللون الثاني</h3><div class="jf-pick" id="fC2">${FLAG_COLORS.map((c) => `<button type="button" class="sw ${c === JFLAG.c2 ? "on" : ""}" data-v="${c}" style="background:${c}"></button>`).join("")}</div>
-    <h3>التشكيلة</h3><div class="jf-pick" id="fPat">${FLAG_PATTERNS.map(([k, n]) => `<button type="button" class="${k === JFLAG.pat ? "on" : ""}" data-v="${k}">${n}</button>`).join("")}</div>
-    <h3>الشعار بالنص</h3><div class="jf-pick" id="fEm">${FLAG_EMBLEMS.map(([k, n, e]) => `<button type="button" class="${k === JFLAG.em ? "on" : ""}" data-v="${k}">${e} ${n}</button>`).join("")}</div>
+    <h3>التشكيلة</h3><div class="jf-pick" id="fPat">${FLAG_PATTERNS.map(([k, n]) => `<button type="button" class="jf-em ${k === JFLAG.pat ? "on" : ""}" data-v="${k}">${flagSvg({ ...JFLAG, pat: k }, 42)}<span>${n}</span></button>`).join("")}</div>
+    <h3>الشعار بالنص</h3><div class="jf-pick" id="fEm">${FLAG_EMBLEMS.map(([k, n]) => `<button type="button" class="jf-em ${k === JFLAG.em ? "on" : ""}" data-v="${k}">${emblemSvg(k, 22)}<span>${n}</span></button>`).join("")}</div>
+    <p class="hint jf-credit">الشعارات من game-icons.net (Lorc وDelapouite، رخصة CC BY 3.0)</p>
     <h3>لقب الحاكم</h3><div class="jf-pick" id="fTitle">${RULER_TITLES.map((t) => `<button type="button" class="${t === (title || RULER_TITLES[0]) ? "on" : ""}" data-v="${t}">${t}</button>`).join("")}</div>
     <h3>شعار الدولة</h3><input type="text" id="fMotto" maxlength="60" value="${jEsc(motto || "")}" placeholder="جملة قصيرة يشوفها الزوار (اختياري)">`;
 }
@@ -184,6 +186,7 @@ function j_bindFlag(sb) {
   for (const [box, key] of [["fC1", "c1"], ["fC2", "c2"], ["fPat", "pat"], ["fEm", "em"]]) sb.querySelector(`#${box}`)?.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
     JFLAG[key] = b.dataset.v; sb.querySelector(`#${box}`).querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
     $("jfFlag").innerHTML = flagSvg(JFLAG, 150); sfx.tap();
+    sb.querySelector("#fPat")?.querySelectorAll("button").forEach((x) => { x.querySelector("svg")?.remove(); x.insertAdjacentHTML("afterbegin", flagSvg({ ...JFLAG, pat: x.dataset.v }, 42)); });
   }));
   sb.querySelector("#fTitle")?.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { sb.querySelector("#fTitle").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); sfx.tap(); }));
 }

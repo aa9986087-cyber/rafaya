@@ -3,7 +3,8 @@
 // the alliance of two towns, the stage «دولة» with its flag, the dinar mine, the sovereign buildings, the research
 // of the state, the land of the state, and «🏛️ مجلس دول الجوف». Only numbers and names here: nothing is decided
 // in the player's browser (the server keeps every dinar, alliance, vote and permit).
-// (no imports: js/data.js builds the sovereign buildings from this file)
+// (only the emblems are imported: js/data.js builds the sovereign buildings from this file)
+import { EMBLEMS } from "./jouf-emblems.js";
 
 export const DINAR = { icon: "🪙", name: "دينار الجوف" };
 const JH = 3600000;
@@ -33,34 +34,35 @@ export const ALLY_BADGES = ["🤝", "🦅", "🌴", "⚔️", "🛡️", "⭐", 
 
 // ---------- the flag of a state ----------
 export const FLAG_COLORS = ["#0f6b3a", "#ffffff", "#b3132b", "#111111", "#1c3f94", "#d4a017", "#5a2d82", "#0b8a8a", "#7a4a1d", "#e07a1f"];
-export const FLAG_PATTERNS = [["plain", "سادة"], ["stripes", "خطوط"], ["frame", "إطار"]];
-export const FLAG_EMBLEMS = [["falcon", "صقر", "🦅"], ["palm", "نخلة", "🌴"], ["swords", "سيفين", "⚔️"], ["olive", "زيتونة", "🫒"], ["castle", "قلعة", "🏰"], ["dallah", "دلة", "☕"], ["crown", "تاج", "👑"], ["star", "نجمة", "⭐"]];
+export const FLAG_PATTERNS = [["plain", "سادة"], ["stripes", "ثلاثي"], ["hoist", "شريط جانبي"], ["triangle", "مثلث"], ["halves", "نصفين"], ["diagonal", "قُطري"], ["frame", "إطار"], ["disk", "قرص"]];
+/** The emblems (js/jouf-emblems.js: game-icons.net, CC BY 3.0): [id, name]. */
+export const FLAG_EMBLEMS = EMBLEMS.map(([k, n]) => [k, n]);
+const EMBLEM_OLD = { olive: "laurel", dallah: "falcon", star: "sun" }; // flags made before the new emblems (29 Nov 2026)
 export const RULER_TITLES = ["أمير", "ملك", "سلطان", "حاكم", "زعيم", "رئيس"];
 export const cleanFlag = (f = {}) => ({
   c1: FLAG_COLORS.includes(f.c1) ? f.c1 : FLAG_COLORS[0],
   c2: FLAG_COLORS.includes(f.c2) ? f.c2 : FLAG_COLORS[1],
   pat: FLAG_PATTERNS.some(([k]) => k === f.pat) ? f.pat : "plain",
-  em: FLAG_EMBLEMS.some(([k]) => k === f.em) ? f.em : "falcon"
+  em: EMBLEMS.some(([k]) => k === f.em) ? f.em : EMBLEM_OLD[f.em] || "falcon"
 });
-/** The emblems as small drawings (SVG paths in a 0…24 box), so the flag is the same everywhere. */
-const EMBLEM_SVG = {
-  falcon: '<path d="M3 13c3-1 5-4 9-4 2-3 5-4 8-3-2 1-3 2-3 4 2 0 3 1 4 2-3 0-5 1-6 3l-2 5-2-4c-3 0-6-1-8-3z"/>',
-  palm: '<path d="M11 22h2l-.5-10c2-3 5-4 8-3-2-2-5-2-7 0 1-3 0-5-2-6 1 2 0 4-1 6-1-2-3-3-6-2 2 1 3 2 4 3-3 0-5 2-6 4 3-2 5-2 7-2z"/>',
-  swords: '<path d="M4 3l10 12-1.5 1.5L2.5 4.5zM20 3L10 15l1.5 1.5L21.5 4.5zM6 17l2 2-3 3-2-2zM18 17l-2 2 3 3 2-2z"/>',
-  olive: '<path d="M12 21c0-6 1-11 5-15M12 13c-3 0-5-2-5-4 3 0 5 2 5 4zm1-4c0-3 2-4 4-4 0 2-2 4-4 4zm-1 8c-3 0-5-1-6-3 3-1 5 1 6 3zm1-1c2-2 4-2 6-1-1 2-4 2-6 1z"/>',
-  castle: '<path d="M3 21V9h3v2h2V9h3v2h2V9h3v2h2V9h3v12h-7v-5h-4v5z"/>',
-  dallah: '<path d="M9 4h4l-1 2c3 1 5 4 5 8 2-2 3-4 5-4-2 2-3 5-5 8l1 3H6l1-3c-2-2-2-6 0-9 0-2 1-3 3-3z"/>',
-  crown: '<path d="M3 18L2 7l5 4 5-7 5 7 5-4-1 11zM3 19h18v2H3z"/>',
-  star: '<path d="M12 2l3 7 7 .5-5.5 4.5 2 7L12 17l-6.5 4 2-7L2 9.5 9 9z"/>'
-};
-/** A flag as an SVG string (w × h pixels, 3:2). */
+const emblemPath = (k) => (EMBLEMS.find(([x]) => x === k) || EMBLEMS[0])[2];
+/** One emblem, size × size, centred at (cx, cy) in the flag's 36 × 24 box. */
+const emblemAt = (k, cx, cy, size, ink) => `<g transform="translate(${cx - size / 2} ${cy - size / 2}) scale(${size / 512})" fill="${ink}"><path d="${emblemPath(k)}"/></g>`;
+/** An emblem alone, as a small picture (the flag designer's buttons). */
+export const emblemSvg = (k, px = 18, ink = "currentColor") => `<svg viewBox="0 0 512 512" width="${px}" height="${px}" aria-hidden="true"><path fill="${ink}" d="${emblemPath(k)}"/></svg>`;
+/** A flag as an SVG string (w × h pixels, 3:2): its layout in the two colours, and the emblem. */
 export function flagSvg(f0, w = 30) {
-  const f = cleanFlag(f0 || {}), h = Math.round(w * 2 / 3);
-  const body = f.pat === "stripes" ? `<rect width="36" height="24" fill="${f.c1}"/><rect y="8" width="36" height="8" fill="${f.c2}"/>`
-    : f.pat === "frame" ? `<rect width="36" height="24" fill="${f.c2}"/><rect x="3" y="3" width="30" height="18" fill="${f.c1}"/>`
-    : `<rect width="36" height="24" fill="${f.c1}"/>`;
-  const ink = f.pat === "stripes" ? f.c1 : f.c2;
-  return `<svg class="flag" viewBox="0 0 36 24" width="${w}" height="${h}" aria-hidden="true">${body}<g transform="translate(11 5) scale(.58)" fill="${ink}" stroke="${f.pat === "stripes" ? f.c2 : f.c1}" stroke-width=".6">${EMBLEM_SVG[f.em]}</g><rect width="36" height="24" fill="none" stroke="rgba(0,0,0,.25)"/></svg>`;
+  const f = cleanFlag(f0 || {}), h = Math.round(w * 2 / 3), { c1, c2 } = f;
+  const R = (x, y, ww, hh, c) => `<rect x="${x}" y="${y}" width="${ww}" height="${hh}" fill="${c}"/>`;
+  let body = R(0, 0, 36, 24, c1), em = emblemAt(f.em, 18, 12, 15, c2);
+  if (f.pat === "stripes") { body += R(0, 6, 36, 12, c2); em = emblemAt(f.em, 18, 12, 10.5, c1); }
+  else if (f.pat === "hoist") { body += R(0, 0, 10, 24, c2); em = emblemAt(f.em, 23, 12, 14, c2); }
+  else if (f.pat === "triangle") { body += `<path d="M0 0L15 12L0 24Z" fill="${c2}"/>`; em = emblemAt(f.em, 24, 12, 13, c2); }
+  else if (f.pat === "halves") { body += R(0, 12, 36, 12, c2) + `<circle cx="18" cy="12" r="8.2" fill="${c1}" stroke="${c2}" stroke-width="1"/>`; em = emblemAt(f.em, 18, 12, 11, c2); }
+  else if (f.pat === "diagonal") { body += `<path d="M36 0L36 24L0 24Z" fill="${c2}"/><circle cx="18" cy="12" r="8.2" fill="${c1}" stroke="${c2}" stroke-width="1"/>`; em = emblemAt(f.em, 18, 12, 11, c2); }
+  else if (f.pat === "frame") { body = R(0, 0, 36, 24, c2) + R(2.5, 2.5, 31, 19, c1); em = emblemAt(f.em, 18, 12, 13, c2); }
+  else if (f.pat === "disk") { body += `<circle cx="18" cy="12" r="8.6" fill="${c2}"/>`; em = emblemAt(f.em, 18, 12, 11.5, c1); }
+  return `<svg class="flag" viewBox="0 0 36 24" width="${w}" height="${h}" aria-hidden="true">${body}${em}<rect width="36" height="24" fill="none" stroke="rgba(0,0,0,.25)"/></svg>`;
 }
 
 // ---------- the sovereign buildings (one each, three levels; the mine four) ----------
