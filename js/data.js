@@ -1,19 +1,22 @@
 // Everything the town can build, research and become. Numbers are per in-game day.
 
-export const MAP_SIZE = 72;
+export const MAP_SIZE = 100; // 72 until 29 Nov 2026: every town moved 14 tiles in, to the middle (sim.js unpack, worker migrateMap)
 /**
  * The town owns the middle (OWN_START … MAP_SIZE − OWN_START, 36 × 36); around it three rings of land
  * are bought in plots, each ring in four sides: the near land (RINGS[0] … OWN_START), the far land,
  * and the edges. A plot further out needs the one inside it on the same side first.
  */
-export const OWN_START = 18;
-export const RINGS = [12, 6, 0];
+export const OWN_START = 32;
+/** The rings of land, from the inside out (each the distance of its outer edge from the map's edge). The last two
+ * (added with the 100 × 100 map, 29 Nov 2026) are for the state stage only. */
+export const RINGS = [26, 20, 14, 7, 0];
+export const STATE_RINGS = 3; // rings from this index on are «نطاق الدولة» and «حدود الدولة»
 // Each side of each ring is split in two halves (a: the west or north half, b: the east or south half),
 // so a plot id is side + ring + half: "na" (near north, west half), "e2b" (far east, south half)…
 const SIDES = [["n", ["الشمال الغربي", "الشمال الشرقي"]], ["e", ["الشرق الشمالي", "الشرق الجنوبي"]], ["s", ["الجنوب الغربي", "الجنوب الشرقي"]], ["w", ["الغرب الشمالي", "الغرب الجنوبي"]]];
-const RING_NAMES = [(n) => `أرض ${n} القريبة`, (n) => `أرض ${n} البعيدة`, (n) => `أطراف ${n}`];
+const RING_NAMES = [(n) => `أرض ${n} القريبة`, (n) => `أرض ${n} البعيدة`, (n) => `أطراف ${n}`, (n) => `نطاق الدولة ${n}`, (n) => `حدود الدولة ${n}`];
 export const PLOTS = RING_NAMES.flatMap((name, k) => SIDES.flatMap(([side, halves]) => ["a", "b"].map((h, j) => ({
-  id: `${side}${k ? k + 1 : ""}${h}`, name: name(halves[j]), ...(k ? { needs: `${side}${k > 1 ? k : ""}${h}` } : {})
+  id: `${side}${k ? k + 1 : ""}${h}`, name: name(halves[j]), ...(k ? { needs: `${side}${k > 1 ? k : ""}${h}` } : {}), ...(k >= STATE_RINGS ? { state: true } : {})
 }))));
 /** Each plot costs more than the last one bought. */
 export const PLOT_PRICES = [3000, 4500, 6000, 7500, 9000, 11000, 13000, 15000, 18000, 21000, 24000, 28000, 32000, 36000, 41000, 46000, 52000, 58000, 65000, 72000, 80000, 90000, 100000, 115000];

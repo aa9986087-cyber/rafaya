@@ -77,17 +77,19 @@ test("saving keeps the whole town, and the town carries on while away (up to six
 
 test("land around the town is bought plot by plot, each dearer than the last", () => {
   const s = newGame(9);
-  const nx = 30, ny = 15; // a tile on the near northern ring
+  const nx = 44, ny = 29; // a tile on the near northern ring (the 100 × 100 map: the old land moved 14 in)
   assert.equal(plotAt(nx, ny), "na");
-  assert.equal(plotAt(50, ny), "nb", "the other half of the north");
-  assert.equal(plotAt(0, 0), "n3a", "the far corner is the edges");
-  assert.equal(plotAt(30, 8), "n2a");
+  assert.equal(plotAt(64, ny), "nb", "the other half of the north");
+  assert.equal(plotAt(14, 14), "n3a", "the old corner is the edges");
+  assert.equal(plotAt(44, 22), "n2a");
+  assert.equal(plotAt(0, 0), "n5a", "the new outer rings are the state's");
+  s.owned = { ...s.owned, n3a: true }; assert.match(buyPlot(s, "n4a"), /للدولة/); delete s.owned.n3a;
   assert.match(cantBuild(s, nx, ny, "house"), /مو لك/);
   s.money = 100000;
   assert.equal(buyPlot(s, "na"), "");
   assert.equal(s.money, 100000 - 3000);
   assert.ok(owns(s, nx, ny));
-  assert.ok(!owns(s, 50, ny), "the other half is still for sale");
+  assert.ok(!owns(s, 64, ny), "the other half is still for sale");
   assert.equal(buyPlot(s, "eb"), "");
   assert.equal(s.money, 100000 - 3000 - 4500);
   assert.match(buyPlot(s, "na"), /من قبل/);
@@ -95,7 +97,8 @@ test("land around the town is bought plot by plot, each dearer than the last", (
   assert.equal(buyPlot(s, "n2a"), "");
   assert.match(buyPlot(s, "e3b"), /أول/);
   s.money = 1e6; assert.equal(buyPlot(s, "n3a"), "");
-  assert.ok(owns(s, 0, 0));
+  assert.ok(owns(s, 14, 14));
+  assert.ok(!owns(s, 0, 0), "the state's rings stay closed");
   // a save with a whole old plot owns both halves
   const old = JSON.parse(pack(newGame(9))); old.owned = { n: true };
   const back = unpack(JSON.stringify(old));
@@ -248,7 +251,7 @@ test("bank: a loan pays out, costs every hour, and can be paid off early", async
   assert.equal(loanBlocker(s, "small"), "تحتاج تبني بنك");
   s.money = 100000;
   let done = false;
-  for (let y = 10; y < 30 && !done; y++) for (let x = 10; x < 30 && !done; x++) if (!build(s, x, y, "bank")) done = true;
+  for (let y = 34; y < 54 && !done; y++) for (let x = 34; x < 54 && !done; x++) if (!build(s, x, y, "bank")) done = true;
   assert.ok(done, "bank built");
   assert.ok(Bd.bank.fullCost > Bd.bank.cost, "trade gets the state discount");
   const before = s.money;
@@ -528,7 +531,7 @@ test("vault (al-Jouf): income stops at the cap, vaults raise it, money above it 
   assert.equal(moneyCap(s), BASE_VAULT[s.era]);
   // a vault next to the town
   let at = null;
-  for (let i = 0; i < s.tiles.length && !at; i++) if (!s.tiles[i].b && s.tiles[i].t === "sand" && owns(s, i % 72, Math.floor(i / 72))) at = i;
+  for (let i = 0; i < s.tiles.length && !at; i++) if (!s.tiles[i].b && s.tiles[i].t === "sand" && owns(s, i % 100, Math.floor(i / 100))) at = i;
   s.tiles[at].b = { id: "vault", lvl: 0, res: 0, cond: 100 };
   assert.equal(moneyCap(s), BASE_VAULT[s.era] + VAULT[0].cap);
   // income stops at the cap
@@ -543,7 +546,7 @@ test("vault (al-Jouf): income stops at the cap, vaults raise it, money above it 
   s.era = 1; s.money = 100000;
   const b = s.tiles[at].b;
   assert.equal(upgradeCost(b), VAULT[1].up);
-  assert.equal(upgradeAt(s, at % 72, Math.floor(at / 72)), "");
+  assert.equal(upgradeAt(s, at % 100, Math.floor(at / 100)), "");
   assert.equal(b.lvl, 1); assert.equal(levelName(b), VAULT[1].name);
   assert.equal(moneyCap(s), BASE_VAULT[1] + VAULT[1].cap);
 });

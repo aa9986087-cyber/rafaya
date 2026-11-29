@@ -33,7 +33,7 @@ export function plotAt(x, y) {
   return "";
 }
 export const owns = (s, x, y) => { const p = plotAt(x, y); return !p || !!s.owned?.[p]; };
-export const plotPrice = (s) => PLOT_PRICES[Math.min(PLOT_PRICES.length - 1, PLOTS.filter((p) => s.owned?.[p.id]).length)];
+export const plotPrice = (s) => PLOT_PRICES[Math.min(PLOT_PRICES.length - 1, PLOTS.filter((p) => !p.state && s.owned?.[p.id]).length)];
 /** Keep a bounded receipt history alongside the town save. */
 function recordMoney(s, amount, kind, detail = "", operating) {
   if (!Number.isFinite(amount) || (!amount && !operating)) return;
@@ -56,6 +56,7 @@ export function changeMoney(s, amount, kind, detail) {
 export function buyPlot(s, id) {
   if (!PLOTS.some((p) => p.id === id)) return "ما فيه أرض كذا";
   if (s.owned[id]) return "الأرض لك من قبل";
+  if (PLOTS.find((p) => p.id === id).state && !s.state) return "هالأرض للدولة بس: تنفتح لما تصير مدينتك دولة";
   const need = PLOTS.find((p) => p.id === id).needs;
   if (need && !s.owned[need]) return `اشترِ «${PLOTS.find((p) => p.id === need).name}» أول`;
   const price = plotPrice(s);

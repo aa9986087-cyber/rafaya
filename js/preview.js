@@ -2,8 +2,8 @@
 // page, so the owner can try «صراع الجوف» from one file before anything goes live. It answers the
 // game's /api/world/* calls itself, with the same war server (js/warserver.js) the live site runs,
 // shorter waits, and three rival towns played by simple bots. Nothing here is ever sent anywhere.
-const PV_KEY = "rafaya-visual-preview-v5"; // v5: the trial opens in الحاضرة الكبرى
-globalThis.RAFAYA_PREVIEW_STORAGE = "rafaya-visual-preview-v5:";
+const PV_KEY = "rafaya-visual-preview-v6"; // v6: the 100 × 100 map (v5: the trial opens in الحاضرة الكبرى)
+globalThis.RAFAYA_PREVIEW_STORAGE = "rafaya-visual-preview-v6:";
 const PV_CFG = { ...fastWar(20), marchMs: 60000, troopTime: 0.1, castleShield: 4 * 60000 }; // the trial: a one-minute march to the castle, quick training
 Object.assign(WAR, PV_CFG); // the game shows the same short waits the trial server uses
 const pvLoad = () => { try { return JSON.parse(localStorage.getItem(PV_KEY) || "null"); } catch { return null; } };

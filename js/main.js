@@ -865,7 +865,7 @@ export async function visitTown(code, opts = {}) {
   let town;
   try { town = unpack(data.town.snapshot); } catch { toast("حفظ المدينة خربان", "bad"); return; }
   // war damage is the server's, never the town's own save
-  warDamageOnto(town, data.damage);
+  warDamageOnto(town, data.damage, data.town.snapshot);
   if (visiting) leaveVisit(); // from one visit straight to another: home stays your own town
   save();
   visiting = { code, world: true, info: data.town, comments: data.comments, home: S, cam: S.cam };
@@ -882,9 +882,12 @@ export async function visitTown(code, opts = {}) {
   if (!opts.target && !opts.scene) toast(`أهلًا بك في ${data.town.name}`, "goal");
 }
 /** War damage onto a visited town (the server's, never the town's own save): rubble flat, cleared spots empty. */
-function warDamageOnto(town, rows) {
+function warDamageOnto(town, rows, snapshot = "") {
+  // a town the server still keeps on the old, smaller map: its spots move with it into the middle of ours
+  let off = 0; try { const n = Math.round(Math.sqrt(JSON.parse(snapshot || "{}").tiles?.length || N)); off = n < N ? (N - n) / 2 : 0; } catch { off = 0; }
   for (const t of town.tiles) if (t.b) { delete t.b.wd; delete t.b.flat; }
-  for (const r of rows || []) {
+  for (const r0 of rows || []) {
+    const r = off ? { ...r0, x: r0.x + off, y: r0.y + off } : r0;
     const t = town.tiles[idx(r.x, r.y)];
     if (!t?.b || t.b.id !== r.bid) continue;
     if (r.gone) { if (!(t.b.build > 0)) raze(town, r.x, r.y); continue; }
@@ -898,7 +901,7 @@ export async function refreshVisit() {
   let data, town;
   try { data = await api(`/world/town/${visit.code}`); town = unpack(data.town.snapshot); } catch { return; }
   if (visiting !== visit) return;
-  warDamageOnto(town, data.damage);
+  warDamageOnto(town, data.damage, data.town.snapshot);
   S = town; A = analyze(S);
   world.sync(S, { tiles: true, roads: true, buildings: true });
   refresh();
@@ -1382,15 +1385,17 @@ export function warApply(st) {
   }
   if (home === S && paid > 0) idleClamp(); // asleep: a war bill is paid from the income kept aside first (a refund is not)
   let changed = false;
-  const rows = new Map((st.damage || []).map((r) => [`${r.x}:${r.y}`, r]));
-  home.tiles.forEach((t, i) => {
+  // the server's copy of the town on another map (a few minutes around the 100 × 100 update): its spots are not ours yet
+  const sameMap = st.size === N;
+  const rows = new Map((sameMap ? st.damage || [] : []).map((r) => [`${r.x}:${r.y}`, r]));
+  if (sameMap) home.tiles.forEach((t, i) => {
     if (!t.b) return;
     const r = rows.get(`${i % N}:${Math.floor(i / N)}`), mine = r && r.bid === t.b.id, wd = mine ? Math.round(r.wd * 10) / 10 : 0;
     if ((t.b.wd || 0) !== wd) { if (wd) t.b.wd = wd; else delete t.b.wd; changed = true; }
     if (!WARX.scene && !!t.b.flat !== !!(mine && r.flat)) { if (mine && r.flat) t.b.flat = true; else delete t.b.flat; changed = true; }
   });
   // rubble cleared (paid on the server): the land is empty, ready to build on
-  for (const r of st.cleared || []) { const t = home.tiles[idx(r.x, r.y)]; if (t?.b?.id === r.bid && !(t.b.build > 0)) { raze(home, r.x, r.y); changed = true; } }
+  for (const r of sameMap ? st.cleared || [] : []) { const t = home.tiles[idx(r.x, r.y)]; if (t?.b?.id === r.bid && !(t.b.build > 0)) { raze(home, r.x, r.y); changed = true; } }
   // the dead and the injured of every strike that landed on us leave the town (each strike once): fewer people,
   // and a town in mourning (the people come back as it grows again; the grief fades over the hours)
   home.war.toll ||= [];
@@ -1428,8 +1433,8 @@ export function warApply(st) {
   }
   if (lost && !WARX.scene) toast(`⚰️ فقدت المدينة ${ar(lost)} من أهلها في القصف. الله يرحمهم`, "bad");
   if (world.fx && !visiting) {
-    world.fx.repairs = new Map((st.damage || []).filter((r) => r.rep).map((r) => [`${r.x}:${r.y}`, { start: r.rep.start, end: r.rep.end }]));
-    world.fx.clearing = new Map((st.damage || []).filter((r) => r.flat && r.clr).map((r) => [`${r.x}:${r.y}`, { start: r.clr.start, end: r.clr.end }]));
+    world.fx.repairs = new Map((sameMap ? st.damage || [] : []).filter((r) => r.rep).map((r) => [`${r.x}:${r.y}`, { start: r.rep.start, end: r.rep.end }]));
+    world.fx.clearing = new Map((sameMap ? st.damage || [] : []).filter((r) => r.flat && r.clr).map((r) => [`${r.x}:${r.y}`, { start: r.clr.start, end: r.clr.end }]));
     const ds = kindSum(st.arsenal, "drone"), ms = kindSum(st.arsenal, "missile");
     if (ds !== world.fx.droneStock || ms !== world.fx.missileStock) { world.fx.droneStock = ds; world.fx.missileStock = ms; changed = true; } // what stands on the pads
   }

@@ -37,18 +37,18 @@ const atWar = (W, a, b) => {
 
 test("military buildings: world only, need the command centre, wear war damage separately", () => {
   const solo = newGame(1); solo.era = 2; solo.money = 1e6;
-  assert.match(cantBuild(solo, 20, 20, "milhq"), /عالم الجوف/);
+  assert.match(cantBuild(solo, 34, 34, "milhq"), /عالم الجوف/);
   const s = newGame(2, { site: "world" }); s.world = { plot: 1 }; s.era = 2; s.money = 1e6;
-  assert.match(cantBuild(s, 22, 22, "radar"), /مركز القيادة/);
-  assert.equal(build(s, 20, 20, "milhq"), "");
-  assert.equal(cantBuild(s, 22, 22, "radar"), "");
+  assert.match(cantBuild(s, 36, 36, "radar"), /مركز القيادة/);
+  assert.equal(build(s, 34, 34, "milhq"), "");
+  assert.equal(cantBuild(s, 36, 36, "radar"), "");
   // war damage is its own field, kept in the save, and slows the building down
-  const t = s.tiles[idx(20, 20)];
+  const t = s.tiles[idx(34, 34)];
   t.b.wd = 50;
   const back = unpack(pack(s));
-  assert.equal(back.tiles[idx(20, 20)].b.wd, 50);
-  assert.equal(back.tiles[idx(20, 20)].b.cond, 100);
-  assert.ok(condFactor(back.tiles[idx(20, 20)].b) < 0.7);
+  assert.equal(back.tiles[idx(34, 34)].b.wd, 50);
+  assert.equal(back.tiles[idx(34, 34)].b.cond, 100);
+  assert.ok(condFactor(back.tiles[idx(34, 34)].b) < 0.7);
   assert.equal(warFactor(90), 0);
   // levels of military buildings survive a save
   s.tiles[idx(24, 24)].b = { id: "missilepad", lvl: 2, res: 0, cond: 100 };
@@ -362,7 +362,7 @@ test("near size only: two stages apart, neither starts a war; a war already goin
   // now the big one can strike back
   const a = W.war.acct(big.plot); a.arsenal.drone = 3; W.war.saveAcct(big.plot, a);
   const t = W.towns.get(small.plot).s.tiles.findIndex((x) => x.b?.id === "dronebase");
-  const r = W.war.handle("launch", { op: "r1", to: small.plot, x: t % 72, y: Math.floor(t / 72), load: { drone: 1 } }, big);
+  const r = W.war.handle("launch", { op: "r1", to: small.plot, x: t % 100, y: Math.floor(t / 100), load: { drone: 1 } }, big);
   assert.equal(r.error, undefined, r.error);
 });
 
@@ -805,4 +805,33 @@ test("a building under repair is protected: no strike chosen on it, and a blast 
   assert.equal(fire(3, 41, 40).ok, true); // next door: the blast reaches 40:40, which is under repair
   const after = W.war.handle("state", {}, b).damage.find((d) => d.x === 40 && d.y === 40);
   assert.ok(after.rep && after.wd <= before, `left alone: ${before} → ${after.wd}`);
+});
+
+test("the 100 × 100 map: an old 72 × 72 town is laid out 14 tiles in, and its war moves with it", () => {
+  // the save: a building at (20, 20) on the old map stands at (34, 34) on the new one, nothing lost
+  const s = newGame(5, { site: "world" }); s.world = { plot: 3 };
+  const N = Math.round(Math.sqrt(s.tiles.length));
+  assert.equal(N, 100);
+  const o = JSON.parse(pack(s)), old = [];
+  for (let y = 0; y < 72; y++) for (let x = 0; x < 72; x++) old.push(o.tiles[(y + 14) * N + x + 14]);
+  old[20 * 72 + 20] = ":milhq:1:0:0:100";
+  const back = unpack(JSON.stringify({ ...o, tiles: old }));
+  assert.equal(back.tiles.length, 10000);
+  assert.equal(back.tiles[idx(34, 34)].b?.id, "milhq");
+  assert.equal(back.tiles[idx(34, 34)].b.lvl, 1);
+  // the server: damage, hits, the strikes on it and its launchers' reloads move 14 too
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: [[34, 34, "milhq", 2], [38, 34, "missilepad", 2]] }), b = W.addTown(30, "صفان", { mil: [[34, 34, "milhq"], [40, 40, "factory"]] });
+  W.war.handle("buy", { req: "m", kind: "missile", n: 2 }, a);
+  W.war.handle("settings", { repair: false, refill: false, budget: 0 }, b);
+  atWar(W, a, b);
+  const r = W.war.handle("launch", { op: "mv1", to: 30, x: 40, y: 40, load: { missile: 1 } }, a);
+  W.tick(r.op.arriveAt - W.now() + 1); W.war.settle();
+  assert.ok(W.db.get("dmg", "30:40:40"));
+  W.war.shiftTown(30, 14); W.war.shiftTown(10, 14);
+  assert.equal(W.db.get("dmg", "30:40:40"), null);
+  assert.equal(W.db.get("dmg", "30:54:54").x, 54);
+  const op = W.db.get("op", "mv1");
+  assert.equal(op.x, 54); assert.ok(op.result.area.every((h) => h.x >= 50));
+  assert.ok(Object.keys(W.war.acct(10).reload).every((k) => k === "p52:48"), JSON.stringify(W.war.acct(10).reload));
 });

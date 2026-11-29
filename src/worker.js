@@ -28,8 +28,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { WarServer, sqlWarDb } from "../js/warserver.js";
 import { fastWar, milTrimPlan, milValue, snapBuildings, stockTrimPlan, WEAPONS } from "../js/war.js";
-import { B, CITY_MILESTONE, ERAS, WORLD, worldPlace, townNameKey } from "../js/data.js";
-import { AWAY_CAP, dayOf, joufHours, joufDayStart } from "../js/sim.js";
+import { B, CITY_MILESTONE, ERAS, WORLD, worldPlace, townNameKey, MAP_SIZE } from "../js/data.js";
+import { AWAY_CAP, dayOf, joufHours, joufDayStart, pack, unpack } from "../js/sim.js";
 import { VERSION, REQUIRED } from "../js/version.js";
 import { pendingSaveMatches } from "../js/save-version.js";
 import { encryptPush, pushKeys } from "./web-push.js";
@@ -38,7 +38,7 @@ import { REVIEW_ROUTES, verifyReview } from "./review-access.js";
 import { googleSub } from "./google.js";
 const POP_MARKS = [100, 500, 1000, 2500, 5000, 10000, 20000];
 
-const MAX_SNAPSHOT = 400_000; // characters of the packed town
+const MAX_SNAPSHOT = 900_000; // characters of the packed town (the 100 × 100 map: about twice the 72 × 72)
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const clean = (v, max) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 const int = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0);
@@ -210,6 +210,7 @@ export class Board extends DurableObject {
     this.stockTrim();
     this.stockTrimHalf();
     this.rubbleRestore("rubble_restore_v1", ["الرافعية", "حي القدس"]);
+    this.migrateMap("map100_v1"); // 29 Nov 2026: every town onto the 100 × 100 map, in its middle, with its war
     this.thanksGift("thanks_100_v1"); // the owner, 29 Nov 2026: 10,000 riyals to every town, for passing 100 players
     this.renameAgain("rename_again_v1", "ابو سعود", "الطويل"); // the owner, 28 Nov 2026: أبو سعود (الطويل) may rename once more, quietly
     this.pushAllOnce("reopen_push_v1", "🎮 رجعت الرافعية!", "اللعبة رجعت تشتغل، ومعها تحديثات جديدة: أسلحة مدمّرة، ومنظومة الحصن، ومباني عسكرية أكثر. ادخل وشوف وش الجديد 🔥");
@@ -557,6 +558,32 @@ export class Board extends DurableObject {
     this.sql.exec("DELETE FROM comments WHERE code = ?", `w${plot}`);
     // no line in the bulletin: the owner wants removed towns left unannounced (why stays for the caller)
     this.live({ t: "town", plot });
+  }
+  /** A packed town as it stands on the current map: an older, smaller one is laid out again in its middle. */
+  static grownSnapshot(snapshot) {
+    if (!snapshot) return { snapshot, off: 0 };
+    let o; try { o = JSON.parse(snapshot); } catch { return { snapshot, off: 0 }; }
+    const old = Math.round(Math.sqrt(o?.tiles?.length || 0));
+    if (!old || old >= MAP_SIZE) return { snapshot, off: 0 };
+    try { return { snapshot: pack(unpack(snapshot)), off: (MAP_SIZE - old) / 2 }; } catch { return { snapshot, off: 0 }; }
+  }
+  /**
+   * Once (by its meta key): the towns' map grew (72 → 100). Every saved town is laid out again in the middle of the
+   * new map (the same way the game does it), and everything of its war that names a spot moves with it.
+   */
+  migrateMap(key) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    let towns = 0, rows = 0;
+    const tx = this.ctx.storage.transactionSync ? (f) => this.ctx.storage.transactionSync(f) : (f) => f(); // (the tests' storage runs it straight)
+    tx(() => {
+      for (const t of this.sql.exec("SELECT plot, snapshot FROM plots WHERE snapshot IS NOT NULL AND snapshot != ''").toArray()) {
+        const g = Board.grownSnapshot(t.snapshot);
+        if (!g.off) continue;
+        this.sql.exec("UPDATE plots SET snapshot = ? WHERE plot = ?", g.snapshot, t.plot);
+        rows += this.war.shiftTown(t.plot, g.off); towns++;
+      }
+      this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, JSON.stringify({ at: Date.now(), towns, rows }));
+    });
   }
   /**
    * Once (by its meta key, the owner 29 Nov 2026): past 100 players, every town not banned gets 10,000 riyals, with the
@@ -1343,8 +1370,9 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
     }
     if (p[0] === "sync") {
       if (me.plot == null) return json({ error: "no town" }, 400);
-      const snapshot = String(body.snapshot || "");
-      if (snapshot.length > MAX_SNAPSHOT) return json({ error: "snapshot too big" }, 413);
+      const sent = String(body.snapshot || "");
+      if (sent.length > MAX_SNAPSHOT) return json({ error: "snapshot too big" }, 413);
+      const snapshot = Board.grownSnapshot(sent).snapshot; // a phone still on the old, smaller map: laid out in the middle like the rest
       const was = this.sql.exec("SELECT town, owner, pop, era, money, updated, restarted, length(snapshot) > 0 AS hasSave, save_version AS saveVersion FROM plots WHERE plot = ?", me.plot).toArray()[0];
       if (!was) return json({ error: "no town" }, 400);
       // a copy of the town from before its fresh start (another phone): refused; that phone takes the new town

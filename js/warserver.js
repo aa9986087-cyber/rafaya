@@ -299,6 +299,30 @@ export class WarServer {
     for (const r of this.db.rowsNaming(from)) this.db.put(r.tbl, r.id, fix(r.row), { k1: r.k1, k2: r.k2, at: r.at }); // other towns' damage and hits that it made
     const c = this.db.get("castle", "main"); if (c && c.holder === from) { c.holder = to; this.saveCastle(c); } // the castle's holder moved
   }
+  /**
+   * The town's map grew and the town moved by `off` tiles each way (72 → 100 on 29 Nov 2026: 14): everything of its
+   * war that names a spot in it moves with it: damage and rubble, the hits, the strikes on it (target and blast area),
+   * its own launchers (reloads and their heat, the pads drawn in its strikes) and its notes. Returns how many rows.
+   */
+  shiftTown(plot, off) {
+    const P = String(plot), mv = (v) => (Number.isFinite(v) ? v + off : v), key = (k) => k.replace(/^([bp])(\d+):(\d+)$/, (m, c, x, y) => `${c}${Number(x) + off}:${Number(y) + off}`);
+    let n = 0;
+    for (const r of this.db.list("dmg", { k1: P })) { this.db.del("dmg", `${P}:${r.x}:${r.y}`); const row = { ...r, x: r.x + off, y: r.y + off }; this.db.put("dmg", `${P}:${row.x}:${row.y}`, row, { k1: P, at: r.at || this.now() }); n++; }
+    // the other rows, with their ids, from the town's raw rows
+    for (const r of this.db.rowsOf(P)) {
+      const row = r.row;
+      if (r.tbl === "hit" && r.k1 === P) { row.x = mv(row.x); row.y = mv(row.y); }
+      else if (r.tbl === "op" && r.k2 === P) { row.x = mv(row.x); row.y = mv(row.y); for (const a of row.result?.area || []) { a.x = mv(a.x); a.y = mv(a.y); } }
+      else if (r.tbl === "op" && r.k1 === P) { row.pads = (row.pads || []).map(([x, y]) => [x + off, y + off]); row.bases = (row.bases || []).map(([x, y]) => [x + off, y + off]); }
+      else if (r.tbl === "note" && r.k1 === P && Number.isFinite(row.x)) { row.x = mv(row.x); row.y = mv(row.y); }
+      else if (r.tbl === "acct" && r.k1 === P) {
+        row.reload = Object.fromEntries(Object.entries(row.reload || {}).map(([k, v]) => [key(k), v]));
+        row.fired = Object.fromEntries(Object.entries(row.fired || {}).map(([k, v]) => [key(k), v]));
+      } else continue;
+      this.db.put(r.tbl, r.id, row, { k1: r.k1, k2: r.k2, at: r.at }); n++;
+    }
+    return n;
+  }
   /** Take back money a town should not have (the game pays it like a war bill, once), with a note saying why. */
   fine(plot, amount, why, text, kind = "fine", extra = {}) {
     const a = this.acct(plot), c = this.charge(plot, a, amount, why);
@@ -700,6 +724,7 @@ export class WarServer {
       profile: { hq: p.hq, bases: p.bases, pads: p.pads, radars: p.radars, airdefs: p.airdefs, forts: p.forts, armory: p.armory, barracks: p.barracks, era: p.era },
       openAt: (this.world?.shownOpenAt || this.world?.openAt)?.() || 0, medals: this.medals(), rels, ops, notes, charges, damage: dmg, cleared, shield: info ? this.shieldUntil(info, now) : 0, shieldBuy: this.shieldView(info, a, now),
       cityMilestoneSeq: a.cityMilestoneSeq || 0,
+      size: info?.snap.n || 0, // the map the server's copy of the town is on: the game places damage only when it is the same
       demote: a.demote || null, ruin: info ? Math.round(this.ruinNow(me.plot).share * 1000) / 1000 : 0, ruinAt: this.cfg.ruin, prizeShare: this.cfg.prize,
       castle: (() => { const c = this.castleRow(); return { holder: c.holder, town: c.holder != null ? this.townInfo(c.holder)?.town || c.holderTown : "", since: c.since, marching: this.db.list("cmarch", {}).length, marches: this.db.list("cmarch", {}).map((m) => ({ from: m.from, n: troopCount(m.units), mode: m.mode, sent: m.sent, at: m.at })) }; })(),
       intercept: Object.fromEntries(WEAPON_IDS.map((w) => [w, interceptChance(p, w)]))
@@ -895,7 +920,7 @@ export class WarServer {
     if (r.state === "warning") return { error: `الحرب تبدأ بعد ${minutesText(r.warStart - now)}` };
     if (r.state !== "war") return { error: r.state === "truce" ? "فيه هدنة: ما يصير تضرب" : "ما فيه حرب مع هالمدينة" };
     // a spot in the town: whatever stands there and around it is hit (never a mosque)
-    if (!(x >= 0 && y >= 0 && x < 80 && y < 80)) return { error: "اختر مكان داخل المدينة" };
+    if (!(x >= 0 && y >= 0 && x < 120 && y < 120)) return { error: "اختر مكان داخل المدينة" };
     const at = them.snap.list.find((b) => b.x === x && b.y === y);
     { const r0 = at && this.db.get("dmg", `${to}:${x}:${y}`); if (r0?.rep && now < r0.rep.end && r0.bid === at.id) return { error: `${B[at.id]?.name || "المبنى"} يتصلح الحين: محمي لين يخلص إصلاحه (باقي ${minutesText(r0.rep.end - now)})` }; }
     if (at && MOSQUES.has(at.id)) return { error: "المساجد محمية: ما تنقصف" };
