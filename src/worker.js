@@ -193,6 +193,7 @@ export class Board extends DurableObject {
     }
     this.war = new WarServer(warDb, {
       town: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated, snapshot FROM plots WHERE plot = ?", plot).toArray()[0] || null,
+      townLite: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated FROM plots WHERE plot = ?", plot).toArray()[0] || null, // names and stages, without the save
       news: (kind, text, plot) => this.news(kind, text, plot),
       badText: (t) => badText(t) || this.moderation.blockedChat(t), // the talk between two mayors goes through the chat's own filter
       openAt: () => this.warOpenAt(), // ساعة الصفر: no war, tribute or strike before it
@@ -1022,6 +1023,11 @@ export class Board extends DurableObject {
       this.sql.exec("UPDATE plots SET money = money + ? WHERE plot = ?", amount, plot);
       return json({ ok: true, town: t.town });
     }
+    if (post && p[0] === "dinar") { // «🪙 دينار الجوف»: give (or take, with a minus) dinars, logged on the town
+      const plot = int(body.plot), n = Math.max(-100, Math.min(100, int(body.n)));
+      if (!n) return json({ error: "اكتب العدد" });
+      return json(this.war.adminDinar(plot, n, clean(body.text, 80)));
+    }
     if (post && p[0] === "rename") {
       const plot = int(body.plot), town = clean(body.town, 20), t = one("SELECT town FROM plots WHERE plot = ?", plot);
       if (!t || town.length < 2 || badText(town) || this.moderation.blockedName(town)) return json({ error: "الاسم ما يصلح" });
@@ -1199,8 +1205,8 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
     }
     if (!post && p[0] === "map") {
       const plots = this.sql.exec("SELECT plot, owner, town, terrain, pop, happy, money, era, updated, renamed, moved >= ? AS moved FROM plots ORDER BY plot LIMIT 3000", MOVE_ROUND_AT).toArray();
-      let fronts = [], flights = []; try { fronts = this.war.fronts(); flights = this.war.flights(); } catch { /* the map never fails for the war */ }
-      return json({ plots, fronts, flights });
+      let fronts = [], flights = [], tags = {}; try { fronts = this.war.fronts(); flights = this.war.flights(); tags = this.war.mapTags(); } catch { /* the map never fails for the war */ }
+      return json({ plots, fronts, flights, tags });
     }
     if (!post && p[0] === "town" && p[1]) {
       const plot = int(p[1]);

@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { ISLAND_RADIUS } from "./traffic-path.js";
 import { BUILDING_SURFACES } from "./building-surfaces.js";
 import { CENTRAL_VAULT_LEVEL, GREATER_CITY_UPGRADES } from "./data.js";
+import { SOV } from "./jouf.js";
+const SOV_IDS_SET = SOV;
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 const C = {
@@ -3127,6 +3129,7 @@ for (const [id, upgrade] of Object.entries(GREATER_CITY_UPGRADES)) {
   };
 }
 export function modelKey(id, lvl) {
+  if (id in SOV_IDS_SET) return sovModelKey(id, lvl);
   if (id !== "avenue" && lvl > GREATER_CITY_UPGRADES[id]?.from) return `civic_up_${id}`;
   if (landStyle && STYLED.includes(id)) return `${id}_${landStyle}`;
   if (id === "vault") return lvl >= CENTRAL_VAULT_LEVEL ? "vaultCentral" : lvl >= 3 ? "vault2" : lvl >= 1 ? "vault1" : "vault";
@@ -3137,3 +3140,158 @@ export function modelKey(id, lvl) {
 }
 
 export const COLORS = C;
+
+// ---------- the sovereign buildings of a state (js/jouf.js) ----------
+// The flag of the state being drawn (set by the world before it lays out a town): its colours go into the palace's
+// and the flag square's flags, so each state's flag gets its own model key (see sovModelKey).
+let SOV_FLAG = null;
+export function setSovFlag(f) { SOV_FLAG = f && f.c1 ? f : null; }
+const flagId = () => (SOV_FLAG ? `${SOV_FLAG.c1}${SOV_FLAG.c2}${SOV_FLAG.pat}${SOV_FLAG.em}`.replace(/#/g, "") : "none");
+/** A flag on a pole: w × h cloth at (x, top, z), in the state's colours (a plain green one before a flag is chosen). */
+function sovFlag(b, x, z, top, w, h, f = SOV_FLAG) {
+  const c1 = f?.c1 || "#0f6b3a", c2 = f?.c2 || "#ffffff", pat = f?.pat || "plain";
+  b.cyl(.012 * (w / .3 + .4), .016 * (w / .3 + .4), top, "#c9c3b4", { x, z }, 8, "metal");
+  b.add(new THREE.SphereGeometry(.018 * (w / .3 + .4), 8, 6), C.gold, { x, z, y: top + .01 }, "metal");
+  const fx = x + w / 2 + .01, fy = top - h / 2 - .02;
+  if (pat === "stripes") {
+    b.box(w, h / 3, .008, c1, { x: fx, y: fy + h / 3, z, wind: .35 });
+    b.box(w, h / 3, .008, c2, { x: fx, y: fy, z, wind: .35 });
+    b.box(w, h / 3, .008, c1, { x: fx, y: fy - h / 3, z, wind: .35 });
+  } else if (pat === "frame") {
+    b.box(w, h, .008, c2, { x: fx, y: fy - h / 2, z, wind: .35 });
+    b.box(w * .8, h * .74, .01, c1, { x: fx, y: fy - h * .37, z, wind: .35 });
+  } else b.box(w, h, .008, c1, { x: fx, y: fy - h / 2, z, wind: .35 });
+  b.box(w * .22, h * .32, .012, pat === "stripes" ? c1 : c2, { x: fx, y: fy - h * .16, z: z + .002, wind: .35 }); // the emblem, as a small mark
+}
+const SOVC = { stone: "#d9ccb2", cream: "#efe6d2", sand: "#cdb48f", gold: "#d4a446", dark: "#3d4547", green: "#2f6b4f", glass: "#4f7f99", white: "#f2efe6", navy: "#2c3e57" };
+function sovPlinth(b, w = .94, color = SOVC.stone) { b.box(w, .04, w, color, {}, "stone"); }
+function colonnade(b, n, w, z, y, h, color = SOVC.cream) { for (let i = 0; i < n; i++) b.cyl(.022, .026, h, color, { x: -w / 2 + (i + .5) * w / n, z, y }, 10, "stone"); }
+const SOV_MAKERS = {
+  palace(b, lvl = 0) {
+    sovPlinth(b, .96, "#cbbd9f");
+    b.box(.9, .03, .3, "#b9a47c", { y: .04, z: .32 }, "stone"); // the forecourt
+    b.box(.56 + lvl * .06, .34 + lvl * .05, .42, SOVC.cream, { y: .04, z: -.12 }, "plaster");
+    for (const u of [-1, 1]) b.box(.18, .26 + lvl * .03, .5, SOVC.stone, { x: u * (.34 + lvl * .03), y: .04, z: -.08 }, "stone");
+    colonnade(b, 6, .5, .1, .07, .26 + lvl * .04);
+    b.box(.6, .03, .1, SOVC.gold, { y: .33 + lvl * .04, z: .1 }, "metal");
+    b.cyl(.12, .14, .06, SOVC.cream, { y: .38 + lvl * .05, z: -.12 }, 16, "stone");
+    b.lathe([[.13, 0], [.13, .03], [.11, .09], [.07, .13], [.02, .155], [.004, .17]], SOVC.gold, { y: .44 + lvl * .05, z: -.12 }, 18, "metal");
+    for (const u of [-1, 1]) for (const z of [.08, -.3]) b.box(.05, .06, .012, C.light, { x: u * .2, y: .16, z: z + .21 * (z > 0 ? 0 : 1) }, "lights");
+    sovFlag(b, 0, -.12, .78 + lvl * .06, .2, .13);
+    if (lvl >= 2) for (const u of [-1, 1]) { b.cyl(.04, .05, .5, SOVC.stone, { x: u * .42, z: -.36 }, 10, "stone"); b.cone(.05, .08, SOVC.gold, { x: u * .42, z: -.36, y: .5 }, 8, "metal"); }
+    pot(b, -.36, .4, .9); pot(b, .36, .4, .9);
+  },
+  cbank(b, lvl = 0) {
+    sovPlinth(b);
+    b.box(.78, .08, .6, "#c4b797", { y: .04, z: -.06 }, "stone"); // the steps
+    b.box(.7, .42 + lvl * .08, .46, "#e7e0cf", { y: .12, z: -.12 }, "stone");
+    colonnade(b, 6, .62, .14, .12, .34 + lvl * .06, "#f1ebdd");
+    b.plate([[-.36, 0], [.36, 0], [0, .12]], .06, "#e7e0cf", { y: .46 + lvl * .08, z: .14 }, "stone");
+    b.box(.74, .025, .06, SOVC.gold, { y: .455 + lvl * .08, z: .14 }, "metal");
+    b.add(new THREE.CylinderGeometry(.045, .045, .012, 18), SOVC.gold, { y: .5 + lvl * .08, z: .175, rx: Math.PI / 2 }, "metal"); // the coin on the front
+    if (lvl >= 1) b.rbox(.36, .3 + lvl * .1, .3, .02, "#3e5f6d", { y: .54 + lvl * .08, z: -.2 }, "glass");
+  },
+  defmin(b, lvl = 0) {
+    sovPlinth(b, .94, "#9da08f");
+    b.rbox(.7, .36 + lvl * .1, .48, .03, "#5b6b4f", { y: .04, z: -.1 }, "paint");
+    for (let f = 0; f < 3 + lvl; f++) b.box(.66, .03, .012, "#2d3a46", { y: .1 + f * .1, z: .145 }, "glass");
+    b.cyl(.13, .13, .01, "#4a4f4c", { x: .26, z: .3, y: .04 }, 18, "paint"); // a helipad
+    b.box(.12, .012, .02, C.white, { x: .26, z: .3, y: .052 }); b.box(.02, .012, .1, C.white, { x: .26, z: .3, y: .052 });
+    b.cyl(.012, .012, .3, "#c9c9c9", { x: -.24, z: -.24, y: .4 + lvl * .1 }, 6, "metal");
+    b.dome(.08, "#e8e8e8", { x: .12, z: -.2, y: .4 + lvl * .1, rx: -.6 }, "paint");
+    sovFlag(b, -.3, .3, .5, .14, .09);
+  },
+  foreignmin(b, lvl = 0) {
+    sovPlinth(b);
+    b.rbox(.72, .3 + lvl * .07, .44, .03, SOVC.white, { y: .04, z: -.12 }, "paint");
+    glassWall(b, 0, .11, .07, .66, .2 + lvl * .05, 6);
+    b.box(.78, .03, .5, SOVC.navy, { y: .34 + lvl * .07, z: -.12 }, "paint");
+    const cols = ["#b3132b", "#0f6b3a", "#1c3f94", "#d4a017", "#111111", "#0b8a8a"];
+    for (let i = 0; i < 5 + lvl; i++) sovFlag(b, -.36 + i * (.72 / (4 + lvl)), .36, .32, .08, .05, { c1: cols[i % cols.length], c2: "#ffffff", pat: i % 2 ? "stripes" : "plain" });
+  },
+  flagsq(b, lvl = 0) {
+    b.cyl(.47, .47, .02, "#d8cdb6", {}, 32, "stone");
+    b.cyl(.4, .4, .006, "#c9b48a", { y: .02 }, 32, "stone");
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; b.box(.08, .02, .02, "#8b6f4e", { x: Math.cos(a) * .34, z: Math.sin(a) * .34, y: .03, ry: -a }, "wood"); }
+    b.cyl(.06, .07, .05, SOVC.stone, { y: .02 }, 12, "stone");
+    sovFlag(b, 0, 0, .78 + lvl * .1, .3, .2);
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + .3; b.cyl(.006, .006, .1, "#555", { x: Math.cos(a) * .42, z: Math.sin(a) * .42, y: .02 }, 6, "metal"); b.box(.018, .018, .018, C.light, { x: Math.cos(a) * .42, z: Math.sin(a) * .42, y: .13 }, "lights"); }
+    if (lvl >= 1) for (const [x, z] of [[-.3, -.3], [.3, -.3], [-.3, .3], [.3, .3]]) sovFlag(b, x, z, .34, .1, .06);
+  },
+  court(b, lvl = 0) {
+    sovPlinth(b, .94, "#cfc3aa");
+    b.box(.72, .06, .52, "#bfb092", { y: .04, z: -.05 }, "stone");
+    b.box(.64, .32 + lvl * .06, .38, "#ece4d3", { y: .1, z: -.1 }, "stone");
+    colonnade(b, 5, .56, .1, .1, .28 + lvl * .05, "#f4eee2");
+    b.plate([[-.33, 0], [.33, 0], [0, .1]], .05, "#ece4d3", { y: .42 + lvl * .06, z: .1 }, "stone");
+    b.cyl(.1, .1, .05, "#ece4d3", { y: .42 + lvl * .06, z: -.12 }, 14, "stone");
+    b.dome(.1, "#6f8f86", { y: .47 + lvl * .06, z: -.12 }, "shiny");
+    b.box(.004, .08, .004, SOVC.gold, { y: .49 + lvl * .06, z: .13 }, "metal"); b.box(.08, .006, .006, SOVC.gold, { y: .57 + lvl * .06, z: .13 }, "metal"); // the scales
+  },
+  express(b, lvl = 0) {
+    sovPlinth(b, .96, "#bdb8aa");
+    b.box(.94, .05, .26, "#8d8a82", { y: .04, z: .26 }, "stone"); // the platform
+    for (const x of [-.47, .47]) b.box(.02, .02, .02, "#555", { x, y: .09, z: .32 });
+    b.box(.94, .012, .02, "#6b6b6b", { y: .09, z: .3 }, "metal"); b.box(.94, .012, .02, "#6b6b6b", { y: .09, z: .38 }, "metal");
+    b.rbox(.8, .07, .08, .03, "#f4f4f0", { y: .1, z: .34 }, "paint"); b.box(.8, .02, .085, "#1f7a56", { y: .14, z: .34 }, "paint"); b.box(.7, .025, .086, "#2d3a46", { y: .12, z: .34 }, "glass"); // the train
+    b.rbox(.86, .24 + lvl * .05, .4, .04, "#dfe4e2", { y: .04, z: -.14 }, "paint");
+    glassWall(b, 0, .07, .07, .8, .18 + lvl * .05, 8);
+    b.lathe([[.46, 0], [.4, .06], [.2, .11], [0, .12]], "#c9d4d6", { y: .28 + lvl * .05, z: -.14, sz: .5 }, 20, "metal");
+  },
+  intlairport(b, lvl = 0) {
+    airportTerminal(b);
+    b.cyl(.04, .05, .62 + lvl * .12, "#e0ded8", { x: -.36, z: -.34 }, 10, "paint");
+    b.cyl(.08, .07, .07, "#2d3a46", { x: -.36, z: -.34, y: .62 + lvl * .12 }, 10, "glass");
+    b.cyl(.085, .085, .015, "#e0ded8", { x: -.36, z: -.34, y: .69 + lvl * .12 }, 10, "paint");
+    b.box(.02, .02, .02, "#ff4b3a", { x: -.36, z: -.34, y: .72 + lvl * .12 }, "glow");
+  },
+  intel(b, lvl = 0) {
+    sovPlinth(b, .94, "#a9aca4");
+    b.rbox(.56, .26, .4, .03, "#4a575a", { y: .04, z: -.12 }, "paint");
+    for (let f = 0; f < 2; f++) b.box(.52, .025, .012, "#26415e", { y: .1 + f * .1, z: .085 }, "glass");
+    b.cyl(.03, .05, .5 + lvl * .15, "#c8cfca", { x: .26, z: .22, y: .04 }, 8, "metal");
+    for (let i = 0; i < 2 + lvl; i++) b.dome(.06, "#f0f0f0", { x: .26, z: .22 + .02, y: .25 + i * .12, rx: -1.2, ry: i * 1.4 }, "paint");
+    b.dome(.12, "#efefef", { x: -.18, z: -.12, y: .3, rx: -.5 }, "paint");
+    b.box(.02, .02, .02, "#ff4b3a", { x: .26, z: .22, y: .56 + lvl * .15 }, "glow");
+  },
+  grandmosque(b, lvl = 0) {
+    MAKERS.bigmosque(b);
+    for (const [x, z] of [[-.42, -.42], [.42, -.42], [-.42, .32], [.42, .32]].slice(0, 2 + Math.min(2, lvl * 2))) {
+      b.cyl(.035, .042, .62 + lvl * .06, "#ece9de", { x, z }, 10, "plaster");
+      b.cyl(.05, .05, .02, "#bac1b6", { x, z, y: .46 + lvl * .04 }, 10, "stone");
+      b.cone(.04, .1, "#467a76", { x, z, y: .62 + lvl * .06 }, 10, "shiny");
+      b.box(.012, .012, .012, C.light, { x, z: z + .036, y: .5 }, "lights");
+    }
+  },
+  research(b, lvl = 0) {
+    sovPlinth(b, .94, "#c6c9c2");
+    b.rbox(.5, .22 + lvl * .06, .36, .03, "#e9ecea", { x: -.16, y: .04, z: -.16 }, "paint");
+    glassWall(b, -.16, .03, .06, .46, .16 + lvl * .05, 5);
+    b.dome(.2 + lvl * .02, "#7fb3c4", { x: .2, z: .12, y: .04 }, "glass");
+    b.cyl(.205 + lvl * .02, .205 + lvl * .02, .03, "#d9dcd8", { x: .2, z: .12, y: .03 }, 20, "paint");
+    b.box(.03, .03, .03, "#8fe0ff", { x: .2, z: .12, y: .28 + lvl * .02 }, "glow");
+  },
+  dinarmine(b, lvl = 0) {
+    b.box(.96, .03, .96, "#a68a63", {}, "stone");
+    b.box(.3, .3 + lvl * .05, .26, "#7a5a3c", { x: -.24, y: .03, z: -.22 }, "wood");
+    // the headframe over the shaft
+    for (const [x, z] of [[.08, -.1], [.32, -.1], [.08, .1], [.32, .1]]) b.box(.02, .5 + lvl * .08, .02, "#5c6366", { x, z, y: .03, rz: x < .2 ? .12 : -.12 }, "metal");
+    b.box(.28, .02, .24, "#5c6366", { x: .2, y: .5 + lvl * .08 }, "metal");
+    b.add(new THREE.TorusGeometry(.06, .01, 6, 16), "#3d4547", { x: .2, y: .55 + lvl * .08 }, "metal");
+    b.box(.2, .02, .2, "#2a2420", { x: .2, y: .035 }, "matte");
+    // the dinars: a gold heap that grows with the level, and a cart
+    for (let i = 0; i < 4 + lvl * 2; i++) b.add(new THREE.CylinderGeometry(.03, .03, .01, 12), SOVC.gold, { x: -.2 + (i % 3) * .05, z: .26 + Math.floor(i / 3) * .05, y: .04 + (i % 2) * .012 }, "metal");
+    b.add(new THREE.ConeGeometry(.1 + lvl * .02, .08 + lvl * .02, 12), "#c99a3a", { x: .22, z: .3, y: .07 }, "metal");
+    b.box(.14, .06, .08, "#6b4a2a", { x: -.3, z: .1, y: .05 }, "wood");
+    b.box(.012, .012, .012, C.light, { x: -.24, z: -.08, y: .2 }, "lights");
+  }
+};
+for (const [id, make] of Object.entries(SOV_MAKERS)) for (let lvl = 0; lvl < 4; lvl++) MAKERS[`sov_${id}${lvl}`] = (b) => make(b, lvl);
+/** The model of a sovereign building at a level (the palace and the flag square carry the state's flag). */
+export function sovModelKey(id, lvl) {
+  const base = `sov_${id}${Math.min(3, lvl || 0)}`;
+  if (id !== "palace" && id !== "flagsq") return base;
+  const key = `${base}_${flagId()}`, f = SOV_FLAG;
+  MAKERS[key] ||= (b) => { const keep = SOV_FLAG; SOV_FLAG = f; SOV_MAKERS[id](b, Math.min(3, lvl || 0)); SOV_FLAG = keep; };
+  return key;
+}

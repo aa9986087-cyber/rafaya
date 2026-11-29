@@ -10,6 +10,7 @@ const pvLoad = () => { try { return JSON.parse(localStorage.getItem(PV_KEY) || "
 const pvState = pvLoad() || { players: {}, plots: {}, comments: [], war: {}, bots: false, made: Date.now() };
 globalThis.__ROOM = () => ROOM; // the trial's checks look at the war room's map
 globalThis.__RUBBLE = () => { const out = []; S.tiles.forEach((t, i) => { if (t.b?.flat) out.push({ x: i % MAP_SIZE, y: Math.floor(i / MAP_SIZE), id: t.b.id }); }); return out; }; // the trial's checks: the rubble on the town
+globalThis.__PUT = (id, x, y, lvl = 0) => { const t = S.tiles[idx(x, y)]; t.t = "sand"; t.b = { id, lvl, res: 0, cond: 100 }; if (B[id].span) { t.b.span = B[id].span; for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) if (dx || dy) S.tiles[idx(x + dx, y + dy)].b = { id: "decopart", of: idx(x, y), cond: 100 }; } world.sync(S); }; // the trial's checks: a building, as is
 globalThis.__INSPECT = (x, y, z = 0, yaw = null, pitch = null) => { world.focus(x, y); if (z) world.view.zoom = z; if (pitch != null) world.view.pitch = pitch; if (yaw != null) { world.view.yaw = yaw; world.view.yawTarget = yaw; } world.updateCamera(); inspect(x, y); };
 globalThis.__OPS = () => pvDb.list("op", {}).map((o) => ({ id: o.id, to: o.to, status: o.status, x: o.x, y: o.y, load: o.load, res: o.result && { flat: o.result.flat, blocked: o.result.blocked, hits: o.result.hits, area: (o.result.area || []).length } }));
 const pvSave = () => { try { localStorage.setItem(PV_KEY, JSON.stringify({ ...pvState, war: pvDb.dump() })); } catch { /* full: the trial still runs */ } };
@@ -185,6 +186,49 @@ function pvStrike(bot, n, load) {
   return { sent, why };
 }
 const PV_SCENARIOS = [
+  // ---------- the state update (docs/STATE_PLAN.md) ----------
+  ["jdinar", "🪙 دينار الجوف والأوسمة", "يعطيك ٢٥ دينار، ويحط أرقام بسباق الأوسمة، والدورة تخلص بعد دقيقة: تشوف الأبطال ياخذون ٣ دنانير والعداد يتصفر.", () => {
+    const me = pvMe(); pvWar.addDinar(me.plot, 25, "تجربة: دنانير للتجربة");
+    const c = pvWar.cycleNow(); c.end = Date.now() + 60000; pvDb.put("jmeta", "cycle", c, { at: Date.now() });
+    [[me.plot, { hits: 5, wins: 2 }], [pvBot("enemy").plot, { defHits: 3, hits: 4 }], [pvBot("calm").plot, { intc: 4 }]].forEach(([p, st]) => { const a = pvWar.acct(p); for (const [k, n] of Object.entries(st)) pvWar.stat(a, k, n); pvWar.saveAcct(p, a); });
+    return { msg: "🪙 وصلتك ٢٥ دينار، ودورة الأوسمة تخلص بعد دقيقة", room: "none", jouf: "dinar" };
+  }],
+  ["jallyoffer", "🤝 عرض تحالف يوصلك", "«النبك» تعرض عليك تحالف: اقبل وشوف التحالف (الرسوم، الشات، الإعمار، الاعتراضيات).", () => {
+    const me = pvMe(), bot = pvBot("calm");
+    for (const p of [me.plot, bot.plot]) { const a = pvWar.acct(p); delete a.allyCool; pvWar.saveAcct(p, a); }
+    pvDb.del("ally", me.plot < bot.plot ? `${me.plot}:${bot.plot}` : `${bot.plot}:${me.plot}`);
+    pvWar.saveRel(me.plot, bot.plot, { a: Math.min(me.plot, bot.plot), b: Math.max(me.plot, bot.plot), state: "peace", since: Date.now(), hist: [], lastThreat: {} });
+    const r = pvWar.handle("ally", { req: `ao${Date.now()}`, act: "offer", to: me.plot, name: "درع الشمال", color: "#2f5f9e", badge: "🛡️" }, bot);
+    return { msg: r.error ? `ما زبط: ${r.error}` : "🤝 وصلك عرض تحالف من «النبك»", room: "none", jouf: "ally" };
+  }],
+  ["jfazaa", "⚔️ حليفك انهجم: افزع له", "تصير حليف «النبك»، و«هجرة الشعيب» تعلن عليها الحرب وتضربها: يطلع لك زر «افزع لحليفك».", () => {
+    const me = pvMe(), ally = pvBot("calm"), enemy = pvBot("enemy");
+    const key = me.plot < ally.plot ? `${me.plot}:${ally.plot}` : `${ally.plot}:${me.plot}`;
+    if (!pvDb.get("ally", key)) pvDb.put("ally", key, { a: Math.min(me.plot, ally.plot), b: Math.max(me.plot, ally.plot), name: "درع الشمال", color: "#2f5f9e", badge: "🛡️", since: Date.now(), chat: [{ by: ally.plot, at: Date.now(), text: "يا خوي لا تخلينا 🙏" }] }, { k1: String(Math.min(me.plot, ally.plot)), k2: String(Math.max(me.plot, ally.plot)), at: Date.now() });
+    const now = Date.now(), r = { a: Math.min(ally.plot, enemy.plot), b: Math.max(ally.plot, enemy.plot), state: "war", since: now, warStart: now, warEnd: now + 3600000, rules: 2, hist: [{ at: now, by: enemy.plot, kind: "war", text: "إعلان حرب" }], lastThreat: {} };
+    pvWar.saveRel(ally.plot, enemy.plot, r);
+    pvWar.note(me.plot, "allyHit", "🚨 حليفك «النبك» انضرب من «هجرة الشعيب»! تقدر تفزع له من «🤝 التحالف».", { from: enemy.plot });
+    return { msg: "🚨 «هجرة الشعيب» هجمت على حليفك «النبك»", room: "none", jouf: "ally" };
+  }],
+  ["jstate", "👑 أعلن دولتك", "مدينتك تصير «الحاضرة الكبرى» ومعك ٥ مليون و٦٠ دينار: صمم علمك وأعلن الدولة، وبعدها ابنِ المباني السيادية من «البناء ← الدولة».", () => {
+    const me = pvMe(); pvWar.addDinar(me.plot, Math.max(0, 60 - pvWar.dinarOf(me.plot)), "تجربة: دنانير الدولة");
+    S.era = Math.max(S.era, 5); S.money = Math.max(S.money, 5000000); refresh(); save();
+    setTimeout(() => worldSync(true), 50);
+    return { msg: "👑 جاهز تعلن دولتك: صمم العلم تحت", room: "none", jouf: "state" };
+  }],
+  ["jcouncil", "🏛️ مجلس دول الجوف", "«هجرة الشعيب» و«النبك» يصيرون دول، وفيه قرار مطروح للتصويت، والترشح للرئاسة مفتوح، وكلام بقاعة النقاش.", () => {
+    const me = pvMe(), now = Date.now();
+    const flags = [{ c1: "#b3132b", c2: "#ffffff", pat: "stripes", em: "swords" }, { c1: "#1c3f94", c2: "#d4a017", pat: "frame", em: "falcon" }];
+    ["enemy", "calm"].forEach((k, i) => { const b = pvBot(k), a = pvWar.acct(b.plot); a.state = { flag: flags[i], title: ["سلطان", "أمير"][i], motto: ["القوة للجوف", "بالعز نبني"][i], at: now }; a.dinar = 20; pvWar.saveAcct(b.plot, a); });
+    const by = pvBot("enemy");
+    if (!pvDb.list("cprop", {}).some((p) => p.status === "open")) pvWar.handle("council", { req: `cp${now}`, act: "propose", kind: "boom" }, by);
+    const pr = pvWar.presRow(now); pr.start = now - 1000; pr.cands = []; pr.votes = {}; pr.done = false; pvDb.put("jmeta", "pres", pr, { at: now });
+    pvWar.handle("council", { req: `cr${now}`, act: "run" }, pvBot("calm"));
+    pvWar.handle("council", { req: `cs${now}`, act: "say", text: "يا جماعة، إنعاش الاقتصاد ينفعنا كلنا: صوّتوا موافق" }, by);
+    pvWar.handle("council", { req: `cs2${now}`, act: "say", text: "موافقين، بس نبي هدنة بعدها 🕊️" }, pvBot("calm"));
+    if (!pvWar.dinarOf(me.plot)) pvWar.addDinar(me.plot, 10, "تجربة: دنانير المجلس");
+    return { msg: "🏛️ المجلس شغّال: صوّت وناقش", room: "none", jouf: "council" };
+  }],
   ["jouf", "🔥 كل الجوف بحرب (المدن الحقيقية)", "خريطة الجوف الحالية بأماكن المدن الحقيقية، وكل مدينة تقدر تحارب داخلة حرب مع لين ٣ من جيرانها، ومدينتك معهم: شوف الجبهات بالخريطة، وضربات جاية عليك من ٣ مدن.", () => {
     const me = pvMe(), mine = pvState.plots[me.plot], era = mine?.era || 5, top = (e) => Math.min(e || 0, 4);
     const bots = ["enemy", "loud"].map((k) => pvBot(k)), own = [me.plot, ...bots.map((b) => b.plot)];
@@ -333,6 +377,7 @@ globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
     try { out = sc[3](); pvSave(); } catch (e) { toast(`ما زبط: ${e.message}`, "bad"); return; }
     closeSheet(); toast(out.msg, "goal");
     await warPoll(true);
+    if (out.jouf) { setTimeout(() => joufSheet(out.jouf), 400); return; }
     if (out.plot != null) { ROOM.sel = out.plot; ROOM.form = out.chat ? "chat" : ""; }
     if (out.follow) followTown(out.plot, pvState.plots[out.plot]?.town || "");
     if (out.room !== "none") setTimeout(() => warRoom(out.room || (out.plot != null ? "world" : "log")), 500); // every scenario lands in the war room
@@ -390,7 +435,7 @@ function pvRoute(p, body) {
     return { items: pvState.news.slice(-60).reverse(), now: Date.now() };
   }
   if (post && p[0] === "me") { const pl = pvState.players[body?.name]; return { name: body?.name, started: pl?.created || Date.now() - 3 * 86400000, played: pl?.played ?? 4 * 3600 + 25 * 60, renamed: !!pl?.renamed }; } // the trial: the player's own time
-  if (!post && p[0] === "map") return { plots: Object.values(pvState.plots).map(({ snapshot, ...t }) => t), fronts: pvWar.fronts(), flights: pvWar.flights() };
+  if (!post && p[0] === "map") return { plots: Object.values(pvState.plots).map(({ snapshot, ...t }) => t), fronts: pvWar.fronts(), flights: pvWar.flights(), tags: pvWar.mapTags() };
   if (!post && p[0] === "town") {
     const t = pvState.plots[Number(p[1])];
     if (!t) throw new Error("404");

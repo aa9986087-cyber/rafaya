@@ -6,7 +6,7 @@ import { buildingMaterials } from "./building-surfaces.js";
 import { tileLane, lanePosition, ISLAND_RADIUS } from "./traffic-path.js";
 import { worldWater, rainField, wetSurface } from "./world-weather.js";
 import { makeNightLighting, bakeNightLighting, addNightLighting, makeHeadlightMaterial } from "./world-lighting.js";
-import { model, modelFar, modelKey, baseKey, makerSeeded, VARIANTS, SETS, FAIR_WHEEL, STREET_LAMP_HEAD, POLE_INSULATORS, POLE_WIRE_HEIGHT } from "./models.js";
+import { setSovFlag, model, modelFar, modelKey, baseKey, makerSeeded, VARIANTS, SETS, FAIR_WHEEL, STREET_LAMP_HEAD, POLE_INSULATORS, POLE_WIRE_HEIGHT } from "./models.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
@@ -957,6 +957,7 @@ export class World {
     // While a flood sweeps the wadi the old buildings must stay on screen to be carried away;
     // the town is redrawn once the water has passed.
     if (this.floodAnim) { this.pendingSync = { s, what: { tiles: true, roads: true, buildings: true } }; return; }
+    setSovFlag(s.state ? s.war?.jouf?.flag : null); // the state's flag over its palace and flag square
     const season = seasonOf(s.day).i;
     if (this.season !== undefined && this.season !== season) what = { ...what, tiles: true, buildings: true };
     this.season = season;

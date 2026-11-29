@@ -1,5 +1,6 @@
 // The town simulation: pure functions on a plain state object, so it saves as JSON and can be tested.
 import { B, TECH, EVENTS, DECISIONS, ACHIEVEMENTS, GOALS, ERAS, MAP_SIZE, START_MONEY, SEASONS, SEASON_DAYS, HOURS, OWN_START, RINGS, PLOTS, PLOT_PRICES, UPKEEP_RULES, PROVINCE_FEES, YEAR_HOURS, LOANS, BIZ_LEVELS, BIZ_UP, bizLevel, MIL, MIL_UP, VAULT, VAULT_MORE, BASE_VAULT, PRAYERS, DISTRICT_NAMES, ELECTION_GRANT, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TRAFFIC, TERRAINS, RAIN_NAMES, LIGHTNING } from "./data.js";
+import { SOV, sovCost, sovMax, joufMult, statePlotPrice } from "./jouf.js";
 import { milSlotsMax, milSlotsUsed, fortPrice, CENTRAL_VAULT_LEVEL, GREATER_CITY_PROJECTS, GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
 
 const N = MAP_SIZE;
@@ -34,6 +35,8 @@ export function plotAt(x, y) {
 }
 export const owns = (s, x, y) => { const p = plotAt(x, y); return !p || !!s.owned?.[p]; };
 export const plotPrice = (s) => PLOT_PRICES[Math.min(PLOT_PRICES.length - 1, PLOTS.filter((p) => !p.state && s.owned?.[p.id]).length)];
+/** The price in riyals of a plot: the state's land rises step by step (its dinars are paid on the server, js/jouf.js). */
+export const plotPriceOf = (s, id) => PLOTS.find((p) => p.id === id)?.state ? statePlotPrice(PLOTS.filter((p) => p.state && s.owned?.[p.id]).length).money : plotPrice(s);
 /** Keep a bounded receipt history alongside the town save. */
 function recordMoney(s, amount, kind, detail = "", operating) {
   if (!Number.isFinite(amount) || (!amount && !operating)) return;
@@ -59,7 +62,7 @@ export function buyPlot(s, id) {
   if (PLOTS.find((p) => p.id === id).state && !s.state) return "هالأرض للدولة بس: تنفتح لما تصير مدينتك دولة";
   const need = PLOTS.find((p) => p.id === id).needs;
   if (need && !s.owned[need]) return `اشترِ «${PLOTS.find((p) => p.id === need).name}» أول`;
-  const price = plotPrice(s);
+  const price = plotPriceOf(s, id);
   if (s.money < price) return "ما يكفي المال";
   changeMoney(s, -price, "land", PLOTS.find((p) => p.id === id).name);
   s.owned[id] = true;
@@ -296,6 +299,7 @@ export function cantBuild(s, x, y, id) {
   const t = s.tiles[idx(x, y)];
   if (!owns(s, x, y)) return "الأرض هذي مو لك: اضغط عليها عشان تشتريها";
   if (def.worldOnly && !s.world) return "هذا بعالم الجوف بس";
+  if (def.stateOnly && !s.state) return "للدول بس: أعلن مدينتك دولة من «🪙 الدينار ← 👑 الدولة»";
   if (def.era > s.era) return `تحتاج الرافعية تصير ${ERAS[def.era].name}`;
   const civicLock = greaterCityProjectBlocker(s, id);
   if (civicLock) return civicLock;
@@ -854,6 +858,13 @@ export function activeEvent(s, key) {
 }
 const eventHappy = (s) => s.events.reduce((a, e) => a + (eventDef(e).happy || 0), 0);
 
+/** The sovereign buildings of a state that stand ready and undamaged: { id: level 1 … } (0 = none). */
+export function sovLevels(s) {
+  const out = {};
+  if (!s.world || !s.state) return out;
+  for (const t of s.tiles) if (t.b && SOV[t.b.id] && !(t.b.build > 0) && !(t.b.wd >= 85) && !t.b.flat) out[t.b.id] = (t.b.lvl || 0) + 1;
+  return out;
+}
 export function analyze(s) {
   const a = {
     count: Object.fromEntries(Object.keys(B).map((k) => [k, 0])), levels: B.house.levels.map(() => 0),
@@ -955,10 +966,15 @@ export function analyze(s) {
   if (s.tech.zakat) for (const k of ["services", "utilities", "business", "staff"]) c[k] *= 0.85;
   if (s.tech.health) c.health *= 0.5;
   if (s.tech.egov) c.staff *= 0.8;
+  // the state update (js/jouf.js): «صيانة ذكية» and البنك المركزي lower the running costs
+  a.sov = sovLevels(s); a.jouf = joufMult(s);
+  if (a.jouf.upkeep < 1) for (const k of ["services", "utilities", "business", "military"]) c[k] *= a.jouf.upkeep;
+  if (a.sov.cbank) for (const k of Object.keys(c)) if (k !== "loan") c[k] *= 1 - SOV.cbank.fees[a.sov.cbank - 1];
   a.upkeep = Object.values(c).reduce((n, v) => n + v, 0);
   a.peopleCost = c.staff + c.cleaning + c.waterNet; a.roadCost = c.roads; a.loan = c.loan;
   a.waterSupply *= activeEvent(s, "water");
   a.powerSupply *= activeEvent(s, "power");
+  if (a.jouf.utility > 1) { a.powerSupply *= a.jouf.utility; a.waterSupply *= a.jouf.utility; } // «كفاءة الماء والكهرباء»
   if (seasonOf(s.day).id === "summer") { a.waterUse = Math.round(a.waterUse * 1.1); a.powerUse = Math.round(a.powerUse * 1.15); } // heat: more water, air conditioners
   if (s.tech.recycle) a.waterUse = Math.round(a.waterUse * 0.85);
   if (s.tech.efficiency) a.powerUse = Math.round(a.powerUse * 0.85);
@@ -1032,7 +1048,7 @@ export function analyze(s) {
   a.neighbourPop = (s.neighbours || []).reduce((n, t) => n + (t.pop || 0), 0);
   a.shopDemand = (s.pop + a.neighbourPop * 0.15) * 0.6 * shopMult;
   // Traffic jams keep customers away from the shops.
-  a.congestion = Math.min(0.4, a.jam * 0.3);
+  a.congestion = Math.min(0.4, a.jam * 0.3) * (a.sov.express ? 1 - SOV.express.jam[a.sov.express - 1] : 1); // قطار الجوف السريع
   a.shopIncome = Math.min(a.shopRaw, a.shopDemand) * (1 - a.congestion) * (a.prayer && a.prayer.id !== "fajr" ? 0.6 : 1);
   // Workshops and factories sell outside, but the traders who buy from a town of this size only take
   // so much: past that, extra output sells at about a third of the price.
@@ -1045,12 +1061,14 @@ export function analyze(s) {
   a.farmRaw = a.farmIncome;
   a.farmDemand = 45 + s.pop * 0.6 + a.neighbourPop * 0.3;
   if (a.farmRaw > a.farmDemand) a.farmIncome = a.farmDemand + (a.farmRaw - a.farmDemand) * 0.4;
+  // the alliance's trade line, the research, the council, and the express train (js/jouf.js)
+  { const tr = a.jouf.trade + (a.sov.express ? SOV.express.shop[a.sov.express - 1] : 0); a.shopIncome *= tr; a.visitorIncome *= tr; a.industryIncome *= a.jouf.industry; }
   a.income = a.shopIncome + a.visitorIncome + a.industryIncome;
   // Thefts: in a big town, shops in quarters no police reaches lose part of their takings.
   if (s.pop >= 300) {
     let homes = 0, safe = 0;
     for (let i = 0; i < N * N; i++) if (s.tiles[i].b?.id === "house" && s.tiles[i].b.works) { homes++; if (a.services[i].has("safety")) safe++; }
-    a.costs.theft = (homes ? a.shopIncome * 0.12 * (1 - safe / homes) : 0) * (s.tech.security ? 0.4 : 1);
+    a.costs.theft = a.sov.court ? 0 : (homes ? a.shopIncome * 0.12 * (1 - safe / homes) : 0) * (s.tech.security ? 0.4 : 1); // المحكمة العليا: no thefts
     a.upkeep += a.costs.theft;
   }
   // Tax per person falls a little as the town grows, so big cities do not drown in money.
@@ -1149,6 +1167,7 @@ export function moneyCap(s) {
   if (!s.world) return Infinity;
   let cap = BASE_VAULT[Math.min(BASE_VAULT.length - 1, s.era)] ?? BASE_VAULT[0];
   for (const t of s.tiles) if (t.b?.id === "vault" && buildingReady(t.b)) cap += VAULT[t.b.lvl || 0]?.cap || 0;
+  if (s.state) { const cb = s.tiles.find((t) => t.b?.id === "cbank" && buildingReady(t.b) && !(t.b.wd >= 85)); if (cb) cap += SOV.cbank.vault[Math.min(2, cb.b.lvl || 0)]; } // البنك المركزي
   return cap;
 }
 /** Hourly money into the town: up to the cap (money already above it stays; nothing is taken). */
@@ -1159,12 +1178,12 @@ function earn(s, amount, a) {
   return amount - got; // what was lost to a full vault
 }
 /** What the next level of this house costs (0 at the top). */
-export const upgradeCost = (b) => b && greaterCityUpgrade(b)?.from === b.lvl ? greaterCityUpgrade(b).cost : (b?.id === "house" ? B.house.levels[b.lvl + 1]?.cost || 0
+export const upgradeCost = (b) => SOV[b?.id] ? sovCost(b.id, (b.lvl || 0) + 1)?.money || 0 : b && greaterCityUpgrade(b)?.from === b.lvl ? greaterCityUpgrade(b).cost : (b?.id === "house" ? B.house.levels[b.lvl + 1]?.cost || 0
   : b?.id === "vault" ? VAULT[b.lvl + 1]?.up || 0
   : MIL[b?.id] ? (MIL[b.id][b.lvl + 1] ? Math.round(B[b.id].cost * MIL_UP[b.lvl + 1].cost) : 0)
   : BIZ_LEVELS[b?.id] && BIZ_UP[b.lvl + 1] ? Math.round(B[b.id].cost * BIZ_UP[b.lvl + 1].cost) : 0);
 /** Can this building be upgraded at all (a house, a farm, a shop, a workshop, a military building with levels)? */
-export const upgradable = (b) => b?.id === "house" || b?.id === "vault" || !!greaterCityUpgrade(b) || !!BIZ_LEVELS[b?.id] || (MIL[b?.id]?.length || 0) > 1;
+export const upgradable = (b) => !!SOV[b?.id] || b?.id === "house" || b?.id === "vault" || !!greaterCityUpgrade(b) || !!BIZ_LEVELS[b?.id] || (MIL[b?.id]?.length || 0) > 1;
 /** Why this farm, shop or workshop cannot move up a level now, or "". */
 export function bizBlocker(s, a, x, y) {
   const b = s.tiles[idx(x, y)]?.b;
@@ -1180,6 +1199,14 @@ export function bizBlocker(s, a, x, y) {
       if (central < B.vault.max) return `الخزائن المركزية الشغّالة: ${central} من ${B.vault.max}`;
       if (!onRoad(s, x, y)) return "يحتاج طريق لاصق فيه من جنب";
     }
+    return "";
+  }
+  if (b && SOV[b.id]) {
+    if ((b.lvl || 0) + 1 >= sovMax(b.id)) return "أعلى مستوى";
+    if (!s.state) return "للدول بس";
+    if (b.build > 0) return "تحت الإنشاء";
+    if (b.wd > 0 || b.flat) return "فيه ضرر عسكري: أصلحه أول";
+    if ((b.cond ?? 100) < 40) return "رمّمه أول";
     return "";
   }
   if (b?.id === "vault") {
@@ -1244,9 +1271,10 @@ export function upgradeEffect(s, b) {
     if (!MIL[b.id][b.lvl + 1]) return null;
     return { mil: true, upkeepNow: (def.upkeep || 0) * MIL_UP[b.lvl].upkeep, upkeepNext: (def.upkeep || 0) * MIL_UP[b.lvl + 1].upkeep, now: MIL[b.id][b.lvl], next: MIL[b.id][b.lvl + 1] };
   }
-  const civic = greaterCityUpgrade(b), nextCivic = civic && b.lvl === civic.from;
-  if (!nextCivic && (!BIZ_LEVELS[b.id] || !BIZ_UP[b.lvl + 1])) return null;
-  const u0 = bizLevel(b), u1 = BIZ_UP[b.lvl + 1];
+  const civic = greaterCityUpgrade(b), nextCivic = civic && b.lvl === civic.from, sov = !!SOV[b.id];
+  if (sov && (b.lvl || 0) + 1 >= sovMax(b.id)) return null;
+  if (!sov && !nextCivic && (!BIZ_LEVELS[b.id] || !BIZ_UP[b.lvl + 1])) return null;
+  const u0 = bizLevel(b), u1 = sov ? bizLevel({ id: b.id, lvl: (b.lvl || 0) + 1 }) : BIZ_UP[b.lvl + 1];
   const next = nextCivic ? bizLevel({ id: b.id, lvl: b.lvl + 1 }) : u1;
   if (nextCivic && civic.capacity) {
     const output = def.water || def.power || def.cap;
@@ -1264,7 +1292,7 @@ export function upgradeEffect(s, b) {
 /** Upgrade whatever is on this tile. */
 export const upgradeAt = (s, x, y, a = analyze(s)) => (s.tiles[idx(x, y)]?.b?.id === "house" ? upgradeHouse(s, x, y, a) : upgradeBiz(s, x, y, a));
 /** The name of a building at its level. */
-export const levelName = (b) => b.lvl > greaterCityUpgrade(b)?.from ? greaterCityUpgrade(b).name :
+export const levelName = (b) => SOV[b.id] ? SOV[b.id].levels[Math.min(SOV[b.id].levels.length - 1, b.lvl || 0)] : b.lvl > greaterCityUpgrade(b)?.from ? greaterCityUpgrade(b).name :
   (b.id === "house" ? B.house.levels[b.lvl].name : b.id === "vault" ? VAULT[b.lvl || 0]?.name || B.vault.name : MIL[b.id]?.length > 1 ? MIL[b.id][b.lvl]?.name || B[b.id].name : BIZ_LEVELS[b.id]?.[b.lvl] || B[b.id].name);
 
 /** The mayor upgrades a house one level. Returns why not, or "". */

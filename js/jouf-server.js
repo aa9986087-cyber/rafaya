@@ -1,0 +1,623 @@
+// The state update on the server (docs/STATE_PLAN.md): «🪙 دينار الجوف», the medal cycle of three days, the
+// alliance of two towns, the stage «دولة», the dinar mine, the permits of the sovereign buildings and the land of
+// the state, the research, and «مجلس دول الجوف». Mixed into WarServer (js/warserver.js), so it runs on the live
+// Durable Object and in the trial copy (js/preview.js) alike. Every number a player has here is the server's.
+//
+// Tables (same store as the war): ally (an alliance, by the pair), aoffer (an offer from → to), jmeta (one-off rows:
+// the medal cycle, the council's chat and presidency), cprop (a council decision put to the vote).
+import { B, ERAS, GREATER_CITY_STAGE, PLOTS } from "./data.js";
+import { MEDALS, relNow, conflictBlocker, minutesText, capacity, milProfile } from "./war.js";
+import {
+  JOUF, DINAR, allyFee, ALLY_MIN_ERA, ALLY_COLORS, ALLY_BADGES, cleanFlag, RULER_TITLES, SOV, sovCost, sovMax, MINE, RESEARCH,
+  statePlotPrice, COUNCIL_DECISIONS, canVoteEra, allyIntcDay
+} from "./jouf.js";
+
+const jPair = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
+const jNf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
+const jClean = (v, n) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+const jDay = (now) => Math.floor(now / (24 * 3600000));
+
+export const JOUF_ACTIONS = new Set(["ally", "jstate", "spend", "mine", "council", "councilview", "dinarlog"]);
+
+export const joufMixin = {
+  // ---------- the dinar ----------
+  dinarOf(plot) { return this.acct(plot).dinar || 0; },
+  /** Dinars in (n > 0) or out (n < 0) of a town's account, logged. Saves the account given or the town's own. */
+  addDinar(plot, n, why, a = null, notify = true) {
+    const own = !a; a ||= this.acct(plot);
+    a.dinar = Math.max(0, (a.dinar || 0) + n);
+    a.dlog = [...(a.dlog || []), { at: this.now(), n, why }].slice(-30);
+    if (own) this.saveAcct(plot, a);
+    if (notify && n > 0) this.note(plot, "dinar", `${DINAR.icon} وصلك ${jNf(n)} ${DINAR.name}: ${why}`);
+    return a;
+  },
+  isState(plot) { return !!this.acct(plot).state; },
+  /** A town's row without reading its save (cheap: names and stages for lists). */
+  townRow(plot) { return this.world.townLite?.(plot) ?? this.world.town(plot); },
+  eraOf(plot) { return this.townRow(plot)?.era || 0; },
+  townName(plot) { return this.townRow(plot)?.town || "مدينة"; },
+
+  // ---------- the medal cycle (three real days) ----------
+  cycleNow(now = this.now()) {
+    let c = this.db.get("jmeta", "cycle");
+    if (!c) {
+      // the first cycle: the medals as they stand (all time) are its starting champions
+      const champs = {};
+      for (const [plot, list] of Object.entries(this.allTimeMedals())) for (const m of list) champs[m.id] = { plot: Number(plot), n: m.n };
+      c = { id: 1, start: now, end: now + JOUF.cycleMs, champs, past: [] };
+      this.db.put("jmeta", "cycle", c, { at: now });
+    }
+    return c;
+  },
+  /** The counts of this cycle (stat() adds to both the all-time counts and these). */
+  cycStat(a, k, n) {
+    const c = this.cycleNow();
+    if (a.cyc?.id !== c.id) a.cyc = { id: c.id };
+    a.cyc[k] = (a.cyc[k] || 0) + n;
+  },
+  raceOf(c) {
+    const rows = this.db.list("acct", {}).filter((a) => a.plot != null && a.cyc?.id === c.id);
+    const out = {};
+    for (const m of MEDALS) out[m.id] = rows.filter((a) => (a.cyc[m.id] || 0) > 0).sort((p, q) => q.cyc[m.id] - p.cyc[m.id] || p.plot - q.plot).slice(0, 3).map((a) => ({ plot: a.plot, town: this.townName(a.plot), n: a.cyc[m.id] }));
+    return out;
+  },
+  /** The cycle's end: one champion a medal (the top of its count, at least its minimum), 3 dinars each, a new race. */
+  closeCycle(now) {
+    const c = this.cycleNow(now);
+    if (now < c.end) return false;
+    const race = this.raceOf(c), champs = {}, lines = [];
+    for (const m of MEDALS) {
+      const top = race[m.id][0];
+      if (!top || top.n < m.min) continue;
+      champs[m.id] = { plot: top.plot, n: top.n };
+      this.addDinar(top.plot, JOUF.medalDinar, `بطل وسام «${m.name}»`);
+      lines.push(`${m.icon} ${m.name}: «${top.town}»`);
+    }
+    this.news("medals", lines.length ? `🏅 أبطال دورة الأوسمة: ${lines.join(" · ")}` : "🏅 انتهت دورة الأوسمة بدون أبطال: الدورة الجاية مفتوحة للكل", null);
+    const next = { id: c.id + 1, start: now, end: now + JOUF.cycleMs, champs: Object.keys(champs).length ? champs : c.champs, past: [...(c.past || []), { id: c.id, end: c.end, champs }].slice(-6) };
+    this.db.put("jmeta", "cycle", next, { at: now });
+    this.medalCache = null;
+    return true;
+  },
+  /** Every town's medals: the champions of the last cycle (the first cycle: as they stood). */
+  cycleMedals() {
+    const c = this.cycleNow(), map = {};
+    for (const m of MEDALS) { const ch = c.champs?.[m.id]; if (ch) (map[ch.plot] ||= []).push({ id: m.id, icon: m.icon, name: m.name, text: m.text, n: ch.n }); }
+    return map;
+  },
+
+  // ---------- after a war is judged ----------
+  /** The winner of a war with real strikes gets 2 dinars (not again from the same town within 3 days); its helper 1. */
+  joufWin(w, l, hl, now) {
+    if (!(hl > 0)) return;
+    const wa = this.acct(w);
+    wa.dwin ||= {};
+    if ((wa.dwin[l] || 0) + JOUF.winAgainMs <= now) {
+      wa.dwin[l] = now;
+      this.addDinar(w, JOUF.winDinar, `النصر على «${this.townName(l)}»`, wa);
+    }
+    this.saveAcct(w, wa);
+    // the ally who came to help against the same enemy
+    const al = this.allyOf(w);
+    if (al) {
+      const hr = this.db.get("rel", jPair(al.other, l));
+      if (hr?.fazaa?.by === al.other && hr.fazaa.for === w) this.addDinar(al.other, JOUF.fazaaDinar, `فزعتك لحليفك «${this.townName(w)}» انتصرت`);
+    }
+  },
+
+  // ---------- the alliance ----------
+  allyOf(plot) {
+    const r = this.db.list("ally", { either: String(plot) })[0];
+    return r ? { ...r, other: r.a === Number(plot) ? r.b : r.a } : null;
+  },
+  allyAct(body, me) {
+    const now = this.now(), act = String(body.act || ""), a = this.acct(me.plot), mine = this.townInfo(me.plot);
+    if (!mine) return { error: "زامن مدينتك أول" };
+    const myName = mine.town, cur = this.allyOf(me.plot);
+    const fresh = (plot) => (this.acct(plot).allyCool?.until || 0) > now;
+    if (act === "offer") {
+      const to = Math.round(Number(body.to)), them = this.townInfo(to);
+      if (!them || to === me.plot) return { error: "ما لقيت المدينة" };
+      if ((mine.snap.era || 0) < ALLY_MIN_ERA && !a.state) return { error: `التحالف يفتح من «${ERAS[ALLY_MIN_ERA].name}»` };
+      if ((them.snap.era || 0) < ALLY_MIN_ERA && !this.isState(to)) return { error: `«${them.town}» للحين ${ERAS[them.snap.era || 0].name}: التحالف من «${ERAS[ALLY_MIN_ERA].name}»` };
+      if (cur) return { error: "عندك تحالف: لكل مدينة تحالف واحد" };
+      if (this.allyOf(to)) return { error: `«${them.town}» عندها تحالف` };
+      if (fresh(me.plot)) return { error: `فكّيت تحالف قريب: تقدر بعد ${minutesText(a.allyCool.until - now)}` };
+      if (fresh(to)) return { error: `«${them.town}» فكّت تحالف قريب` };
+      const r = relNow(this.rel(me.plot, to), now, this.cfg);
+      if (["hostile", "warning", "war"].includes(r.state)) return { error: "بينكم عداوة أو حرب: التحالف بعد ما تنتهي" };
+      const name = jClean(body.name, 24);
+      if (name.length < 2) return { error: "اكتب اسم التحالف" };
+      if (this.world?.badText?.(name)) return { error: "الاسم هذا ما يصلح" };
+      const color = ALLY_COLORS.includes(body.color) ? body.color : ALLY_COLORS[0], badge = ALLY_BADGES.includes(body.badge) ? body.badge : ALLY_BADGES[0];
+      for (const o of this.db.list("aoffer", { k1: String(me.plot) })) this.db.del("aoffer", `${o.from}>${o.to}`); // one offer out at a time
+      this.db.put("aoffer", `${me.plot}>${to}`, { from: me.plot, to, name, color, badge, at: now }, { k1: String(me.plot), k2: String(to), at: now });
+      const fee = allyFee(them.snap.era, this.isState(to));
+      this.note(to, "allyOffer", `🤝 «${myName}» تعرض عليك تحالف «${name}». لو قبلت تدفع رسوم مرحلتك ${jNf(fee.money)} ريال${fee.dinar ? ` و${jNf(fee.dinar)} ${DINAR.name}` : ""}.`, { from: me.plot });
+      return { ok: true };
+    }
+    if (act === "cancel") { for (const o of this.db.list("aoffer", { k1: String(me.plot) })) this.db.del("aoffer", `${o.from}>${o.to}`); return { ok: true }; }
+    if (act === "reject") {
+      const from = Math.round(Number(body.from)), o = this.db.get("aoffer", `${from}>${me.plot}`);
+      if (!o) return { error: "العرض انتهى" };
+      this.db.del("aoffer", `${from}>${me.plot}`);
+      this.note(from, "allyReject", `✋ «${myName}» رفضت التحالف.`, { from: me.plot });
+      return { ok: true };
+    }
+    if (act === "accept") {
+      const from = Math.round(Number(body.from)), o = this.db.get("aoffer", `${from}>${me.plot}`), them = this.townInfo(from);
+      if (!o || !them) return { error: "العرض انتهى" };
+      if (cur || this.allyOf(from)) { this.db.del("aoffer", `${from}>${me.plot}`); return { error: "واحد منكم صار عنده تحالف" }; }
+      const r = relNow(this.rel(me.plot, from), now, this.cfg);
+      if (["hostile", "warning", "war"].includes(r.state)) return { error: "بينكم عداوة أو حرب" };
+      const fa = this.acct(from), feeMe = allyFee(mine.snap.era, !!a.state), feeThem = allyFee(them.snap.era, !!fa.state);
+      if (this.available(mine, a) < feeMe.money) return { error: `تحتاج ${jNf(feeMe.money)} ريال لرسوم التحالف` };
+      if ((a.dinar || 0) < feeMe.dinar) return { error: `تحتاج ${jNf(feeMe.dinar)} ${DINAR.name}` };
+      if (this.available(them, fa) < feeThem.money || (fa.dinar || 0) < feeThem.dinar) return { error: `«${them.town}» ما عندها رسوم التحالف الحين` };
+      this.charge(me.plot, a, feeMe.money, `رسوم تحالف «${o.name}»`); if (feeMe.dinar) this.addDinar(me.plot, -feeMe.dinar, `رسوم تحالف «${o.name}»`, a);
+      this.saveAcct(me.plot, a);
+      this.charge(from, fa, feeThem.money, `رسوم تحالف «${o.name}»`); if (feeThem.dinar) this.addDinar(from, -feeThem.dinar, `رسوم تحالف «${o.name}»`, fa);
+      this.saveAcct(from, fa);
+      for (const x of this.db.list("aoffer", { either: String(me.plot) }).concat(this.db.list("aoffer", { either: String(from) }))) this.db.del("aoffer", `${x.from}>${x.to}`);
+      const row = { a: Math.min(me.plot, from), b: Math.max(me.plot, from), name: o.name, color: o.color, badge: o.badge, since: now, chat: [] };
+      this.db.put("ally", jPair(me.plot, from), row, { k1: String(row.a), k2: String(row.b), at: now });
+      for (const [p, n] of [[me.plot, them.town], [from, myName]]) this.note(p, "ally", `🤝 تحالف «${o.name}» قام بينك وبين «${n}». تجارة مشتركة +١٠٪، رادار مشترك، فزعة، وشات خاص.`, { from: p === me.plot ? from : me.plot });
+      this.news("ally", `🤝 تحالف جديد بالجوف: «${o.name}» بين «${them.town}» و«${myName}»`, from);
+      return { ok: true };
+    }
+    if (!cur) return { error: "ما عندك تحالف" };
+    const other = cur.other, them = this.townInfo(other), theirName = them?.town || "حليفك";
+    if (act === "leave") {
+      this.db.del("ally", jPair(me.plot, other));
+      for (const p of [me.plot, other]) { const x = this.acct(p); x.allyCool = { until: now + JOUF.allyCool, ex: p === me.plot ? other : me.plot }; this.saveAcct(p, x); }
+      this.note(other, "allyEnd", `💔 «${myName}» فكّت تحالف «${cur.name}». ما فيه حرب بينكم ولا تحالف جديد ${minutesText(JOUF.allyCool)}.`, { from: me.plot });
+      this.note(me.plot, "allyEnd", `💔 فكّيت تحالف «${cur.name}» مع «${theirName}».`, { from: other }, false);
+      this.news("allyEnd", `💔 انفك تحالف «${cur.name}» بين «${myName}» و«${theirName}»`, other);
+      return { ok: true };
+    }
+    if (act === "say") {
+      const text = jClean(body.text, 200);
+      if (!text) return { error: "اكتب شي" };
+      if (this.world?.badText?.(text)) return { error: "الكلام هذا ما يصلح" };
+      const row = this.db.get("ally", jPair(me.plot, other));
+      row.chat = [...(row.chat || []), { by: me.plot, at: now, text }].slice(-60);
+      this.db.put("ally", jPair(me.plot, other), row, { k1: String(row.a), k2: String(row.b), at: row.since });
+      this.note(other, "allySay", `💬 حليفك «${myName}»: ${text}`, { from: me.plot });
+      return { ok: true };
+    }
+    if (act === "rebuild") {
+      a.help ||= {};
+      if (a.help.rebuild === jDay(now)) return { error: "ساعدته اليوم: بكرة مرة ثانية" };
+      let n = 0;
+      for (const r of this.db.list("dmg", { k1: String(other) })) {
+        const key = `${other}:${r.x}:${r.y}`;
+        if (r.rep && now < r.rep.end) { r.rep.end = now + Math.round((r.rep.end - now) * (1 - JOUF.rebuildCut)); this.db.put("dmg", key, r, { k1: String(other), at: r.at }); n++; }
+        else if (r.clr && now < r.clr.end) { r.clr.end = now + Math.round((r.clr.end - now) * (1 - JOUF.rebuildCut)); this.db.put("dmg", key, r, { k1: String(other), at: r.at }); n++; }
+      }
+      if (!n) return { error: `ما عند «${theirName}» إصلاح أو إزالة ركام شغالة الحين` };
+      a.help.rebuild = jDay(now); this.saveAcct(me.plot, a);
+      this.note(other, "allyHelp", `🔧 حليفك «${myName}» فزع لك بالإعمار: ${jNf(n)} ${n === 1 ? "شغلة" : "شغلات"} إصلاح وركام اختصرت ربع وقتها.`, { from: me.plot });
+      return { ok: true, n };
+    }
+    if (act === "intc") {
+      const n = Math.max(1, Math.min(50, Math.round(Number(body.n) || 0)));
+      a.help ||= {};
+      if (a.help.intcDay !== jDay(now)) { a.help.intcDay = jDay(now); a.help.intc = 0; }
+      const left = allyIntcDay(this.sovLevel(me.plot, "foreignmin")) - a.help.intc;
+      if (left <= 0) return { error: "وصلت حد الدعم اليوم" };
+      if (n > left) return { error: `باقي لك اليوم ${jNf(left)} بس` };
+      if (a.arsenal.intc < n) return { error: `ما عندك ${jNf(n)} صواريخ اعتراضية` };
+      const ta = this.acct(other), room = capacity(them ? this.profileOf(them) : milProfile([])).intc - ta.arsenal.intc;
+      if (room < n) return { error: room > 0 ? `مخزن حليفك يشيل ${jNf(room)} بس` : "مخزن حليفك مليان" };
+      a.arsenal.intc -= n; a.help.intc += n; this.saveAcct(me.plot, a);
+      ta.arsenal.intc += n; this.saveAcct(other, ta);
+      this.note(other, "allyHelp", `🛡️ حليفك «${myName}» أرسل لك ${jNf(n)} صواريخ اعتراضية.`, { from: me.plot });
+      return { ok: true };
+    }
+    if (act === "fazaa") return this.fazaa(Math.round(Number(body.enemy)), me, cur, now);
+    return { error: "طلب غير معروف" };
+  },
+  /** Who declared the war between two towns (the one who attacked first), from its history, or null. */
+  starterOf(r) {
+    const h = [...(r?.hist || [])].reverse().find((x) => ["war", "refuse", "lapse"].includes(x.kind) && x.at >= (r.since || 0) - 1000);
+    if (!h) return null;
+    return h.kind === "war" ? h.by : r.tribute?.by ?? (h.by === r.a ? r.b : r.a);
+  },
+  /**
+   * «افزع لحليفك»: the ally is at war with an enemy; I enter the war against it (stage rules apply). «حق الفزعة» (the
+   * owner, 29 Nov 2026): a state may strike a smaller town that attacked its ally first, at half the damage.
+   */
+  fazaa(enemy, me, cur, now) {
+    const ally = cur.other, er = this.rel(ally, enemy), v = relNow(er, now, this.cfg);
+    if (!er || !["war", "warning"].includes(v.state)) return { error: "حليفك مو بحرب مع هالمدينة" };
+    if (enemy === me.plot) return { error: "هذي مدينتك" };
+    const mine = this.townInfo(me.plot), them = this.townInfo(enemy);
+    if (!mine || !them) return { error: "ما لقيت المدينة" };
+    const r0 = this.rel(me.plot, enemy);
+    if (["war", "warning"].includes(relNow(r0, now, this.cfg).state)) return { error: "أنت بحرب معها من قبل" };
+    if (this.shieldUntil(them, now)) return { error: `«${them.town}» عليها درع حماية` };
+    if (this.notOpen(now)) return { error: this.notOpen(now) };
+    const block = conflictBlocker({ ...mine, era: mine.snap.era || mine.era, created: me.created || mine.created }, { ...them, era: them.snap.era || them.era }, now, this.cfg, null);
+    const sBlock = this.stateBlock(me.plot, enemy);
+    let half = false;
+    if (block || sBlock) {
+      const starter = this.starterOf(er);
+      if (!this.isState(me.plot) || starter !== enemy || (them.snap.era || 0) < this.cfg.minEra) return { error: block || sBlock };
+      half = true; // حق الفزعة
+    }
+    if (this.warsOf(me.plot, now) >= this.cfg.maxWars) return { error: `عندك ${jNf(this.cfg.maxWars)} حروب: هذا الحد` };
+    const r = { a: Math.min(me.plot, enemy), b: Math.max(me.plot, enemy), hist: [], lastThreat: {}, ...relNow(r0, now, this.cfg) };
+    r.hist ||= [];
+    r.state = "warning"; r.since = now; r.warStart = now + this.cfg.T.warning; r.warEnd = r.warStart + this.cfg.T.war; r.offer = null; r.tribute = null; r.rules = 2;
+    r.fazaa = { by: me.plot, for: ally, half, at: now };
+    r.hist.push({ at: now, by: me.plot, kind: "war", text: half ? "حق الفزعة" : "فزعة لحليفه" }); r.hist = r.hist.slice(-30);
+    this.saveRel(me.plot, enemy, r);
+    const an = this.townName(ally);
+    this.note(enemy, "war", `⚔️ «${mine.town}» فزعت لحليفها «${an}» ودخلت الحرب عليك${half ? " (حق الفزعة: بنص الضرر)" : ""}!`, { from: me.plot });
+    this.note(ally, "allyHelp", `⚔️ حليفك «${mine.town}» فزع لك ودخل الحرب على «${them.town}»!`, { from: me.plot });
+    this.note(me.plot, "war", `⚔️ فزعت لحليفك «${an}» على «${them.town}»${half ? ": حق الفزعة، ضرباتك بنص الضرر" : ""}.`, { from: enemy }, false);
+    this.news("war", `🛡️ «${mine.town}» تفزع لحليفها «${an}» وتدخل الحرب على «${them.town}»`, enemy);
+    return { ok: true, half };
+  },
+  /** The radar of an ally (working) adds to my interception. */
+  allyRadarBonus(plot) {
+    const al = this.allyOf(plot);
+    if (!al) return 0;
+    const info = this.townInfo(al.other);
+    return info && this.profileOf(info).radars.some((r) => r.wd < 85) ? JOUF.radarBonus : 0;
+  },
+  intelBonus(plot) { const l = this.sovLevel(plot, "intel"); return l ? SOV.intel.detect[l - 1] : 0; },
+  /** Damage factor of a strike from → to: «حق الفزعة» halves it. */
+  strikeFactor(from, to) { const r = this.db.get("rel", jPair(from, to)); return r?.fazaa?.half && r.fazaa.by === from ? JOUF.fazaaHalf : 1; },
+  /** The ally hears of a strike on its ally. */
+  tellAlly(op, res) {
+    const al = this.allyOf(op.to);
+    if (al && res.dmg > 0) this.note(al.other, "allyHit", `🚨 حليفك «${op.toTown}» انضرب من «${op.fromTown}»! تقدر تفزع له من «🤝 التحالف».`, { from: op.from, op: op.id });
+  },
+  /** War limits of the state update: allies, the cooling after an alliance, a state's matches, the council's truce. */
+  joufWarBlock(me, other, act, now) {
+    if (!["war", "tribute"].includes(act)) return "";
+    const al = this.allyOf(me);
+    if (al?.other === other) return "هذا حليفك";
+    const cool = this.acct(me).allyCool;
+    if (cool?.ex === other && cool.until > now) return `كنتم حلفاء: ما فيه حرب ${minutesText(cool.until - now)}`;
+    const sb = this.stateBlock(me, other);
+    if (sb) return sb;
+    if (this.councilOn("truce", now)) return "🕊️ هدنة الجوف العامة: ما فيه إعلان حروب جديدة الحين";
+    return "";
+  },
+  /** A state fights only states and الحاضرة الكبرى (both ways). */
+  stateBlock(me, other) {
+    const sa = this.isState(me), sb = this.isState(other);
+    if (!sa && !sb) return "";
+    if (sa && sb) return "";
+    if (sa && this.eraOf(other) >= GREATER_CITY_STAGE) return "";
+    if (sb && this.eraOf(me) >= GREATER_CITY_STAGE) return "";
+    return sa ? "الدولة تحارب الدول والحاضرة الكبرى بس" : "هذي دولة: تحاربها الدول والحاضرة الكبرى بس";
+  },
+
+  // ---------- the state ----------
+  sovLevel(plot, id) {
+    // the town's sovereign buildings, read once per sync of the town (its save is big)
+    this.sovCache ||= new Map();
+    const row = this.townRow(plot), key = `${row?.updated || 0}`;
+    let c = this.sovCache.get(plot);
+    if (!c || c.key !== key) {
+      const info = this.townInfo(plot);
+      c = { key, list: (info?.snap.list || []).filter((x) => SOV[x.id] && !(x.build > 0)) };
+      this.sovCache.set(plot, c);
+      if (this.sovCache.size > 500) this.sovCache.clear();
+    }
+    const b = c.list.find((x) => x.id === id);
+    if (!b) return 0;
+    const d = this.damage(plot).get(`${b.x}:${b.y}`);
+    return d && (d.flat || d.wd >= 85) ? 0 : (b.lvl || 0) + 1;
+  },
+  stateAct(body, me) {
+    const now = this.now(), a = this.acct(me.plot), info = this.townInfo(me.plot), act = String(body.act || "");
+    if (!info) return { error: "زامن مدينتك أول" };
+    const flag = cleanFlag(body.flag || {}), title = RULER_TITLES.includes(body.title) ? body.title : RULER_TITLES[0];
+    const motto = jClean(body.motto, 60);
+    if (motto && this.world?.badText?.(motto)) return { error: "الشعار هذا ما يصلح" };
+    if (act === "edit") {
+      if (!a.state) return { error: "مدينتك مو دولة" };
+      a.state = { ...a.state, flag, title, motto };
+      this.saveAcct(me.plot, a);
+      return { ok: true };
+    }
+    if (act !== "declare") return { error: "طلب غير معروف" };
+    if (a.state) return { error: "مدينتك دولة من قبل" };
+    if ((info.snap.era || 0) < GREATER_CITY_STAGE) return { error: `الدولة تحتاج مدينتك تصير «${ERAS[GREATER_CITY_STAGE].name}»` };
+    const P = JOUF.statePrice;
+    if (this.available(info, a) < P.money) return { error: `تحتاج ${jNf(P.money)} ريال` };
+    if ((a.dinar || 0) < P.dinar) return { error: `تحتاج ${jNf(P.dinar)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` };
+    this.charge(me.plot, a, P.money, "إعلان الدولة");
+    this.addDinar(me.plot, -P.dinar, "إعلان الدولة", a);
+    a.state = { flag, title, motto, at: now };
+    this.saveAcct(me.plot, a);
+    this.note(me.plot, "state", `👑 أعلنت «${info.town}» دولة! ${title} «${info.town}» يرفع علمه فوق الجوف.`);
+    this.news("state", `👑 إعلان رسمي: «${info.town}» صارت دولة بالجوف، وحاكمها ${title} ${info.owner}${motto ? ` · «${motto}»` : ""}`, me.plot);
+    return { ok: true };
+  },
+  /** Dinars for a permit: a sovereign building (or its next level), a plot of the state's land, a research. */
+  spend(body, me) {
+    const a = this.acct(me.plot), info = this.townInfo(me.plot), kind = String(body.kind || "");
+    if (!a.state) return { error: "هذا للدول بس" };
+    if (kind === "build") {
+      const id = String(body.id || ""), lvl = Math.max(0, Math.round(Number(body.lvl) || 0));
+      if (!SOV[id] || lvl >= sovMax(id)) return { error: "طلب غير معروف" };
+      a.perm ||= {};
+      if ((a.perm[id] || 0) > lvl) return { ok: true, paid: 0 };
+      if ((a.perm[id] || 0) < lvl) return { error: "طوّر المستوى اللي قبله أول" };
+      const c = sovCost(id, lvl);
+      if ((a.dinar || 0) < c.dinar) return { error: `تحتاج ${jNf(c.dinar)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` };
+      if (c.dinar) this.addDinar(me.plot, -c.dinar, `${lvl ? "تطوير" : "بناء"} ${SOV[id].levels[lvl]}`, a);
+      a.perm[id] = lvl + 1;
+      this.saveAcct(me.plot, a);
+      return { ok: true, paid: c.dinar };
+    }
+    if (kind === "plot") {
+      const id = Math.round(Number(body.id)), p = PLOTS.find((x) => x.id === id);
+      if (!p?.state) return { error: "هالأرض مو من أراضي الدولة" };
+      a.plots ||= [];
+      if (a.plots.includes(id)) return { ok: true, paid: 0 };
+      const price = statePlotPrice(a.plots.length);
+      if ((a.dinar || 0) < price.dinar) return { error: `تحتاج ${jNf(price.dinar)} ${DINAR.name}` };
+      this.addDinar(me.plot, -price.dinar, "أرض للدولة", a);
+      a.plots.push(id);
+      this.saveAcct(me.plot, a);
+      return { ok: true, paid: price.dinar };
+    }
+    if (kind === "research") {
+      const r = RESEARCH.find((x) => x.id === body.id);
+      if (!r) return { error: "طلب غير معروف" };
+      if (!this.sovLevel(me.plot, "research")) return { error: "ابنِ «مركز أبحاث الدولة» أول (وخله شغّال)" };
+      a.research ||= {};
+      if (a.research[r.id]) return { error: "خلصت هالبحث" };
+      if (this.available(info, a) < r.money) return { error: `تحتاج ${jNf(r.money)} ريال` };
+      if ((a.dinar || 0) < r.dinar) return { error: `تحتاج ${jNf(r.dinar)} ${DINAR.name}` };
+      this.charge(me.plot, a, r.money, `بحث «${r.name}»`);
+      this.addDinar(me.plot, -r.dinar, `بحث «${r.name}»`, a);
+      a.research[r.id] = this.now();
+      this.saveAcct(me.plot, a);
+      this.note(me.plot, "research", `🔬 خلص بحث «${r.name}»: ${r.text}.`);
+      return { ok: true };
+    }
+    return { error: "طلب غير معروف" };
+  },
+  /** The dinar mine: one dinar every so many hours while its store has room and it stands undamaged (server time). */
+  mineTick(plot, a, now) {
+    const info = this.townInfo(plot), b = a.state && info?.snap.list.find((x) => x.id === "dinarmine" && !(x.build > 0));
+    a.mine ||= { at: now, store: 0, prog: 0 };
+    if (!b) { a.mine.at = now; a.mine.prog = 0; return null; }
+    const lvl = Math.min(MINE.length - 1, b.lvl || 0), m = MINE[lvl], per = m.hours * 3600000 * (a.research?.mining ? 0.9 : 1);
+    const d = this.damage(plot).get(`${b.x}:${b.y}`), hurt = !!d && (d.flat || d.wd > 0);
+    if (hurt || a.mine.store >= m.store) { a.mine.at = now; if (a.mine.store >= m.store) a.mine.prog = 0; }
+    else {
+      a.mine.prog = (a.mine.prog || 0) + Math.max(0, now - (a.mine.at || now)); a.mine.at = now;
+      while (a.mine.prog >= per && a.mine.store < m.store) { a.mine.store++; a.mine.prog -= per; }
+      if (a.mine.store >= m.store) a.mine.prog = 0;
+    }
+    return { lvl, name: m.name, store: a.mine.store, cap: m.store, per, next: hurt || a.mine.store >= m.store ? 0 : per - a.mine.prog, hurt, full: a.mine.store >= m.store };
+  },
+  mineAct(body, me) {
+    const now = this.now(), a = this.acct(me.plot), v = this.mineTick(me.plot, a, now);
+    if (!v) { this.saveAcct(me.plot, a); return { error: "ما عندك منجم دينار" }; }
+    if (!a.mine.store) { this.saveAcct(me.plot, a); return { error: "المخزن فاضي للحين" }; }
+    const n = a.mine.store; a.mine.store = 0; a.mine.at = now;
+    this.addDinar(me.plot, n, "من منجم الدينار", a, false);
+    this.saveAcct(me.plot, a);
+    return { ok: true, n };
+  },
+  /** Repairs of war damage cost less and go faster with «هندسة الطوارئ» and the council's «دعم الإعمار». */
+  repairFactor(plot) {
+    let f = 1;
+    if (this.acct(plot).research?.emergency) f -= 0.2;
+    if (this.councilOn("rebuild", this.now())) f -= 0.3;
+    return Math.max(0.3, f);
+  },
+
+  // ---------- «مجلس دول الجوف» ----------
+  councilEffects(now = this.now()) {
+    const out = [];
+    for (const p of this.db.list("cprop", {})) if (p.status === "passed" && p.effectEnd > now) out.push(p);
+    return out;
+  },
+  councilOn(kind, now = this.now(), target = null) {
+    return this.councilEffects(now).some((p) => p.kind === kind && (target == null || p.target === target));
+  },
+  canVote(plot) { const t = this.townRow(plot); return !!t && canVoteEra(t.era, this.isState(plot)); },
+  presRow(now) {
+    let p = this.db.get("jmeta", "pres");
+    if (!p) { p = { id: 1, start: now, cands: [], votes: {}, president: null, termEnd: 0, veto: false, free: false, last: null }; this.db.put("jmeta", "pres", p, { at: now }); }
+    return p;
+  },
+  /** Phases of the week: candidacy (a day), voting (a day), then the rest of the week. A new week starts after. */
+  presPhase(p, now) { const t = now - p.start; return t < JOUF.runMs ? "run" : t < JOUF.runMs + JOUF.electMs ? "vote" : "term"; },
+  settleCouncil(now) {
+    // decisions whose vote ended
+    for (const p of this.db.list("cprop", {})) {
+      if (p.status !== "open" || now < p.end) continue;
+      const yes = p.yes.length, no = p.no.length, D = COUNCIL_DECISIONS.find((d) => d.id === p.kind);
+      const tn = p.target != null ? ` على «${this.townName(p.target)}»` : "";
+      if (yes > no) {
+        p.status = "passed"; p.effectEnd = p.end + D.ms;
+        this.news("council", `🏛️ المجلس أقر «${D.icon} ${D.name}»${tn} (${jNf(yes)} موافق مقابل ${jNf(no)}): يبدأ الحين ويطول ${minutesText(D.ms)}`, p.by);
+      } else { p.status = "failed"; this.news("council", `🏛️ المجلس رفض «${D.name}»${tn} (${jNf(yes)} موافق مقابل ${jNf(no)})`, p.by); }
+      this.db.put("cprop", p.id, p, { at: p.at });
+    }
+    // the presidency
+    const pr = this.presRow(now);
+    if (this.presPhase(pr, now) === "term" && !pr.done) {
+      const tally = {};
+      for (const c of Object.values(pr.votes)) tally[c] = (tally[c] || 0) + 1;
+      const win = pr.cands.map((c) => ({ c, n: tally[c] || 0 })).sort((x, y) => y.n - x.n || x.c - y.c)[0];
+      pr.done = true;
+      if (win) {
+        pr.last = pr.president; pr.president = win.c; pr.termEnd = pr.start + JOUF.termMs + JOUF.runMs + JOUF.electMs; pr.veto = false; pr.free = false;
+        this.note(win.c, "council", `👑 صرت رئيس مجلس دول الجوف لأسبوع: لك فيتو واحد وقرار مجاني واحد.`);
+        this.news("council", `👑 «${this.townName(win.c)}» رئيس مجلس دول الجوف الجديد (${jNf(win.n)} صوت)`, win.c);
+      } else if (pr.termEnd <= now) { pr.last = pr.president; pr.president = null; }
+      this.db.put("jmeta", "pres", pr, { at: now });
+    }
+    if (now - pr.start >= JOUF.termMs) {
+      const next = { id: pr.id + 1, start: now, cands: [], votes: {}, president: pr.president, termEnd: pr.termEnd, veto: pr.veto, free: pr.free, last: pr.last };
+      this.db.put("jmeta", "pres", next, { at: now });
+      this.news("council", "🗳️ فتح الترشح لرئاسة مجلس دول الجوف (٢٤ ساعة): الدول تقدر تترشح", null);
+    }
+  },
+  councilAct(body, me) {
+    const now = this.now(), act = String(body.act || ""), a = this.acct(me.plot), info = this.townInfo(me.plot);
+    if (!info) return { error: "زامن مدينتك أول" };
+    const pr = this.presRow(now), phase = this.presPhase(pr, now), isPres = pr.president === me.plot && pr.termEnd > now;
+    if (act === "propose") {
+      if (!a.state) return { error: "طرح القرارات للدول بس" };
+      const D = COUNCIL_DECISIONS.find((d) => d.id === body.kind);
+      if (!D) return { error: "اختر القرار" };
+      let target = null;
+      if (D.target) { target = Math.round(Number(body.target)); if (!this.isState(target)) return { error: "العقوبات على دولة بس" }; if (target === me.plot) return { error: "هذي دولتك" }; }
+      if (this.db.list("cprop", { k1: String(me.plot) }).some((p) => p.status === "open")) return { error: "عندك قرار مطروح للتصويت: انتظر نهايته" };
+      const free = isPres && !pr.free;
+      if (!free && (a.dinar || 0) < JOUF.proposeFee) return { error: `طرح القرار بـ${jNf(JOUF.proposeFee)} ${DINAR.name}` };
+      if (free) { pr.free = true; this.db.put("jmeta", "pres", pr, { at: now }); }
+      else this.addDinar(me.plot, -JOUF.proposeFee, `طرح «${D.name}» بالمجلس`);
+      const id = `${now.toString(36)}${me.plot}`;
+      this.db.put("cprop", id, { id, by: me.plot, kind: D.id, target, at: now, end: now + JOUF.voteMs, yes: [me.plot], no: [], status: "open" }, { k1: String(me.plot), at: now });
+      this.news("council", `🗳️ «${info.town}» طرحت بالمجلس «${D.icon} ${D.name}»${target != null ? ` على «${this.townName(target)}»` : ""}: التصويت ٢٤ ساعة`, me.plot);
+      for (const x of this.db.list("acct", {})) if (x.plot != null && x.plot !== me.plot && this.canVote(x.plot)) this.note(x.plot, "council", `🏛️ تصويت جديد بمجلس دول الجوف: «${D.icon} ${D.name}»${target != null ? ` على «${this.townName(target)}»` : ""}. صوّت من «🪙 ← 🏛️ المجلس».`);
+      return { ok: true };
+    }
+    if (act === "vote") {
+      if (!this.canVote(me.plot)) return { error: "التصويت للدول والمدن من «مدينة» وفوق" };
+      const p = this.db.get("cprop", String(body.id || ""));
+      if (!p || p.status !== "open" || now >= p.end) return { error: "التصويت انتهى" };
+      if (p.yes.includes(me.plot) || p.no.includes(me.plot)) return { error: "صوّت من قبل" };
+      (body.yes ? p.yes : p.no).push(me.plot);
+      this.db.put("cprop", p.id, p, { k1: String(p.by), at: p.at });
+      return { ok: true };
+    }
+    if (act === "veto") {
+      if (!isPres) return { error: "الفيتو لرئيس المجلس بس" };
+      if (pr.veto) return { error: "استخدمت الفيتو هالأسبوع" };
+      const p = this.db.get("cprop", String(body.id || ""));
+      if (!p || !(p.status === "open" || (p.status === "passed" && p.effectEnd > now))) return { error: "ما فيه قرار يتوقف" };
+      p.status = "vetoed"; p.effectEnd = now;
+      this.db.put("cprop", p.id, p, { k1: String(p.by), at: p.at });
+      pr.veto = true; this.db.put("jmeta", "pres", pr, { at: now });
+      const D = COUNCIL_DECISIONS.find((d) => d.id === p.kind);
+      this.news("council", `✋ رئيس المجلس «${info.town}» استخدم الفيتو على «${D.name}»`, me.plot);
+      return { ok: true };
+    }
+    if (act === "run") {
+      if (!a.state) return { error: "الترشح للدول بس" };
+      if (phase !== "run") return { error: "الترشح مقفل الحين" };
+      if (pr.cands.includes(me.plot)) return { error: "مترشح من قبل" };
+      if (pr.president === me.plot && pr.termEnd > now) return { error: "الرئيس الحالي يرتاح أسبوع قبل ما يترشح مرة ثانية" };
+      if ((a.dinar || 0) < JOUF.runFee) return { error: `الترشح بـ${jNf(JOUF.runFee)} ${DINAR.name}` };
+      this.addDinar(me.plot, -JOUF.runFee, "الترشح لرئاسة المجلس");
+      pr.cands.push(me.plot); this.db.put("jmeta", "pres", pr, { at: now });
+      this.news("council", `🗳️ «${info.town}» ترشحت لرئاسة مجلس دول الجوف`, me.plot);
+      return { ok: true };
+    }
+    if (act === "elect") {
+      if (phase !== "vote") return { error: "التصويت على الرئاسة مو مفتوح الحين" };
+      if (!this.canVote(me.plot)) return { error: "التصويت للدول والمدن من «مدينة» وفوق" };
+      const c = Math.round(Number(body.cand));
+      if (!pr.cands.includes(c)) return { error: "اختر مترشح" };
+      if (pr.votes[me.plot] != null) return { error: "صوّت من قبل" };
+      pr.votes[me.plot] = c; this.db.put("jmeta", "pres", pr, { at: now });
+      return { ok: true };
+    }
+    if (act === "say") {
+      if (!this.canVote(me.plot)) return { error: "قاعة النقاش لكل من يحق له التصويت (مدينة وفوق)" };
+      const text = jClean(body.text, 200);
+      if (!text) return { error: "اكتب شي" };
+      if (this.world?.badText?.(text)) return { error: "الكلام هذا ما يصلح" };
+      const ch = this.db.get("jmeta", "cchat") || { lines: [] };
+      const mine = ch.lines.filter((l) => l.by === me.plot && now - l.at < 60000).length;
+      if (mine >= 4) return { error: "شوي شوي: انتظر دقيقة" };
+      ch.lines = [...ch.lines, { by: me.plot, at: now, text }].slice(-80);
+      this.db.put("jmeta", "cchat", ch, { at: now });
+      return { ok: true };
+    }
+    return { error: "طلب غير معروف" };
+  },
+  /** The face of a town in the council: name, flag, title. */
+  face(plot) { const a = this.acct(plot), t = this.townRow(plot); return { plot, town: t?.town || "مدينة", owner: t?.owner || "", flag: a.state?.flag || null, title: a.state?.title || "", era: t?.era || 0, state: !!a.state }; },
+  councilView(me) {
+    const now = this.now(), pr = this.presRow(now), phase = this.presPhase(pr, now);
+    const props = this.db.list("cprop", {}).slice(0, 30).map((p) => ({ ...p, yes: p.yes.length, no: p.no.length, mine: p.yes.includes(me.plot) ? "yes" : p.no.includes(me.plot) ? "no" : "", by: this.face(p.by), target: p.target != null ? this.face(p.target) : null }));
+    const tally = {};
+    for (const c of Object.values(pr.votes)) tally[c] = (tally[c] || 0) + 1;
+    const chat = (this.db.get("jmeta", "cchat")?.lines || []).slice(-60).map((l) => ({ ...l, who: this.face(l.by), pres: l.by === pr.president }));
+    const states = this.db.list("acct", {}).filter((a) => a.state && a.plot != null).map((a) => this.face(a.plot));
+    return {
+      now, props, chat, states, canVote: this.canVote(me.plot), isState: this.isState(me.plot),
+      pres: { phase, start: pr.start, runEnd: pr.start + JOUF.runMs, voteEnd: pr.start + JOUF.runMs + JOUF.electMs, weekEnd: pr.start + JOUF.termMs, president: pr.president != null && pr.termEnd > now ? this.face(pr.president) : null, termEnd: pr.termEnd, veto: pr.veto, free: pr.free,
+        cands: pr.cands.map((c) => ({ ...this.face(c), n: phase === "vote" ? undefined : tally[c] || 0 })), voted: pr.votes[me.plot] ?? null, me: pr.president === me.plot && pr.termEnd > now, last: pr.last }
+    };
+  },
+
+  // ---------- what a town sees ----------
+  joufState(me, now) {
+    const a = this.acct(me.plot), c = this.cycleNow(now), al = this.allyOf(me.plot);
+    const mine = this.mineTick(me.plot, a, now);
+    this.saveAcct(me.plot, a);
+    const offers = { in: this.db.list("aoffer", { k2: String(me.plot) }).map((o) => ({ ...o, town: this.townName(o.from), fee: allyFee(this.eraOf(me.plot), !!a.state) })), out: this.db.list("aoffer", { k1: String(me.plot) }).map((o) => ({ ...o, town: this.townName(o.to) })) };
+    let ally = null;
+    if (al) {
+      const wars = this.db.list("rel", { either: String(al.other) }).filter((r) => ["war", "warning"].includes(relNow(r, now, this.cfg).state)).map((r) => {
+        const enemy = r.a === al.other ? r.b : r.a, mineRel = this.db.get("rel", jPair(me.plot, enemy));
+        return { enemy, town: this.townName(enemy), starter: this.starterOf(r), warEnd: r.warEnd, joined: ["war", "warning"].includes(relNow(mineRel, now, this.cfg).state), me: enemy === me.plot };
+      }).filter((w) => !w.me);
+      const incoming = this.db.list("op", { k2: String(al.other), limit: 20 }).filter((o) => o.status === "flying").map((o) => ({ id: o.id, from: o.fromTown, arriveAt: o.arriveAt, bname: o.bname }));
+      const help = a.help || {};
+      a.help = help;
+      ally = { other: al.other, town: this.townName(al.other), owner: this.townRow(al.other)?.owner || "", name: al.name, color: al.color, badge: al.badge, since: al.since, chat: (al.chat || []).slice(-40), wars, incoming,
+        rebuildToday: help.rebuild === jDay(now), intcLeft: Math.max(0, allyIntcDay(this.sovLevel(me.plot, "foreignmin")) - (help.intcDay === jDay(now) ? help.intc || 0 : 0)), radar: this.allyRadarBonus(me.plot) > 0 };
+    }
+    const effects = this.councilEffects(now).map((p) => ({ kind: p.kind, target: p.target, end: p.effectEnd }));
+    const pr = this.presRow(now);
+    return {
+      dinar: a.dinar || 0, dlog: (a.dlog || []).slice(-15).reverse(),
+      cycle: { id: c.id, end: c.end, race: this.raceOf(c), champs: Object.fromEntries(Object.entries(c.champs || {}).map(([k, v]) => [k, { ...v, town: this.townName(v.plot) }])), mine: a.cyc?.id === c.id ? a.cyc : {} },
+      ally, offers, allyCool: a.allyCool?.until > now ? a.allyCool : null,
+      state: a.state || null, perm: a.perm || {}, plots: a.plots || [], research: a.research || {}, mine,
+      fm: this.sovLevel(me.plot, "foreignmin"),
+      council: { effects, sanctioned: effects.some((e) => e.kind === "sanction" && e.target === me.plot), open: this.db.list("cprop", {}).filter((p) => p.status === "open" && !p.yes.includes(me.plot) && !p.no.includes(me.plot)).length, president: pr.president != null && pr.termEnd > now ? pr.president : null },
+      canVote: this.canVote(me.plot),
+      tags: this.mapTags() // every state's flag and alliance's badge (the chat shows them by the names)
+    };
+  },
+  /** For the map of al-Jouf: each state's flag and title, each alliance's colour and badge. */
+  mapTags() {
+    const out = {};
+    for (const a of this.db.list("acct", {})) if (a.state && a.plot != null) out[a.plot] = { flag: a.state.flag, title: a.state.title, motto: a.state.motto || "" };
+    for (const r of this.db.list("ally", {})) for (const [p, o] of [[r.a, r.b], [r.b, r.a]]) out[p] = { ...(out[p] || {}), ally: { with: o, name: r.name, color: r.color, badge: r.badge } };
+    const pr = this.db.get("jmeta", "pres");
+    if (pr?.president != null && pr.termEnd > this.now()) out[pr.president] = { ...(out[pr.president] || {}), pres: true };
+    return out;
+  },
+  joufSettle(now) {
+    try { this.closeCycle(now); } catch (e) { /* the next request settles it */ }
+    try { this.settleCouncil(now); } catch (e) { /* the next request settles it */ }
+  },
+  /** The owner's panel: give or take dinars (logged). */
+  adminDinar(plot, n, why) {
+    if (!this.townInfo(plot)) return { error: "ما لقيت المدينة" };
+    const a = this.addDinar(plot, Math.round(n), why || (n > 0 ? "هدية من إدارة الجوف" : "تعديل من إدارة الجوف"));
+    return { ok: true, dinar: a.dinar };
+  },
+  joufHandle(action, body, me) {
+    switch (action) {
+      case "ally": return this.once(me.plot, body.req, () => this.allyAct(body, me));
+      case "jstate": return this.once(me.plot, body.req, () => this.stateAct(body, me));
+      case "spend": return this.once(me.plot, body.req, () => this.spend(body, me));
+      case "mine": return this.once(me.plot, body.req, () => this.mineAct(body, me));
+      case "council": return this.once(me.plot, body.req, () => this.councilAct(body, me));
+      case "councilview": return { council: this.councilView(me) };
+      case "dinarlog": return { dlog: (this.acct(me.plot).dlog || []).slice().reverse() };
+    }
+    return { error: "طلب غير معروف" };
+  }
+};

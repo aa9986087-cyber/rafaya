@@ -2,7 +2,9 @@
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { $, A, HOUR_MS, S, ar, arrange, closeSheet, inspect, money, quartersSheet, refresh, save, sheet, sheetFor, store, tool, visitTown, world, worldMapSheet, worldMode } from "./main.js";
 import { showWhatsNewDot, wnMarkAll, wnUnseen } from "./ui-whatsnew.js";
-import { buyPlot, dayOf, decide, districtName, districtOf, hourOf, hoursToElection, optionCost, owns, plotAt, plotPrice, seasonOf, startResearch, voteShare, worldEventsAt } from "./sim.js";
+import { statePlotPay } from "./ui-jouf.js";
+import { statePlotPrice } from "./jouf.js";
+import { plotPriceOf, buyPlot, dayOf, decide, districtName, districtOf, hourOf, hoursToElection, optionCost, owns, plotAt, plotPrice, seasonOf, startResearch, voteShare, worldEventsAt } from "./sim.js";
 import { FIX_HINT, answerPost, decisionReaction, followUps, moodOf, replyOptions, topicName, writePosts } from "./news.js";
 import { B, DECISIONS, ELECTION_GRANT, ERAS, HOURS, MAP_SIZE as N, PLOTS, PRAYERS, SEASONS, SEASON_DAYS, TECH } from "./data.js";
 import { floatAt, row, toast } from "./ui-build.js";
@@ -265,7 +267,7 @@ export function decisionSheet() {
 }
 /** Land outside the town: what it is, what it costs, and a button to buy it. */
 export function plotSheet(id) {
-  const plot = PLOTS.find((p) => p.id === id), price = plotPrice(S);
+  const plot = PLOTS.find((p) => p.id === id), price = plotPriceOf(S, id), sp = plot.state ? statePlotPrice(PLOTS.filter((p) => p.state && S.owned[p.id]).length) : null;
   let wadi = 0, fayda = 0, rocks = 0, size = 0;
   S.tiles.forEach((t, i) => { if (plotAt(i % N, Math.floor(i / N)) !== id) return; size++; if (t.t === "wadi") wadi++; else if (t.t === "fayda") fayda++; else if (t.t === "rock") rocks++; });
   const bought = PLOTS.filter((p) => S.owned[p.id]).length;
@@ -275,11 +277,13 @@ export function plotSheet(id) {
       ${wadi ? row("أرض الوادي (خصبة)", `${ar(wadi)} مربع`, "plus") : ""}
       ${fayda ? row("فيضة", `${ar(fayda)} مربع`, "plus") : ""}
       ${rocks ? row("صخور", `${ar(rocks)}`) : ""}
-      ${row("السعر", `${money(price)} ريال`, S.money >= price ? "" : "minus")}
+      ${row("السعر", `${money(price)} ريال${sp ? ` + ${ar(sp.dinar)} 🪙 دينار` : ""}`, S.money >= price ? "" : "minus")}
+      ${plot.state ? row("أرض الدولة", S.state ? "مفتوحة لدولتك" : "تنفتح لما تصير مدينتك دولة", S.state ? "plus" : "minus") : ""}
       ${row("اشتريت", `${ar(bought)} من ${ar(PLOTS.length)}`)}
     </div>
     <div class="sheet-actions"><button class="btn go block" id="buyPlot" type="button" ${S.money < price ? "disabled" : ""}>${S.money < price ? `تحتاج ${money(price - S.money)} ريال زيادة` : `اشترِ الأرض بـ${money(price)} ريال`}</button></div>`, "plot");
   $("buyPlot").addEventListener("click", () => {
+    if (plot.state) { if (!S.state) { toast("هالأرض للدولة بس: تنفتح لما تصير مدينتك دولة", "bad"); sfx.deny(); return; } statePlotPay(id, () => { const why = buyPlot(S, id); if (why) { toast(why, "bad"); sfx.deny(); return; } sfx.era(); closeSheet(); toast(`صارت ${plot.name} لدولتك!`, "goal"); world.sync(S); refresh(); save(); }); return; }
     const why = buyPlot(S, id);
     if (why) { toast(why, "bad"); sfx.deny(); return; }
     sfx.era(); closeSheet(); toast(`صارت ${plot.name} لك!`, "goal");

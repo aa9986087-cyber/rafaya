@@ -147,7 +147,7 @@ async function players(q = lastQ) {
       <div class="acts">${p.banned ? `<button class="btn go" data-unban="${esc(p.name)}">فك الحظر</button>` : `<button class="btn bad" data-ban="${esc(p.name)}">⛔ احظر</button>`}
       ${p.purged ? "" : `${purgeButton(p.name)}<button class="btn" data-fix="${esc(p.name)}">✏️ اطلب تغيير الاسم</button>`}
       ${p.plot != null ? `<button class="btn" data-stmt="${p.plot}">🧾 كشف الحساب</button>` : ""}
-      ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
+      ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
   $("q").onchange = () => players($("q").value);
   bindActs();
 }
@@ -301,6 +301,12 @@ function bindActs() {
     if (!amount) return;
     const text = prompt("رسالة معها (اختياري)", "شكرًا على مشاركتك 🌹") || "";
     const r = await api("gift", { plot: b.dataset.gift, amount, text }); toast(r.error || `وصلت الهدية لـ«${r.town}» 🎁`);
+  }));
+  document.querySelectorAll("[data-dinar]").forEach((b) => (b.onclick = async () => {
+    const n = Math.round(Number(prompt(`كم دينار جوف لـ«${b.dataset.town}»؟ (بالسالب للخصم، مثل -2)`, "1")));
+    if (!n) return;
+    const text = prompt("السبب (يطلع له بالسجل)", n > 0 ? "هدية من إدارة الجوف" : "تعديل من إدارة الجوف") || "";
+    const r = await api("dinar", { plot: b.dataset.dinar, n, text }); toast(r.error || `✓ رصيده الحين ${r.dinar} دينار`);
   }));
   document.querySelectorAll("[data-stmt]").forEach((b) => (b.onclick = () => statement(b.dataset.stmt)));
   document.querySelectorAll("[data-fix]").forEach((b) => (b.onclick = () => fixForm(b.dataset.fix, b.dataset.what)));

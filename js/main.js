@@ -27,6 +27,8 @@ import { F, FIX, NAME_KEEP, face, floatAt, here, nameLandmarks, renderCards, row
 import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, showNewsCount, whenSheet, wnewsPoll } from "./ui-news.js";
 import { deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
+import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay } from "./ui-jouf.js";
+import { SOV, joufMult } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
 import { setWarOpen, victoryScreen, zeroEnter } from "./ui-zero.js";
 import { warGuide } from "./ui-warguide.js";
@@ -494,6 +496,7 @@ function apply(x, y, quiet) {
   const tile = S.tiles[idx(x, y)];
   if (tool.id === "upgrade") {
     if (!upFits(tile.b)) { if (!quiet) { toast(upgradeWhy(x, y), "bad"); sfx.deny(); } return; }
+    if (SOV[tile.b?.id] && !((S.war?.jouf?.perm?.[tile.b.id] || 0) > (tile.b.lvl || 0) + 1)) { if (!quiet) inspect(x, y); return; } // a sovereign building: from its card (dinars)
     const why = upgradeAt(S, x, y, A);
     if (why) { if (!quiet) { toast(why, "bad"); sfx.deny(); } return; }
     A = analyze(S);
@@ -524,6 +527,8 @@ function apply(x, y, quiet) {
     sfx.remove(); sync(wasRoad);
     clearPreview(quiet);
   } else {
+    // a sovereign building of a state: its dinars on the server first (once), then built here
+    if (B[tool.id]?.sov && !(S.war?.jouf?.perm?.[tool.id] > 0)) { const pre = cantBuild(S, x, y, tool.id); if (pre) { toast(pre, "bad"); sfx.deny(); return; } sovPay(tool.id, 0, () => { S.war.jouf.perm = { ...(S.war.jouf.perm || {}), [tool.id]: 1 }; apply(x, y, quiet); }); return; }
     const why = tool.lvl ? buildHouseAt(S, x, y, tool.lvl) : build(S, x, y, tool.id);
     if (why) { if (!quiet || why === "ما يكفي المال") { toast(why, "bad"); sfx.deny(); } return; }
     if (tool.id === "milhq") addPosts([{ id: `d-war-hq${S.day}`, day: S.day, kind: "war", topic: "war", mood: 0, person: { name: "أبو فيصل", role: "من الأهالي", area: "" }, text: "العمدة افتتح مقر القيادة العسكرية، والناس يتساءلون عن المصاريف الجديدة." }]);
@@ -618,7 +623,7 @@ export function refresh() {
   else { $("sPower").style.width = "0%"; $("sPower").classList.remove("low"); }
   $("sPowerLabel").textContent = A.grid ? "كهرباء" : "كهرباء —";
   $("statUtil")?.setAttribute("title", `${A.dryHomes ? `${A.dryHomes} بيت بلا ماء` : "الماء واصل للكل"}${A.grid ? (A.darkHomes ? ` · ${A.darkHomes} بيت بلا كهرباء` : "") : " · ما فيه كهرباء بعد"}`);
-  $("sEra").textContent = !S.site || S.site === "main" ? ERAS[S.era].name : S.name;
+  $("sEra").textContent = !S.site || S.site === "main" ? (S.world && S.state ? "👑 دولة" : ERAS[S.era].name) : S.name;
   { // the next stage and how far the town has come (a tap on the clock shows the details)
     const nx = ERAS[S.era + 1]?.worldOnly && !worldMode ? null : ERAS[S.era + 1];
     $("sNext").hidden = false;
@@ -626,7 +631,7 @@ export function refresh() {
       const from = ERAS[S.era].pop, p = Math.max(0, Math.min(99, Math.floor((S.pop - from) / (nx.pop - from) * 100)));
       $("sNextText").textContent = `🏘️ ${ERAS[S.era].name} ← ${nx.name} · باقي ${ar(Math.max(0, nx.pop - S.pop))} نسمة`;
       $("sNextBar").style.width = `${p}%`;
-    } else { $("sNextText").textContent = `🏙️ ${ERAS[S.era].name} · أعلى مرحلة 👏`; $("sNextBar").style.width = "100%"; }
+    } else { $("sNextText").textContent = S.world && S.state ? "👑 دولة · أعلى مرحلة بالجوف" : `🏙️ ${ERAS[S.era].name} · أعلى مرحلة 👏`; $("sNextBar").style.width = "100%"; }
   }
   const se = seasonOf(S.day);
   // in the world the calendar is shared; the day shown is the town's own (counted from its founding)
@@ -812,6 +817,8 @@ export function inspect(x, y) {
   $("sheetBody").querySelectorAll("[data-follow]").forEach((btn) => btn.addEventListener("click", () => followFamily(idx(x, y), Number(btn.dataset.follow))));
   $("sheetBody").querySelectorAll("[data-day]").forEach((btn) => btn.addEventListener("click", () => familySheet(idx(x, y), Number(btn.dataset.day))));
   $("upgradeOne")?.addEventListener("click", () => {
+    { const b0 = S.tiles[idx(x, y)].b, nl = (b0?.lvl || 0) + 1; // a sovereign building: the next level's dinars on the server first
+      if (SOV[b0?.id] && !((S.war?.jouf?.perm?.[b0.id] || 0) > nl)) { const pre = upgradeBlocker(S, A, x, y); if (pre) { toast(pre, "bad"); sfx.deny(); return; } sovPay(b0.id, nl, () => { S.war.jouf.perm = { ...(S.war.jouf.perm || {}), [b0.id]: nl + 1 }; inspect(x, y); setTimeout(() => $("upgradeOne")?.click(), 50); }); return; } }
     const why = upgradeAt(S, x, y, A);
     if (why) { toast(why, "bad"); sfx.deny(); return; }
     sfx.levelUp(); A = analyze(S); sync(ROAD_IDS.includes(t.b.id)); refresh(); save();
@@ -1201,8 +1208,8 @@ export async function worldMapSheet(pick) {
   worldPick = pick ?? worldPick;
   if (sheetFor !== "world") sheet(`<h2>🌍 عالم الجوف</h2><p class="hint">نحمّل الخريطة…</p>`, "world"); // something on screen at once (the map comes from the server)
   const id = me();
-  let plots = [], fronts = [];
-  try { const d = await api("/world/map"); plots = d.plots; fronts = d.fronts || []; } catch (e) { if (e.message === "maintenance") worldClosedSheet(); else toast("ما قدرت أوصل للسيرفر", "bad"); return; }
+  let plots = [], fronts = [], tags = {};
+  try { const d = await api("/world/map"); plots = d.plots; fronts = d.fronts || []; tags = d.tags || {}; } catch (e) { if (e.message === "maintenance") worldClosedSheet(); else toast("ما قدرت أوصل للسيرفر", "bad"); return; }
   const byPlot = new Map(plots.map((p) => [p.plot, p]));
   const { cols, rows } = WORLD, cell = 5;
   const colors = { mountain: "#b9a58a", plain: "#e6cf9c", bigwadi: "#c9b878", wadi: "#d8c38e", dunes: "#efc98a", meadow: "#b8c27a" };
@@ -1220,6 +1227,13 @@ export async function worldMapSheet(pick) {
   const fxy = (p) => { const [x, y] = worldXY(p); return [x * cell + cell / 2, y * cell + cell / 2]; };
   cells += fronts.map((f) => { const [ax, ay] = fxy(f.a), [bx, by] = fxy(f.b), d = Math.hypot(bx - ax, by - ay) || 1, lift = Math.min(6, d * 0.12), cx = (ax + bx) / 2 + (by - ay) / d * lift, cy = (ay + by) / 2 - (bx - ax) / d * lift, ours = f.a === id?.plot || f.b === id?.plot;
     return `<path d="M${ax},${ay} Q${cx},${cy} ${bx},${by}" class="wm-war ${f.state} ${ours ? "ours" : ""}"/>`; }).join(""); // a gentle arc each; mine stand out
+  // the alliances (a line in their colour) and the states (a golden frame in their flag's colour)
+  { const done = new Set();
+    for (const [p0, tg] of Object.entries(tags)) {
+      const p = Number(p0);
+      if (tg.flag) { const [x, y] = fxy(p); cells += `<circle cx="${x}" cy="${y}" r="2.6" class="wm-state" style="stroke:${tg.flag.c1}"/>`; }
+      if (tg.ally && !done.has([p, tg.ally.with].sort().join())) { done.add([p, tg.ally.with].sort().join()); const [ax, ay] = fxy(p), [bx, by] = fxy(tg.ally.with); cells += `<path d="M${ax},${ay} L${bx},${by}" class="wm-ally" style="stroke:${tg.ally.color}"/>`; }
+    } }
   const sel = worldPick, t = sel != null ? byPlot.get(sel) : null;
   const warsOf = (p) => fronts.filter((f) => f.a === p || f.b === p).map((f) => { const o = f.a === p ? f.b : f.a, mine = f.a === p ? f.hitsA : f.hitsB, theirs = f.a === p ? f.hitsB : f.hitsA;
     return row(`${REL_ICONS[f.state] || "⚔️"} ${f.tribute ? "طلب جزية مع" : f.state === "truce" ? "هدنة مع" : f.state === "warning" ? "إنذار حرب مع" : "حرب مع"} «${byPlot.get(o)?.town || "مدينة"}»`, f.state === "war" ? `ضربات ${ar(mine)} مقابل ${ar(theirs)}` : ""); }).join("");
@@ -1228,11 +1242,13 @@ export async function worldMapSheet(pick) {
     const terr = TERRAINS[worldTerrain(sel)];
     if (t) {
       const mine = id?.plot === sel, ago = Math.max(0, Math.round((Date.now() - t.updated) / 60000));
-      detail = `<div class="rg-card"><div class="rg-top"><b>${t.town}</b><small>${ERAS[t.era || 0].name} · قرب ${worldPlace(sel)} · أرض ${terr.name}</small></div>
+      const tg = tags[sel];
+      detail = `<div class="rg-card"><div class="rg-top"><b>${townTagHtml(tg)}${t.town}</b><small>${tg?.flag ? `دولة${tg.title ? ` · ${tg.title} ${t.owner}` : ""}` : ERAS[t.era || 0].name} · قرب ${worldPlace(sel)} · أرض ${terr.name}</small></div>
         ${!mine && fronts.some((f) => (f.a === sel || f.b === sel) && f.state !== "truce") && !fronts.some((f) => (f.a === sel || f.b === sel) && (f.a === id?.plot || f.b === id?.plot)) ? `<button class="btn ${WARX.follow?.plot === sel ? "" : "go"} block wm-follow" id="wmFollow" type="button">${WARX.follow?.plot === sel ? "👁️ أوقف المتابعة" : "👁️ تابع حربها: تشوف كل ضربة تنزل عليها"}</button>` : ""}
         ${(WARX.st?.medals?.[sel] || []).length ? `<div class="medals">${WARX.st.medals[sel].map((x) => `<span>${medalSvg(medalId(x), 46)}<b>${x.name}<small>${x.text}</small></b></span>`).join("")}</div>` : ""}
-        <div class="rows">${warsOf(sel)}${row("العمدة", t.owner)}${row("السكان", money(t.pop || 0))}${row("الرضا", `${ar(t.happy || 0)}٪`)}${row("آخر تحديث", ago < 1 ? "الحين" : ago < 60 ? `قبل ${ar(ago)} دقيقة` : ago < 1440 ? `قبل ${ar(Math.round(ago / 60))} ساعة` : `قبل ${ar(Math.round(ago / 1440))} يوم`)}</div>
-        <div class="sheet-actions keep">${mine ? `<button class="btn go block" id="wmEnter" type="button">ادخل مدينتي</button>${t.renamed ? "" : `<button class="btn block" id="wmRename" type="button">✏️ غيّر اسم مدينتك (مرة وحدة بس)</button>`}` : `${warCardHtml(sel)}<button class="btn go block" id="wmVisit" type="button">ادخلها وشوفها</button><button class="btn block" id="wmReport" type="button">بلّغ عن اسم أو كلام مسيء</button>`}</div></div>`;
+        ${tg?.motto ? `<p class="hint">«${tg.motto.replace(/[<>]/g, "")}»</p>` : ""}
+        <div class="rows">${tg?.ally ? row(`${tg.ally.badge} تحالف «${tg.ally.name.replace(/[<>]/g, "")}»`, `مع «${byPlot.get(tg.ally.with)?.town || "مدينة"}»`) : ""}${warsOf(sel)}${row("العمدة", t.owner)}${row("السكان", money(t.pop || 0))}${row("الرضا", `${ar(t.happy || 0)}٪`)}${row("آخر تحديث", ago < 1 ? "الحين" : ago < 60 ? `قبل ${ar(ago)} دقيقة` : ago < 1440 ? `قبل ${ar(Math.round(ago / 60))} ساعة` : `قبل ${ar(Math.round(ago / 1440))} يوم`)}</div>
+        <div class="sheet-actions keep">${mine ? `<button class="btn go block" id="wmEnter" type="button">ادخل مدينتي</button>${t.renamed ? "" : `<button class="btn block" id="wmRename" type="button">✏️ غيّر اسم مدينتك (مرة وحدة بس)</button>`}` : `${warCardHtml(sel)}${worldMode && !tg?.ally && !WARX.st?.jouf?.ally ? `<button class="btn block" id="wmAlly" type="button">🤝 اعرض تحالف</button>` : ""}<button class="btn go block" id="wmVisit" type="button">ادخلها وشوفها</button><button class="btn block" id="wmReport" type="button">بلّغ عن اسم أو كلام مسيء</button>`}</div></div>`;
     } else {
       detail = `<div class="rg-card"><div class="rg-top"><b>أرض فاضية قرب ${worldPlace(sel)}</b><small>أرض ${terr.name}</small></div><p>${terr.text}</p>
         ${id && (id.plot == null) ? `<label class="rg-name">اسم مدينتك <input id="wmTown" type="text" maxlength="20" placeholder="مثلاً: هجرة الشعيب"></label>
@@ -1261,6 +1277,7 @@ export async function worldMapSheet(pick) {
   $("wmRename")?.addEventListener("click", () => { sfx.tap(); renameSheet(t, plots); });
   $("wmVisit")?.addEventListener("click", () => visitTown(sel));
   $("wmRel")?.addEventListener("click", () => relSheet(sel));
+  $("wmAlly")?.addEventListener("click", () => allyOfferSheet(sel, t?.town || "مدينة"));
   $("wmTarget")?.addEventListener("click", (e) => { const why = e.currentTarget.dataset.why; if (why) { toast(why, "bad"); sfx.deny(); return; } startTargeting(sel); });
   $("wmReport")?.addEventListener("click", async () => {
     try { await api("/world/report", { name: id?.name, secret: id?.secret, plot: sel, reason: "اسم أو كلام مسيء" }); toast("وصل البلاغ، شكرًا", "goal"); } catch { toast("سجّل اسمك أول", "bad"); }
@@ -1385,6 +1402,14 @@ export function warApply(st) {
   }
   if (home === S && paid > 0) idleClamp(); // asleep: a war bill is paid from the income kept aside first (a refund is not)
   let changed = false;
+  // the state update (js/jouf.js): what the server keeps of this town (dinars, alliance, state, research, council)
+  if (st.jouf) {
+    const j = st.jouf;
+    home.war.jouf = { ally: !!j.ally, fm: j.fm || 0, research: j.research || {}, perm: j.perm || {}, plots: j.plots || [], council: Object.fromEntries((j.council?.effects || []).filter((e) => e.kind !== "sanction").map((e) => [e.kind, e.end])), flag: j.state?.flag || null };
+    if (j.council?.sanctioned) home.war.jouf.council.sanctioned = 1;
+    if (!!home.state !== !!j.state) { home.state = !!j.state; changed = true; }
+    joufHud(j);
+  }
   // the server's copy of the town on another map (a few minutes around the 100 × 100 update): its spots are not ours yet
   const sameMap = st.size === N;
   const rows = new Map((sameMap ? st.damage || [] : []).map((r) => [`${r.x}:${r.y}`, r]));
@@ -1491,7 +1516,7 @@ export function warApply(st) {
 function chatListHtml(id) {
   const when = (at) => { const d = new Date(at), today = new Date().toDateString() === d.toDateString(); return d.toLocaleString("ar-SA", today ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }); };
   return CHAT.msgs.length ? CHAT.msgs.map((m) => `<div class="chat-msg ${m.name === id?.name ? "mine" : ""}">
-        <div class="chat-head"><b>${m.name}${castleCrown(m.plot)}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
+        <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.name}${castleCrown(m.plot)}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
         <p>${m.text}</p></div>`).join("") : `<p class="hint">ما أحد كتب للحين. ابدأ السالفة!</p>`;
 }
 /**
@@ -1663,6 +1688,7 @@ export function bankSheet() {
 $("statUtil").addEventListener("click", () => { sfx.tap(); utilSheet(); });
 
 for (const id of ["budgetBtn", "statMoney"]) $(id).addEventListener("click", () => { sfx.tap(); budget(); });
+bindJoufHud();
 $("statPop").addEventListener("click", () => { sfx.tap(); popSheet(); });
 /** The people: how many, how many homes for them, who is coming or leaving and why, work, the homes by level. */
 function popSheet() {

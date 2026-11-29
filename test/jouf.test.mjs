@@ -1,0 +1,171 @@
+// The state update (docs/STATE_PLAN.md): dinars, the medal cycle, the alliance, the state, the mine, the council.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { newGame, pack, idx, cantBuild, analyze, plotPriceOf, buyPlot } from "../js/sim.js";
+import { WAR } from "../js/war.js";
+import { B, PLOTS } from "../js/data.js";
+import { JOUF, allyFee, statePlotPrice, sovCost, flagSvg, joufMult } from "../js/jouf.js";
+import { WarServer, memWarDb } from "../js/warserver.js";
+
+const HOUR = 3600000, MIN = 60000;
+function makeWorld() {
+  let now = Date.UTC(2026, 11, 1);
+  const towns = new Map(), players = new Map();
+  const world = { town: (p) => towns.get(p) || null, player: (n) => players.get(n) || null };
+  const war = new WarServer(memWarDb(), world, { now: () => now, rand: () => 0.5 });
+  const addTown = (plot, name, { era = 2, money = 20000000, mil = [] } = {}) => {
+    const s = newGame(plot + 1, { site: "world", name });
+    s.era = era; s.money = money; s.war = { seq: 0 };
+    for (const [x, y, id, lvl = 0] of mil) s.tiles[idx(x, y)].b = { id, lvl, res: 0, cond: 100 };
+    players.set(name, { name, plot, created: now - 3 * 24 * HOUR });
+    towns.set(plot, { plot, owner: name, town: name, era, pop: 2000, updated: now, snapshot: pack(s), s });
+    return { name, plot, created: now - 3 * 24 * HOUR };
+  };
+  const resync = (plot, f) => { const t = towns.get(plot); f?.(t.s); t.snapshot = pack(t.s); t.updated = now; };
+  return { war, addTown, resync, tick: (ms) => { now += ms; }, now: () => now };
+}
+const BASE = [[34, 34, "milhq"], [36, 34, "dronebase"], [38, 34, "missilepad"], [40, 34, "radar"], [42, 34, "airdef"]];
+let reqN = 0;
+const req = () => `t${++reqN}`;
+
+test("the dinar: a war won with strikes gives 2 dinars, not again from the same town within 3 days", () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { mil: BASE }), b = W.addTown(2, "ب", { mil: BASE });
+  const win = () => {
+    assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true);
+    W.war.db.put("dmg", `2:36:34`, { x: 36, y: 34, bid: "dronebase", wd: 40, by: 1, at: W.now() }, { k1: "2", at: W.now() });
+    W.war.db.put("op", `o${reqN}`, { id: `o${reqN}`, from: 1, to: 2, status: "done", launchAt: W.now(), result: { dmg: 40, area: [{ x: 36, y: 34, id: "dronebase", lvl: 0, dmg: 40 }] } }, { k1: "1", k2: "2", at: W.now() });
+    W.tick(WAR.T.war + MIN); W.war.settle();
+  };
+  win();
+  assert.equal(W.war.dinarOf(a.plot), JOUF.winDinar);
+  // peace again, and another war won against the same town the next day: no more dinars from it
+  W.war.saveRel(1, 2, { a: 1, b: 2, state: "peace", since: W.now(), hist: [], lastThreat: {} });
+  W.tick(WAR.warCool || 0);
+  win();
+  assert.equal(W.war.dinarOf(a.plot), JOUF.winDinar);
+});
+
+test("the medal cycle: three days, a champion a medal gets 3 dinars, then the race starts again", () => {
+  const W = makeWorld(), a = W.addTown(1, "أ"), b = W.addTown(2, "ب");
+  const c0 = W.war.cycleNow();
+  assert.equal(c0.end - c0.start, 72 * HOUR);
+  const aa = W.war.acct(a.plot); W.war.stat(aa, "hits", 5); W.war.saveAcct(a.plot, aa);
+  const ba = W.war.acct(b.plot); W.war.stat(ba, "hits", 2); W.war.stat(ba, "intc", 4); W.war.saveAcct(b.plot, ba);
+  W.tick(72 * HOUR + MIN); W.war.settle();
+  assert.equal(W.war.dinarOf(a.plot), JOUF.medalDinar); // 🎯 the most strikes
+  assert.equal(W.war.dinarOf(b.plot), JOUF.medalDinar); // 🛡️ the most interceptions
+  assert.equal(W.war.cycleNow().id, 2);
+  assert.deepEqual(W.war.raceOf(W.war.cycleNow()).hits, []); // the race is new for everyone
+  assert.equal(W.war.medals()[a.plot][0].id, "hits"); // the champions wear the medals
+});
+
+test("the alliance: offered, paid on acceptance by stage, shares a radar, ends with a day's cooling", () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { era: 2, mil: BASE }), b = W.addTown(2, "ب", { era: 3 }), c = W.addTown(3, "ج", { era: 2 });
+  assert.equal(W.war.handle("ally", { req: req(), act: "offer", to: b.plot, name: "درع الشمال", color: "#2f5f9e", badge: "🛡️" }, a).ok, true);
+  assert.match(W.war.handle("ally", { req: req(), act: "offer", to: c.plot, name: "x" }, a).error, /اسم|.+/);
+  assert.equal(W.war.handle("ally", { req: req(), act: "accept", from: a.plot }, b).ok, true);
+  const charged = (p) => W.war.db.list("charge", { k1: String(p) }).reduce((n, x) => n + x.amount, 0);
+  assert.equal(charged(a.plot), allyFee(2).money);
+  assert.equal(charged(b.plot), allyFee(3).money);
+  assert.equal(W.war.allyOf(b.plot).other, a.plot);
+  assert.equal(W.war.allyRadarBonus(b.plot), JOUF.radarBonus); // a's radar works for b
+  assert.match(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).error, /حليفك/);
+  assert.equal(W.war.handle("ally", { req: req(), act: "leave" }, a).ok, true);
+  assert.match(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).error, /حلفاء/);
+  assert.match(W.war.handle("ally", { req: req(), act: "offer", to: c.plot, name: "ثاني" }, a).error, /تحالف/);
+  W.tick(JOUF.allyCool + MIN);
+  assert.equal(W.war.handle("ally", { req: req(), act: "offer", to: c.plot, name: "ثاني" }, a).ok, true);
+});
+
+test("الفزعة: the ally enters the war; «حق الفزعة» lets a state strike a smaller attacker at half damage", () => {
+  const W = makeWorld(), st = W.addTown(1, "الدولة", { era: 5, mil: BASE }), ally = W.addTown(2, "الحليف", { era: 2 }), foe = W.addTown(3, "المعتدي", { era: 2, mil: BASE });
+  W.war.db.put("ally", "1:2", { a: 1, b: 2, name: "حلف", color: "#2f5f9e", badge: "🤝", since: W.now(), chat: [] }, { k1: "1", k2: "2", at: W.now() });
+  assert.equal(W.war.handle("rel", { req: req(), other: ally.plot, act: "war" }, foe).ok, true); // the foe attacks the ally first
+  // not a state yet: the stage rules apply (الحاضرة الكبرى and مدينة are too far apart)
+  assert.ok(W.war.handle("ally", { req: req(), act: "fazaa", enemy: foe.plot }, st).error);
+  const sa = W.war.acct(st.plot); sa.state = { flag: { c1: "#0f6b3a" }, title: "أمير", at: W.now() }; W.war.saveAcct(st.plot, sa);
+  const r = W.war.handle("ally", { req: req(), act: "fazaa", enemy: foe.plot }, st);
+  assert.equal(r.ok, true); assert.equal(r.half, true);
+  assert.equal(W.war.strikeFactor(st.plot, foe.plot), JOUF.fazaaHalf);
+  assert.equal(W.war.strikeFactor(foe.plot, st.plot), 1); // only the state's strikes are halved
+  // a state never fights a smaller town by its own choice
+  const d = W.addTown(4, "مدينة", { era: 2 });
+  assert.ok(W.war.handle("rel", { req: req(), other: d.plot, act: "war" }, st).error);
+});
+
+test("the state: declared from الحاضرة الكبرى for 4,000,000 and 10 dinars; it never drops a stage", () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { era: 4 }), b = W.addTown(2, "ب", { era: 5 });
+  assert.match(W.war.handle("jstate", { req: req(), act: "declare" }, a).error, /الحاضرة الكبرى/);
+  assert.match(W.war.handle("jstate", { req: req(), act: "declare" }, b).error, /دينار/);
+  W.war.addDinar(b.plot, 12, "test");
+  assert.equal(W.war.handle("jstate", { req: req(), act: "declare", flag: { c1: "#b3132b", c2: "#ffffff", pat: "stripes", em: "palm" }, title: "سلطان", motto: "بالعز نبني" }, b).ok, true);
+  assert.equal(W.war.dinarOf(b.plot), 2);
+  assert.equal(W.war.isState(b.plot), true);
+  assert.equal(W.war.mapTags()[b.plot].title, "سلطان");
+  assert.match(flagSvg(W.war.acct(b.plot).state.flag, 30), /<svg/);
+  W.war.demoteIfRuined(b.plot, W.now(), "x"); // even fully ruined
+  assert.equal(W.war.acct(b.plot).demote, undefined);
+});
+
+test("sovereign buildings and the state's land: state only, dinars paid once on the server", () => {
+  const s = newGame(9, { site: "world" }); s.world = { plot: 1 }; s.era = 5; s.money = 9e6;
+  const x = 46, y = 46;
+  assert.match(cantBuild(s, x, y, "palace"), /للدول/);
+  s.state = true;
+  assert.equal(cantBuild(s, x, y, "palace"), "");
+  assert.equal(B.palace.cost, sovCost("palace", 0).money);
+  const sp = PLOTS.find((p) => p.state);
+  for (const p of PLOTS) if (!p.state) s.owned[p.id] = true; // the town's own land, all bought
+  if (sp.needs) s.owned[sp.needs] = true;
+  assert.equal(plotPriceOf(s, sp.id), statePlotPrice(0).money);
+  assert.equal(buyPlot(s, sp.id), "");
+  assert.equal(plotPriceOf(s, PLOTS.filter((p) => p.state)[1].id), statePlotPrice(1).money);
+  const W = makeWorld(), a = W.addTown(1, "أ", { era: 5 });
+  assert.match(W.war.handle("spend", { req: req(), kind: "build", id: "palace", lvl: 0 }, a).error, /للدول/);
+  const aa = W.war.acct(a.plot); aa.state = { flag: {}, title: "أمير" }; aa.dinar = 10; W.war.saveAcct(a.plot, aa);
+  assert.equal(W.war.handle("spend", { req: req(), kind: "build", id: "palace", lvl: 0 }, a).paid, 8);
+  assert.equal(W.war.handle("spend", { req: req(), kind: "build", id: "palace", lvl: 0 }, a).paid, 0); // paid once
+  assert.match(W.war.handle("spend", { req: req(), kind: "build", id: "palace", lvl: 1 }, a).error, /دينار/);
+});
+
+test("the dinar mine: one a day at its first level, stops when its store is full or it is damaged", () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { era: 5, mil: [[50, 50, "dinarmine", 0]] });
+  const aa = W.war.acct(a.plot); aa.state = { flag: {}, title: "أمير" }; W.war.saveAcct(a.plot, aa);
+  W.war.handle("state", {}, a);
+  W.tick(24 * HOUR + MIN); W.war.handle("state", {}, a);
+  W.tick(24 * HOUR + MIN); W.war.handle("state", {}, a);
+  W.tick(48 * HOUR); W.war.handle("state", {}, a);
+  assert.equal(W.war.acct(a.plot).mine.store, 2); // its store holds 2
+  assert.equal(W.war.handle("mine", { req: req() }, a).n, 2);
+  assert.equal(W.war.dinarOf(a.plot), 2);
+  W.war.db.put("dmg", "1:50:50", { x: 50, y: 50, bid: "dinarmine", wd: 30, by: 2, at: W.now() }, { k1: "1", at: W.now() });
+  W.tick(30 * HOUR); W.war.handle("state", {}, a);
+  assert.equal(W.war.acct(a.plot).mine.store, 0); // damaged: no mining
+});
+
+test("the council: states propose, cities vote, a decision passes and works; the truce stops new wars", () => {
+  const W = makeWorld(), s1 = W.addTown(1, "دولة", { era: 5 }), c1 = W.addTown(2, "مدينة", { era: 2 }), c2 = W.addTown(3, "مدينة٢", { era: 3 }), v = W.addTown(4, "قرية", { era: 1 });
+  const sa = W.war.acct(s1.plot); sa.state = { flag: {}, title: "ملك" }; sa.dinar = 5; W.war.saveAcct(s1.plot, sa);
+  assert.match(W.war.handle("council", { req: req(), act: "propose", kind: "truce" }, c1).error, /للدول/);
+  assert.equal(W.war.handle("council", { req: req(), act: "propose", kind: "truce" }, s1).ok, true);
+  assert.equal(W.war.dinarOf(s1.plot), 5 - JOUF.proposeFee);
+  const id = W.war.db.list("cprop", {})[0].id;
+  assert.match(W.war.handle("council", { req: req(), act: "vote", id, yes: true }, v).error, /مدينة/); // a بلدة cannot vote
+  assert.equal(W.war.handle("council", { req: req(), act: "vote", id, yes: true }, c1).ok, true);
+  assert.equal(W.war.handle("council", { req: req(), act: "vote", id, yes: false }, c2).ok, true);
+  assert.equal(W.war.handle("council", { req: req(), act: "say", text: "هلا" }, c1).ok, true);
+  assert.match(W.war.handle("council", { req: req(), act: "say", text: "هلا" }, v).error, /التصويت/);
+  W.tick(JOUF.voteMs + MIN); W.war.settle();
+  assert.equal(W.war.councilOn("truce"), true); // 2 yes (with the state's own) to 1 no
+  assert.match(W.war.handle("rel", { req: req(), other: c2.plot, act: "war" }, c1).error, /هدنة الجوف/);
+});
+
+test("joufMult: the trade line, the research and the council change a town's numbers", () => {
+  const s = newGame(5, { site: "world" }); s.world = { plot: 1 };
+  assert.equal(joufMult(s).trade, 1);
+  s.war = { jouf: { ally: true, fm: 0, research: { trade: 1, upkeep: 1 }, council: { boom: 1 } } };
+  const m = joufMult(s);
+  assert.ok(Math.abs(m.trade - (1 + 0.1 + 0.12 + 0.15)) < 1e-9);
+  assert.ok(Math.abs(m.upkeep - 0.85) < 1e-9);
+  assert.ok(analyze(s)); // the town's numbers still add up
+});

@@ -507,8 +507,11 @@ test("rewards: spoils from economic buildings, medals for the leaders, an offici
   const prize = -st.charges.find((c) => /جائزة النصر/.test(c.why)).amount;
   assert.equal(prize, 40000, "20% of صفان's 200,000");
   assert.equal(W.war.handle("state", { seq: 0 }, b).charges.find((c) => /خسارة الحرب/.test(c.why)).amount, prize);
-  assert.ok(st.medals[10].some((m) => m.name === "القائد الذكي"));
-  assert.ok(st.medals[10].some((m) => m.name === "بطل الجوف"));
+  // the medals go to the champions when the cycle of three days ends (the state update, 29 Nov 2026)
+  W.tick(72 * HOUR); W.war.settle();
+  const med = W.war.handle("state", {}, a).medals;
+  assert.ok(med[10].some((m) => m.name === "القائد الذكي"));
+  assert.ok(med[10].some((m) => m.name === "بطل الجوف"));
   // judged once only
   W.war.handle("state", {}, a);
   assert.equal(W.war.handle("state", {}, a).notes.filter((n) => n.kind === "victory").length, 1);
