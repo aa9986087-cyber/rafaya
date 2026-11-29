@@ -914,7 +914,16 @@ export class Board extends DurableObject {
     const one = (q, ...a) => this.sql.exec(q, ...a).toArray()[0];
     const owner = tok && one("SELECT 1 FROM admintokens WHERE token = ?", await hash(tok));
     const reviewKey = this.env?.REVIEW_PUBLIC_KEY;
-    if (!owner) {
+    // the owner's helper (29 Nov 2026): the admin code as «Authorization: Bearer», for reading only (the review's pages),
+    // and only while «وصول المراجعة» is on; a wrong code counts with the login's tries
+    const bearer = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+    if (!owner && bearer) {
+      this.adminFails = this.adminFails.filter((t) => now - t < 600000);
+      if (this.adminFails.length >= 10) return json({ error: "محاولات كثير، جرّب بعد ١٠ دقايق" }, 429);
+      if ((await hash(bearer.toUpperCase())) !== ADMIN_CODE_HASH) { this.adminFails.push(now); return json({ error: "الرمز غلط" }, 401); }
+      if (request.method !== "GET" || p.length !== 1 || !(REVIEW_ROUTES.has(p[0]) || p[0] === "jouf")) return json({ error: "وصول المساعد للقراءة فقط" }, 403);
+      if (one("SELECT 1 FROM meta WHERE key = 'review_access_disabled'")) return json({ error: "وصول المراجعة مقفل من لوحة الإدارة" }, 401);
+    } else if (!owner) {
       if (!request.headers.has("x-rafaya-review-proof")) return json({ error: "سجّل دخول" }, 401);
       if (request.method !== "GET" || p.length !== 1 || !REVIEW_ROUTES.has(p[0])) return json({ error: "وصول المراجعة للقراءة فقط" }, 403);
       const verified = await verifyReview(request, reviewKey, Date.now());
