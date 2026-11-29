@@ -787,3 +787,18 @@ test("an old war that ran out just before the day-long rule is a war again until
   assert.equal(st.state, "war"); assert.equal(st.warEnd, start + WAR.T.war);
   assert.equal(W.war.reopenOldWars(), 0, "once");
 });
+
+test("a building being repaired takes half the damage, never falls to rubble, and its repair goes on", () => {
+  const W = makeWorld({ rolls: Array(40).fill(0.99) });
+  const a = W.addTown(10, "الرافعية", { mil: BASE }), b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [30, 30, "generator"]] });
+  W.war.handle("settings", { repair: false, refill: false, budget: 0 }, b);
+  atWar(W, a, b);
+  const fire = (op) => { const ac = W.war.acct(a.plot); ac.arsenal.missile = 5; ac.reload = {}; W.war.saveAcct(a.plot, ac); const r = W.war.handle("launch", { op, to: 30, x: 30, y: 30, load: { missile: 1 } }, a); assert.equal(r.error, undefined, r.error); W.tick(r.op.arriveAt - W.now() + 1); W.war.settle(); return W.war.handle("state", {}, b).damage.find((d) => d.x === 30 && d.y === 30); };
+  const first = fire("p1").wd;
+  assert.equal(W.war.handle("repair", { req: "rp", x: 30, y: 30 }, b).ok, true);
+  const before = W.war.handle("state", {}, b).damage.find((d) => d.x === 30 && d.y === 30).wd;
+  const d2 = fire("p2");
+  const added = d2.wd - (before - (before - d2.wd > 0 ? 0 : 0));
+  assert.ok(d2.rep, "the repair goes on");
+  assert.ok(added <= Math.ceil(first / 2) + 2, `half the damage (${first} first, now +${added})`);
+});

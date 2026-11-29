@@ -1082,7 +1082,7 @@ export class WarServer {
     const p = them ? this.profileOf(them) : null;
     // every weapon that gets through bursts on the spot: the buildings in its radius take a share of its damage
     const dmgMap = this.damage(op.to), area = new Map(), list = them ? them.snap.list.filter((b) => !(b.build > 0)) : [];
-    const wdOf = (b) => { const k = `${b.x}:${b.y}`; if (!area.has(k)) { const r0 = dmgMap.get(k); area.set(k, { x: b.x, y: b.y, id: b.id, lvl: b.lvl || 0, before: r0 ? (r0.flat ? 100 : this.wdNow(r0, now)) : 0, wasFlat: !!r0?.flat, dmg: 0 }); } return area.get(k); };
+    const wdOf = (b) => { const k = `${b.x}:${b.y}`; if (!area.has(k)) { const r0 = dmgMap.get(k); area.set(k, { x: b.x, y: b.y, id: b.id, lvl: b.lvl || 0, before: r0 ? (r0.flat ? 100 : this.wdNow(r0, now)) : 0, wasFlat: !!r0?.flat, fixing: !!(r0?.rep && !r0.flat && this.wdNow(r0, now) > 0), dmg: 0 }); } return area.get(k); };
     for (const w of weapons) {
       const h = { w, intercepted: false, tried: false, dmg: 0, chance: 0, reach: 0 };
       if (!res.blocked && p) {
@@ -1099,10 +1099,11 @@ export class WarServer {
           for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast || 0.7)) {
             const a = wdOf(b);
             // a building already out of action when the strike came falls to rubble (the owner, 28 Nov 2026), never a road
-            if (!a.wasFlat && a.before >= (this.cfg.flatAt ?? 101) && B[b.id]?.cat !== "road") { if (!a.flat) { a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; } continue; }
+            // a building being repaired is under scaffolding (the owner, 28 Nov 2026): half the damage, and it never falls to rubble
+            if (!a.wasFlat && !a.fixing && a.before >= (this.cfg.flatAt ?? 101) && B[b.id]?.cat !== "road") { if (!a.flat) { a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; } continue; }
             if (a.flat || a.wasFlat) continue;
             const room = Math.min(this.cfg.caps.perOp - a.dmg, this.cfg.caps.building - a.before - a.dmg);
-            const add = Math.max(0, Math.min(room, Math.round(base * b.f)));
+            const add = Math.max(0, Math.min(room, Math.round(base * b.f * (a.fixing ? 0.5 : 1))));
             a.dmg += add; if (add) h.reach++;
           }
           h.dmg = base;
@@ -1134,7 +1135,12 @@ export class WarServer {
     res.airdef = p ? p.airdefs.filter((x) => x.wd < 85).length : 0; // working batteries (to tell "no defence" from "no interceptors")
     res.intcValue = res.intcUsed * this.cfg.interceptor.price;
     if (dmg > 0) {
-      for (const a of hurt) this.db.put("dmg", `${op.to}:${a.x}:${a.y}`, { x: a.x, y: a.y, bid: a.id, wd: a.after, by: op.from, at: now, ...(a.flat ? { flat: true, lvl: a.lvl } : {}) }, { k1: String(op.to), at: now });
+      for (const a of hurt) {
+        // under repair: the repair goes on and takes in the new damage too (its time grows by it; nothing more to pay)
+        const r0 = a.fixing && !a.flat ? dmgMap.get(`${a.x}:${a.y}`) : null, left = r0?.rep ? Math.max(0, r0.rep.end - now) : 0;
+        const rep = r0?.rep ? { start: now, end: now + left + repairMsOf(a.after - a.before, this.cfg), from: a.after } : null;
+        this.db.put("dmg", `${op.to}:${a.x}:${a.y}`, { x: a.x, y: a.y, bid: a.id, wd: a.after, by: op.from, at: now, ...(a.flat ? { flat: true, lvl: a.lvl } : {}), ...(rep ? { rep } : {}) }, { k1: String(op.to), at: now });
+      }
       this.db.put("hit", op.id, { x: op.x, y: op.y, at: now, from: op.from, dmg: hurt.reduce((n, a) => n + a.dmg, 0) }, { k1: String(op.to), at: now });
     }
     res.state = damageState(res.after).name;
