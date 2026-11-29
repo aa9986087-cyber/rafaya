@@ -240,7 +240,7 @@ const PV_SCENARIOS = [
     for (const p of [me.plot, bot.plot]) { const a = pvWar.acct(p); delete a.allyCool; pvWar.saveAcct(p, a); }
     pvDb.del("ally", me.plot < bot.plot ? `${me.plot}:${bot.plot}` : `${bot.plot}:${me.plot}`);
     pvWar.saveRel(me.plot, bot.plot, { a: Math.min(me.plot, bot.plot), b: Math.max(me.plot, bot.plot), state: "peace", since: Date.now(), hist: [], lastThreat: {} });
-    const r = pvWar.handle("ally", { req: `ao${Date.now()}`, act: "offer", to: me.plot, name: "درع الشمال", color: "#2f5f9e", badge: "🛡️" }, bot);
+    const r = pvWar.handle("ally", { req: `ao${Date.now()}`, act: "offer", to: me.plot, allyName: "درع الشمال", color: "#2f5f9e", badge: "🛡️" }, bot);
     return { msg: r.error ? `ما زبط: ${r.error}` : "🤝 وصلك عرض تحالف من «النبك»", room: "none", jouf: "ally" };
   }],
   ["jfazaa", "⚔️ حليفك انهجم: افزع له", "تصير حليف «النبك»، و«هجرة الشعيب» تعلن عليها الحرب وتضربها: يطلع لك زر «افزع لحليفك».", () => {

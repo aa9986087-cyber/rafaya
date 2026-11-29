@@ -310,3 +310,15 @@ test("the welcome gift: a new town gets 10,000 once, and never again for the sam
   assert.equal(gifts[0].amount, -10000);
   assert.ok(st.notes.some((n) => n.kind === "gift" && /حيّاك الله/.test(n.title || "")));
 });
+
+test("an alliance offer goes through the live server (its name never takes the player's «name»)", async (t) => {
+  const { request } = worldFixture(t);
+  const a = await request("join", { name: "allyA" }), b = await request("join", { name: "allyB" });
+  await request("claim", { ...a, plot: 40, town: "Ally A" }); await request("claim", { ...b, plot: 41, town: "Ally B" });
+  for (const [id, plot, town] of [[a, 40, "Ally A"], [b, 41, "Ally B"]]) {
+    const s = newGame(plot, { name: town, site: "world" }); s.era = 2; s.world = { plot, owner: id.name }; s.money = 900000;
+    await request("sync", { ...id, money: s.money, warSeq: 0, snapshot: pack(s) });
+  }
+  assert.equal((await request("war/ally", { ...a, req: "o1", act: "offer", to: 41, allyName: "عيال الحصان", color: "#3d3d3d", badge: "🐎" })).ok, true);
+  assert.equal((await request("war/ally", { ...b, req: "o2", act: "accept", from: 40 })).ok, true);
+});

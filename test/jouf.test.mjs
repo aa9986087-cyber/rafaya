@@ -61,8 +61,8 @@ test("the medal cycle: three days, a champion a medal gets 3 dinars, then the ra
 
 test("the alliance: offered, paid on acceptance by stage, shares a radar, ends with a day's cooling", () => {
   const W = makeWorld(), a = W.addTown(1, "أ", { era: 2, mil: BASE }), b = W.addTown(2, "ب", { era: 3 }), c = W.addTown(3, "ج", { era: 2 });
-  assert.equal(W.war.handle("ally", { req: req(), act: "offer", to: b.plot, name: "درع الشمال", color: "#2f5f9e", badge: "🛡️" }, a).ok, true);
-  assert.match(W.war.handle("ally", { req: req(), act: "offer", to: c.plot, name: "x" }, a).error, /اسم|.+/);
+  assert.equal(W.war.handle("ally", { req: req(), act: "offer", to: b.plot, allyName: "درع الشمال", color: "#2f5f9e", badge: "🛡️" }, a).ok, true);
+  assert.match(W.war.handle("ally", { req: req(), act: "offer", to: c.plot, allyName: "x" }, a).error, /اسم|.+/);
   assert.equal(W.war.handle("ally", { req: req(), act: "accept", from: a.plot }, b).ok, true);
   const charged = (p) => W.war.db.list("charge", { k1: String(p) }).reduce((n, x) => n + x.amount, 0);
   assert.equal(charged(a.plot), allyFee(2).money);
@@ -72,9 +72,9 @@ test("the alliance: offered, paid on acceptance by stage, shares a radar, ends w
   assert.match(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).error, /حليفك/);
   assert.equal(W.war.handle("ally", { req: req(), act: "leave" }, a).ok, true);
   assert.match(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).error, /حلفاء/);
-  assert.match(W.war.handle("ally", { req: req(), act: "offer", to: c.plot, name: "ثاني" }, a).error, /تحالف/);
+  assert.match(W.war.handle("ally", { req: req(), act: "offer", to: c.plot, allyName: "ثاني" }, a).error, /تحالف/);
   W.tick(JOUF.allyCool + MIN);
-  assert.equal(W.war.handle("ally", { req: req(), act: "offer", to: c.plot, name: "ثاني" }, a).ok, true);
+  assert.equal(W.war.handle("ally", { req: req(), act: "offer", to: c.plot, allyName: "ثاني" }, a).ok, true);
 });
 
 test("الفزعة: the ally enters the war; «حق الفزعة» lets a state strike a smaller attacker at half damage", () => {

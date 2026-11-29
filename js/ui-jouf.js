@@ -165,7 +165,7 @@ export function allyOfferSheet(plot, town) {
     const name = $("aName").value.trim();
     if (name.length < 2) { toast("اكتب اسم التحالف", "bad"); return; }
     $("aSend").disabled = true;
-    const r = await jAct("ally", { act: "offer", to: plot, name, color, badge }, `✓ أرسلنا عرض التحالف لـ«${town}»`);
+    const r = await jAct("ally", { act: "offer", to: plot, allyName: name, color, badge }, `✓ أرسلنا عرض التحالف لـ«${town}»`);
     if (r) joufSheet("ally"); else $("aSend").disabled = false;
   });
 }

@@ -127,7 +127,7 @@ export const joufMixin = {
       if (fresh(to)) return { error: `«${them.town}» فكّت تحالف قريب` };
       const r = relNow(this.rel(me.plot, to), now, this.cfg);
       if (["hostile", "warning", "war"].includes(r.state)) return { error: "بينكم عداوة أو حرب: التحالف بعد ما تنتهي" };
-      const name = jClean(body.name, 24);
+      const name = jClean(body.allyName, 24); // (not «name»: that field is the player's own name, the request's signature)
       if (name.length < 2) return { error: "اكتب اسم التحالف" };
       if (this.world?.badText?.(name)) return { error: "الاسم هذا ما يصلح" };
       const color = ALLY_COLORS.includes(body.color) ? body.color : ALLY_COLORS[0], badge = ALLY_BADGES.includes(body.badge) ? body.badge : ALLY_BADGES[0];
