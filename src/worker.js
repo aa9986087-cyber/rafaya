@@ -213,6 +213,7 @@ export class Board extends DurableObject {
     this.stockTrimHalf();
     this.rubbleRestore("rubble_restore_v1", ["الرافعية", "حي القدس"]);
     this.migrateMap("map100_v1"); // 29 Nov 2026: every town onto the 100 × 100 map, in its middle, with its war
+    this.fixEarlyGrown("map100_fix_v1"); // the towns whose new game sent the 100 × 100 town before the server moved: their war too
     this.thanksGift("thanks_100_v1"); // the owner, 29 Nov 2026: 10,000 riyals to every town, for passing 100 players
     this.welcomeCatchUp("welcome_v1"); // the owner, 29 Nov 2026: a welcome for every new town, and now for those who came after the gift
     this.renameAgain("rename_again_v1", "ابو سعود", "الطويل"); // the owner, 28 Nov 2026: أبو سعود (الطويل) may rename once more, quietly
@@ -587,6 +588,26 @@ export class Board extends DurableObject {
       }
       this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, JSON.stringify({ at: Date.now(), towns, rows }));
     });
+  }
+  /**
+   * Once (29 Nov 2026): a town whose game had already updated sent its town on the 100 × 100 map before the server
+   * moved the towns, so the move skipped it and its war (damage, rubble, attacks) stayed 14 tiles out. Found by its
+   * damage: when it fits the buildings 14 tiles in far better than where it is, the town's war moves with it.
+   */
+  fixEarlyGrown(key) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    const fixed = [];
+    try {
+      for (const t of this.sql.exec("SELECT plot, snapshot FROM plots WHERE snapshot IS NOT NULL AND snapshot != ''").toArray()) {
+        const rows = this.war.db.list("dmg", { k1: String(t.plot) });
+        if (rows.length < 3) continue;
+        const list = snapBuildings(t.snapshot).list, at = new Map(list.map((b) => [`${b.x}:${b.y}`, b.id]));
+        const fit = (off) => rows.filter((r) => at.get(`${r.x + off}:${r.y + off}`) === r.bid).length;
+        const here = fit(0), moved = fit(14);
+        if (moved >= 3 && moved > here * 3) { this.war.shiftTown(t.plot, 14); fixed.push(t.plot); }
+      }
+    } catch { /* the town stays as it is */ }
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, JSON.stringify({ at: Date.now(), fixed }));
   }
   /**
    * Once (by its meta key, the owner 29 Nov 2026): past 100 players, every town not banned gets 10,000 riyals, with the
