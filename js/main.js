@@ -1534,8 +1534,9 @@ export function chatSheet(keep, draft = $("chatText")?.value || "", toBottom = f
     const input = $("chatText");
     if (input?.value.trim() === text) input.value = "";
     sfx.tap();
-    await chatPoll(true);
+    try { await chatPoll(true); } catch { /* the list catches up on the next poll */ }
     if (sheetFor === "chat") chatSheet(true, undefined, true); // the list only: the keyboard stays open for the next message
+    const go = $("chatGo"); if (go) go.disabled = false; // ready for the next message (it stayed locked after a message went)
   };
   $("chatGo").addEventListener("click", send);
   $("chatText").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
