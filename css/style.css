@@ -1335,3 +1335,5 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .stat.dinar .c-t { font: 800 14px/1 var(--body), sans-serif; fill: #7a4f0c; }
 .stat.dinar b { font-size: 13px; color: #6b4a12; overflow: visible; text-overflow: clip; }
 .stat.dinar .dot { position: absolute; top: 3px; inset-inline-end: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+/* with the dinar tile the budget is a little narrower: big sums (a state's millions) shrink to fit instead of «…» */
+.stats:has(#statDinar:not([hidden])) .stat.money b { font-size: clamp(12px, 3.9vw, 17px); text-overflow: clip; }
