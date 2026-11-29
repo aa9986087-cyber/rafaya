@@ -2012,6 +2012,34 @@ if (perfHud) {
     const fps = Math.round(frames * 1000 / (t - t0)); frames = 0; t0 = t;
     perfHud.textContent = `${fps} fps · ${settings.quality} L${perf.level} · ${world.renderer.getPixelRatio().toFixed(2)}x · ${world.renderer.shadowMap.enabled ? "shadows" : "no shadows"} · ${world.drawnBuildings ?? 0} bld${world.lodFar ? " far" : ""}`; };
 }
+/**
+ * Phones heat up drawing a town nobody can see: chat, news, the war room and the big notices cover the
+ * whole screen, yet the town went on drawing behind them. So a few times a second (and at once when a
+ * sheet opens or closes) we look at nine points of the screen; if something solid covers every one,
+ * the town stops drawing until it shows again. What the player sees never changes.
+ */
+let coverAt = 0, coverSheet = null, covered = false;
+function solidAt(x, y) {
+  for (const el of document.elementsFromPoint(x, y)) {
+    if (el === canvas) return false;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === "hidden") continue;
+    const bg = cs.backgroundColor, m = bg.match(/rgba?\(([^)]+)\)/), a = m ? +(m[1].split(",")[3] ?? 1) : 0;
+    if (a < .97 && !/gradient|url\(/.test(cs.backgroundImage)) continue;
+    let o = 1; for (let e = el; e && o >= .97; e = e.parentElement) o *= +getComputedStyle(e).opacity;
+    if (o >= .97 && !/blur|opacity/.test(cs.filter)) return true;
+  }
+  return false;
+}
+function townCovered(now) {
+  const sh = $("sheet").hidden;
+  if (sh !== coverSheet) { coverSheet = sh; coverAt = 0; } // a sheet opened or closed: look again now
+  if (now < coverAt) return covered;
+  coverAt = now + 400;
+  const w = innerWidth, h = innerHeight;
+  covered = !pointers.size && !WARX.scene && [.1, .5, .9].every((fx) => [.12, .5, .88].every((fy) => solidAt(w * fx, h * fy)));
+  return covered;
+}
 function frame(now) {
   const busy = pointers.size > 0 || drag || world.fx?.tasks.length || world.fx?.activeParts || world.floodAnim || world.anims?.size || Math.abs(world.view.yaw - world.view.yawTarget) > 1e-3 || arrange;
   // behind an open sheet, or on the main menu, the town barely needs to move
@@ -2073,8 +2101,10 @@ function frame(now) {
     world.previewTod += (previewLight - world.previewTod) * (1 - Math.exp(-dt * 5));
     world.previewNight = world.previewTod > .81;
   }
-  world.frame(dt, world.previewTod ?? tod);
-  perfWatch(performance.now() - t0, now, wanted, busy);
+  if (!townCovered(now)) { // hidden behind a solid sheet: the game goes on, only the drawing waits
+    world.frame(dt, world.previewTod ?? tod);
+    perfWatch(performance.now() - t0, now, wanted, busy);
+  }
   perfHud?.tick();
   if (world.follow && world.followPos) {
     const q = world.project(world.followPos), tag = $("followTag");
