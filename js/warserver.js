@@ -168,7 +168,7 @@ export class WarServer {
         const wa0 = this.acct(w); this.charge(w, wa0, -prize, `جائزة النصر على «${ln}»`); this.saveAcct(w, wa0);
       }
       const wa = this.acct(w); this.stat(wa, "wins"); this.saveAcct(w, wa); this.medalCache = null;
-      try { this.joufWin(w, l, hl, now); } catch { /* the dinar never stops the war */ }
+      try { this.joufWin(w, l, hl, now, r); } catch { /* the dinar never stops the war */ }
       out.hist = [...(r.hist || []), { at: now, by: w, kind: "victory", text: "انتصار" }].slice(-30);
       out.result = { winner: w, prize, hurt: { [w]: Math.round(hw * 1000) / 1000, [l]: Math.round(hl * 1000) / 1000 } };
       this.note(w, "victory", `🏆 النصر لمدينتك! «${ln}» تضررت ${pct(hl)} ومدينتك ${pct(hw)}.${prize ? ` 💰 جائزة النصر: ${nf(prize)} ريال وصلت ميزانيتك.` : ""}`, { from: l, enemy: ln, amount: prize });
@@ -738,7 +738,7 @@ export class WarServer {
       size: info?.snap.n || 0, // the map the server's copy of the town is on: the game places damage only when it is the same
       demote: a.demote || null, ruin: info ? Math.round(this.ruinNow(me.plot).share * 1000) / 1000 : 0, ruinAt: this.cfg.ruin, prizeShare: this.cfg.prize,
       castle: (() => { const c = this.castleRow(); return { holder: c.holder, town: c.holder != null ? this.townInfo(c.holder)?.town || c.holderTown : "", since: c.since, marching: this.db.list("cmarch", {}).length, marches: this.db.list("cmarch", {}).map((m) => ({ from: m.from, n: troopCount(m.units), mode: m.mode, sent: m.sent, at: m.at })) }; })(),
-      intercept: Object.fromEntries(WEAPON_IDS.map((w) => [w, interceptChance(p, w) ? Math.min(0.97, interceptChance(p, w) + this.allyRadarBonus(me.plot) + this.intelBonus(me.plot)) : 0])),
+      intercept: (() => { const plus = this.allyRadarBonus(me.plot) + this.intelBonus(me.plot); return Object.fromEntries(WEAPON_IDS.map((w) => [w, interceptChance(p, w) ? Math.min(0.97, interceptChance(p, w) + plus) : 0])); })(),
       jouf: this.joufState(me, now)
     };
   }
@@ -1128,14 +1128,14 @@ export class WarServer {
     else if (this.shieldUntil(them, now)) res.blocked = "shield";
     else if (this.awayBlock(them, now)) res.blocked = "away";
     else if (relNow(this.rel(op.from, op.to), now, this.cfg).state !== "war") res.blocked = "truce";
-    const p = them ? this.profileOf(them) : null, half = this.strikeFactor(op.from, op.to);
+    const p = them ? this.profileOf(them) : null, half = this.strikeFactor(op.from, op.to), intcPlus = them ? this.allyRadarBonus(op.to) + this.intelBonus(op.to) : 0;
     // every weapon that gets through bursts on the spot: the buildings in its radius take a share of its damage
     const dmgMap = this.damage(op.to), area = new Map(), list = them ? them.snap.list.filter((b) => !(b.build > 0)) : [];
     const wdOf = (b) => { const k = `${b.x}:${b.y}`; if (!area.has(k)) { const r0 = dmgMap.get(k); area.set(k, { x: b.x, y: b.y, id: b.id, lvl: b.lvl || 0, before: r0 ? (r0.flat ? 100 : this.wdNow(r0, now)) : 0, wasFlat: !!r0?.flat, guarded: !!(r0?.rep && now < r0.rep.end), dmg: 0 }); } return area.get(k); };
     for (const w of weapons) {
       const h = { w, intercepted: false, tried: false, dmg: 0, chance: 0, reach: 0 };
       if (!res.blocked && p) {
-        const chance0 = interceptChance(p, w), chance = chance0 ? Math.min(0.97, chance0 + this.allyRadarBonus(op.to) + this.intelBonus(op.to)) : 0, need = isHeavy(w) ? this.cfg.heavyIntc : 1;
+        const chance0 = interceptChance(p, w), chance = chance0 ? Math.min(0.97, chance0 + intcPlus) : 0, need = isHeavy(w) ? this.cfg.heavyIntc : 1;
         if (chance > 0 && da.arsenal.intc >= need) {
           h.tried = true; h.chance = Math.round(chance * 100); da.arsenal.intc -= need; res.intcUsed += need;
           if (this.rand() < chance) h.intercepted = true;

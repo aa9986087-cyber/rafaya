@@ -169,3 +169,24 @@ test("joufMult: the trade line, the research and the council change a town's num
   assert.ok(Math.abs(m.upkeep - 0.85) < 1e-9);
   assert.ok(analyze(s)); // the town's numbers still add up
 });
+
+test("«حق الفزعة» halves only the fazaa war; a later war between the same two is a normal one", () => {
+  const W = makeWorld(), st = W.addTown(1, "الدولة", { era: 5, mil: BASE }), ally = W.addTown(2, "الحليف", { era: 2 }), foe = W.addTown(3, "المعتدي", { era: 2, mil: BASE });
+  W.war.db.put("ally", "1:2", { a: 1, b: 2, name: "حلف", color: "#2f5f9e", badge: "🤝", since: W.now(), chat: [] }, { k1: "1", k2: "2", at: W.now() });
+  const sa = W.war.acct(st.plot); sa.state = { flag: {}, title: "أمير", at: W.now() }; W.war.saveAcct(st.plot, sa);
+  assert.equal(W.war.handle("rel", { req: req(), other: ally.plot, act: "war" }, foe).ok, true);
+  assert.equal(W.war.handle("ally", { req: req(), act: "fazaa", enemy: foe.plot }, st).half, true);
+  assert.equal(W.war.strikeFactor(st.plot, foe.plot), JOUF.fazaaHalf);
+  // the war ends; a new war between the two later (stored on the same row): no half any more
+  const r = W.war.db.get("rel", "1:3");
+  W.war.saveRel(1, 3, { ...r, state: "war", warStart: W.now() + 5 * HOUR, warEnd: W.now() + 29 * HOUR });
+  assert.equal(W.war.strikeFactor(st.plot, foe.plot), 1);
+});
+
+test("الفزعة respects a truce with the enemy", () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { era: 2, mil: BASE }), ally = W.addTown(2, "ب", { era: 2 }), foe = W.addTown(3, "ج", { era: 2, mil: BASE });
+  W.war.db.put("ally", "1:2", { a: 1, b: 2, name: "حلف", color: "#2f5f9e", badge: "🤝", since: W.now(), chat: [] }, { k1: "1", k2: "2", at: W.now() });
+  assert.equal(W.war.handle("rel", { req: req(), other: ally.plot, act: "war" }, foe).ok, true);
+  W.war.saveRel(1, 3, { a: 1, b: 3, state: "truce", since: W.now(), truceEnd: W.now() + 10 * HOUR, hist: [], lastThreat: {} });
+  assert.match(W.war.handle("ally", { req: req(), act: "fazaa", enemy: foe.plot }, a).error, /هدنة/);
+});

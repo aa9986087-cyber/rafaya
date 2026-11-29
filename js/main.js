@@ -544,7 +544,7 @@ function apply(x, y, quiet) {
     clearPreview(quiet);
   } else {
     // a sovereign building of a state: its dinars on the server first (once), then built here
-    if (B[tool.id]?.sov && !(S.war?.jouf?.perm?.[tool.id] > 0)) { const pre = cantBuild(S, x, y, tool.id); if (pre) { toast(pre, "bad"); sfx.deny(); return; } sovPay(tool.id, 0, () => { S.war.jouf.perm = { ...(S.war.jouf.perm || {}), [tool.id]: 1 }; apply(x, y, quiet); }); return; }
+    if (B[tool.id]?.sov && !(S.war?.jouf?.perm?.[tool.id] > 0)) { const pre = cantBuild(S, x, y, tool.id); if (pre) { toast(pre, "bad"); sfx.deny(); return; } sovPay(tool.id, 0, () => { const j = ((S.war ||= { seq: 0 }).jouf ||= {}); j.perm = { ...(j.perm || {}), [tool.id]: 1 }; apply(x, y, quiet); }); return; }
     const why = tool.lvl ? buildHouseAt(S, x, y, tool.lvl) : build(S, x, y, tool.id);
     if (why) { if (!quiet || why === "ما يكفي المال") { toast(why, "bad"); sfx.deny(); } return; }
     if (tool.id === "milhq") addPosts([{ id: `d-war-hq${S.day}`, day: S.day, kind: "war", topic: "war", mood: 0, person: { name: "أبو فيصل", role: "من الأهالي", area: "" }, text: "العمدة افتتح مقر القيادة العسكرية، والناس يتساءلون عن المصاريف الجديدة." }]);
@@ -835,7 +835,7 @@ export function inspect(x, y) {
   $("sheetBody").querySelectorAll("[data-day]").forEach((btn) => btn.addEventListener("click", () => familySheet(idx(x, y), Number(btn.dataset.day))));
   $("upgradeOne")?.addEventListener("click", () => {
     { const b0 = S.tiles[idx(x, y)].b, nl = (b0?.lvl || 0) + 1; // a sovereign building: the next level's dinars on the server first
-      if (SOV[b0?.id] && !((S.war?.jouf?.perm?.[b0.id] || 0) > nl)) { const pre = upgradeBlocker(S, A, x, y); if (pre) { toast(pre, "bad"); sfx.deny(); return; } sovPay(b0.id, nl, () => { S.war.jouf.perm = { ...(S.war.jouf.perm || {}), [b0.id]: nl + 1 }; inspect(x, y); setTimeout(() => $("upgradeOne")?.click(), 50); }); return; } }
+      if (SOV[b0?.id] && !((S.war?.jouf?.perm?.[b0.id] || 0) > nl)) { const pre = upgradeBlocker(S, A, x, y); if (pre) { toast(pre, "bad"); sfx.deny(); return; } sovPay(b0.id, nl, () => { const j = ((S.war ||= { seq: 0 }).jouf ||= {}); j.perm = { ...(j.perm || {}), [b0.id]: nl + 1 }; inspect(x, y); setTimeout(() => $("upgradeOne")?.click(), 50); }); return; } }
     const why = upgradeAt(S, x, y, A);
     if (why) { toast(why, "bad"); sfx.deny(); return; }
     sfx.levelUp(); A = analyze(S); sync(ROAD_IDS.includes(t.b.id)); refresh(); save();

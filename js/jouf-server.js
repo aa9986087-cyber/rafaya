@@ -6,7 +6,7 @@
 // Tables (same store as the war): ally (an alliance, by the pair), aoffer (an offer from → to), jmeta (one-off rows:
 // the medal cycle, the council's chat and presidency), cprop (a council decision put to the vote).
 import { B, ERAS, GREATER_CITY_STAGE, PLOTS } from "./data.js";
-import { MEDALS, relNow, conflictBlocker, minutesText, capacity, milProfile } from "./war.js";
+import { MEDALS, relNow, conflictBlocker, eraGap, minutesText, capacity, milProfile } from "./war.js";
 import {
   JOUF, DINAR, allyFee, ALLY_MIN_ERA, ALLY_COLORS, ALLY_BADGES, cleanFlag, RULER_TITLES, SOV, sovCost, sovMax, MINE, RESEARCH,
   statePlotPrice, COUNCIL_DECISIONS, canVoteEra, allyIntcDay
@@ -88,7 +88,7 @@ export const joufMixin = {
 
   // ---------- after a war is judged ----------
   /** The winner of a war with real strikes gets 2 dinars (not again from the same town within 3 days); its helper 1. */
-  joufWin(w, l, hl, now) {
+  joufWin(w, l, hl, now, war = null) {
     if (!(hl > 0)) return;
     const wa = this.acct(w);
     wa.dwin ||= {};
@@ -101,7 +101,8 @@ export const joufMixin = {
     const al = this.allyOf(w);
     if (al) {
       const hr = this.db.get("rel", jPair(al.other, l));
-      if (hr?.fazaa?.by === al.other && hr.fazaa.for === w) this.addDinar(al.other, JOUF.fazaaDinar, `فزعتك لحليفك «${this.townName(w)}» انتصرت`);
+      const sameWar = hr?.fazaa && (!war?.warStart || (hr.fazaa.at >= war.warStart - 1000 && hr.fazaa.at <= (war.warEnd || now))); // a fazaa of this war, not an old one
+      if (hr?.fazaa?.by === al.other && hr.fazaa.for === w && sameWar) this.addDinar(al.other, JOUF.fazaaDinar, `فزعتك لحليفك «${this.townName(w)}» انتصرت`);
     }
   },
 
@@ -233,13 +234,21 @@ export const joufMixin = {
     if (enemy === me.plot) return { error: "هذي مدينتك" };
     const mine = this.townInfo(me.plot), them = this.townInfo(enemy);
     if (!mine || !them) return { error: "ما لقيت المدينة" };
-    const r0 = this.rel(me.plot, enemy);
-    if (["war", "warning"].includes(relNow(r0, now, this.cfg).state)) return { error: "أنت بحرب معها من قبل" };
+    const r0 = this.rel(me.plot, enemy), v0 = relNow(r0, now, this.cfg);
+    if (["war", "warning"].includes(v0.state)) return { error: "أنت بحرب معها من قبل" };
+    if (v0.state === "truce") return { error: `بينك وبين «${this.townName(enemy)}» هدنة` };
+    if ((r0?.tributePeace || 0) > now) return { error: `بينك وبين «${this.townName(enemy)}» سلام الجزية` };
+    if ((r0?.cool || 0) > now) return { error: `تصالحت مع «${this.townName(enemy)}» قريب: ما فيه حرب ${minutesText(r0.cool - now)}` };
+    if (this.allyOf(enemy)?.other === me.plot) return { error: "هذا حليفك" };
     if (this.shieldUntil(them, now)) return { error: `«${them.town}» عليها درع حماية` };
     if (this.notOpen(now)) return { error: this.notOpen(now) };
     const block = conflictBlocker({ ...mine, era: mine.snap.era || mine.era, created: me.created || mine.created }, { ...them, era: them.snap.era || them.era }, now, this.cfg, null);
     const sBlock = this.stateBlock(me.plot, enemy);
     let half = false;
+    // «حق الفزعة» lifts only the size rules (a smaller town, a state's matches), never a protection (a new player, an
+    // absent owner, a village): those stop the fazaa like any war
+    const gap = eraGap(mine.snap.era || mine.era, them.snap.era || them.era, this.cfg);
+    if (block && block !== gap) return { error: block };
     if (block || sBlock) {
       const starter = this.starterOf(er);
       if (!this.isState(me.plot) || starter !== enemy || (them.snap.era || 0) < this.cfg.minEra) return { error: block || sBlock };
@@ -268,7 +277,7 @@ export const joufMixin = {
   },
   intelBonus(plot) { const l = this.sovLevel(plot, "intel"); return l ? SOV.intel.detect[l - 1] : 0; },
   /** Damage factor of a strike from → to: «حق الفزعة» halves it. */
-  strikeFactor(from, to) { const r = this.db.get("rel", jPair(from, to)); return r?.fazaa?.half && r.fazaa.by === from ? JOUF.fazaaHalf : 1; },
+  strikeFactor(from, to) { const r = this.db.get("rel", jPair(from, to)); return r?.fazaa?.half && r.fazaa.by === from && r.fazaa.at >= (r.warStart || 0) - 1000 ? JOUF.fazaaHalf : 1; },
   /** The ally hears of a strike on its ally. */
   tellAlly(op, res) {
     const al = this.allyOf(op.to);
