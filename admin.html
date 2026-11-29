@@ -147,6 +147,7 @@ async function players(q = lastQ) {
       <div class="acts">${p.banned ? `<button class="btn go" data-unban="${esc(p.name)}">فك الحظر</button>` : `<button class="btn bad" data-ban="${esc(p.name)}">⛔ احظر</button>`}
       ${p.purged ? "" : `${purgeButton(p.name)}<button class="btn" data-fix="${esc(p.name)}">✏️ اطلب تغيير الاسم</button>`}
       ${p.plot != null ? `<button class="btn" data-stmt="${p.plot}">🧾 كشف الحساب</button>` : ""}
+      ${p.plot != null ? `<button class="btn" data-arms="${p.plot}">🚀 الأسلحة</button>` : ""}
       ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
   $("q").onchange = () => players($("q").value);
   bindActs();
@@ -298,6 +299,22 @@ async function jouf() {
       ${d.dinars.length ? d.dinars.map((x) => `<details class="row"><summary><b>${esc(x.town)}</b> · 🪙 ${n(x.dinar)}</summary>${x.log.map((l) => `<small>${l.n > 0 ? "+" : ""}${n(l.n)} · ${esc(l.why)} · ${ago(l.at)}</small>`).join("<br>")}</details>`).join("") : `<p class="muted">ما أحد عنده دنانير للحين.</p>`}
       <p class="muted">تعطي أو تخصم دنانير من «👥 اللاعبين» ← زر 🪙 دينار.</p></div>`);
 }
+const ARM_NAMES = { drone: "مسيّرة شاهين", drone2: "مسيّرة متطورة", missile: "صاروخ", missile2: "صاروخ متقدم", quake: "🌋 صاروخ الزلزال", storm: "🌪️ صاروخ الإعصار", intc: "🛡️ صواريخ اعتراضية" };
+/** One town's military (the owner only): what it has now, its military buildings, and what it bought. */
+async function arms(plot) {
+  const d = await api("arms?plot=" + plot);
+  if (d.error) { toast(d.error); return; }
+  const b = d.buildings || {}, list = (name, xs) => xs?.length ? `<div class="row"><span>${name}</span><b>${xs.map((x) => `م${n(x.lvl + 1)}${x.wd ? ` (ضرر ${n(Math.round(x.wd))}٪)` : ""}`).join("، ")}</b></div>` : "";
+  frame(`<button class="btn" id="armsBack">→ رجوع</button>
+    <div class="card"><h3>🚀 أسلحة «${esc(d.town)}»</h3><p class="muted">${esc(d.owner)} · ${ERAS[d.era] || ""} · ${n(d.money)} ريال</p>
+      ${Object.entries(d.arsenal || {}).map(([k, v]) => `<div class="row"><span>${ARM_NAMES[k] || esc(k)}</span><b>${n(v)}</b></div>`).join("")}</div>
+    <div class="card"><h3>🏗️ المباني العسكرية</h3>${b.hq ? `<div class="row"><span>مركز القيادة</span><b>م${n(b.hq.lvl + 1)}</b></div>` : `<p class="muted">ما عنده مركز قيادة.</p>`}
+      ${list("قواعد المسيّرات", b.bases)}${list("منصات الصواريخ", b.pads)}${list("الرادار", b.radars)}${list("الدفاع الجوي", b.airdefs)}${list("منظومة الحصن", b.forts)}${b.armory ? `<div class="row"><span>مستودع الذخائر</span><b>م${n(b.armory.lvl + 1)}</b></div>` : ""}</div>
+    <div class="card"><h3>📊 أرقامه بالحرب</h3><div class="row"><span>ضربات ناجحة</span><b>${n(d.stats.hits || 0)}</b></div><div class="row"><span>ضربات على الدفاعات</span><b>${n(d.stats.defHits || 0)}</b></div><div class="row"><span>اعتراضات</span><b>${n(d.stats.intc || 0)}</b></div><div class="row"><span>انتصارات</span><b>${n(d.stats.wins || 0)}</b></div>
+      <p class="muted">النائب: ${d.settings?.repair ? "يصلح" : "ما يصلح"} · ${d.settings?.refill ? "يعبي الاعتراضيات" : "ما يعبي"}</p></div>
+    <div class="card"><h3>🧾 مشترياته</h3>${d.bought.length ? d.bought.map((c) => `<div class="row"><span>${esc(c.why)} <small>${ago(c.at)}</small></span><b>${n(c.amount)}</b></div>`).join("") : `<p class="muted">ما اشترى شي مسجّل.</p>`}</div>`);
+  $("armsBack").onclick = () => show();
+}
 async function announce() {
   frame(`<div class="card"><h3>📢 إعلان للكل</h3><p class="muted">يطلع بنشرة الجوف وبالشات باسم «الإدارة».</p>
     <textarea id="ann" maxlength="200" placeholder="مثلاً: الليلة الساعة ٩ مسابقة أجمل مدينة 🏆"></textarea><button class="btn go block" id="annGo">أرسل الإعلان</button></div>`);
@@ -343,6 +360,7 @@ function bindActs() {
     const r = await api("dinar", { plot: b.dataset.dinar, n, text }); toast(r.error || `✓ رصيده الحين ${r.dinar} دينار`);
   }));
   document.querySelectorAll("[data-stmt]").forEach((b) => (b.onclick = () => statement(b.dataset.stmt)));
+  document.querySelectorAll("[data-arms]").forEach((b) => (b.onclick = () => arms(b.dataset.arms)));
   document.querySelectorAll("[data-fix]").forEach((b) => (b.onclick = () => fixForm(b.dataset.fix, b.dataset.what)));
   document.querySelectorAll("[data-rename]").forEach((b) => (b.onclick = async () => {
     const town = prompt(`الاسم الجديد بدل «${b.dataset.town}»`, "");
