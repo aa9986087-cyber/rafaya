@@ -926,7 +926,7 @@ export class Board extends DurableObject {
         if ((await hash(bearer.toUpperCase())) !== ADMIN_CODE_HASH) { this.adminFails.push(now); return json({ error: "الرمز غلط" }, 401); }
         if (one("SELECT 1 FROM meta WHERE key = 'review_access_disabled'")) return json({ error: "وصول المراجعة مقفل من لوحة الإدارة" }, 401);
       }
-      if (request.method !== "GET" || p.length !== 1 || !(REVIEW_ROUTES.has(p[0]) || p[0] === "jouf")) return json({ error: "وصول المساعد للقراءة فقط" }, 403);
+      if (request.method !== "GET" || p.length !== 1 || !(REVIEW_ROUTES.has(p[0]) || p[0] === "jouf" || p[0] === "arms")) return json({ error: "وصول المساعد للقراءة فقط" }, 403);
     } else if (!owner) {
       if (!request.headers.has("x-rafaya-review-proof")) return json({ error: "سجّل دخول" }, 401);
       if (request.method !== "GET" || p.length !== 1 || !REVIEW_ROUTES.has(p[0])) return json({ error: "وصول المراجعة للقراءة فقط" }, 403);
@@ -1096,6 +1096,17 @@ export class Board extends DurableObject {
         return json({ ok: true });
       }
       return json({ list: this.sql.exec("SELECT f.name, f.what, f.reasons, f.note, f.at, f.due, f.removed, t.town FROM namefix f LEFT JOIN players p ON p.name = f.name LEFT JOIN plots t ON t.plot = p.plot ORDER BY f.at DESC").toArray() });
+    }
+    if (!post && p[0] === "arms") { // the owner (the game's developer): a town's whole military, what it bought and what it has now
+      const plot = int(new URL(request.url).searchParams.get("plot"));
+      const t = one("SELECT plot, town, owner, era, money, updated FROM plots WHERE plot = ?", plot);
+      if (!t) return json({ error: "ما لقيت المدينة" });
+      const a = this.war.acct(plot), info = this.war.townInfo(plot), prof = info ? this.war.profileOf(info) : null;
+      const bought = this.sql.exec("SELECT data FROM war WHERE tbl = 'charge' AND k1 = ? ORDER BY at DESC LIMIT 5000", String(plot)).toArray().map((r) => JSON.parse(r.data))
+        .filter((c) => /شراء|اعتراضي|منظومة الحصن|درع/.test(c.why || "")).slice(0, 300).map((c) => ({ at: c.at, why: c.why, amount: c.amount }));
+      const lvl = (list) => (list || []).map((b) => ({ lvl: b.lvl, wd: b.wd }));
+      return json({ town: t.town, owner: t.owner, era: t.era, money: t.money, arsenal: a.arsenal, settings: a.settings, stats: a.stats || {},
+        buildings: prof ? { hq: prof.hq, bases: lvl(prof.bases), pads: lvl(prof.pads), radars: lvl(prof.radars), airdefs: lvl(prof.airdefs), forts: lvl(prof.forts), armory: prof.armory } : null, bought });
     }
     if (!post && p[0] === "statement") { // one town's money: its phone's moves, the server's charges and gifts, the away corrections
       const plot = int(new URL(request.url).searchParams.get("plot"));

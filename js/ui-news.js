@@ -13,7 +13,9 @@ import { regionSheet } from "./ui-region.js";
 
 export function addPosts(posts) {
   if (!posts.length) return;
-  S.news = [...posts, ...(S.news || [])].slice(0, 50);
+  // the town's own bulletin keeps a whole day (the owner, 29 Nov 2026): every post of the last 24 hours, at least the last 50
+  const now = Date.now(), fresh = posts.map((x) => ({ ...x, at: x.at || now }));
+  S.news = [...fresh, ...(S.news || [])].filter((x, i) => i < 50 || now - (x.at || 0) < 24 * 3600000).slice(0, 400);
   S.newsUnread = (S.newsUnread || 0) + posts.length;
   showNewsCount();
   if (sheetFor === "news") newsSheet();
