@@ -74,7 +74,7 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["players", "👥 اللاعبين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["players", "👥 اللاعبين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
 function frame(inner) {
   $("app").innerHTML = `<header><h1>🛠️ لوحة تحكم الجوف</h1><button id="out">خروج</button></header>
     <nav>${TABS.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav><main>${inner}</main>`;
@@ -84,7 +84,7 @@ function frame(inner) {
 async function show() {
   if (!token) return login();
   frame(`<p class="muted">نحمّل…</p>`);
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, players, names, gifts, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, players, names, gifts, jouf, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
@@ -263,6 +263,20 @@ async function gifts() {
   const { list } = await api("gifts");
   frame(`<p class="muted">الهدية تدخل فلوسهم أول ما يكون داخل عالم الجوف (لو كان برا، تدخل أول ما يرجع).</p>
     ${list.length ? list.map((g) => `<div class="card row"><span><b>${esc(g.town)}</b> <small>${esc(g.owner)}</small><br><small>${ago(g.at)}</small></span><span><b>+${n(g.amount)}</b> ${g.arrived ? `<span class="tag ok">✅ وصلت</span>` : `<span class="tag">⏳ لسه ما دخل الجوف</span>`}</span></div>`).join("") : `<p class="muted">ما أرسلت هدايا للحين. ترسلها من «👥 اللاعبين».</p>`}`);
+}
+const DEC = { noheavy: "🚫 حظر الأسلحة المدمّرة", sanction: "⚖️ عقوبات", truce: "🕊️ هدنة الجوف العامة", boom: "📈 إنعاش الاقتصاد", rebuild: "🛠️ دعم الإعمار العام" };
+const STATUS = { open: "🗳️ بالتصويت", live: "🟢 شغّال", passed: "انتهى", failed: "انرفض", vetoed: "✋ فيتو" };
+/** A state's flag, roughly (its two colours): the game draws the full flag with its emblem. */
+const flagBox = (f) => f ? `<span style="display:inline-block;width:30px;height:20px;border-radius:3px;vertical-align:middle;background:linear-gradient(180deg,${esc(f.c1)} 0 33%,${esc(f.c2)} 33% 66%,${esc(f.c1)} 66%);border:1px solid #0003"></span>` : "";
+async function jouf() {
+  const d = await api("jouf");
+  frame(`<div class="card"><h3>👑 الدول (${n(d.states.length)})</h3>${d.states.length ? d.states.map((s) => `<div class="row"><span>${flagBox(s.flag)} <b>${esc(s.town)}</b> <small>${esc(s.title)} ${esc(s.owner)}${s.motto ? ` · «${esc(s.motto)}»` : ""} · ${ago(s.at)}</small></span><b>🪙 ${n(s.dinar)}</b></div>`).join("") : `<p class="muted">ما فيه دول للحين.</p>`}</div>
+    <div class="card"><h3>🤝 التحالفات (${n(d.allies.length)})</h3>${d.allies.length ? d.allies.map((a) => `<div class="row"><span><span style="color:${esc(a.color)}">●</span> ${esc(a.badge)} <b>«${esc(a.name)}»</b> <small>${esc(a.townA)} + ${esc(a.townB)} · ${ago(a.since)}</small></span><small>💬 ${n(a.chat)}</small></div>`).join("") : `<p class="muted">ما فيه تحالفات للحين.</p>`}</div>
+    <div class="card"><h3>🏛️ المجلس</h3><p class="muted">الرئيس: ${esc(d.pres?.president || "ما فيه")}${d.pres?.cands?.length ? ` · المترشحين: ${d.pres.cands.map(esc).join("، ")}` : ""}</p>
+      ${d.props.length ? d.props.map((p) => `<div class="row"><span><b>${DEC[p.kind] || esc(p.kind)}</b>${p.target ? ` على ${esc(p.target)}` : ""} <small>من ${esc(p.by)} · ${ago(p.at)}</small></span><span><small>✅ ${n(p.yes)} ❌ ${n(p.no)}</small> <span class="tag">${STATUS[p.status] || esc(p.status)}</span></span></div>`).join("") : `<p class="muted">ما انطرح شي.</p>`}</div>
+    <div class="card"><h3>🪙 أكثر من عنده دينار</h3>${d.cycle ? `<p class="muted">دورة الأوسمة ${n(d.cycle.id)} تخلص ${new Date(d.cycle.end).toLocaleString("ar-SA")}</p>` : ""}
+      ${d.dinars.length ? d.dinars.map((x) => `<details class="row"><summary><b>${esc(x.town)}</b> · 🪙 ${n(x.dinar)}</summary>${x.log.map((l) => `<small>${l.n > 0 ? "+" : ""}${n(l.n)} · ${esc(l.why)} · ${ago(l.at)}</small>`).join("<br>")}</details>`).join("") : `<p class="muted">ما أحد عنده دنانير للحين.</p>`}
+      <p class="muted">تعطي أو تخصم دنانير من «👥 اللاعبين» ← زر 🪙 دينار.</p></div>`);
 }
 async function announce() {
   frame(`<div class="card"><h3>📢 إعلان للكل</h3><p class="muted">يطلع بنشرة الجوف وبالشات باسم «الإدارة».</p>

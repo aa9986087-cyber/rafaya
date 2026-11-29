@@ -356,3 +356,10 @@ export function townTagHtml(tag) {
   if (!tag) return "";
   return `${tag.flag ? flagSvg(tag.flag, 22) + " " : ""}${tag.pres ? "👑 " : ""}${tag.ally ? `<span class="jf-ally-tag" style="--ally:${tag.ally.color}">${tag.ally.badge} ${jEsc(tag.ally.name)}</span>` : ""}`;
 }
+/** Every state's name in a line of text (the bulletin, the war log) gets its small flag in front of it. */
+export function withFlags(html) {
+  const tags = WARX.st?.jouf?.tags;
+  if (!tags || !html) return html;
+  for (const t of Object.values(tags)) if (t.flag && t.town) html = String(html).split(`«${t.town}»`).join(`${flagSvg(t.flag, 16)}«${t.town}»`);
+  return html;
+}

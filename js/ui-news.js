@@ -2,7 +2,7 @@
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { $, A, HOUR_MS, S, ar, arrange, closeSheet, inspect, money, quartersSheet, refresh, save, sheet, sheetFor, store, tool, visitTown, world, worldMapSheet, worldMode } from "./main.js";
 import { showWhatsNewDot, wnMarkAll, wnUnseen } from "./ui-whatsnew.js";
-import { statePlotPay } from "./ui-jouf.js";
+import { statePlotPay, withFlags } from "./ui-jouf.js";
 import { statePlotPrice } from "./jouf.js";
 import { plotPriceOf, buyPlot, dayOf, decide, districtName, districtOf, hourOf, hoursToElection, optionCost, owns, plotAt, plotPrice, seasonOf, startResearch, voteShare, worldEventsAt } from "./sim.js";
 import { FIX_HINT, answerPost, decisionReaction, followUps, moodOf, replyOptions, topicName, writePosts } from "./news.js";
@@ -182,7 +182,7 @@ function strikeOf(x) {
   const n = t.match(/(\d+) وفاة و(\d+) إصابة/);
   return { a: m[1], b: m[2], hit: 1, dead: n ? Number(n[1]) : 0, hurt: n ? Number(n[2]) : 0 };
 }
-const newsRow = (x) => `<div class="row wnews ${x.id > wnewsSeen() ? "new" : ""}"><span>${ar(x.text)}</span><small>${agoText(x.at)}</small></div>`;
+const newsRow = (x) => `<div class="row wnews ${x.id > wnewsSeen() ? "new" : ""}"><span>${withFlags(ar(x.text))}</span><small>${agoText(x.at)}</small></div>`;
 /** The bulletin's lines, newest first: every war's strikes gathered in one card where its newest strike stands. */
 export function newsRows(items) {
   const pairs = new Map();
@@ -200,10 +200,10 @@ export function newsRows(items) {
       const mine = list.filter((e) => e.st.a === from); if (!mine.length) return "";
       const hits = mine.filter((e) => e.st.hit).length, stopped = mine.length - hits, dead = mine.reduce((n, e) => n + (e.st.dead || 0), 0), hurt = mine.reduce((n, e) => n + (e.st.hurt || 0), 0);
       const to = mine[0].st.b;
-      return `<small class="wn-side"><b>🚀 «${from}» ← «${to}»</b> ${ar(mine.length)} ${mine.length === 1 ? "ضربة" : "ضربات"}: ${[hits ? `💥 ${ar(hits)} أصابت` : "", stopped ? `🛡️ ${ar(stopped)} انصدّت` : "", dead ? `⚰️ ${ar(dead)} وفاة` : "", hurt ? `🤕 ${ar(hurt)} إصابة` : ""].filter(Boolean).join(" · ")}</small>`;
+      return `<small class="wn-side"><b>🚀 ${withFlags(`«${from}» ← «${to}»`)}</b> ${ar(mine.length)} ${mine.length === 1 ? "ضربة" : "ضربات"}: ${[hits ? `💥 ${ar(hits)} أصابت` : "", stopped ? `🛡️ ${ar(stopped)} انصدّت` : "", dead ? `⚰️ ${ar(dead)} وفاة` : "", hurt ? `🤕 ${ar(hurt)} إصابة` : ""].filter(Boolean).join(" · ")}</small>`;
     };
     const first = list[list.length - 1].st.a, other = first === list[list.length - 1].st.a ? list[list.length - 1].st.b : first;
-    return `<details class="row wnews wn-war ${fresh ? "new" : ""}"><summary><span><b>🔥 حرب «${first}» على «${other}»</b>${side(first)}${side(other)}</span>
+    return `<details class="row wnews wn-war ${fresh ? "new" : ""}"><summary><span><b>🔥 ${withFlags(`حرب «${first}» على «${other}»`)}</b>${side(first)}${side(other)}</span>
         <small class="wn-meta">آخر ضربة ${agoText(list[0].x.at)} · <em>▾ ${ar(list.length)} ${list.length === 1 ? "خبر" : "أخبار"}</em></small></summary>
       <div class="wn-list">${list.map((e) => newsRow(e.x)).join("")}</div></details>`;
   }).join("");

@@ -866,6 +866,7 @@ export function sovLevels(s) {
   return out;
 }
 export function analyze(s) {
+  const courtCut = s.world && s.state ? (() => { const l = sovLevels(s).court; return l ? SOV.court.police[l - 1] : 0; })() : 0; // المحكمة العليا: the police cost less
   const a = {
     count: Object.fromEntries(Object.keys(B).map((k) => [k, 0])), levels: B.house.levels.map(() => 0),
     waterSupply: 0, waterUse: 0, powerSupply: 0, powerUse: 0, cap: 0, jobs: 0, income: 0, farmIncome: 0,
@@ -921,7 +922,7 @@ export function analyze(s) {
     if (gw) a.groundSupply += def.water * f * a.groundFactor;
     if (def.water > 0) a.waterSupply += def.water * f * (up.capacity || 1) * (gw ? a.groundFactor : 1); else if (def.water && works && a.watered[here]) a.waterUse -= def.water;
     if (def.power > 0) a.powerSupply += def.power * f * (up.capacity || 1); else if (def.power && works && a.powered[here]) a.powerUse -= def.power;
-    a.costs[def.cat === "util" ? "utilities" : def.cat === "shop" || def.cat === "farm" ? "business" : def.cat === "mil" ? "military" : "services"] += (def.upkeep || 0) * up.upkeep * many;
+    a.costs[def.cat === "util" ? "utilities" : def.cat === "shop" || def.cat === "farm" ? "business" : def.cat === "mil" ? "military" : "services"] += (def.upkeep || 0) * up.upkeep * many * (def.service === "safety" ? 1 - courtCut : 1);
     if (t.b.id === "house") {
       a.homes++;
       a.levels[t.b.lvl]++;

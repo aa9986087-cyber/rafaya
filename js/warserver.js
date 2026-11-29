@@ -972,7 +972,8 @@ export class WarServer {
     const drones = kindSum(load, "drone"), missiles = kindSum(load, "missile");
     const readyBases = p.bases.filter((b) => b.wd < 85 && (a.reload[`b${b.x}:${b.y}`] || 0) <= now);
     const readyPads = p.pads.filter((b) => b.wd < 85 && (a.reload[`p${b.x}:${b.y}`] || 0) <= now);
-    const slowest = Object.keys(load).reduce((n, w) => Math.max(n, flightMs(me.plot, to, w, this.cfg)), 0);
+    // مركز الاستخبارات of the target: the attack is seen far out, so it takes longer to arrive (an earlier warning)
+    const intelL = this.sovLevel(to, "intel"), slowest = Math.round(Object.keys(load).reduce((n, w) => Math.max(n, flightMs(me.plot, to, w, this.cfg)), 0) * (intelL ? 1 + SOV.intel.warn[intelL - 1] : 1));
     if (opt.batch) return { now, to, x, y, target, load, a, p, mine, them, readyBases, readyPads, drones, missiles, flight: slowest, fee: Math.round(Object.entries(load).reduce((n, [w, k]) => n + weaponFee(w, p.era) * k, 0) * (this.councilOn("sanction", now, me.plot) ? 1.3 : 1)), value: Object.entries(load).reduce((n, [w, k]) => n + weaponPrice(w, p.era) * k, 0) };
     if (drones) {
       if (!readyBases.length) return { error: `قواعد المسيّرات تتجهز: باقي ${minutesText(Math.min(...p.bases.map((b) => a.reload[`b${b.x}:${b.y}`] || now)) - now)}` };
@@ -1043,7 +1044,7 @@ export class WarServer {
     this.breakShield(me.plot, a, now); this.remindReady(me.plot, a, now);
     const ch = this.charge(me.plot, a, fee, `دفعة على «${them.town}» (${nf(plans.length)} أهداف)`);
     this.saveAcct(me.plot, a);
-    const detected = detects(this.profileOf(them));
+    const detected = detects(this.profileOf(them)) || this.sovLevel(to, "intel") > 0; // مركز الاستخبارات sees even without a radar
     const out = plans.map((pl, i) => {
       const op = {
         id: `${id}-${i}`, salvo: id, from: me.plot, to, fromTown: mine.town, toTown: them.town, x: pl.x, y: pl.y, bid: pl.target.id, blvl: pl.target.lvl, bname: pl.target.name,
@@ -1076,7 +1077,7 @@ export class WarServer {
     const ch = this.charge(me.plot, a, fee, `تشغيل عملية على «${them.town}»`);
     this.saveAcct(me.plot, a);
     const theirP = this.profileOf(them);
-    const seen = detects(theirP);
+    const seen = detects(theirP) || this.sovLevel(to, "intel") > 0; // مركز الاستخبارات sees even without a radar
     const op = {
       id, from: me.plot, to, fromTown: mine.town, toTown: them.town, x, y, bid: target.id, blvl: target.lvl, bname: target.name,
       load, launchAt: now, arriveAt: now + flight, status: "flying", fee, value: pl.value, detected: seen,
@@ -1086,7 +1087,7 @@ export class WarServer {
     this.db.put("fly", id, { id, at: op.arriveAt }, { at: op.arriveAt });
     // the defender's deputy fills the batteries when the attack is seen coming (within the owner's budget)
     if (seen) { const da = this.acct(to); if (da.settings.refill) this.deputy(them, da, now, true); }
-    if (seen) this.note(to, "incoming", `🚨 إنذار عسكري: تم رصد هجوم من «${mine.town}» متجه نحو مدينتك! يوصل بعد ${minutesText(flight)}.`, { op: id, from: me.plot });
+    if (seen) this.note(to, "incoming", `🚨 إنذار عسكري: تم رصد هجوم من «${mine.town}» متجه نحو مدينتك! يوصل بعد ${minutesText(flight)}.${this.sovLevel(to, "intel") ? ` 📡 الاستخبارات: ${Object.entries(load).map(([w, n]) => `${nf(n)} ${WEAPONS[w].name}`).join(" + ")} على ${target.name}.` : ""}`, { op: id, from: me.plot });
     return { ok: true, op: this.opPublic(op, me), charge: ch, arsenal: a.arsenal, now };
   }
 

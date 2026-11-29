@@ -592,7 +592,7 @@ export const joufMixin = {
   /** For the map of al-Jouf: each state's flag and title, each alliance's colour and badge. */
   mapTags() {
     const out = {};
-    for (const a of this.db.list("acct", {})) if (a.state && a.plot != null) out[a.plot] = { flag: a.state.flag, title: a.state.title, motto: a.state.motto || "" };
+    for (const a of this.db.list("acct", {})) if (a.state && a.plot != null) out[a.plot] = { flag: a.state.flag, title: a.state.title, motto: a.state.motto || "", town: this.townName(a.plot) };
     for (const r of this.db.list("ally", {})) for (const [p, o] of [[r.a, r.b], [r.b, r.a]]) out[p] = { ...(out[p] || {}), ally: { with: o, name: r.name, color: r.color, badge: r.badge } };
     const pr = this.db.get("jmeta", "pres");
     if (pr?.president != null && pr.termEnd > this.now()) out[pr.president] = { ...(out[pr.president] || {}), pres: true };
@@ -601,6 +601,17 @@ export const joufMixin = {
   joufSettle(now) {
     try { this.closeCycle(now); } catch (e) { /* the next request settles it */ }
     try { this.settleCouncil(now); } catch (e) { /* the next request settles it */ }
+  },
+  /** The owner's panel: every state (flag, title, dinars), every alliance, the council and who holds the most dinars. */
+  adminView() {
+    const now = this.now(), accts = this.db.list("acct", {}).filter((a) => a.plot != null);
+    const states = accts.filter((a) => a.state).map((a) => ({ plot: a.plot, town: this.townName(a.plot), owner: this.townRow(a.plot)?.owner || "", flag: a.state.flag, title: a.state.title, motto: a.state.motto || "", at: a.state.at, dinar: a.dinar || 0 }));
+    const allies = this.db.list("ally", {}).map((r) => ({ a: r.a, b: r.b, townA: this.townName(r.a), townB: this.townName(r.b), name: r.name, color: r.color, badge: r.badge, since: r.since, chat: (r.chat || []).length }));
+    const props = this.db.list("cprop", {}).slice(0, 20).map((p) => ({ kind: p.kind, by: this.townName(p.by), target: p.target != null ? this.townName(p.target) : "", status: p.status === "passed" && p.effectEnd > now ? "live" : p.status, yes: p.yes.length, no: p.no.length, at: p.at, end: p.end, effectEnd: p.effectEnd || 0 }));
+    const pr = this.db.get("jmeta", "pres");
+    const dinars = accts.filter((a) => a.dinar).sort((x, y) => y.dinar - x.dinar).slice(0, 30).map((a) => ({ plot: a.plot, town: this.townName(a.plot), dinar: a.dinar, log: (a.dlog || []).slice(-5).reverse() }));
+    const c = this.db.get("jmeta", "cycle");
+    return { states, allies, props, pres: pr ? { president: pr.president != null && pr.termEnd > now ? this.townName(pr.president) : "", cands: pr.cands.map((x) => this.townName(x)) } : null, dinars, cycle: c ? { id: c.id, end: c.end } : null };
   },
   /** The owner's panel: give or take dinars (logged). */
   adminDinar(plot, n, why) {

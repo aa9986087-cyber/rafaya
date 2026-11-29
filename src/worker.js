@@ -1023,6 +1023,7 @@ export class Board extends DurableObject {
       this.sql.exec("UPDATE plots SET money = money + ? WHERE plot = ?", amount, plot);
       return json({ ok: true, town: t.town });
     }
+    if (!post && p[0] === "jouf") return json(this.war.adminView()); // the states, the alliances, the council, the dinars
     if (post && p[0] === "dinar") { // «🪙 دينار الجوف»: give (or take, with a minus) dinars, logged on the town
       const plot = int(body.plot), n = Math.max(-100, Math.min(100, int(body.n)));
       if (!n) return json({ error: "اكتب العدد" });

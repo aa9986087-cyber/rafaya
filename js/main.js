@@ -6,7 +6,7 @@ import { pendingSaveMatches, rememberPendingSave, townSaveWriter } from "./save-
 import { GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
 import { B, MIL, CATS, TECH, GOALS, ERAS, EVENTS, DECISIONS, ACHIEVEMENTS, MAP_SIZE as N, HOURS, SEASON_DAYS, SEASONS, PRAYERS, PLOTS, LOANS, SUBSIDY, BIZ_LEVELS, bizLevel, VAULT, DISTRICT_NAMES, ELECTION_GRANT, PROVINCE_FEES, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TERRAINS, SITES, REGION, WORLD, worldTerrain, worldPlace, worldXY, worldPlot, townNameKey } from "./data.js";
 import { newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy } from "./sim.js";
-import { World, thumbnail } from "./world3d.js";
+import { World, thumbnail, ZOOM_MIN } from "./world3d.js";
 import { advise, ADVISOR_FEE, ADVISOR_HOURS } from "./advisor.js";
 import { WarFX } from "./warfx.js";
 import { watchIcons, ICON_PATHS, medalSvg } from "./icons.js";
@@ -153,14 +153,26 @@ export function noteTown() {
 // ---------- the 3D town ----------
 
 const canvas = $("map");
-export const world = new World(canvas, { quality: RENDER.world, ultra: !!RENDER.ultra });
+/**
+ * When the phone cannot draw the town (no WebGL, or the drawing stopped: webglcontextlost), say so plainly instead of
+ * staying on «نجهّز الوادي…» forever (the owner's plan, 29 Nov 2026). The save is never touched.
+ */
+function drawFailed(lost) {
+  let box = document.getElementById("loading");
+  if (!box) { box = document.createElement("div"); box.id = "loading"; box.className = "loading"; document.body.append(box); } // (already gone: the game was running)
+  box.classList.remove("done");
+  const html = `<b>الرافعية</b><span>${lost ? "الجوال وقّف رسم المدينة (يصير إذا سخن أو انشغلت الذاكرة)." : "جوالك أو المتصفح ما قدر يرسم المدينة ثلاثية الأبعاد."}</span><small style="max-width:280px;text-align:center;opacity:.8">مدينتك محفوظة ما صار لها شي. سكّر التطبيقات الثانية وجرب مرة ثانية${lost ? "" : "، أو افتح اللعبة من سفاري أو كروم محدّث"}.</small><button type="button" class="btn go" onclick="location.reload()" style="margin-top:10px">🔄 جرّب مرة ثانية</button>`;
+  if (box) { box.innerHTML = html; box.hidden = false; box.style.display = ""; box.classList.remove("out", "gone"); box.style.opacity = "1"; box.style.pointerEvents = "auto"; }
+}
+canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); drawFailed(true); });
+export const world = (() => { try { return new World(canvas, { quality: RENDER.world, ultra: !!RENDER.ultra }); } catch (e) { drawFailed(false); throw e; } })();
 // ?debug: the renderer's numbers for measuring (draw calls, triangles, memory, frame time); nothing changes in the game
 if (new URLSearchParams(location.search).has("debug")) globalThis.RAFAYA_DEBUG = { world, get perf() { return { ...perf, fpsBusy }; }, info: () => ({ ...world.renderer.info.render, ...world.renderer.info.memory, programs: world.renderer.info.programs?.length, dpr: world.renderer.getPixelRatio(), size: [world.w, world.h] }) };
 world.fx = new WarFX(world); // «صراع الجوف»: moving military parts, war damage and the war scenes
 watchIcons(document.body); // every emoji in the page's text shows as its icon (js/icons.js)
 world.dayCycle = settings.daynight;
 // Only trust a saved 3D camera (saves from the old 2D map used other numbers).
-const camOk = (c) => c && [c.x, c.z, c.zoom, c.yawTarget ?? c.yaw].every(Number.isFinite) && Math.abs(c.x) <= N / 2 && Math.abs(c.z) <= N / 2 && c.zoom >= 0.45 && c.zoom <= 3.2;
+const camOk = (c) => c && [c.x, c.z, c.zoom, c.yawTarget ?? c.yaw].every(Number.isFinite) && Math.abs(c.x) <= N / 2 && Math.abs(c.z) <= N / 2 && c.zoom >= ZOOM_MIN && c.zoom <= 3.2;
 function restoreTownCamera(cam) {
   if (camOk(cam)) {
     const yaw = cam.yawTarget ?? cam.yaw;
@@ -1410,9 +1422,9 @@ export function warApply(st) {
   // the state update (js/jouf.js): what the server keeps of this town (dinars, alliance, state, research, council)
   if (st.jouf) {
     const j = st.jouf;
-    home.war.jouf = { ally: !!j.ally, fm: j.fm || 0, research: j.research || {}, perm: j.perm || {}, plots: j.plots || [], council: Object.fromEntries((j.council?.effects || []).filter((e) => e.kind !== "sanction").map((e) => [e.kind, e.end])), flag: j.state?.flag || null };
+    home.war.jouf = { ally: !!j.ally, fm: j.fm || 0, research: j.research || {}, perm: j.perm || {}, plots: j.plots || [], stateAt: j.state?.at || 0, council: Object.fromEntries((j.council?.effects || []).filter((e) => e.kind !== "sanction").map((e) => [e.kind, e.end])), flag: j.state?.flag || null };
     if (j.council?.sanctioned) home.war.jouf.council.sanctioned = 1;
-    if (!!home.state !== !!j.state) { home.state = !!j.state; changed = true; }
+    if (!!home.state !== !!j.state) { home.state = !!j.state; changed = true; if (home === S) setTimeout(() => world.syncFestive?.(S), 50); } // the lanterns of a new state
     joufHud(j);
   }
   // the server's copy of the town on another map (a few minutes around the 100 × 100 update): its spots are not ours yet
@@ -2104,5 +2116,5 @@ refresh();
 showMenu();
 menuBackdrop();
 $("loading").classList.add("done");
-setTimeout(() => $("loading").remove(), 700);
+setTimeout(() => { if ($("loading")?.classList.contains("done")) $("loading").remove(); }, 700);
 requestAnimationFrame(frame);

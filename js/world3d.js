@@ -87,6 +87,8 @@ function addDetail(mat, tex, { grain = 0.14, stain = 0.12, streak = 0.1, scale =
 const HALF = N / 2;
 const CAR_LIMIT = { low: 8, medium: 18, high: 32 };
 const TRUCK_LIMIT = 24;
+/** How far the camera may go out: enough to see the whole 100 × 100 land of a town (was 0.45 on the 72 × 72 map). */
+export const ZOOM_MIN = 0.2;
 export const tileCenter = (x, y) => new THREE.Vector3(x - HALF + 0.5, 0, y - HALF + 0.5);
 /** War damage shows in the building's shape: from 25% it sinks (part of it fell in), down to half its height when out of action. */
 export const warSquash = (wd) => (!wd || wd < 25 ? 1 : Math.max(0.5, 1 - (wd - 20) * 0.0063));
@@ -1314,7 +1316,9 @@ export class World {
   /** What the season's events look like: lanterns for Ramadan and Eid, rain, a camel fair. */
   syncFestive(s) {
     const has = (id) => s.events.some((e) => e.id === id);
-    this.festive = has("ramadan") || has("eid") || has("adha");
+    // a new state's celebration (the owner's plan): lanterns over its streets and a lit town for three days after it is declared
+    const stateParty = !!s.state && Date.now() - (s.war?.jouf?.stateAt || 0) < 3 * 24 * 3600000;
+    this.festive = has("ramadan") || has("eid") || has("adha") || stateParty;
     this.eid = has("eid") || has("adha");
     this.dusty = has("dust");
     this.raining = has("rain");
@@ -1958,6 +1962,8 @@ export class World {
     this.camera.left = -span * this.aspect / 2; this.camera.right = span * this.aspect / 2;
     this.camera.top = span / 2; this.camera.bottom = -span / 2;
     this.camera.updateProjectionMatrix();
+    // zoomed far out (the 100 × 100 land): the haze moves back with the view, so the far side stays clear
+    if (this.scene.fog) { const extra = Math.max(0, span - 20); this.scene.fog.near = 40 + extra; this.scene.fog.far = 90 + extra * 1.6; }
     const dist = 40;
     const lift = v.y || 0, sh = this.shakeOff || { x: 0, z: 0 }; // lift: looking up at something in the air (war scenes); shake: an explosion nearby
     this.camera.position.set(v.x + sh.x + Math.sin(v.yaw) * Math.cos(v.pitch) * dist, lift + Math.sin(v.pitch) * dist, v.z + sh.z + Math.cos(v.yaw) * Math.cos(v.pitch) * dist);
@@ -1965,7 +1971,7 @@ export class World {
   }
 
   pan(dxPx, dyPx) {
-    const span = 9 / this.view.zoom, perPx = span / this.h;
+    const span = 9 / this.view.zoom, perPx = span / this.h * (1 + Math.max(0, 0.45 - this.view.zoom) * 2.2); // far out: a finger moves the town faster
     const right = new THREE.Vector3(Math.cos(this.view.yaw), 0, -Math.sin(this.view.yaw));
     const fwd = new THREE.Vector3(-Math.sin(this.view.yaw), 0, -Math.cos(this.view.yaw));
     const k = perPx / Math.sin(this.view.pitch);
@@ -2018,7 +2024,7 @@ export class World {
     if (g.turn != null) { this.turnAt(g.at[0], g.at[1], g.turn * dt); g.turn *= keep; if (Math.abs(g.turn) < 0.04) this.glide = null; }
     else if (g.pan) { this.pan(g.pan[0] * dt, g.pan[1] * dt); g.pan[0] *= keep; g.pan[1] *= keep; if (Math.hypot(g.pan[0], g.pan[1]) < 12) this.glide = null; }
   }
-  zoomBy(f) { this.view.zoom = Math.max(0.45, Math.min(3.2, this.view.zoom * f)); this.updateCamera(); }
+  zoomBy(f) { this.view.zoom = Math.max(ZOOM_MIN, Math.min(3.2, this.view.zoom * f)); this.updateCamera(); }
   turn(dir) { this.view.yawTarget += dir * Math.PI / 2; }
   focus(x, y) { const p = tileCenter(x, y); this.view.x = p.x; this.view.z = p.z; this.updateCamera(); }
 
