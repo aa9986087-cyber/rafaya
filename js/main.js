@@ -1953,19 +1953,6 @@ ${WAR_MUSIC_ON ? `
 $("reachStop").addEventListener("click", () => { sfx.tap(); reachClose(); });
 $("reachInfo").addEventListener("click", () => { sfx.tap(); const a = reachView.at; reachClose(); if (a) inspect(a.x, a.y); });
 $("pauseMenuBtn").addEventListener("click", () => { sfx.tap(); pauseMenu(); });
-// «المزيد»: بحث، النائب، المستشار والقائمة in a row beside the rail; any choice or a tap elsewhere closes it
-function moreShow(open) {
-  const box = $("sideMore"), btn = $("moreBtn");
-  box.hidden = !open; btn.setAttribute("aria-expanded", String(open));
-  if (!open) return;
-  const r = btn.getBoundingClientRect();
-  box.style.setProperty("--sz", getComputedStyle(side).getPropertyValue("--sz") || "44px");
-  box.style.left = `${Math.round(r.right + 8)}px`;
-  box.style.top = `${Math.round(Math.max(8, Math.min(innerHeight - box.offsetHeight - 8, r.top + r.height / 2 - box.offsetHeight / 2)))}px`;
-}
-$("moreBtn").addEventListener("click", () => { sfx.tap(); moreShow($("sideMore").hidden); });
-$("sideMore").addEventListener("click", (e) => { if (e.target.closest("button")) moreShow(false); });
-document.addEventListener("pointerdown", (e) => { if (!$("sideMore").hidden && !e.target.closest("#sideMore, #moreBtn")) moreShow(false); }, true);
 
 export function showMenu() {
   playing = false;

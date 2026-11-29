@@ -1359,12 +1359,3 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .sg-grid small { color: var(--ink-2); font-size: 12px; }
 .sg-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: #f3ead6; font-size: 13px; line-height: 1.6; }
 .wn-guide { margin-top: 6px; padding: 6px 12px; font-size: 13px; }
-
-/* «المزيد»: the rail keeps the buttons used most; the rest open in a row beside it */
-.side-more { position: fixed; z-index: 6; display: flex; gap: 6px; padding: 6px; border-radius: 18px; background: rgba(251, 243, 226, .97); border: 1px solid var(--line); box-shadow: 0 12px 28px -14px rgba(60, 40, 20, .8); animation: pop .18s ease-out; }
-.side-more[hidden] { display: none; }
-.side-more .side-btn { box-shadow: none; }
-.side-more .world-only { display: none; }
-body.world .side-more .world-only { display: grid; }
-#moreBtn[aria-expanded="true"] { background: var(--ink); } #moreBtn[aria-expanded="true"] svg { stroke: var(--paper); } #moreBtn[aria-expanded="true"] span { color: var(--paper); }
-body.arranging .side-more, body.targeting .side-more, body.war-scene .side-more { display: none; }
