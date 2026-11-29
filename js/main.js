@@ -420,6 +420,7 @@ export function leaveArrange(keep) {
   world.setGhost(null); world.setHover(null); world.setOverlay(null);
   A = analyze(S); arrSync(); refresh();
   if (keep) { save(); toast(`انحفظ التعديل ✓${removed ? ` · انشال ${ar(removed)} ورجع لك ${money(bill.back)} ريال` : ""}${cleared ? ` · ${ar(cleared)} صخر بـ${money(bill.rocks)}` : ""}`, "goal"); sfx.build(); }
+  if (versionCheck.later) { versionCheck.later = false; setTimeout(() => versionCheck(), keep ? 2500 : 800); } // a release came while arranging: now
 }
 function arrDown(e) {
   const t = world.pick(e.clientX, e.clientY);

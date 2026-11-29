@@ -286,6 +286,7 @@ export const UPDATE_PARAM = "rafaya-release";
 export async function versionCheck(timed = false) {
   if (VERSION === "dev" || globalThis.RAFAYA_PREVIEW || !onlineOk() || sheetFor === "update") return;
   // the minute's check: while the live socket answers, its pong says the release, so ask only every 10 minutes
+  if (arrange) { versionCheck.later = true; return; } // arranging the town: the update waits, or the unsaved layout would be lost
   if (timed && document.hidden) return; // in the background: checked again the moment it comes back (visibilitychange)
   if (timed && LIVE.ok && Date.now() - (LIVE.pongAt || 0) < 90000 && Date.now() - (versionCheck.at || 0) < 10 * 60000) return;
   versionCheck.at = Date.now();
