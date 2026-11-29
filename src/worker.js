@@ -567,6 +567,8 @@ export class Board extends DurableObject {
     const amount = 10000, title = "تخطّينا ١٠٠ لاعب في الرافعية!", sign = "ابراهيم";
     const thanks = "شكرًا لكل واحد فيكم. وصلنا لشي ما توقعت أوصله، وهذا كله بفضلكم وبفضل كل واحد نشر الرافعية وعزم ربعه عليها. هديتي لكم ١٠٬٠٠٠ ريال لكل مدينة.";
     const towns = this.sql.exec(`SELECT t.plot FROM plots t JOIN players p ON p.plot = t.plot AND p.name = t.owner WHERE p.banned = 0`).toArray();
+    const players = this.sql.exec("SELECT COUNT(*) AS n FROM players WHERE banned = 0").toArray()[0]?.n || 0;
+    if (Math.max(players, towns.length) < 100) return; // only a world that has passed 100 (a fresh or test world: nothing)
     const now = Date.now();
     this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, JSON.stringify({ at: now, towns: towns.length }));
     for (const { plot } of towns) {
