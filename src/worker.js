@@ -942,11 +942,36 @@ export class Board extends DurableObject {
     const one = (q, ...a) => this.sql.exec(q, ...a).toArray()[0];
     const owner = tok && one("SELECT 1 FROM admintokens WHERE token = ?", await hash(tok));
     const reviewKey = this.env?.REVIEW_PUBLIC_KEY;
-    if (!owner) {
+    // the owner's helper (29 Nov 2026): the admin code as «Authorization: Bearer», for reading only (the review's pages),
+    // and only while «وصول المراجعة» is on; a wrong code counts with the login's tries
+    const bearer = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+    if (!owner && bearer) {
+      // «🔑 رمز للمساعد»: a key the owner makes in the panel (read only, revoked there), or the admin code itself
+      const helper = one("SELECT value FROM meta WHERE key = 'helper_token'"), isHelper = !!helper && (await hash(bearer)) === helper.value;
+      if (!isHelper) {
+        this.adminFails = this.adminFails.filter((t) => now - t < 600000);
+        if (this.adminFails.length >= 10) return json({ error: "محاولات كثير، جرّب بعد ١٠ دقايق" }, 429);
+        if ((await hash(bearer.toUpperCase())) !== ADMIN_CODE_HASH) { this.adminFails.push(now); return json({ error: "الرمز غلط" }, 401); }
+        if (one("SELECT 1 FROM meta WHERE key = 'review_access_disabled'")) return json({ error: "وصول المراجعة مقفل من لوحة الإدارة" }, 401);
+      }
+      if (request.method !== "GET" || p.length !== 1 || !(REVIEW_ROUTES.has(p[0]) || p[0] === "jouf")) return json({ error: "وصول المساعد للقراءة فقط" }, 403);
+    } else if (!owner) {
       if (!request.headers.has("x-rafaya-review-proof")) return json({ error: "سجّل دخول" }, 401);
       if (request.method !== "GET" || p.length !== 1 || !REVIEW_ROUTES.has(p[0])) return json({ error: "وصول المراجعة للقراءة فقط" }, 403);
       const verified = await verifyReview(request, reviewKey, Date.now());
       if (!verified || one("SELECT 1 FROM meta WHERE key = 'review_access_disabled'")) return json({ error: "وصول المراجعة غير متاح" }, 401);
+    }
+    if (p.length === 1 && p[0] === "helper") { // «🔑 رمز للمساعد»: one read-only key at a time, shown once when made
+      if (!owner) return json({ error: "للمالك بس" }, 403);
+      if (post && body?.action === "make") {
+        const key = "rh_" + makeSecret() + makeSecret();
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('helper_token', ?)", await hash(key));
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('helper_token_at', ?)", String(now));
+        return json({ key, at: now });
+      }
+      if (post && body?.action === "revoke") { this.sql.exec("DELETE FROM meta WHERE key IN ('helper_token', 'helper_token_at')"); return json({ ok: true, exists: false }); }
+      const at = one("SELECT value FROM meta WHERE key = 'helper_token_at'");
+      return json({ exists: !!one("SELECT 1 FROM meta WHERE key = 'helper_token'"), at: at ? Number(at.value) : 0 });
     }
     if (p.length === 1 && p[0] === "review-access") {
       if (request.method === "GET") {

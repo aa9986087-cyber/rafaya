@@ -211,6 +211,26 @@ async function reviewAccess() {
   if (tab !== "review" || token !== session) return;
   if (result.error) throw new Error(result.error);
   renderReviewAccess(result);
+  helperCard();
+}
+/** «🔑 رمز للمساعد»: a read-only key for Claude (the owner pastes it in the session's settings), made or cancelled here. */
+async function helperCard() {
+  const h = await api("helper");
+  const box = document.createElement("div"); box.className = "card"; box.id = "helperCard";
+  box.innerHTML = `<h3>🔑 رمز للمساعد</h3>
+    <p>رمز خاص للمساعد (Claude): <b>يقرأ بس</b> الإحصائيات واللاعبين والهدايا والشات والبلاغات والدول. ما يقدر يعدل ولا يحظر ولا يعطي شي.</p>
+    <p class="muted">${h.exists ? `فيه رمز شغّال (انسوى ${ago(h.at)}).` : "ما فيه رمز للحين."}</p>
+    <div id="helperKey"></div>
+    <div class="acts"><button class="btn go" id="helperMake" type="button">${h.exists ? "سوِّ رمز جديد (يلغي القديم)" : "سوِّ رمز للمساعد"}</button>${h.exists ? `<button class="btn bad" id="helperRevoke" type="button">ألغِ الرمز</button>` : ""}</div>`;
+  document.querySelector("main")?.append(box);
+  $("helperMake").onclick = async () => {
+    const r = await api("helper", { action: "make" });
+    if (!r.key) { toast(r.error || "ما زبط"); return; }
+    $("helperKey").innerHTML = `<p><b>انسخ هالرمز الحين</b> (ما يطلع مرة ثانية) وحطه بخانة Value بإعدادات الجلسة:</p>
+      <input id="helperVal" readonly value="${esc(r.key)}" style="direction:ltr;width:100%;font-family:monospace"><button class="btn go" id="helperCopy" type="button">📋 انسخ</button>`;
+    $("helperCopy").onclick = async () => { try { await navigator.clipboard.writeText(r.key); toast("انسخ ✓"); } catch { $("helperVal").select(); document.execCommand("copy"); toast("انسخ ✓"); } };
+  };
+  $("helperRevoke") && ($("helperRevoke").onclick = async () => { const r = await api("helper", { action: "revoke" }); toast(r.error || "انلغى الرمز ✓"); show(); });
 }
 function renderReviewAccess({ configured, enabled }) {
   frame(`<h2>وصول للمراجعة</h2>
@@ -226,7 +246,7 @@ function renderReviewAccess({ configured, enabled }) {
     try {
       const result = await api("review-access", { action: enabled ? "revoke" : "enable" });
       if (result.error) { toast(result.error); return; }
-      if (button.isConnected) renderReviewAccess(result);
+      if (button.isConnected) { renderReviewAccess(result); helperCard(); }
     } catch (e) {
       if (e.message !== "login") toast("ما قدرنا نغيّر وصول المراجعة. جرّب مرة ثانية.");
     } finally {
