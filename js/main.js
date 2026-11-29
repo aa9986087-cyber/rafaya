@@ -224,6 +224,7 @@ export const sync = (roads) => world.sync(S, { tiles: false, roads, buildings: t
 export let drag = null, pinch = null;
 
 canvas.addEventListener("pointerdown", (e) => {
+  world.stopGlide(); // a finger on the map stops a turn or a slide still going
   if (!playing || pointers.size >= 2) return;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -254,7 +255,7 @@ canvas.addEventListener("pointermove", (e) => {
     pinch.turn += da;
     if (!pinch.mode && pinch.d0 > 0 && Math.abs(Math.log(distance / pinch.d0)) > 0.1) pinch.mode = "zoom";
     else if (!pinch.mode && Math.abs(pinch.turn) > 0.26) { pinch.mode = "turn"; da = pinch.turn; }
-    if (pinch.mode === "turn") { const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; world.turnAt(m.x, m.y, da); world.pan(m.x - pinch.mid.x, m.y - pinch.mid.y); pinch.mid = m; return; } // the town turns with the fingers, around the spot between them
+    if (pinch.mode === "turn") { const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; world.turnAt(m.x, m.y, da); world.pan(m.x - pinch.mid.x, m.y - pinch.mid.y); pinch.mid = m; world.trackTurn(da, m.x, m.y); return; } // the town turns with the fingers, around the spot between them
     if (distance > 0 && pinch.d > 0) { world.view.zoom = pinch.zoom; world.zoomBy(distance / pinch.d); }
     else if (distance > 0) { pinch.d = distance; pinch.zoom = world.view.zoom; }
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -268,10 +269,13 @@ canvas.addEventListener("pointermove", (e) => {
     if (!drag.started) { if (!drag.moved) return; drag.started = true; paintAt(drag.x, drag.y); } // from where the finger first touched
     paintAt(e.clientX, e.clientY); return;
   }
-  if (drag.moved) { world.pan(e.clientX - drag.lx, e.clientY - drag.ly); drag.lx = e.clientX; drag.ly = e.clientY; }
+  if (drag.moved) { world.pan(e.clientX - drag.lx, e.clientY - drag.ly); world.trackPan(e.clientX - drag.lx, e.clientY - drag.ly); drag.lx = e.clientX; drag.ly = e.clientY; }
 });
 canvas.addEventListener("pointerup", (e) => {
   if (!pointers.delete(e.pointerId)) return;
+  // let go: a turn keeps turning, a slide keeps sliding, and both slow down to a stop by themselves (the owner, 29 Nov 2026)
+  if (pinch?.mode === "turn" && pointers.size === 1) world.releaseTurn();
+  else if (drag?.moved && !drag.painting && !arrange && pointers.size === 0 && !pinch) world.releasePan();
   if (pointers.size < 2) pinch = null;
   if (arrange && drag && pointers.size === 0) { arrUp(e); drag = null; return; }
   if (drag && !drag.moved && (!drag.painting || !drag.started) && pointers.size === 0) tap(e.clientX, e.clientY);

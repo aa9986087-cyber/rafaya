@@ -1990,6 +1990,34 @@ export class World {
     const p = hit.clone().project(this.camera), px = (p.x + 1) / 2 * this.w, py = (1 - p.y) / 2 * this.h;
     this.pan(sx - px, sy - py);
   }
+  // ---------- the map keeps moving after the fingers let go, and slows down to a stop ----------
+  /** Called while turning: the speed of the turn (radians a second, smoothed) and the spot it turns around. */
+  trackTurn(da, sx, sy) {
+    const now = performance.now(), dt = Math.max(0.008, (now - (this.turnT || now - 16)) / 1000);
+    this.turnT = now; this.turnV = (this.turnV || 0) * 0.6 + (da / dt) * 0.4; this.turnAtXY = [sx, sy];
+  }
+  trackPan(dx, dy) {
+    const now = performance.now(), dt = Math.max(0.008, (now - (this.panT || now - 16)) / 1000);
+    this.panT = now; this.panV = [(this.panV?.[0] || 0) * 0.6 + (dx / dt) * 0.4, (this.panV?.[1] || 0) * 0.6 + (dy / dt) * 0.4];
+  }
+  releaseTurn() {
+    const fresh = performance.now() - (this.turnT || 0) < 80; // still moving when the fingers left (not held still first)
+    if (fresh && Math.abs(this.turnV || 0) > 0.3) this.glide = { turn: Math.max(-6, Math.min(6, this.turnV)), at: this.turnAtXY };
+    this.turnV = 0;
+  }
+  releasePan() {
+    const fresh = performance.now() - (this.panT || 0) < 80, [vx, vy] = this.panV || [0, 0], sp = Math.hypot(vx, vy);
+    if (fresh && sp > 120) { const k = Math.min(1, 3000 / sp); this.glide = { pan: [vx * k, vy * k] }; }
+    this.panV = null;
+  }
+  stopGlide() { this.glide = null; this.turnV = 0; this.panV = null; }
+  stepGlide(dt) {
+    const g = this.glide;
+    if (!g) return;
+    const keep = Math.exp(-dt * 3.2); // about a second to come to rest
+    if (g.turn != null) { this.turnAt(g.at[0], g.at[1], g.turn * dt); g.turn *= keep; if (Math.abs(g.turn) < 0.04) this.glide = null; }
+    else if (g.pan) { this.pan(g.pan[0] * dt, g.pan[1] * dt); g.pan[0] *= keep; g.pan[1] *= keep; if (Math.hypot(g.pan[0], g.pan[1]) < 12) this.glide = null; }
+  }
   zoomBy(f) { this.view.zoom = Math.max(0.45, Math.min(3.2, this.view.zoom * f)); this.updateCamera(); }
   turn(dir) { this.view.yawTarget += dir * Math.PI / 2; }
   focus(x, y) { const p = tileCenter(x, y); this.view.x = p.x; this.view.z = p.z; this.updateCamera(); }
@@ -2229,6 +2257,7 @@ export class World {
     weather.rain.value += (rain - weather.rain.value) * (1 - Math.exp(-dt * 1.9));
     const wet = this.previewWet ?? rain;
     weather.wet.value += (wet - weather.wet.value) * (1 - Math.exp(-dt * (wet > weather.wet.value ? 0.29 : 0.043)));
+    this.stepGlide(Math.min(0.05, dt));
     const v = this.view, far = v.zoom < 0.75; // zoomed out: the palms' sway and the little people's steps can't be seen, so they rest (phone heat), the picture stays the same
     { const to = this.quality === "low" || far ? 0 : 0.026 + weather.rain.value * 0.036; // fades, never snaps (a sudden stop looked like a flicker)
       this.breezeStrength.value += (to - this.breezeStrength.value) * Math.min(1, dt * 2.5); }
