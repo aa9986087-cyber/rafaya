@@ -878,7 +878,7 @@ export function warDamageHtml(b) {
     ${row("كفاءة المبنى الحين", `${ar(Math.round(warFactor(b.wd) * 100))}٪`, "minus")}${targetText(b.id) ? row("الأثر", targetText(b.id)) : ""}</div>`;
   if (b.wd >= (WAR.flatAt ?? 101) && !rep) html += `<div class="need">⚠️ المبنى معطّل: لو انضرب مرة ثانية <b>ينهدم ويصير ركام</b>، ويحسب من خراب مدينتك. صلّحه بسرعة.</div>`;
   if (visiting) return html;
-  if (rep) html += `<div class="need ok">🔧 يتصلح الحين: يخلص بعد ${fmtLeft(rep.end - warNow())}</div>`;
+  if (rep) html += `<div class="need ok">🔧 يتصلح الحين: يخلص بعد ${fmtLeft(rep.end - warNow())} · 🛡️ محمي من الضربات لين يخلص</div>`;
   else html += `<div class="sheet-actions"><button class="btn go block" id="warRepair" type="button" ${S.money < cost ? "disabled" : ""}>🔧 إصلاح الأضرار العسكرية (${money(cost)} ريال)</button></div>
     <p class="hint">يستغرق ${fmtLeft(ms)}، ويرجّع كفاءة المبنى ١٠٠٪ تدريجيًا. ما يحتاج مواد بناء.</p>`;
   return html;

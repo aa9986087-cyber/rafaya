@@ -897,6 +897,7 @@ export class WarServer {
     // a spot in the town: whatever stands there and around it is hit (never a mosque)
     if (!(x >= 0 && y >= 0 && x < 80 && y < 80)) return { error: "اختر مكان داخل المدينة" };
     const at = them.snap.list.find((b) => b.x === x && b.y === y);
+    { const r0 = at && this.db.get("dmg", `${to}:${x}:${y}`); if (r0?.rep && now < r0.rep.end && r0.bid === at.id) return { error: `${B[at.id]?.name || "المبنى"} يتصلح الحين: محمي لين يخلص إصلاحه (باقي ${minutesText(r0.rep.end - now)})` }; }
     if (at && MOSQUES.has(at.id)) return { error: "المساجد محمية: ما تنقصف" };
     const near = at || them.snap.list.filter((b) => canTarget(b.id)).map((b) => ({ ...b, d: Math.hypot(b.x - x, b.y - y) })).sort((p, q) => p.d - q.d)[0];
     if (!near || Math.hypot(near.x - x, near.y - y) > 3) return { error: "المكان بعيد عن مباني المدينة" };
@@ -1082,7 +1083,7 @@ export class WarServer {
     const p = them ? this.profileOf(them) : null;
     // every weapon that gets through bursts on the spot: the buildings in its radius take a share of its damage
     const dmgMap = this.damage(op.to), area = new Map(), list = them ? them.snap.list.filter((b) => !(b.build > 0)) : [];
-    const wdOf = (b) => { const k = `${b.x}:${b.y}`; if (!area.has(k)) { const r0 = dmgMap.get(k); area.set(k, { x: b.x, y: b.y, id: b.id, lvl: b.lvl || 0, before: r0 ? (r0.flat ? 100 : this.wdNow(r0, now)) : 0, wasFlat: !!r0?.flat, dmg: 0 }); } return area.get(k); };
+    const wdOf = (b) => { const k = `${b.x}:${b.y}`; if (!area.has(k)) { const r0 = dmgMap.get(k); area.set(k, { x: b.x, y: b.y, id: b.id, lvl: b.lvl || 0, before: r0 ? (r0.flat ? 100 : this.wdNow(r0, now)) : 0, wasFlat: !!r0?.flat, guarded: !!(r0?.rep && now < r0.rep.end), dmg: 0 }); } return area.get(k); };
     for (const w of weapons) {
       const h = { w, intercepted: false, tried: false, dmg: 0, chance: 0, reach: 0 };
       if (!res.blocked && p) {
@@ -1092,12 +1093,13 @@ export class WarServer {
           if (this.rand() < chance) h.intercepted = true;
         }
         if (!h.intercepted && isHeavy(w)) { // everything in its reach falls to rubble
-          for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast)) { if (B[b.id]?.cat === "road") continue; const a = wdOf(b); if (a.flat || a.before >= 100 && a.wasFlat) continue; a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; }
+          for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast)) { if (B[b.id]?.cat === "road") continue; const a = wdOf(b); if (a.guarded || a.flat || a.before >= 100 && a.wasFlat) continue; a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; }
           h.dmg = 100; h.heavy = true;
         } else if (!h.intercepted) {
           const base = hitDamage(w, this.rand());
           for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast || 0.7)) {
             const a = wdOf(b);
+            if (a.guarded) continue; // under repair: protected until its repair is done (the owner, 29 Nov 2026)
             // a building already out of action when the strike came falls to rubble (the owner, 28 Nov 2026), never a road
             if (!a.wasFlat && a.before >= (this.cfg.flatAt ?? 101) && B[b.id]?.cat !== "road") { if (!a.flat) { a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; } continue; }
             if (a.flat || a.wasFlat) continue;

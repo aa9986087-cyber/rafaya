@@ -221,6 +221,7 @@ test("caps: one building twice in 6 hours; the bought shield stops strikes, once
   const b = W.addTown(30, "صفان", { era: 3, mil: [[20, 20, "milhq"], [24, 20, "missilepad"], ...Array.from({ length: 8 }, (_, k) => [30 + k, 30, "factory"])] });
   W.war.handle("buy", { req: "m", kind: "missile", n: 6 }, a);
   W.war.handle("buy", { req: "bm", kind: "missile", n: 2 }, b);
+  W.war.handle("settings", { repair: false, refill: false, budget: 0 }, b); // its deputy repairing would protect what it repairs
   atWar(W, a, b);
   const fire = (k, x) => { const r = W.war.handle("launch", { op: `f${k}`, to: 30, x, y: 30, load: { missile: 1 } }, a); if (r.ok) { W.tick(r.op.arriveAt - W.now() + 1); W.war.settle(); W.tick(5 * MIN); } return r; };
   assert.equal(fire(1, 30).ok, true);
@@ -432,6 +433,7 @@ test("fair play: three wars at most, launchers slow down once when fired often, 
   const W = makeWorld();
   const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2], [22, 20, "dronebase"]] });
   const others = [30, 31, 32, 33].map((p, i) => W.addTown(p, `مدينة${i}`, { mil: [[20, 20, "milhq"], ...Array.from({ length: 6 }, (_, k) => [30 + k, 30, "factory"])] }));
+  for (const o of others) W.war.handle("settings", { repair: false, refill: false, budget: 0 }, o); // a repair in progress would protect the spot
   for (const [i, o] of others.slice(0, 3).entries()) assert.equal(W.war.handle("rel", { req: `w${i}`, other: o.plot, act: "war" }, a).ok, true);
   assert.match(W.war.handle("rel", { req: "w3", other: 33, act: "war" }, a).error, /الحد/);
   assert.match(W.war.handle("rel", { req: "t3", other: 33, act: "tribute", amount: 1000 }, a).error, /الحد/);
@@ -786,4 +788,21 @@ test("an old war that ran out just before the day-long rule is a war again until
   const st = W.war.handle("state", {}, a).rels[0];
   assert.equal(st.state, "war"); assert.equal(st.warEnd, start + WAR.T.war);
   assert.equal(W.war.reopenOldWars(), 0, "once");
+});
+
+test("a building under repair is protected: no strike chosen on it, and a blast nearby leaves it alone", () => {
+  const W = makeWorld({ rolls: Array(60).fill(0.99) });
+  const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2], [25, 20, "missilepad", 2]] });
+  const b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [40, 40, "factory"], [41, 40, "factory"]] });
+  W.war.handle("buy", { req: "m", kind: "missile2", n: 6 }, a);
+  W.war.handle("settings", { repair: false, refill: false, budget: 0 }, b);
+  atWar(W, a, b);
+  const fire = (k, x, y) => { const ac = W.war.acct(10); ac.reload = {}; W.war.saveAcct(10, ac); const r = W.war.handle("launch", { op: `rp${k}`, to: 30, x, y, load: { missile2: 1 } }, a); if (r.ok) { W.tick(r.op.arriveAt - W.now() + 1); W.war.settle(); } return r; };
+  assert.equal(fire(1, 40, 40).ok, true);
+  assert.equal(W.war.handle("repair", { req: "fix", x: 40, y: 40 }, b).ok, true);
+  assert.match(fire(2, 40, 40).error, /يتصلح الحين/);
+  const before = W.war.handle("state", {}, b).damage.find((d) => d.x === 40 && d.y === 40).wd;
+  assert.equal(fire(3, 41, 40).ok, true); // next door: the blast reaches 40:40, which is under repair
+  const after = W.war.handle("state", {}, b).damage.find((d) => d.x === 40 && d.y === 40);
+  assert.ok(after.rep && after.wd <= before, `left alone: ${before} → ${after.wd}`);
 });
