@@ -28,7 +28,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { WarServer, sqlWarDb } from "../js/warserver.js";
 import { fastWar, milTrimPlan, milValue, snapBuildings, stockTrimPlan, WEAPONS } from "../js/war.js";
-import { B, CITY_MILESTONE, ERAS, WORLD, worldPlace, townNameKey, MAP_SIZE } from "../js/data.js";
+import { B, CITY_MILESTONE, ERAS, WORLD, WELCOME, worldPlace, townNameKey, MAP_SIZE } from "../js/data.js";
 import { AWAY_CAP, dayOf, joufHours, joufDayStart, pack, unpack } from "../js/sim.js";
 import { VERSION, REQUIRED } from "../js/version.js";
 import { pendingSaveMatches } from "../js/save-version.js";
@@ -36,7 +36,6 @@ import { encryptPush, pushKeys } from "./web-push.js";
 import { createModeration, nameRuleKey } from "./moderation.js";
 import { REVIEW_ROUTES, verifyReview } from "./review-access.js";
 import { googleSub } from "./google.js";
-import { WELCOME } from "../js/jouf.js";
 const POP_MARKS = [100, 500, 1000, 2500, 5000, 10000, 20000];
 
 const MAX_SNAPSHOT = 900_000; // characters of the packed town (the 100 × 100 map: about twice the 72 × 72)
@@ -593,7 +592,7 @@ export class Board extends DurableObject {
    * Once (by its meta key, the owner 29 Nov 2026): past 100 players, every town not banned gets 10,000 riyals, with the
    * owner's thanks in the middle of its screen (the gift box), and a word in the chat and the bulletin.
    */
-  /** The welcome gift (js/jouf.js WELCOME) to one player's town: once per player, never twice (a fresh start too). */
+  /** The welcome gift (js/data.js WELCOME) to one player's town: once per player, never twice (a fresh start too). */
   welcomeGift(name, plot) {
     const row = this.sql.exec("SELECT welcomed, banned FROM players WHERE name = ?", name).toArray()[0];
     if (!row || row.welcomed || row.banned || plot == null) return false;

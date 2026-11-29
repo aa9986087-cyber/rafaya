@@ -44,6 +44,11 @@ export const milSlotsMax = (s) => MIL_SLOTS[Math.min(s.era || 0, MIL_SLOTS.lengt
 /** وزارة الدفاع of a state: more military buildings (by its level). */
 function sovDefSlots(s) { const t = s.tiles?.find((x) => x.b?.id === "defmin" && !(x.b.build > 0) && !(x.b.wd >= 85)); return t ? SOV.defmin.slots[Math.min(2, t.b.lvl || 0)] : 0; }
 
+/** The welcome gift of every new town (the owner, 29 Nov 2026): once per player, from the game's owner. */
+export const WELCOME = {
+  amount: 10000, title: "حيّاك الله بالجوف! 🌴", sign: "ابراهيم",
+  text: "أهلًا فيك بعالم الجوف. هذي هدية ترحيب ١٠٬٠٠٠ ريال تبدأ فيها مدينتك. ابنِ وكبّر، وإذا احتجت شي ارجع لـ«📖 الدليل»."
+};
 export const CITY_MILESTONE = {
   goal: 80,
   amount: 1000,
