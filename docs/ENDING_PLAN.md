@@ -1,3 +1,5 @@
+> **CANCELLED by the owner on 29 Nov 2026.** Do not build or remind the owner of this plan. Kept only as history.
+
 # The end of the modern world of al-Jouf, and «الجوف القديمة» (the owner's plan, 27 Nov 2026)
 
 **When the owner says «جاء وقت النهاية» (or asks to start the ending), remind them of this plan and start it.**
