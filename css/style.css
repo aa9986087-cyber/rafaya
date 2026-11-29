@@ -1341,3 +1341,21 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .jf-pick .jf-em span { font-size: 12px; }
 .jf-pick .jf-em.on { color: #0f6b3a; }
 .jf-credit { font-size: 10.5px; opacity: .7; margin: 2px 0 8px; }
+
+/* «📖 شرح تحديث الدولة» */
+.sg { display: grid; gap: 12px; }
+.sg-dots { display: flex; justify-content: center; gap: 6px; }
+.sg-dots i { width: 8px; height: 8px; border-radius: 50%; background: #e2d6bd; }
+.sg-dots i.done { background: #c9a75a; }
+.sg-dots i.on { width: 22px; border-radius: 6px; background: var(--gold); }
+.sg-hero { text-align: center; display: grid; gap: 6px; padding: 14px 10px; border-radius: 18px; background: linear-gradient(160deg, #fff8e4, #f2dca0); border: 1px solid #d9b45a; }
+.sg-hero > span { font-size: 44px; line-height: 1; }
+.sg-hero h2 { margin: 0; }
+.sg-hero p { margin: 0; color: #4a3a1e; line-height: 1.6; }
+.sg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sg-grid > div { display: grid; justify-items: center; text-align: center; gap: 2px; padding: 10px 6px; border-radius: 14px; background: #fffaf0; border: 1px solid var(--line); }
+.sg-grid b { font-size: 24px; line-height: 1.1; }
+.sg-grid span { font-weight: 800; font-size: 13.5px; }
+.sg-grid small { color: var(--ink-2); font-size: 12px; }
+.sg-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: #f3ead6; font-size: 13px; line-height: 1.6; }
+.wn-guide { margin-top: 6px; padding: 6px 12px; font-size: 13px; }

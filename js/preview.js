@@ -225,6 +225,10 @@ function pvStrike(bot, n, load) {
 }
 const PV_SCENARIOS = [
   // ---------- the state update (docs/STATE_PLAN.md) ----------
+  ["jguide", "📖 شرح التحديث (اللي يطلع للاعبين)", "الصفحات اللي تطلع لكل لاعب أول ما يفتح اللعبة بعد التحديث، وتبقى بـ«النشرة ← التحديثات».", () => {
+    setTimeout(() => stateGuide(0), 300);
+    return { msg: "📖 هذا اللي يشوفه اللاعب أول مرة", room: "none" };
+  }],
   ["jdinar", "🪙 دينار الجوف والأوسمة", "يعطيك ٢٥ دينار، ويحط أرقام بسباق الأوسمة، والدورة تخلص بعد دقيقة: تشوف الأبطال ياخذون ٣ دنانير والعداد يتصفر.", () => {
     const me = pvMe(); pvWar.addDinar(me.plot, 25, "تجربة: دنانير للتجربة");
     const c = pvWar.cycleNow(); c.end = Date.now() + 60000; pvDb.put("jmeta", "cycle", c, { at: Date.now() });
