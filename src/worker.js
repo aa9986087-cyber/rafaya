@@ -1137,7 +1137,10 @@ export class Board extends DurableObject {
     if (this.moderation.blockedExplicitName(text)) return;
     if (n != null && this.sql.exec("SELECT 1 FROM wnews WHERE kind = ? AND plot = ? AND n = ?", kind, plot, n).toArray().length) return;
     this.sql.exec("INSERT INTO wnews (kind, plot, n, text, at) VALUES (?, ?, ?, ?, ?)", kind, plot, n, text, Date.now());
-    this.sql.exec("DELETE FROM wnews WHERE id NOT IN (SELECT id FROM wnews ORDER BY id DESC LIMIT 300)");
+    // the bulletin shows a whole day (the owner, 29 Nov 2026): the news of wars, peace, states… kept two days; the single
+    // strikes (hundreds an hour in a busy war) only their last 1,000
+    this.sql.exec("DELETE FROM wnews WHERE kind IN ('hit', 'intercept') AND id NOT IN (SELECT id FROM wnews WHERE kind IN ('hit', 'intercept') ORDER BY id DESC LIMIT 1000)");
+    this.sql.exec("DELETE FROM wnews WHERE kind NOT IN ('hit', 'intercept') AND at < ? AND id NOT IN (SELECT id FROM wnews WHERE kind NOT IN ('hit', 'intercept') ORDER BY id DESC LIMIT 300)", Date.now() - 48 * 3600000);
     if (notify) this.live({ t: "news" });
   }
 
@@ -1178,7 +1181,13 @@ export class Board extends DurableObject {
     }
     if (!post && p[0] === "news") {
       const after = int(new URL(request.url).searchParams.get("after"));
-      const items = this.sql.exec("SELECT id, kind, plot, text, at FROM wnews WHERE id > ? ORDER BY id DESC LIMIT 60", after).toArray();
+      // a whole day stays in the bulletin (the owner, 29 Nov 2026: 60 lines went by in minutes in a busy war): every
+      // news of the last 24 hours, and of the single strikes the last 200 (the bulletin gathers them by war); at least 60
+      const day = Date.now() - 24 * 3600000;
+      const main = this.sql.exec("SELECT id, kind, plot, text, at FROM wnews WHERE id > ? AND at >= ? AND kind NOT IN ('hit', 'intercept') ORDER BY id DESC LIMIT 600", after, day).toArray();
+      const hits = this.sql.exec("SELECT id, kind, plot, text, at FROM wnews WHERE id > ? AND at >= ? AND kind IN ('hit', 'intercept') ORDER BY id DESC LIMIT 200", after, day).toArray();
+      let items = [...main, ...hits].sort((a, b) => b.id - a.id);
+      if (items.length < 60) items = this.sql.exec("SELECT id, kind, plot, text, at FROM wnews WHERE id > ? ORDER BY id DESC LIMIT 60", after).toArray();
       return json({ items: items.filter((item) => !this.moderation.blockedExplicitName(item.text)), now: Date.now() });
     }
     if (!post && p[0] === "manifest") { // the app's manifest, opening at /?link=TOKEN: the home-screen app takes the account over by itself

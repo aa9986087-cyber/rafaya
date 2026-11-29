@@ -26,7 +26,7 @@ function pvNews(kind, text, plot = null, n = null) {
   pvState.news ||= [];
   if (n != null && pvState.news.some((x) => x.kind === kind && x.plot === plot && x.n === n)) return;
   pvState.news.push({ id: (pvState.news[pvState.news.length - 1]?.id || 0) + 1, kind, plot, n, text, at: Date.now() });
-  pvState.news = pvState.news.slice(-300);
+  pvState.news = pvState.news.filter((x, i, all) => Date.now() - x.at < 48 * 3600000 || i >= all.length - 300).slice(-1500); // like the live one: two days
 }
 const pvWar = new WarServer(pvDb, pvWorld, { cfg: PV_CFG });
 const pvHour = () => Math.floor((Date.now() - Date.UTC(2026, 10, 1)) / 50000) + 3;
@@ -387,7 +387,8 @@ function pvRoute(p, body) {
   if (!post && p[0].startsWith("news")) {
     pvState.news ||= [];
     if (!pvState.news.length) for (const t of Object.values(pvState.plots)) pvNews("town", `🏕️ تأسست «${t.town}» بأرض الجوف. حيّاهم الله`, t.plot, 0);
-    return { items: pvState.news.slice(-60).reverse(), now: Date.now() };
+    const day = pvState.news.filter((x) => Date.now() - x.at < 24 * 3600000); // a whole day, like the live one
+    return { items: (day.length >= 60 ? day : pvState.news.slice(-60)).slice().reverse(), now: Date.now() };
   }
   if (post && p[0] === "me") { const pl = pvState.players[body?.name]; return { name: body?.name, started: pl?.created || Date.now() - 3 * 86400000, played: pl?.played ?? 4 * 3600 + 25 * 60, renamed: !!pl?.renamed }; } // the trial: the player's own time
   if (!post && p[0] === "map") return { plots: Object.values(pvState.plots).map(({ snapshot, ...t }) => t), fronts: pvWar.fronts(), flights: pvWar.flights() };
