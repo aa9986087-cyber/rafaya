@@ -484,7 +484,7 @@ export const joufMixin = {
       const id = `${now.toString(36)}${me.plot}`;
       this.db.put("cprop", id, { id, by: me.plot, kind: D.id, target, at: now, end: now + JOUF.voteMs, yes: [me.plot], no: [], status: "open" }, { k1: String(me.plot), at: now });
       this.news("council", `🗳️ «${info.town}» طرحت بالمجلس «${D.icon} ${D.name}»${target != null ? ` على «${this.townName(target)}»` : ""}: التصويت ٢٤ ساعة`, me.plot);
-      for (const x of this.db.list("acct", {})) if (x.plot != null && x.plot !== me.plot && this.canVote(x.plot)) this.note(x.plot, "council", `🏛️ تصويت جديد بمجلس دول الجوف: «${D.icon} ${D.name}»${target != null ? ` على «${this.townName(target)}»` : ""}. صوّت من «🪙 ← 🏛️ المجلس».`);
+      for (const x of this.db.list("acct", {})) if (x.plot != null && x.plot !== me.plot && this.canVote(x.plot)) this.note(x.plot, "council", `🏛️ تصويت جديد بمجلس دول الجوف: «${D.icon} ${D.name}»${target != null ? ` على «${this.townName(target)}»` : ""}. صوّت من «👑 السيادة ← 🏛️ المجلس».`);
       return { ok: true };
     }
     if (act === "vote") {

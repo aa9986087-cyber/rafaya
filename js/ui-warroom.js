@@ -37,6 +37,7 @@ function startRoom(home) {
     <div class="wr-steps">${steps.map(([done, t, sub], i) => `<div class="wr-step ${done ? "done" : i === next ? "now" : ""}"><i>${done ? "✓" : ar(i)}</i><span><b>${t}</b><small>${sub}</small></span>${i === next && i > 0 ? `<button class="btn go" type="button" data-wrbuild>ابنه</button>` : ""}</div>`).join("")}</div>
     <button class="btn block" type="button" id="wrRules">📖 قواعد الحرب باختصار</button>`, "warroom");
   $("sheet").classList.add("warroom");
+  $("wrGuide")?.addEventListener("click", () => { sfx.tap(); warGuide(); });
   $("sheetBody").querySelector("[data-wrbuild]")?.addEventListener("click", () => { sfx.tap(); closeSheet(); document.querySelector('#cats [data-cat="mil"]')?.click(); });
   $("wrRules")?.addEventListener("click", () => { sfx.tap(); warGuide("rules"); });
 }
@@ -482,7 +483,7 @@ export async function warRoom(tab = ROOM.tab) {
   const wars = st.rels.filter((r) => ["war", "warning"].includes(r.state)).length, inc = st.ops.filter((o) => o.side === "in" && o.status === "flying"), incoming = inc.length, attackers = new Set(inc.map((o) => o.from)).size;
   const keep = $("sheetBody").querySelector(".wr-body")?.scrollTop || 0;
   // the top: one head (the town, its stage, three numbers), then only what needs the mayor now
-  sheet(`<div class="wr-head wr-head2"><span class="wr-radar"><i></i></span><span><h2>غرفة العمليات</h2><small>«${escapeHtml(home.name || "مدينتك")}» · ${ERAS[home.era || 0].name}</small></span></div>
+  sheet(`<div class="wr-head wr-head2"><span class="wr-radar"><i></i></span><span><h2>غرفة العمليات</h2><small>«${escapeHtml(home.name || "مدينتك")}» · ${ERAS[home.era || 0].name}</small></span><button type="button" class="wr-guide" id="wrGuide">📖 الدليل</button></div>
     <div class="wr-kpis wr-kpis3"><div class="${wars ? "hot" : ""}"><b>${ar(wars)}</b><span>🔥 حروب</span></div><div class="${incoming ? "hot" : ""}"><b>${ar(incoming)}</b><span>🚨 ${attackers > 1 ? `هجوم من ${ar(attackers)} مدن` : "هجوم جاي"}</span></div>
       <div><b>${home.money >= 1e6 ? `${ar((home.money / 1e6).toFixed(1))} م` : money(home.money)}</b><span>💰 الميزانية</span></div></div>
     <div class="wr-strip" id="wrStrip" ${liveOps(st).length ? "" : "hidden"}>${stripHtml(st)}</div>
@@ -491,6 +492,7 @@ export async function warRoom(tab = ROOM.tab) {
     <div class="war-tabs wr-tabs">${TABS.map(([k, n]) => `<button type="button" class="${k === tab ? "on" : ""}" data-wrtab="${k}">${n}${k === "world" && asks.length ? " 🔴" : ""}</button>`).join("")}</div>
     <div class="wr-body">${body}</div>`, "warroom");
   $("sheet").classList.add("warroom");
+  $("wrGuide")?.addEventListener("click", () => { sfx.tap(); warGuide(); });
   clearTimeout(ROOM.feedRT); if (tab === "log" && ROOM.logView === "feed") ROOM.feedRT = setTimeout(() => { if (sheetFor === "warroom" && ROOM.tab === "log" && ROOM.logView === "feed") warRoom("log"); }, 15000); // the world's log stays fresh
   const wb = $("sheetBody").querySelector(".wr-body"); if (wb && tab === ROOM.lastTab) wb.scrollTop = keep;
   ROOM.lastTab = tab;

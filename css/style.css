@@ -1263,7 +1263,7 @@ details.ins-fold { border: 1px solid var(--line); border-radius: 14px; padding: 
 details.ins-fold > summary { cursor: pointer; font-weight: 800; padding: 8px 0; } details.ins-fold[open] { padding-bottom: 10px; }
 
 /* ---------- the state update (js/ui-jouf.js): دينار الجوف, التحالف, الدولة, المجلس ---------- */
-.stats:has(#statDinar:not([hidden])) { grid-template-columns: minmax(0, 1.2fr) minmax(0, .62fr) minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr); }
+.stats:has(#statDinar:not([hidden])) { grid-template-columns: minmax(0, 1.4fr) minmax(0, .5fr) minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr); }
 .stat.dinar { position: relative; background: linear-gradient(160deg, #fff4d6, #f3d98f); border-color: #d9b45a; }
 .stat.dinar b { font-size: 16px; color: #6b4a12; }
 .stat.dinar .dot { position: absolute; top: 4px; inset-inline-start: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
@@ -1310,3 +1310,22 @@ details.ins-fold > summary { cursor: pointer; font-weight: 800; padding: 8px 0; 
 @keyframes jfIn { from { opacity: 0; transform: scale(.9); } }
 @keyframes jfWave { from { transform: skewY(-3deg) rotate(-2deg); } to { transform: skewY(3deg) rotate(2deg); } }
 details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
+/* «👑 السيادة»: three cards */
+.sov-cards { display: grid; gap: 10px; margin: 10px 0 14px; }
+.sov-card { position: relative; display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 12px; text-align: start; padding: 14px; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(160deg, #fffdf7, #f5ecd8); box-shadow: 0 10px 22px -18px rgba(60, 40, 20, .7); font: inherit; color: inherit; }
+.sov-card:active { transform: scale(.985); }
+.sov-card.gold { background: linear-gradient(160deg, #fff8e4, #f0d891); border-color: #d9b45a; }
+.sov-card.ally { border-inline-start: 6px solid var(--ally, #2f7d5a); }
+.sov-ic { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; font-size: 28px; background: rgba(255, 255, 255, .75); border: 1px solid var(--line); }
+.sov-ic .flag { width: 44px; height: auto; }
+.sov-ally { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--ally); font-size: 20px; }
+.sov-txt { display: grid; gap: 3px; min-width: 0; }
+.sov-txt b { font: 800 17px/1.2 var(--body); }
+.sov-txt small { color: var(--ink-2); font-size: 12.5px; overflow-wrap: anywhere; }
+.sov-go { font-size: 26px; color: var(--ink-2); }
+.sov-dot { position: absolute; top: 10px; inset-inline-end: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 3px rgba(216, 57, 43, .18); }
+.sov-dinar { width: 100%; padding: 11px; border-radius: 14px; border: 1px dashed #d9b45a; background: #fff8e4; font: inherit; color: #6b4a12; }
+.jf-head { display: flex; align-items: center; gap: 10px; }
+.jf-head h2 { margin: 0; }
+.jf-back { border: 1px solid var(--line); background: #fffaf0; border-radius: 12px; padding: 6px 12px; font: inherit; font-weight: 700; white-space: nowrap; }
+.wr-head .wr-guide { margin-inline-start: auto; border: 1px solid rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .12); color: inherit; border-radius: 12px; padding: 6px 10px; font: inherit; font-size: 13px; white-space: nowrap; }

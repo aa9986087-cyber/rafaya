@@ -299,7 +299,7 @@ export function cantBuild(s, x, y, id) {
   const t = s.tiles[idx(x, y)];
   if (!owns(s, x, y)) return "الأرض هذي مو لك: اضغط عليها عشان تشتريها";
   if (def.worldOnly && !s.world) return "هذا بعالم الجوف بس";
-  if (def.stateOnly && !s.state) return "للدول بس: أعلن مدينتك دولة من «🪙 الدينار ← 👑 الدولة»";
+  if (def.stateOnly && !s.state) return "للدول بس: أعلن مدينتك دولة من «👑 السيادة»";
   if (def.era > s.era) return `تحتاج الرافعية تصير ${ERAS[def.era].name}`;
   const civicLock = greaterCityProjectBlocker(s, id);
   if (civicLock) return civicLock;

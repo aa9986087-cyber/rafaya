@@ -75,7 +75,7 @@ function pvJoufSetup(me) {
   if (pvState.joufReady || !me) return;
   pvState.joufReady = true;
   pvWar.addDinar(me.plot, 300, "تجربة: دنانير تجرب فيها كل شي", null, false);
-  pvWar.note(me.plot, "dinar", "🧪 التجربة على التحديث الجديد: معك ٣٠ مليون و٣٠٠ دينار. اضغط 🪙 فوق: أعلن دولتك، ابنِ المباني السيادية، اعرض تحالف من خريطة الجوف (يردون عليك)، وصوّت بالمجلس. أيام التحديث هنا دقايق.", {}, false);
+  pvWar.note(me.plot, "dinar", "🧪 التجربة على التحديث الجديد: معك ٣٠ مليون و٣٠٠ دينار. اضغط «👑 السيادة» بالقائمة: أعلن دولتك، ابنِ المباني السيادية، اعرض تحالف من خريطة الجوف (يردون عليك)، وصوّت بالمجلس. أيام التحديث هنا دقايق.", {}, false);
   const flags = [{ c1: "#b3132b", c2: "#ffffff", pat: "stripes", em: "swords" }];
   const enemy = pvBot("enemy"), calm = pvBot("calm"), loud = pvBot("loud");
   if (enemy) { pvSetEra(enemy, 5); const a = pvWar.acct(enemy.plot); a.state = { flag: flags[0], title: "سلطان", motto: "القوة للجوف", at: Date.now() }; a.dinar = 30; pvWar.saveAcct(enemy.plot, a); }

@@ -1742,7 +1742,7 @@ $("deputyBtn").addEventListener("click", () => { sfx.tap(); deputySheet(); });
 $("advisorBtn").addEventListener("click", () => { sfx.tap(); advisorSheet(); });
 $("warBtn").addEventListener("click", async () => { sfx.tap(); warRoom(); }); // «غرفة العمليات»: the whole war in one screen
 $("findBtn").addEventListener("click", () => { sfx.tap(); findSheet(); }); // «بحث»: any building of the town, and fly to it
-$("warGuideBtn").addEventListener("click", () => { sfx.tap(); warGuide(); }); // «دليل الحرب»: how war works and its rules
+// «دليل الحرب» moved into «غرفة العمليات» (a small button at its top) to make room for «👑 السيادة» (29 Nov 2026)
 $("warAlert").addEventListener("click", () => { sfx.tap(); warRoom(ROOM.tab); });
 $("warSkip").addEventListener("click", () => { sfx.tap(); WARX.skipFlight = true; world.fx.skip(); });
 
