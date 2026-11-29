@@ -2186,8 +2186,8 @@ export class World {
     weather.rain.value += (rain - weather.rain.value) * (1 - Math.exp(-dt * 1.9));
     const wet = this.previewWet ?? rain;
     weather.wet.value += (wet - weather.wet.value) * (1 - Math.exp(-dt * (wet > weather.wet.value ? 0.29 : 0.043)));
-    this.breezeStrength.value = this.quality === "low" ? 0 : 0.026 + weather.rain.value * 0.036;
-    const v = this.view;
+    const v = this.view, far = v.zoom < 0.75; // zoomed out: the palms' sway and the little people's steps can't be seen, so they rest (phone heat), the picture stays the same
+    this.breezeStrength.value = this.quality === "low" || far ? 0 : 0.026 + weather.rain.value * 0.036;
     if (Math.abs(v.yaw - v.yawTarget) > 1e-3) { v.yaw += (v.yawTarget - v.yaw) * Math.min(1, dt * 8); this.updateCamera(); }
     if (this.groups && this.clock - (this.cullAt || 0) > 0.12) { this.cullAt = this.clock; this.cull(); } // what the camera sees, a few times a second
     this.setTimeOfDay(this.dayCycle || this.previewTod != null ? todT : 0.42);
@@ -2201,7 +2201,8 @@ export class World {
     }
     this.stepFollow(dt);
     this.stepSmoke(dt);
-    this.stepLife(dt);
+    if (far) { this.lifeDt = (this.lifeDt || 0) + dt; if (this.clock - (this.lifeAt || 0) > 0.1) { this.lifeAt = this.clock; this.stepLife(this.lifeDt); this.lifeDt = 0; } }
+    else { this.stepLife((this.lifeDt || 0) + dt); this.lifeDt = 0; }
     this.stepEffects(dt);
     this.stepWeather(dt);
     this.stepFlood(dt);
@@ -2215,7 +2216,8 @@ export class World {
       if (camera.right !== r) { Object.assign(camera, { left: -r, right: r, top: r, bottom: -r }); camera.updateProjectionMatrix(); }
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowDirty = false;
-      this.nextShadow = this.clock + (this.quality === "high" ? 0.12 : 0.22);
+      const still = this.cullKey === this.shadowKey; this.shadowKey = this.cullKey; // a camera at rest redraws its shadows less often
+      this.nextShadow = this.clock + (this.quality === "high" ? 0.12 : 0.22) * (still ? 2.5 : 1);
     }
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
   }
