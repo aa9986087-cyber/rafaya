@@ -55,7 +55,7 @@ export const WAR = {
   heavyFrom: Date.UTC(2026, 10, 28, 9, 50), // the counts start here: what was fired before the new prices does not count (the owner)
   heavyDay: 24 * WAR_HOUR,    // the window of the counts below (the owner, 28 Nov 2026):
   heavyOut: 6,                // a town launches at most 6 destructive weapons in it
-  heavyIn: 4,                 // and at most 4 of them at one town (each attacker its own 4: the owner, 30 Nov 2026)
+  heavyIn: 4,                 // and at most 4 are fired at one town in it
   // the war of 28 Nov 2026 (the owner, one question at a time):
   awayOn: false,              // no protection for an owner away: the defences and the deputy fight for the town
   heatMax: 1,                 // launches in the heat window add half the wait at most once (not once per launch)
