@@ -419,7 +419,7 @@ export function ownsActiveSave(home) {
 export function worldSnapshot(home, compare = false) {
   const { saveVersion, pendingWrites, syncConflict, ...online } = home.world;
   return pack({ ...home, world: online, savedAt: compare ? undefined : home.savedAt, cam: compare ? undefined : home.cam,
-    moneyLog: undefined, news: [], history: [], log: [], neighbours: [], promises: [], comebacks: [], demands: {} });
+    moneyLog: undefined, news: compare ? [] : (home.news || []).filter((p) => Date.now() - (p.at || 0) < 24 * 3600000).slice(0, 30), history: [], log: [], neighbours: [], promises: [], comebacks: [], demands: {} });
 }
 export function prepareWorldSave(home, { state, town }) {
   const revision = state.world.saveVersion;

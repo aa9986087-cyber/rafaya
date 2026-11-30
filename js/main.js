@@ -643,6 +643,12 @@ function fitText(el, min = 8) {
   while (el.scrollWidth > el.clientWidth + 1 && f > min) { f -= 0.5; el.style.fontSize = `${f}px`; }
   el.dataset.fit = key;
 }
+/** The town's people kept talking while the mayor was away (the bulletin was empty after every absence):
+ * one post for each morning or evening missed, two at most, the newest news of the town. */
+function awayTalk(hours) {
+  if (!(hours >= 10) || visiting) return;
+  try { addPosts(writePosts(S, A, seasonOf(S.day), Math.min(2, Math.ceil(hours / 12)))); } catch { /* the bulletin waits for the next morning */ }
+}
 export function refresh() {
   A = analyze(S);
   { const el = $("sMoney"), txt = money(S.money); // the budget always shows whole: a long sum gets a smaller font until it fits
@@ -1413,6 +1419,7 @@ async function enterWorldTown() {
   const gap = worldHourNow() - S.day;
   const report = S.world.syncConflict ? null : deputyCatchUp(S, gap);
   A = analyze(S);
+  awayTalk(gap);
   closeSheet(); setTool(null);
   world.newTown(); world.sync(S, { tiles: true, roads: true, buildings: true });
   restoreTownCamera(S.cam);
@@ -2087,9 +2094,9 @@ function frame(now) {
     if (S.day > wh + 6) S.day = Math.floor(wh); // ahead of the world (an old clock trick): back to the world's hour, nothing paid
     if (!paused && wh - S.day > 3) {
       // the phone was asleep or the game in the background: the deputy ran the town (with the away cap)
-      const r = deputyCatchUp(S, wh - S.day);
+      const gone = wh - S.day, r = deputyCatchUp(S, gone);
       idleClamp(); // asleep and then hidden: still one cap
-      A = analyze(S); world.sync(S, { tiles: true, roads: true, buildings: true }); save(); refresh();
+      A = analyze(S); awayTalk(gone); world.sync(S, { tiles: true, roads: true, buildings: true }); save(); refresh();
       if (r && (r.money || r.pop)) deputyReport(r);
     } else if (!paused && S.day < wh) runHour();
     acc = Math.max(0, Math.min(HOUR_MS - 1, (worldHours() % 1) * HOUR_MS));
