@@ -1410,8 +1410,7 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 @media (max-width: 380px) { .stats, .stats:has(#statDinar:not([hidden])) { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)); } .stats:has(#statDinar:not([hidden])) { grid-template-columns: minmax(0, 1.3fr) 44px repeat(2, minmax(0, 1fr)); } }
 
 /* «أقوى تحالف»: the bulletin's top ranking, in the middle and above the other two: dark, gold and grand */
-.wn-boards { grid-template-columns: 1fr 1.35fr 1fr; align-items: stretch; }
-.wn-ally { position: relative; overflow: hidden; text-align: center; padding: 14px 10px 12px; border: 1.5px solid #d4a94a; color: #f6e7c8; transform: translateY(-4px);
+.wn-ally { position: relative; overflow: hidden; text-align: center; padding: 14px 10px 12px; margin-top: 10px; border: 1.5px solid #d4a94a; color: #f6e7c8;
   background: radial-gradient(120% 70% at 50% 0%, rgba(224, 189, 114, .35), transparent 60%), linear-gradient(180deg, #3a2814, #1d140b);
   box-shadow: 0 0 0 3px rgba(212, 169, 74, .18), 0 14px 30px -12px rgba(80, 50, 10, .8), 0 1px 0 rgba(255, 230, 170, .35) inset; }
 .wn-ally::before { content: ""; position: absolute; inset: 0; background: repeating-conic-gradient(from 0deg at 50% -10%, rgba(255, 215, 120, .07) 0 6deg, transparent 6deg 16deg); pointer-events: none; }
@@ -1427,4 +1426,10 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .wa-body small { font-size: 10.5px; color: rgba(246, 231, 200, .75); overflow-wrap: anywhere; } .wa-body .linkish { color: #f6e7c8; font-size: 10.5px; }
 .wa-rec { color: #f3cf7a !important; font-weight: 700; }
 .wa-wait { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: rgba(246, 231, 200, .85); }
-@media (max-width: 520px) { .wn-boards { grid-template-columns: 1fr; } .wn-ally { transform: none; margin: 4px 0; } } /* a phone: one under the other, the alliance still in the middle */
+.wa-body { flex: 1; }
+.wa-wins { flex: none; display: grid; justify-items: center; min-width: 64px; padding: 4px 6px; border-radius: 10px; background: rgba(0, 0, 0, .25); border: 1px solid rgba(224, 189, 114, .3); }
+.wa-wins b { font: 800 20px/1 var(--body); color: #ffd77a; text-shadow: 0 0 10px rgba(255, 200, 90, .45); }
+.wa-wins small { font-size: 9.5px; color: rgba(246, 231, 200, .8); }
+.wn-ally li.wa-1 .wa-wins { background: rgba(243, 207, 122, .18); border-color: rgba(243, 207, 122, .6); } .wn-ally li.wa-1 .wa-wins b { font-size: 24px; }
+.wa-wins em { font-style: normal; font-size: 9.5px; color: rgba(246, 231, 200, .78); white-space: nowrap; line-height: 1.35; }
+.wa-wins small { margin-bottom: 2px; }

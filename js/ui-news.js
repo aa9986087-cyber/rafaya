@@ -211,14 +211,13 @@ export function newsRows(items) {
       <div class="wn-list">${list.map((e) => newsRow(e.x)).join("")}</div></details>`;
   }).join("");
 }
-/** «أقوى تحالف» (the owner, 30 Nov 2026): the top ranking of al-Jouf, between the two others and above them in look.
+/** «أقوى تحالف» (the owner, 30 Nov 2026): the top ranking of al-Jouf, above the two others and grander than them.
  * Only alliances that have fought are on it; until then the first place waits for them. */
 function allyBoard() {
   const list = WNEWS.allies || [], medal = ["🥇", "🥈", "🥉"];
   const towns = (a) => a.towns.map((t) => `<button type="button" class="linkish" data-goplot="${t.plot}">${t.town}</button>`).join(" · ");
-  const rec = (a) => [a.wins ? `🏅 ${ar(a.wins)} ${a.wins === 1 ? "انتصار" : "انتصارات"}` : "", a.hits ? `💥 ${ar(a.hits)} ضربة` : "", a.intc ? `🛡️ ${ar(a.intc)} صد` : ""].filter(Boolean).join(" · ");
   return `<div class="wn-board wn-ally"><div class="wa-crown" aria-hidden="true">⚔️</div><b class="wa-title">أقوى تحالف في الجوف</b>
-    ${list.length ? `<ol>${list.map((a, i) => `<li class="wa-${i + 1}"><span class="wa-medal">${medal[i]}</span><span class="wa-body"><b><span class="wa-badge" style="--ac:${a.color || "#e0bd72"}">${a.badge || "🤝"}</span> «${a.name}»</b><small>${towns(a)}</small><small class="wa-rec">${rec(a)}</small></span></li>`).join("")}</ol>`
+    ${list.length ? `<ol>${list.map((a, i) => `<li class="wa-${i + 1}"><span class="wa-medal">${medal[i]}</span><span class="wa-body"><b><span class="wa-badge" style="--ac:${a.color || "#e0bd72"}">${a.badge || "🤝"}</span> «${a.name}»</b><small>${towns(a)}</small></span><span class="wa-wins"><b>${ar(a.wins)}</b><small>${a.wins === 1 ? "انتصار" : a.wins === 2 ? "انتصارين" : a.wins <= 10 ? "انتصارات" : "انتصار"}</small><em>💥 ${ar(a.hits || 0)} ضربة</em><em>🛡️ ${ar(a.intc || 0)} صد</em></span></li>`).join("")}</ol>`
       : `<p class="wa-wait">🥇 المركز الأول ينتظر أول تحالف يدخل الحرب وينتصر.</p>`}
   </div>`;
 }
@@ -231,9 +230,9 @@ export async function worldNewsSheet(refreshed) {
   const mini = (list, val) => list.map((t, i) => `<li><span>${list.length > 1 ? `${ar(i + 1)}. ` : ""}${town(t)}</span><b>${val(t)}</b></li>`).join("");
   sheet(`${newsTabs("world")}<div class="news-head"><h2>🌍 نشرة الجوف</h2><p>اللي يصير بأرض الجوف كلها: الأجواء، والمدن، والحروب.</p></div>
     <div class="wn-weather"><b>🌦️ أجواء الجوف</b><div class="rows">${worldForecast()}</div></div>
+    ${allyBoard()}
     ${big.length || happy.length ? `<div class="wn-boards">
       ${big.length ? `<div class="wn-board"><b>🏆 أكبر المدن</b><ol>${mini(big, (t) => `${money(t.pop)}<small>${ERAS[t.era]?.name || ""}</small>`)}</ol></div>` : ""}
-      ${allyBoard()}
       ${happy.length ? `<div class="wn-board"><b>😊 أسعد المدن</b><ol>${mini(happy, (t) => `${ar(t.happy)}٪`)}</ol></div>` : ""}</div>` : ""}
     <h3>📰 الأخبار</h3>
     <div class="rows">${WNEWS.items.length ? newsRows(WNEWS.items) : `<p class="hint">${refreshed ? "للحين ما صار شي بالجوف." : "نحمّل…"}</p>`}</div>`, "wnews");

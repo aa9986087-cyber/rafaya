@@ -140,14 +140,15 @@ export const joufMixin = {
     if (!r?.members) return;
     r.wstat ||= { wins: 0, hits: 0, intc: 0 };
     r.wstat[k] = Math.max(0, (r.wstat[k] || 0) + n);
+    if (k === "wins" && n > 0) r.wstat.winAt = this.now(); // a tie goes to the one that got there first
     this.allySave(r);
   },
-  /** The bulletin's «أقوى تحالف» board: only alliances that have fought (a victory is worth ten strikes). */
+  /** The bulletin's «أقوى تحالف» board (the owner, 30 Nov 2026): by victories alone, only alliances that have won. */
   allyBoard(hidden = new Set()) {
-    return this.db.list("ally", {}).filter((r) => r.members && r.wstat).map((r) => {
-      const w = r.wstat, score = (w.wins || 0) * 10 + (w.hits || 0) + (w.intc || 0);
-      return { name: r.name, color: r.color, badge: r.badge, towns: r.members.filter((p) => !hidden.has(p)).map((p) => ({ plot: p, town: this.townName(p) })), wins: w.wins || 0, hits: w.hits || 0, intc: w.intc || 0, score };
-    }).filter((a) => a.score > 0 && a.towns.length).sort((a, b) => b.score - a.score || b.wins - a.wins).slice(0, 3);
+    return this.db.list("ally", {}).filter((r) => r.members && r.wstat?.wins > 0).map((r) => ({
+      name: r.name, color: r.color, badge: r.badge, towns: r.members.filter((p) => !hidden.has(p)).map((p) => ({ plot: p, town: this.townName(p) })),
+      wins: r.wstat.wins, hits: r.wstat.hits || 0, intc: r.wstat.intc || 0, winAt: r.wstat.winAt || 0
+    })).filter((a) => a.towns.length).sort((a, b) => b.wins - a.wins || a.winAt - b.winAt).slice(0, 3);
   },
   allyAct(body, me) {
     const now = this.now(), act = String(body.act || ""), a = this.acct(me.plot), mine = this.townInfo(me.plot);
