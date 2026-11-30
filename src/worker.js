@@ -1125,7 +1125,8 @@ export class Board extends DurableObject {
       this.sql.exec("UPDATE plots SET money = money + ? WHERE plot = ?", amount, plot);
       return json({ ok: true, town: t.town });
     }
-    if (!post && p[0] === "jouf") return json(this.war.adminView()); // the states, the alliances, the council, the dinars
+    if (!post && p[0] === "jouf") return json(this.war.adminView());
+    if (!post && p[0] === "allychat") return json(this.war.adminAllyChat()); // the owner only: every alliance's chat, to watch for cheating // the states, the alliances, the council, the dinars
     if (post && p[0] === "hide") { // «👻 أخفِ»: a town gone from everything others see, until shown again (nothing is lost)
       const plot = int(body.plot), hid = this.hiddenPlots();
       if (!one("SELECT 1 FROM plots WHERE plot = ?", plot)) return json({ error: "ما لقيت المدينة" });

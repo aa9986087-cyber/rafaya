@@ -74,7 +74,7 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["players", "👥 اللاعبين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["players", "👥 اللاعبين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
 function frame(inner) {
   $("app").innerHTML = `<header><h1>🛠️ لوحة تحكم الجوف</h1><button id="out">خروج</button></header>
     <nav>${TABS.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav><main>${inner}</main>`;
@@ -84,7 +84,7 @@ function frame(inner) {
 async function show() {
   if (!token) return login();
   frame(`<p class="muted">نحمّل…</p>`);
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, players, names, gifts, jouf, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, players, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
@@ -290,6 +290,23 @@ const DEC = { noheavy: "🚫 حظر الأسلحة المدمّرة", sanction: 
 const STATUS = { open: "🗳️ بالتصويت", live: "🟢 شغّال", passed: "انتهى", failed: "انرفض", vetoed: "✋ فيتو" };
 /** A state's flag, roughly (its two colours): the game draws the full flag with its emblem. */
 const flagBox = (f) => f ? `<span style="display:inline-block;width:30px;height:20px;border-radius:3px;vertical-align:middle;background:linear-gradient(180deg,${esc(f.c1)} 0 33%,${esc(f.c2)} 33% 66%,${esc(f.c1)} 66%);border:1px solid #0003"></span>` : "";
+async function allychat() {
+  const { allies } = await api("allychat");
+  frame(`<p class="muted">كل كلام التحالفات (الشغّالة والمنفكّة)، الأحدث كلام أول. ابحث بكلمة أو اسم مدينة:</p>
+    <input id="acFind" placeholder="مثال: سناب، واتساب، حساب، تحويل…" style="width:100%;margin:0 0 10px">
+    <div id="acList">${allies.length ? allies.map((a) => `<details class="card ac" ${allies.length <= 3 ? "open" : ""}><summary class="row"><span>${a.color ? `<span style="color:${esc(a.color)}">●</span> ` : ""}${esc(a.badge || "")} <b>«${esc(a.name)}»</b> ${a.live ? "" : '<small class="muted">(منفكّ)</small>'}<br><small>${a.members.map((m) => `${esc(m.town)} (${esc(m.owner)})`).join(" + ")}</small></span><small>${n(a.lines.length)} رسالة${a.last ? ` · ${ago(a.last)}` : ""}</small></summary>
+      ${a.lines.length ? a.lines.map((l) => `<div class="row acl"><span><b>${esc(l.town)}</b> <small>${esc(l.owner)}</small>: ${esc(l.text)}</span><small>${when(l.at)}</small></div>`).join("") : '<p class="muted">ما تكلموا.</p>'}</details>`).join("") : '<p class="muted">ما فيه تحالفات.</p>'}</div>`);
+  $("acFind").oninput = () => {
+    const q = $("acFind").value.trim();
+    document.querySelectorAll("#acList .ac").forEach((d) => {
+      const lines = [...d.querySelectorAll(".acl")];
+      let hit = !q || d.querySelector("summary").textContent.includes(q);
+      lines.forEach((l) => { const on = !q || hit || l.textContent.includes(q); l.hidden = !on; if (q && l.textContent.includes(q)) hit = true; });
+      if (q && hit) lines.forEach((l) => { if (!d.querySelector("summary").textContent.includes(q)) l.hidden = !l.textContent.includes(q); });
+      d.hidden = !hit; if (q && hit) d.open = true;
+    });
+  };
+}
 async function jouf() {
   const d = await api("jouf");
   frame(`<div class="card"><h3>👑 الدول (${n(d.states.length)})</h3>${d.states.length ? d.states.map((s) => `<div class="row"><span>${flagBox(s.flag)} <b>${esc(s.town)}</b> <small>${esc(s.title)} ${esc(s.owner)}${s.motto ? ` · «${esc(s.motto)}»` : ""} · ${ago(s.at)}</small></span><b>🪙 ${n(s.dinar)}</b></div>`).join("") : `<p class="muted">ما فيه دول للحين.</p>`}</div>

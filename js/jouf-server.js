@@ -233,6 +233,8 @@ export const joufMixin = {
       const row = this.db.get("ally", cur.id);
       row.chat = [...(row.chat || []), { by: me.plot, at: now, text }].slice(-60);
       this.allySave(row);
+      // the owner's watch (admin «💬 شات التحالفات»): every line kept, even after the alliance ends
+      this.db.put("allylog", `${cur.id}:${now}:${me.plot}`, { ally: cur.id, name: cur.name, by: me.plot, at: now, text }, { k1: cur.id, at: now });
       for (const p of cur.others) this.note(p, "allySay", `💬 حليفك «${myName}»: ${text}`, { from: me.plot });
       return { ok: true };
     }
@@ -674,6 +676,27 @@ export const joufMixin = {
     try { this.settleCouncil(now); } catch (e) { /* the next request settles it */ }
   },
   /** The owner's panel: every state (flag, title, dinars), every alliance, the council and who holds the most dinars. */
+  /** The owner only: every alliance's chat, the live ones and the ended ones, newest talk first. */
+  adminAllyChat() {
+    const face = (p) => ({ plot: p, town: this.townName(p), owner: this.townRow(p)?.owner || "" });
+    const groups = new Map();
+    for (const r of this.db.list("ally", {}).filter((r) => r.members)) {
+      groups.set(r.id, { id: r.id, name: r.name, color: r.color, badge: r.badge, since: r.since, live: true, members: r.members.map(face), lines: (r.chat || []).map((l) => ({ ...l })) });
+    }
+    for (const l of this.db.list("allylog", {})) {
+      let g = groups.get(l.ally);
+      if (!g) groups.set(l.ally, (g = { id: l.ally, name: l.name, live: false, members: [], lines: [] }));
+      if (!g.lines.some((x) => x.at === l.at && x.by === l.by)) g.lines.push({ by: l.by, at: l.at, text: l.text });
+    }
+    const out = [...groups.values()].map((g) => {
+      g.lines.sort((a, b) => a.at - b.at);
+      if (!g.live) g.members = [...new Set(g.lines.map((l) => l.by))].map(face);
+      g.lines = g.lines.map((l) => ({ ...l, ...face(l.by) }));
+      g.last = g.lines.at(-1)?.at || g.since || 0;
+      return g;
+    });
+    return { allies: out.sort((a, b) => b.last - a.last) };
+  },
   adminView() {
     const now = this.now(), accts = this.db.list("acct", {}).filter((a) => a.plot != null);
     const states = accts.filter((a) => a.state).map((a) => ({ plot: a.plot, town: this.townName(a.plot), owner: this.townRow(a.plot)?.owner || "", flag: a.state.flag, title: a.state.title, motto: a.state.motto || "", at: a.state.at, dinar: a.dinar || 0 }));
