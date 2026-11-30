@@ -713,12 +713,39 @@ document.querySelectorAll("[data-speed]").forEach((b) => b.addEventListener("cli
 export let sheetFor = null, sheetAt = 0;
 let sheetHide = 0;
  // the owner's name request while it waits (see namefixSheet)
+/**
+ * A crash report (the owner, 30 Nov 2026: Safari reloaded the page on «النشرة» for some players, and nothing here
+ * showed why). While a sheet opens it leaves a note on the phone; a page that dies before the note is cleared reports
+ * it, on its next start, to «ملاحظات اللاعبين» in the admin: which sheet, how far it got, how big it was, the phone.
+ */
+let crumbT = 0;
+function crumb(kind, stage, n) {
+  try {
+    localStorage.setItem("rafaya-crumb", JSON.stringify({ kind, stage, n, at: Date.now(), v: VERSION, news: (S?.news || []).length, mem: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }));
+    clearTimeout(crumbT); crumbT = setTimeout(() => { try { localStorage.removeItem("rafaya-crumb"); } catch { /* fine */ } }, 6000);
+  } catch { /* private mode: no report */ }
+}
+async function crumbReport(tries = 0) {
+  let c = null;
+  try { c = JSON.parse(localStorage.getItem("rafaya-crumb") || "null"); } catch { return; }
+  if (!c || Date.now() - c.at > 30 * 60000) { try { localStorage.removeItem("rafaya-crumb"); } catch { /* fine */ } return; }
+  const id = me?.();
+  if (!id?.secret || !onlineOk()) { if (tries < 10) setTimeout(() => crumbReport(tries + 1), 10000); return; }
+  try { localStorage.removeItem("rafaya-crumb"); } catch { /* fine */ }
+  const text = `🧯 تقرير تلقائي: الصفحة انقفلت وهي تفتح «${c.kind}» (${c.stage === "start" ? "قبل الرسم" : "بعد الرسم"}، ${c.n}) · نسخة ${c.v} · منشورات ${c.news} · ذاكرة ${c.mem}MB · ${screen.width}×${screen.height}×${devicePixelRatio} · ${navigator.userAgent.slice(0, 140)}`;
+  try { await api("/world/feedback", { name: id.name, secret: id.secret, text: text.slice(0, 480) }); } catch { /* the next start */ }
+}
+setTimeout(crumbReport, 8000);
+{ const drop = () => { try { localStorage.removeItem("rafaya-crumb"); } catch { /* fine */ } }; // closed or hidden by the player: not a crash
+  addEventListener("pagehide", drop); document.addEventListener("visibilitychange", () => { if (document.hidden) drop(); }); }
 export function sheet(html, kind) {
   if (sheetFor === "update" && kind !== "update") return; // nothing covers the update
   clearTimeout(sheetHide); // a sheet opened while the last one was closing must stay open
   $("sheetClose").hidden = kind === "update" || kind === "namefix"; // those two can't be closed
   sheetFor = kind; sheetAt = performance.now();
+  crumb(kind, "start", html.length);
   $("sheetBody").innerHTML = NAME_KEEP.has(kind) ? html : here(html);
+  crumb(kind, "drawn", $("sheetBody").getElementsByTagName("*").length);
   $("sheetBody").querySelectorAll("input[type=text], textarea").forEach((i) => { i.autocomplete = "off"; }); // no list of old entries over the keyboard
   $("sheet").hidden = false;
   $("sheet").classList.remove("closing");
