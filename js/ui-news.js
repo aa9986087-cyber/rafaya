@@ -113,7 +113,9 @@ export function newsSheet() {
   sheet(`${newsTabs("town")}<div class="news-head"><h2>نشرة الرافعية</h2><p>وش يقولون أهل الرافعية عن بلدهم. اختار ردك: الوعد يريّحهم بس لازم توفي، و«نشوف» يرجعون لك بعدها، والرفض يزعّلهم.</p>
     <div class="trust"><span>ثقة الأهالي بالعمدة</span><i class="bar"><i style="width:${trust}%" class="${trust < 45 ? "low" : ""}"></i></i><b>${ar(trust)}٪</b></div></div>
     ${promisesHtml()}
-    <div class="feed">${posts.length ? posts.map(postHtml).join("") : `<p class="empty">للحين ما أحد كتب شي. الناس يتكلمون كل كم ساعة.</p>`}</div>`, "news");
+    <div class="feed">${posts.length ? posts.slice(0, WNEWS.townShow || 40).map(postHtml).join("") : `<p class="empty">للحين ما أحد كتب شي. الناس يتكلمون كل كم ساعة.</p>`}</div>
+    ${posts.length > (WNEWS.townShow || 40) ? `<button type="button" class="btn block" id="postsMore">📰 منشورات أقدم (${ar(posts.length - (WNEWS.townShow || 40))})</button>` : ""}`, "news");
+  $("postsMore")?.addEventListener("click", () => { sfx.tap(); WNEWS.townShow = (WNEWS.townShow || 40) + 40; newsSheet(); });
   bindNewsTabs();
   $("sheetBody").querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => answer(b.dataset.post, b.dataset.kind)));
   $("sheetBody").querySelectorAll("[data-home]").forEach((b) => b.addEventListener("click", () => {

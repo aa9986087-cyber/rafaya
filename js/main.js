@@ -164,12 +164,15 @@ function drawFailed(lost) {
   const html = `<b>الرافعية</b><span>${lost ? "الجوال وقّف رسم المدينة (يصير إذا سخن أو انشغلت الذاكرة)." : "جوالك أو المتصفح ما قدر يرسم المدينة ثلاثية الأبعاد."}</span><small style="max-width:280px;text-align:center;opacity:.8">مدينتك محفوظة ما صار لها شي. سكّر التطبيقات الثانية وجرب مرة ثانية${lost ? "" : "، أو افتح اللعبة من سفاري أو كروم محدّث"}.</small><button type="button" class="btn go" onclick="location.reload()" style="margin-top:10px">🔄 جرّب مرة ثانية</button>`;
   if (box) { box.innerHTML = html; box.hidden = false; box.style.display = ""; box.classList.remove("out", "gone"); box.style.opacity = "1"; box.style.pointerEvents = "auto"; }
 }
-// The browser can take the drawing away (memory short, back from the background). The player never sees a
-// broken screen for it: the game saves and starts again by itself (as soon as the browser gives the drawing
-// back, or after 3 s). Only a phone that loses it three times in two minutes gets the help screen.
-let glRecover = 0;
-function glRestart() {
-  clearTimeout(glRecover); glRecover = 0;
+// The browser can take the drawing away (memory short, a big sheet like «النشرة» on top, back from the background).
+// The player never sees a broken screen for it: when the browser gives the drawing back, the town is drawn again in
+// place (three.js uploads everything anew), with no reload. Only if it does not come back, and no sheet is open
+// (the bulletin being read is never pulled away), the game saves and starts again; three losses in two minutes get
+// the help screen.
+let glLost = 0, glWait = 0;
+function glReload() {
+  if (!glLost) return;
+  if (sheetFor) { glWait = setTimeout(glReload, 1500); return; } // reading a sheet: wait until it closes
   let tries = [];
   try { tries = JSON.parse(sessionStorage.getItem("rafaya-gl") || "[]").filter((t) => Date.now() - t < 120000); } catch { /* none */ }
   if (tries.length >= 2) { drawFailed(true); return; }
@@ -177,8 +180,11 @@ function glRestart() {
   try { save(true); } catch { /* the last save stands */ }
   location.reload();
 }
-canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (!glRecover) glRecover = setTimeout(glRestart, 3000); });
-canvas.addEventListener("webglcontextrestored", glRestart);
+canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); glLost = Date.now(); clearTimeout(glWait); glWait = setTimeout(glReload, 8000); });
+canvas.addEventListener("webglcontextrestored", () => {
+  glLost = 0; clearTimeout(glWait);
+  try { world.shadowDirty = true; world.resize?.(); } catch { /* drawn on the next frame anyway */ }
+});
 export const world = (() => { try { return new World(canvas, { quality: RENDER.world, ultra: !!RENDER.ultra }); } catch (e) { drawFailed(false); throw e; } })();
 // ?debug: the renderer's numbers for measuring (draw calls, triangles, memory, frame time); nothing changes in the game
 if (new URLSearchParams(location.search).has("debug")) globalThis.RAFAYA_DEBUG = { world, get perf() { return { ...perf, fpsBusy }; }, info: () => ({ ...world.renderer.info.render, ...world.renderer.info.memory, programs: world.renderer.info.programs?.length, dpr: world.renderer.getPixelRatio(), size: [world.w, world.h] }) };
