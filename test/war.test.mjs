@@ -588,7 +588,7 @@ test("destructive weapons: everything in reach falls to rubble (never a mosque),
   const fire = (k) => { const r0 = W.war.acct(a.plot); r0.reload = {}; W.war.saveAcct(a.plot, r0); W.tick(MIN); return W.war.handle("launch", { op: `hvx${k}`, to: 2, x: 45 + (k % 3), y: 45, load: { quake: 1 } }, a); };
   W.tick(60 * MIN); W.war.settle();
   for (let k = 0; k < 4; k++) assert.equal(fire(k).ok, true, `strike ${k}`);
-  assert.match(fire(9).error, /المدينة انضربت/, "four a day on one town");
+  assert.match(fire(9).error, /تحمّلت/, "four a day on one town");
   W.addTown(3, "ثالثة", { era: 4, mil: [[20, 20, "milhq"], [21, 20, "house", 2], [22, 20, "house", 2]] });
   W.war.handle("rel", { req: "w3", other: 3, act: "war" }, a); W.tick(WAR.T.warning + MIN); W.war.settle();
   const fire3 = (k) => { const r0 = W.war.acct(a.plot); r0.reload = {}; W.war.saveAcct(a.plot, r0); W.tick(MIN); return W.war.handle("launch", { op: `hvy${k}`, to: 3, x: 20 + k, y: 20, load: { quake: 1 } }, a); };

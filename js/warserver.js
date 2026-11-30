@@ -968,7 +968,7 @@ export class WarServer {
       const D = this.cfg.heavyDay, from = this.cfg.heavyFrom || 0, mine0 = (a.heavyLog || []).filter((t) => now - t < D && t >= from).sort((p, q) => p - q);
       if (mine0.length >= this.cfg.heavyOut) return { error: `أطلقت ${nf(this.cfg.heavyOut)} أسلحة مدمّرة باليوم: تقدر بعد ${minutesText(D - (now - mine0[0]))}` };
       const onThem = this.db.list("op", { k2: String(to), since: now - D, limit: 500 }).filter((o) => Object.keys(o.load || {}).some(isHeavy) && o.launchAt >= from).map((o) => o.launchAt).sort((p, q) => p - q);
-      if (onThem.length >= this.cfg.heavyIn) return { error: `المدينة انضربت بـ${nf(this.cfg.heavyIn)} أسلحة مدمّرة باليوم: تنضرب مرة ثانية بعد ${minutesText(D - (now - onThem[0]))}` };
+      if (onThem.length >= this.cfg.heavyIn) return { error: `«${this.townName(to)}» تحمّلت ${nf(this.cfg.heavyIn)} أسلحة مدمّرة اليوم (من الكل): ما تنضرب بسلاح مدمّر لين بعد ${minutesText(D - (now - onThem[0]))}. تقدر تضربها بالأسلحة العادية.` }; // a town bears 4 a day from everyone together (the owner, 30 Nov 2026)
     }
     const drones = kindSum(load, "drone"), missiles = kindSum(load, "missile");
     const readyBases = p.bases.filter((b) => b.wd < 85 && (a.reload[`b${b.x}:${b.y}`] || 0) <= now);
