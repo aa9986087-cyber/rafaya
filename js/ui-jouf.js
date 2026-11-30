@@ -1,7 +1,7 @@
 // The state update on the game's side (docs/STATE_PLAN.md): the «🪙 دينار الجوف» chip on the top bar, and one
 // sheet with four tabs: الدينار والأوسمة · التحالف · الدولة · مجلس دول الجوف. Everything here asks the server
 // (js/jouf-server.js); the game only shows what it answers.
-import { $, S, ar, closeSheet, money, sheet, sheetFor, visiting, worldMode } from "./main.js";
+import { $, S, ar, closeSheet, money, sheet, sheetFor, store, visiting, worldMode } from "./main.js";
 import { WARX, warApi, warPoll, warReq, warNow, fmtLeft } from "./ui-war.js";
 import { ROOM, warRoom } from "./ui-warroom.js";
 import { me, api } from "./ui-online.js";
@@ -407,4 +407,35 @@ export function stateGuide(page = 0, onDone = null) {
   $("sgNext").addEventListener("click", () => { sfx.tap(); if (last) { closeSheet(); onDone?.(); } else stateGuide(page + 1, onDone); });
   $("sgBack")?.addEventListener("click", () => { sfx.tap(); stateGuide(page - 1, onDone); });
   $("sgSkip")?.addEventListener("click", () => { sfx.tap(); closeSheet(); onDone?.(); });
+}
+
+// ---------- «قناة الرافعية بالتلجرام» (the owner, 30 Nov 2026): shown once to every player, and kept in «القائمة» ----------
+export const TG_URL = "https://t.me/players_ar";
+/** The channel's card: the link, and in al-Jouf the 2 dinars (due a quarter of an hour after the link is opened). */
+export function tgSheet() {
+  const t = WARX.st?.jouf?.tg || {}, now = warNow(), wait = t.wait || 15 * 60000;
+  const state = !worldMode ? "" : t.paid ? `<div class="tg-state ok">✅ استلمت مكافأة القناة: ٢ دينار 🪙</div>`
+    : t.at ? `<div class="tg-state">⏳ نتحقق من اشتراكك… الدينارين يوصلونك خلال ${ar(Math.max(1, Math.ceil((t.at + wait - now) / 60000)))} دقيقة</div>` : "";
+  sheet(`<div class="tg-card">
+    <div class="tg-logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21.5 3.6 2.9 10.8c-1.3.5-1.2 1.3-.2 1.6l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.5l2.3-2.2 4.7 3.5c.9.5 1.5.2 1.7-.8l3.1-14.7c.3-1.3-.5-1.9-1.4-1.5ZM9.6 14.5l8.3-7.5c.4-.3-.1-.5-.6-.2l-10.2 6.4"/></svg></div>
+    <h2>قناة الرافعية بالتلجرام</h2>
+    <p>كل جديد الألعاب والتحديثات أول بأول، واللي تبون نطوّره، وحصريات ما تنشر بمكان ثاني.</p>
+    ${worldMode && !t.paid && !t.at ? `<div class="tg-gift">🎁 ادخل القناة وتوصلك <b>٢ دينار 🪙</b> هدية، مرة وحدة.</div>` : ""}
+    ${state}
+    <a class="btn go block tg-go" id="tgGo" href="${TG_URL}" target="_blank" rel="noopener">📢 ادخل القناة</a>
+    <small class="tg-link" dir="ltr">t.me/players_ar</small>
+  </div>`, "tg");
+  $("tgGo").addEventListener("click", async () => {
+    sfx.tap();
+    if (!worldMode || t.at || t.paid) return;
+    const r = await warApi("tg", { req: warReq() }).catch(() => null);
+    if (r?.ok) { WARX.st.jouf = { ...(WARX.st.jouf || {}), tg: { at: r.at, paid: r.paid, wait: r.wait } }; toast("⏳ نتحقق من اشتراكك… الدينارين يوصلونك خلال ١٥ دقيقة", "goal"); setTimeout(() => { if (sheetFor === "tg") tgSheet(); }, 600); }
+  });
+}
+/** Once per phone, a while after entering the game (after any screen in front closes). */
+export function tgOffer(tries = 0) {
+  if (store.get("rafaya-tg-seen") === "1") return;
+  if (sheetFor || visiting || WARX.scene) { if (tries < 40) setTimeout(() => tgOffer(tries + 1), 15000); return; }
+  store.set("rafaya-tg-seen", "1");
+  tgSheet();
 }

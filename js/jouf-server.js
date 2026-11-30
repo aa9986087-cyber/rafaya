@@ -644,6 +644,8 @@ export const joufMixin = {
   joufState(me, now) {
     const a = this.acct(me.plot), c = this.cycleNow(now), al = this.allyOf(me.plot);
     const mine = this.mineTick(me.plot, a, now);
+    // «قناة التلجرام» (the owner, 30 Nov 2026): 2 dinars once, a quarter of an hour after the link was opened
+    if (a.tg?.at && !a.tg.paid && now >= a.tg.at + JOUF.tgWait) { a.tg.paid = now; this.addDinar(me.plot, JOUF.tgDinar, "شكراً لاشتراكك بقناة الرافعية بالتلجرام", a); }
     this.saveAcct(me.plot, a);
     const offers = { in: this.db.list("aoffer", { k2: String(me.plot) }).map((o) => ({ ...o, town: this.townName(o.from), fee: allyFee(this.eraOf(me.plot), !!a.state) })), out: this.db.list("aoffer", { k1: String(me.plot) }).map((o) => ({ ...o, town: this.townName(o.to) })) };
     let ally = null;
@@ -668,6 +670,7 @@ export const joufMixin = {
     const effects = this.councilEffects(now).map((p) => ({ kind: p.kind, target: p.target, end: p.effectEnd }));
     const pr = this.presRow(now);
     return {
+      tg: { at: a.tg?.at || 0, paid: a.tg?.paid || 0, wait: JOUF.tgWait },
       dinar: a.dinar || 0, dlog: (a.dlog || []).slice(-15).reverse(),
       cycle: { id: c.id, end: c.end, race: this.raceOf(c), champs: Object.fromEntries(Object.entries(c.champs || {}).map(([k, v]) => [k, { ...v, town: this.townName(v.plot) }])), mine: a.cyc?.id === c.id ? a.cyc : {} },
       ally, offers, allyCool: a.allyCool?.until > now ? a.allyCool : null,
@@ -740,6 +743,11 @@ export const joufMixin = {
       case "council": return this.once(me.plot, body.req, () => this.councilAct(body, me));
       case "councilview": return { council: this.councilView(me) };
       case "dinarlog": return { dlog: (this.acct(me.plot).dlog || []).slice().reverse() };
+      case "tg": { // the Telegram channel was opened: the reward is due in a quarter of an hour (once a town)
+        const a = this.acct(me.plot), now = this.now();
+        if (!a.tg?.at) { a.tg = { at: now }; this.saveAcct(me.plot, a); }
+        return { ok: true, at: a.tg.at, paid: a.tg.paid || 0, wait: JOUF.tgWait };
+      }
     }
     return { error: "طلب غير معروف" };
   }

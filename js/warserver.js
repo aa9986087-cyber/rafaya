@@ -594,7 +594,7 @@ export class WarServer {
     if (me.plot == null) return { error: "no town" };
     switch (action) {
       case "state": return this.state(body, me);
-      case "ally": case "jstate": case "spend": case "mine": case "council": case "councilview": case "dinarlog": return this.joufHandle(action, body, me);
+      case "ally": case "jstate": case "spend": case "mine": case "council": case "councilview": case "dinarlog": case "tg": return this.joufHandle(action, body, me);
       case "buy": return this.once(me.plot, body.req, () => this.buy(body, me));
       case "rel": return this.once(me.plot, body.req, () => this.relAct(body, me));
       case "launch": return this.once(me.plot, body.op, () => this.launch(body, me));

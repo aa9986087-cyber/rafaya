@@ -220,3 +220,13 @@ test("an alliance of three: a member invites a third town, it pays its own fee, 
   assert.deepEqual(W.war.allyOf(a.plot).members.sort(), [1, 2]);
   assert.equal(W.war.allyOf(c.plot), null);
 });
+
+test("the Telegram channel: 2 dinars once, a quarter of an hour after the link is opened", () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { era: 2 });
+  const dinar = () => W.war.acct(a.plot).dinar || 0;
+  assert.equal(W.war.handle("tg", { req: req() }, a).ok, true);
+  W.war.joufState(a, W.now()); assert.equal(dinar(), 0); // not yet: "we are checking"
+  W.tick(JOUF.tgWait + MIN); W.war.joufState(a, W.now()); assert.equal(dinar(), JOUF.tgDinar);
+  assert.equal(W.war.handle("tg", { req: req() }, a).ok, true); W.tick(JOUF.tgWait + MIN); W.war.joufState(a, W.now());
+  assert.equal(dinar(), JOUF.tgDinar); // once only
+});

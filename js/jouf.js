@@ -14,6 +14,7 @@ export const JOUF = {
   winDinar: 2,            // the winner of a war with real strikes
   winAgainMs: 72 * JH,     // …not again from the same town within three days
   fazaaDinar: 1,          // the ally who came to help in a war that was won
+  tgDinar: 2, tgWait: 15 * 60000, // the Telegram channel: 2 dinars, a quarter of an hour after the link
   allyMax: 3,             // towns in one alliance (the owner, 29 Nov 2026: was two)
   allyCool: 24 * JH,       // after an alliance ends: no new one and no war on the former ally
   allyIntcDay: 15,        // interceptors sent to the ally a day (+5 a level of وزارة الخارجية)

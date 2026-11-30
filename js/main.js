@@ -27,7 +27,7 @@ import { F, FIX, NAME_KEEP, face, floatAt, here, nameLandmarks, renderCards, row
 import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, showNewsCount, whenSheet, wnewsPoll } from "./ui-news.js";
 import { googleResume, deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
-import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay } from "./ui-jouf.js";
+import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
 import { SOV, joufMult } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
 import { setWarOpen, victoryScreen, zeroEnter } from "./ui-zero.js";
@@ -1438,6 +1438,7 @@ async function enterWorldTown() {
   if (!globalThis.RAFAYA_PREVIEW_SAMPLE) setTimeout(maybeWhatsNew, 1200); // after the deputy's report
   setTimeout(pushOffer, 6000); // waits for the report or any screen in front to close
   setTimeout(googleOffer, 20000); // after it: once, the Google link
+  setTimeout(tgOffer, 45000); // and once, the Telegram channel (the owner, 30 Nov 2026)
 }
 
 // ---------- «صراع الجوف»: war in the world of al-Jouf (the server decides; see js/warserver.js) ----------

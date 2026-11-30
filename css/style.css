@@ -1473,3 +1473,15 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .wr-world .wm-t.quiet circle { fill: #8b7f62; }
 .wr-world .wm-t text { fill: #f6e7c8; }
 .dp-card { scroll-margin-top: 12px; }
+
+/* «قناة الرافعية بالتلجرام» */
+.tg-card { text-align: center; display: grid; gap: 10px; justify-items: center; }
+.tg-card h2 { margin: 0; }
+.tg-card p { margin: 0; color: var(--ink-2); }
+.tg-logo { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(180deg, #37aee2, #1e96c8); box-shadow: 0 10px 24px -10px rgba(30, 150, 200, .8), 0 0 0 4px rgba(212, 169, 74, .35); }
+.tg-logo svg { width: 38px; height: 38px; fill: #fff; stroke: none; margin-inline-end: 4px; }
+.tg-gift { width: 100%; padding: 10px 12px; border-radius: 14px; background: linear-gradient(180deg, #fff6d8, #f2dc9e); border: 1px solid #d4a94a; color: #5a3c0e; font-weight: 700; }
+.tg-state { width: 100%; padding: 10px 12px; border-radius: 14px; background: rgba(122, 82, 18, .1); border: 1px solid rgba(122, 82, 18, .25); color: #5a3c0e; font-weight: 700; }
+.tg-state.ok { background: rgba(47, 107, 58, .12); border-color: rgba(47, 107, 58, .35); color: #2f6b3a; }
+.tg-go { text-decoration: none; text-align: center; background: linear-gradient(180deg, #37aee2, #1e96c8) !important; color: #fff !important; border: 0; font-weight: 800; }
+.tg-link { color: var(--ink-2); }
