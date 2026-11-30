@@ -1423,7 +1423,7 @@ async function enterWorldTown() {
   if (globalThis.RAFAYA_PREVIEW_SAMPLE) S.day = worldHourNow();
   if (S.day > worldHourNow() + 6) S.day = Math.floor(worldHourNow()); // a town that ran ahead of the world (the phone's clock pushed forward) comes back to the world's hour
   const gap = worldHourNow() - S.day;
-  const report = S.world.syncConflict ? null : deputyCatchUp(S, gap);
+  const report = S.world.syncConflict ? null : deputyCatchUp(S, gap, Math.random, 600);
   A = analyze(S);
   awayTalk(gap);
   closeSheet(); setTool(null);
@@ -2101,7 +2101,7 @@ function frame(now) {
     if (S.day > wh + 6) S.day = Math.floor(wh); // ahead of the world (an old clock trick): back to the world's hour, nothing paid
     if (!paused && wh - S.day > 3) {
       // the phone was asleep or the game in the background: the deputy ran the town (with the away cap)
-      const gone = wh - S.day, r = deputyCatchUp(S, gone);
+      const gone = wh - S.day, r = deputyCatchUp(S, gone, Math.random, 600);
       idleClamp(); // asleep and then hidden: still one cap
       A = analyze(S); awayTalk(gone); world.sync(S, { tiles: true, roads: true, buildings: true }); save(); refresh();
       if (r && (r.money || r.pop)) deputyReport(r);

@@ -1697,15 +1697,19 @@ export const SLEEP_HOURS = Math.round((7 * 86400) / 50);
  * is worked out hour by hour; after that the town is kept as it is and only earns (or pays) its
  * steady income, until it falls asleep. Returns a summary.
  */
-export function deputyCatchUp(s, hours, r = Math.random) {
+export function deputyCatchUp(s, hours, r = Math.random, budgetMs = Infinity) {
   if (hours <= 0) return null;
   const orders = { ...DEPUTY, ...(s.deputy || {}) };
   const start = { pop: s.pop, money: s.money, tax: s.tax, era: s.era };
   const msgs = [], did = { repairs: 0, decisions: 0, shield: 0, taxUp: 0 };
-  const full = Math.min(hours, DEPUTY_FULL_HOURS);
+  let full = Math.min(hours, DEPUTY_FULL_HOURS);
   s.away = true;
   let dayPop = s.pop, operating = 0;
+  // a phone has a time budget (the owner, 30 Nov 2026: a big town caught up a day hour by hour and froze the phone
+  // for seconds, and iPhones and Samsungs killed the page: a white screen): past it, the rest is worked out steady
+  const t0 = typeof performance !== "undefined" ? performance.now() : 0;
   for (let i = 0; i < full; i++) {
+    if (budgetMs < Infinity && i > 0 && performance.now() - t0 > budgetMs) { full = i; break; }
     const hour = step(s, r);
     operating += hour.a.appliedNet;
     msgs.push(...hour.msgs);
