@@ -1384,15 +1384,27 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .cat[data-cat="state"] { --c: #b07d0c; } .cat[data-cat="edit"], .cat[data-cat="move"] { --c: #5a4632; } .cat[data-cat="bulldoze"] { --c: #b3261e; }
 .cat.danger.on { background: linear-gradient(180deg, #c8453a, #b3261e); }
 
-.stat { --c: #5a4632; background: linear-gradient(180deg, #fffaf0, #f3e6c9); border-color: rgba(120, 90, 50, .22); box-shadow: 0 1px 0 #fff inset, 0 6px 14px -8px rgba(60, 40, 20, .55); }
-.stat > span:first-child { display: flex; align-items: center; gap: 4px; font-weight: 800; color: color-mix(in srgb, var(--c) 75%, #2a221d); }
-.stat > span:first-child::before, #sPowerLabel::before { content: ""; flex: none; width: 13px; height: 13px; background: var(--c); -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
-#sPowerLabel { display: flex; align-items: center; gap: 4px; font-weight: 800; color: color-mix(in srgb, #c98a0c 75%, #2a221d); }
-#sPowerLabel::before { background: #c98a0c; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M13 2 4 14h7l-1 8 9-12h-7z'/%3E%3C/svg%3E"); }
-.stat.money { --c: #1f7a68; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cellipse cx='12' cy='6' rx='8' ry='3.2'/%3E%3Cpath d='M4 8.5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2V12c0 1.8-3.6 3.2-8 3.2S4 13.8 4 12zM4 14.5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2V18c0 1.8-3.6 3.2-8 3.2S4 19.8 4 18z'/%3E%3C/svg%3E"); }
-#statPop { --c: #2b78b5; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='9' cy='7.5' r='3.5'/%3E%3Ccircle cx='17' cy='8.5' r='2.7'/%3E%3Cpath d='M2 20c0-4 3.1-7 7-7s7 3 7 7zM15.5 13.3c3.5-.6 6.5 1.9 6.5 6.7h-4.5c0-2.6-.7-4.9-2-6.7z'/%3E%3C/svg%3E"); }
-#statHappy { --c: #2a8a5e; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z'/%3E%3C/svg%3E"); }
-.stat.util { --c: #1f7a8c; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2s7 7.8 7 12.5a7 7 0 0 1-14 0C5 9.8 12 2 12 2z'/%3E%3C/svg%3E"); }
 .side-btn > span { white-space: nowrap; letter-spacing: -.2px; font-size: min(10px, calc(var(--sz, 44px) * .2)); }
 .side-btn .count { top: 1px; right: 1px; min-width: 16px; height: 16px; font-size: 10px; line-height: 16px; padding: 0 3px; }
 .side-btn .dot { top: 3px; right: 3px; width: 9px; height: 9px; }
+
+/* the top bar, one dark panel like the time banner under it: bright numbers, a coloured icon per card */
+.stats { padding: 5px; gap: 0; border-radius: 16px; background: linear-gradient(180deg, rgba(52, 38, 26, .94), rgba(32, 23, 16, .94)); border: 1px solid rgba(224, 189, 114, .35); box-shadow: 0 10px 24px -14px rgba(0, 0, 0, .8), 0 1px 0 rgba(255, 255, 255, .08) inset; }
+.stat { --c: #e0bd72; background: none; border: 0; border-radius: 11px; box-shadow: none; color: #fff3d6; padding: 4px 8px; }
+.stat + .stat { border-inline-start: 1px solid rgba(224, 189, 114, .16); border-start-start-radius: 0; border-end-start-radius: 0; }
+.stat:active { background: rgba(255, 255, 255, .06); }
+.stat > span:first-child, #sPowerLabel { display: flex; align-items: center; gap: 4px; font-weight: 700; font-size: 10.5px; color: rgba(246, 231, 200, .72); }
+.stat > span:first-child::before, #sPowerLabel::before { content: ""; flex: none; width: 12px; height: 12px; background: var(--c); -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+.stat b { color: #fff3d6; text-shadow: 0 1px 0 rgba(0, 0, 0, .4); }
+.stat small { color: rgba(246, 231, 200, .7); }
+.stat small.up { color: #7fdc9f; } .stat small.down { color: #ff8f80; }
+.stat .bar { background: rgba(255, 255, 255, .14); }
+#sPowerLabel::before { background: #ffc94a; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M13 2 4 14h7l-1 8 9-12h-7z'/%3E%3C/svg%3E"); }
+.stat.money { --c: #6fd6a8; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cellipse cx='12' cy='6' rx='8' ry='3.2'/%3E%3Cpath d='M4 8.5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2V12c0 1.8-3.6 3.2-8 3.2S4 13.8 4 12zM4 14.5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2V18c0 1.8-3.6 3.2-8 3.2S4 19.8 4 18z'/%3E%3C/svg%3E"); }
+#statPop { --c: #7cc0f2; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='9' cy='7.5' r='3.5'/%3E%3Ccircle cx='17' cy='8.5' r='2.7'/%3E%3Cpath d='M2 20c0-4 3.1-7 7-7s7 3 7 7zM15.5 13.3c3.5-.6 6.5 1.9 6.5 6.7h-4.5c0-2.6-.7-4.9-2-6.7z'/%3E%3C/svg%3E"); }
+#statHappy { --c: #ff9db0; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z'/%3E%3C/svg%3E"); }
+.stat.util { --c: #6cc8f0; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2s7 7.8 7 12.5a7 7 0 0 1-14 0C5 9.8 12 2 12 2z'/%3E%3C/svg%3E"); }
+.stat.dinar { background: radial-gradient(circle at 50% 35%, rgba(255, 214, 120, .22), transparent 70%); border-radius: 0; }
+.stat.dinar b { color: #ffd77a; }
+.stat.util { grid-template-columns: auto minmax(26px, 1fr); }
+.stat.util .bar { min-width: 26px; width: 100%; }
