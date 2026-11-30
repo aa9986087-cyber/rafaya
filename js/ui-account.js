@@ -82,7 +82,7 @@ export async function openWorld() {
   } catch { /* the map anyway */ }
   worldMapSheet();
 }
-export const GOOGLE_CLIENT_ID = "610657966885-d15nel049o5fltrq4ospoe4gfb50hf4e.apps.googleusercontent.com";
+export const GOOGLE_CLIENT_ID = "703859858284-pkv2ps9s9b29spi025rgqk4bs7u9f41d.apps.googleusercontent.com"; // the game's own Google client (30 Nov 2026), with /google-back listed
 export const inAppBrowser = () => /Snapchat|TikTok|musical_ly|Instagram|FBAN|FBAV|Line\/|; wv\)/i.test(navigator.userAgent);
 /** Google's own button in `box`; onToken gets the signed answer (checked on the server). */
 export async function googleButton(box, onToken) {
@@ -101,8 +101,8 @@ export async function googleButton(box, onToken) {
     g.accounts.id.renderButton(box, { theme: "outline", size: "large", shape: "pill", text: "continue_with", locale: "ar", width: Math.min(320, box.clientWidth || 300) });
   } catch { box.innerHTML = `<p class="hint">ما قدرنا نفتح قوقل الحين، جرّب بعد شوي.</p>`; }
 }
-/** The iPhone's way back from Google (/google-back): off until the new Google client lists that address (29 Nov 2026). */
-const GOOGLE_REDIRECT = false;
+/** The iPhone's way back from Google (/google-back): on since the new client lists that address (30 Nov 2026). */
+const GOOGLE_REDIRECT = true;
 const appleTouch = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 /** Back from Google's page (the iPhone's way): sign in, or link the player, with what /google-back handed over. */
 export function googleResume(tries = 0) {

@@ -1732,7 +1732,8 @@ async function googleBack(request) {
   try { form = await request.formData(); } catch { return page(""); }
   const credential = String(form.get("credential") || ""), token = String(form.get("g_csrf_token") || "");
   const cookie = (request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith("g_csrf_token="))?.slice(13) || "";
-  if (!credential || !token || token !== cookie || !(await googleSub(credential))) return page(`try{sessionStorage.removeItem("rafaya-gcred")}catch(e){}`);
+  // the double cookie when the browser sends it (Safari may hold it back on Google's cross-site post); the signed token is the real check
+  if (!credential || (cookie && token !== cookie) || !(await googleSub(credential))) return page(`try{sessionStorage.removeItem("rafaya-gcred")}catch(e){}`);
   return page(`try{sessionStorage.setItem("rafaya-gcred",${JSON.stringify(credential).replace(/</g, "\\u003c")})}catch(e){}`);
 }
 
