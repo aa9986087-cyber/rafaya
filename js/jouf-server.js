@@ -721,7 +721,7 @@ export const joufMixin = {
     const allies = this.db.list("ally", {}).filter((r) => r.members).map((r) => ({ members: r.members, towns: r.members.map((p) => this.townName(p)), townA: this.townName(r.members[0]), townB: r.members.slice(1).map((p) => this.townName(p)).join(" + "), name: r.name, color: r.color, badge: r.badge, since: r.since, chat: (r.chat || []).length }));
     const props = this.db.list("cprop", {}).slice(0, 20).map((p) => ({ kind: p.kind, by: this.townName(p.by), target: p.target != null ? this.townName(p.target) : "", status: p.status === "passed" && p.effectEnd > now ? "live" : p.status, yes: p.yes.length, no: p.no.length, at: p.at, end: p.end, effectEnd: p.effectEnd || 0 }));
     const pr = this.db.get("jmeta", "pres");
-    const dinars = accts.filter((a) => a.dinar).sort((x, y) => y.dinar - x.dinar).slice(0, 30).map((a) => ({ plot: a.plot, town: this.townName(a.plot), dinar: a.dinar, log: (a.dlog || []).slice(-5).reverse() }));
+    const dinars = accts.filter((a) => a.dinar || a.dlog?.length).sort((x, y) => (y.dinar || 0) - (x.dinar || 0)).map((a) => ({ plot: a.plot, town: this.townName(a.plot), dinar: a.dinar || 0, log: (a.dlog || []).slice().reverse() })); // the owner: everyone with dinars, the whole log
     const c = this.db.get("jmeta", "cycle");
     return { states, allies, props, pres: pr ? { president: pr.president != null && pr.termEnd > now ? this.townName(pr.president) : "", cands: pr.cands.map((x) => this.townName(x)) } : null, dinars, cycle: c ? { id: c.id, end: c.end } : null };
   },
