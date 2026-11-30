@@ -3,6 +3,7 @@
 // (js/jouf-server.js); the game only shows what it answers.
 import { $, S, ar, closeSheet, money, sheet, sheetFor, visiting, worldMode } from "./main.js";
 import { WARX, warApi, warPoll, warReq, warNow, fmtLeft } from "./ui-war.js";
+import { ROOM, warRoom } from "./ui-warroom.js";
 import { me, api } from "./ui-online.js";
 import { row, toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
@@ -68,6 +69,12 @@ async function jAct(action, body, ok) {
 const jLeft = (at) => fmtLeft(at - warNow());
 const jName = (f) => `${f.flag ? flagSvg(f.flag, 20) + " " : ""}«${jEsc(f.town)}»`;
 
+/** «افزع لحليفك» (the owner, 30 Nov 2026): straight to the enemy's town in the war room, its card open to strike. */
+function jFight(enemy) {
+  sfx.tap();
+  ROOM.sel = enemy; ROOM.focusSel = true; ROOM.form = "";
+  warRoom("world");
+}
 export async function joufSheet(tab = JTAB) {
   JTAB = tab;
   if (!worldMode) return;
@@ -132,7 +139,7 @@ function j_allyTab(j) {
       <p class="hint">مدينتك الحين: ${h.state ? "دولة" : ERAS[h.era || 0].name}.</p>`;
   }
   const many = a.others.length > 1, allies = a.members.filter((m) => !m.me);
-  const wars = a.wars.map((w) => `<div class="row"><span><b>⚔️ «${jEsc(w.town)}»${many ? ` ضد «${jEsc(w.allyTown)}»` : ""}</b><small>${w.starter === w.enemy ? "هي اللي بدأت" : "حليفك بدأ"} · تخلص بعد ${jLeft(w.warEnd)}</small></span>${w.joined ? `<b class="plus">فزعت ✓</b>` : `<button class="btn danger" type="button" data-fazaa="${w.enemy}">افزع لحليفك</button>`}</div>`).join("");
+  const wars = a.wars.map((w) => `<div class="row"><span><b>⚔️ «${jEsc(w.town)}»${many ? ` ضد «${jEsc(w.allyTown)}»` : ""}</b><small>${w.starter === w.enemy ? "هي اللي بدأت" : "حليفك بدأ"} · تخلص بعد ${jLeft(w.warEnd)}</small></span>${w.joined ? `<button class="btn danger" type="button" data-fight="${w.enemy}">⚔️ روح لديرته</button>` : `<button class="btn danger" type="button" data-fazaa="${w.enemy}">افزع لحليفك</button>`}</div>`).join("");
   return `${offersIn}<div class="jf-card ally" style="--ally:${a.color}"><div class="jf-top"><b>${a.badge} تحالف «${jEsc(a.name)}»</b><small>مع ${allies.map((m) => `«${jEsc(m.town)}» (${jEsc(m.owner)})`).join(" و")} · من ${new Date(a.since - (WARX.offset || 0)).toLocaleDateString("ar-SA", { month: "short", day: "numeric" })}</small></div>
     <div class="rows">${row("📈 خط التجارة", `+${ar(Math.round(tradeBonusOf(j.fm) * 100))}٪ تجارة وزوار`)}${row("🛡️ رادار حليفك", a.radar ? "شغّال: +٥٪ تصدي لك" : "ما عنده رادار شغّال")}</div></div>
     ${a.full ? "" : `<div class="need ok">➕ تقدر تدعو <b>مدينة ثالثة</b> لتحالفكم: من خريطة الجوف أو «القيادة» اضغط المدينة ← «🤝 ادعُها للتحالف». هي بس تدفع رسوم مرحلتها.</div>`}
@@ -318,8 +325,9 @@ function j_bindTab(tab, j, sb) {
     on("[data-fazaa]", async (b) => {
       if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "متأكد؟ تدخل الحرب"; return; }
       const r = await jAct("ally", { act: "fazaa", enemy: Number(b.dataset.fazaa) });
-      if (r) { toast(r.half ? "⚔️ حق الفزعة: دخلت الحرب، ضرباتك بنص الضرر" : "⚔️ فزعت لحليفك ودخلت الحرب", "goal"); joufSheet("ally"); }
+      if (r) { toast(r.half ? "⚔️ حق الفزعة: دخلت الحرب، ضرباتك بنص الضرر" : "⚔️ فزعت لحليفك ودخلت الحرب", "goal"); jFight(Number(b.dataset.fazaa)); }
     });
+    on("[data-fight]", (b) => jFight(Number(b.dataset.fight)));
     on("[data-rebuild]", async (b) => { const r = await jAct("ally", { act: "rebuild", to: Number(b.dataset.rebuild) }); if (r) { toast(`🔧 فزعت لحليفك بالإعمار (${ar(r.n)})`, "goal"); joufSheet("ally"); } });
     on("[data-intc]", async (b) => { const n = Math.min(5, j.ally.intcLeft, WARX.st.arsenal?.intc || 0); if (await jAct("ally", { act: "intc", n, to: Number(b.dataset.intc) }, `🚀 أرسلت ${ar(n)} اعتراضيات لحليفك`)) joufSheet("ally"); });
     const send = async () => { const t = $("jfSay").value.trim(); if (!t) return; $("jfSend").disabled = true; if (await jAct("ally", { act: "say", text: t })) joufSheet("ally"); else $("jfSend").disabled = false; };
