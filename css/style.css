@@ -1462,3 +1462,14 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .goal b, .goal strong { color: #f3d690; }
 .stat .bar { background: rgba(122, 82, 18, .14); }
 #sWater:not(.low), #sPower:not(.low) { background: linear-gradient(90deg, #8a5a14, #d9b25c); }
+
+/* «الجوف» in the war room (the owner, 30 Nov 2026): the map fits the screen with its key and the wars button on it,
+   a tactical look (grid, glow), and a tapped town's card comes into view by itself */
+#wrWorld { height: clamp(300px, calc(var(--view-height, 100vh) - 360px), 540px); background: radial-gradient(ellipse at 50% 45%, rgba(224, 189, 114, .12), transparent 65%), repeating-linear-gradient(0deg, rgba(224, 189, 114, .06) 0 1px, transparent 1px 44px), repeating-linear-gradient(90deg, rgba(224, 189, 114, .06) 0 1px, transparent 1px 44px), linear-gradient(180deg, #1d1a12, #0f110e); border-color: rgba(224, 189, 114, .35); box-shadow: inset 0 0 40px rgba(0, 0, 0, .6); }
+.wr-world-box .wr-allfronts { position: absolute; top: 8px; right: 8px; margin: 0; background: rgba(16, 20, 18, .85); backdrop-filter: none; z-index: 2; }
+.wr-world-box .wm-legend { position: absolute; left: 8px; right: 8px; bottom: 8px; margin: 0; gap: 4px 10px; padding: 6px 10px; border-radius: 12px; background: rgba(12, 14, 12, .82); border: 1px solid rgba(224, 189, 114, .2); font-size: 10.5px; justify-content: center; pointer-events: none; }
+.wr-world-box .wr-zoom-hint { display: none; }
+.wr-world .wm-t circle { fill: #b9a77c; stroke: #0b1012; stroke-width: 1.2; }
+.wr-world .wm-t.quiet circle { fill: #8b7f62; }
+.wr-world .wm-t text { fill: #f6e7c8; }
+.dp-card { scroll-margin-top: 12px; }

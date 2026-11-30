@@ -262,7 +262,7 @@ function relBlock(r, era) {
     : !["hostile", "warning", "war"].includes(r.state) ? eraGap(home.era, era) : "";
 }
 /** The map of al-Jouf in the room: every town, the fronts between them; a tap opens that town's panel below. */
-function worldSvg(map, st) {
+function worldSvg(map, st, legend = "") {
   const mine = me()?.plot, cell = 10, plots = map.plots;
   const xy = (p) => { const [x, y] = worldXY(p); return [x * cell + cell / 2, y * cell + cell / 2]; };
   const all = plots.map((t) => xy(t.plot));
@@ -297,14 +297,14 @@ function worldSvg(map, st) {
   return `<div class="wr-world-box"><svg class="wr-world" id="wrWorld" viewBox="${v.join(" ")}" role="img" aria-label="خريطة الجوف">${places}${fronts}${towns}${flights}</svg>
     <div class="wr-zoom" data-for="wrWorld"><button type="button" data-wrzoom="1.6" aria-label="قرّب">＋</button><button type="button" data-wrzoom="0.625" aria-label="بعّد">－</button><button type="button" data-wrzoom="0" aria-label="كل الخريطة">⤢</button></div>
     <button type="button" class="wr-allfronts ${ROOM.allFronts ? "on" : ""}" data-wrall>${ROOM.allFronts ? "🔥 أخفِ حروب غيرك" : `🔥 شوف كل حروب الجوف (${ar(map.fronts.filter((f) => !ours(f)).length)})`}</button>
-    <small class="wr-zoom-hint">قرّب بإصبعين أو بـ＋ عشان تشوف أسماء أكثر</small></div>`;
+    ${legend}</div>`;
 }
 async function worldTab(st) {
   const map = await worldMap();
   if (!map) return `<div class="need">ما قدرت أحمّل خريطة الجوف.</div>`;
   const mine = me()?.plot, t = map.plots.find((x) => x.plot === ROOM.sel);
   const legend = `<div class="wm-legend"><span class="me">📍 مدينتك</span><span class="war">حرب</span><span class="hostile">توتر</span><span class="truce">هدنة</span><span class="front">جبهتك</span><span class="front theirs">جبهات غيرك</span></div>`;
-  return `${worldSvg(map, st)}${legend}${t ? diploPanel(st, map, t) : `<p class="hint">اضغط أي مدينة بالخريطة: تطالبها بجزية، تكلّمها، أو تعلن عليها الحرب.</p>${frontsList(map, null)}`}`;
+  return `${worldSvg(map, st, legend)}${t ? diploPanel(st, map, t) : `<p class="hint">اضغط أي مدينة بالخريطة: تطالبها بجزية، تكلّمها، أو تعلن عليها الحرب.</p>${frontsList(map, null)}`}`;
 }
 /** The wars of al-Jouf in words (everyone can read them): who fights whom, and how many strikes landed. */
 function frontsList(map, plot) {
@@ -522,7 +522,7 @@ function bind(st) {
   q("[data-rkonly]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); ROOM.rankOnly = b.dataset.rkonly === "1"; warRoom("rank"); }));
   // al-Jouf and diplomacy
   worldZoom();
-  q("[data-wrsel]").forEach((c) => c.addEventListener("click", () => { if (ROOM.dragged) return; sfx.tap(); const p = Number(c.dataset.wrsel); ROOM.sel = ROOM.sel === p ? null : p; ROOM.form = ""; warRoom("world"); }));
+  q("[data-wrsel]").forEach((c) => c.addEventListener("click", () => { if (ROOM.dragged) return; sfx.tap(); const p = Number(c.dataset.wrsel); ROOM.sel = ROOM.sel === p ? null : p; ROOM.form = ""; const pick = ROOM.sel; Promise.resolve(warRoom("world")).then(() => { if (pick != null) setTimeout(() => $("sheetBody")?.querySelector(".dp-card")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60); }); }));
   q("[data-wrask]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); ROOM.sel = Number(b.dataset.wrask); ROOM.focusSel = true; const r = st.rels.find((x) => x.other === ROOM.sel); ROOM.form = r?.chatOpen && !r.tribute && !r.offer ? "chat" : ""; warRoom("world"); }));
   q("[data-dpform]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); ROOM.form = b.dataset.dpform; warRoom("world"); }));
   $("dpAlly")?.addEventListener("click", (e) => { sfx.tap(); allyOfferSheet(ROOM.sel, e.currentTarget.dataset.town); }); // an alliance from the war room too (most mayors live here)
