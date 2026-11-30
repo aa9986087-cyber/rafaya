@@ -1408,3 +1408,23 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .stat b, .stat small { display: block; white-space: nowrap; overflow: hidden; text-overflow: clip; min-width: 0; }
 #statHappy { justify-items: start; } #statHappy .face { width: 20px; height: 20px; }
 @media (max-width: 380px) { .stats, .stats:has(#statDinar:not([hidden])) { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)); } .stats:has(#statDinar:not([hidden])) { grid-template-columns: minmax(0, 1.3fr) 44px repeat(2, minmax(0, 1fr)); } }
+
+/* «أقوى تحالف»: the bulletin's top ranking, in the middle and above the other two: dark, gold and grand */
+.wn-boards { grid-template-columns: 1fr 1.35fr 1fr; align-items: stretch; }
+.wn-ally { position: relative; overflow: hidden; text-align: center; padding: 14px 10px 12px; border: 1.5px solid #d4a94a; color: #f6e7c8; transform: translateY(-4px);
+  background: radial-gradient(120% 70% at 50% 0%, rgba(224, 189, 114, .35), transparent 60%), linear-gradient(180deg, #3a2814, #1d140b);
+  box-shadow: 0 0 0 3px rgba(212, 169, 74, .18), 0 14px 30px -12px rgba(80, 50, 10, .8), 0 1px 0 rgba(255, 230, 170, .35) inset; }
+.wn-ally::before { content: ""; position: absolute; inset: 0; background: repeating-conic-gradient(from 0deg at 50% -10%, rgba(255, 215, 120, .07) 0 6deg, transparent 6deg 16deg); pointer-events: none; }
+.wa-crown { font-size: 26px; line-height: 1; filter: drop-shadow(0 2px 6px rgba(255, 200, 90, .6)); }
+.wa-title { display: block; font: 800 15px/1.3 "Aref Ruqaa", var(--title, serif); color: #f3cf7a; letter-spacing: .3px; text-shadow: 0 1px 0 #000, 0 0 12px rgba(243, 207, 122, .45); margin: 2px 0 6px; }
+.wn-ally ol { gap: 6px; }
+.wn-ally li { display: flex; gap: 8px; align-items: center; text-align: start; padding: 6px 8px; border-radius: 12px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(224, 189, 114, .18); }
+.wn-ally li.wa-1 { background: linear-gradient(90deg, rgba(243, 207, 122, .22), rgba(243, 207, 122, .06)); border-color: rgba(243, 207, 122, .55); }
+.wa-medal { font-size: 22px; flex: none; } .wn-ally li.wa-1 .wa-medal { font-size: 28px; filter: drop-shadow(0 0 6px rgba(255, 210, 100, .7)); }
+.wa-body { display: grid; gap: 2px; min-width: 0; }
+.wa-body > b { font-size: 13px; color: #fff3d6; } .wn-ally li.wa-1 .wa-body > b { font-size: 15px; color: #ffd77a; }
+.wa-badge { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: color-mix(in srgb, var(--ac) 45%, transparent); font-size: 12px; }
+.wa-body small { font-size: 10.5px; color: rgba(246, 231, 200, .75); overflow-wrap: anywhere; } .wa-body .linkish { color: #f6e7c8; font-size: 10.5px; }
+.wa-rec { color: #f3cf7a !important; font-weight: 700; }
+.wa-wait { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: rgba(246, 231, 200, .85); }
+@media (max-width: 520px) { .wn-boards { grid-template-columns: 1fr; } .wn-ally { transform: none; margin: 4px 0; } } /* a phone: one under the other, the alliance still in the middle */

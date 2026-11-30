@@ -43,7 +43,7 @@ export class WarServer {
   }
   saveAcct(plot, a) { a.plot = Number(plot); this.db.put("acct", String(plot), a, { k1: String(plot), at: this.now() }); }
   /** The war's counts of a town (for the medals): successful strikes, strikes on defences, interceptions, victories. */
-  stat(a, k, n = 1) { a.stats ||= { hits: 0, defHits: 0, intc: 0, wins: 0 }; a.stats[k] = (a.stats[k] || 0) + n; this.cycStat(a, k, n); }
+  stat(a, k, n = 1) { a.stats ||= { hits: 0, defHits: 0, intc: 0, wins: 0 }; a.stats[k] = (a.stats[k] || 0) + n; this.cycStat(a, k, n); if (a.plot != null) this.allyStatAdd?.(a.plot, k, n); }
   /** Every town's medals: { plot: [{ icon, name, text }] } (kept a minute: everyone's state shows them). */
   medals() {
     const now = this.now();
@@ -139,7 +139,7 @@ export class WarServer {
       const after = (r.hist || []).filter((h) => h.at >= r.warStart);
       if (after.some((h) => ENDED_BY_HAND.has(h.kind))) continue;
       const won = [...after].reverse().find((h) => h.kind === "victory");
-      if (won) { const wa = this.acct(won.by); if ((wa.stats?.wins || 0) > 0) { wa.stats.wins -= 1; this.saveAcct(won.by, wa); } this.medalCache = null; }
+      if (won) { const wa = this.acct(won.by); if ((wa.stats?.wins || 0) > 0) { wa.stats.wins -= 1; this.saveAcct(won.by, wa); this.allyStatAdd?.(won.by, "wins", -1); } this.medalCache = null; }
       const out = { ...r, state: "war", warEnd: end, rules: WAR_RULES, hist: (r.hist || []).filter((h) => h !== won) };
       delete out.judged; delete out.warCool; delete out.result;
       this.saveRel(r.a, r.b, out); n++;

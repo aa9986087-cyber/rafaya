@@ -70,6 +70,9 @@ test("the alliance: offered, paid on acceptance by stage, shares a radar, ends w
   assert.equal(W.war.allyOf(b.plot).other, a.plot);
   assert.equal(W.war.allyRadarBonus(b.plot), JOUF.radarBonus); // a's radar works for b
   assert.match(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).error, /حليفك/);
+  assert.equal(W.war.allyBoard().length, 0); // no war yet: nobody on «أقوى تحالف»
+  W.war.stat(W.war.acct(a.plot), "hits"); W.war.stat(Object.assign(W.war.acct(b.plot), { plot: b.plot }), "wins");
+  { const top = W.war.allyBoard(); assert.equal(top.length, 1); assert.equal(top[0].name, "درع الشمال"); assert.equal(top[0].wins, 1); assert.equal(top[0].score, 11); }
   assert.equal(W.war.handle("ally", { req: req(), act: "say", text: "نهجم بكرة" }, b).ok, true);
   { const g = W.war.adminAllyChat().allies[0]; assert.equal(g.live, true); assert.equal(g.lines.at(-1).text, "نهجم بكرة"); assert.equal(g.lines.at(-1).plot, b.plot); }
   assert.equal(W.war.handle("ally", { req: req(), act: "leave" }, a).ok, true);

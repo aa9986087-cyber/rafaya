@@ -2038,7 +2038,7 @@ function solidAt(x, y) {
     const cs = getComputedStyle(el);
     if (cs.visibility === "hidden") continue;
     const bg = cs.backgroundColor, m = bg.match(/rgba?\(([^)]+)\)/), a = m ? +(m[1].split(",")[3] ?? 1) : 0;
-    if (a < .97 && !/gradient|url\(/.test(cs.backgroundImage)) continue;
+    if (a < .97) continue; // only a solid colour hides the town (a shaded gradient, like the main menu's, lets it show)
     let o = 1; for (let e = el; e && o >= .97; e = e.parentElement) o *= +getComputedStyle(e).opacity;
     if (o >= .97 && !/blur|opacity/.test(cs.filter)) return true;
   }

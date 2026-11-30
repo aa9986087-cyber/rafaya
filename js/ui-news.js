@@ -211,6 +211,17 @@ export function newsRows(items) {
       <div class="wn-list">${list.map((e) => newsRow(e.x)).join("")}</div></details>`;
   }).join("");
 }
+/** «أقوى تحالف» (the owner, 30 Nov 2026): the top ranking of al-Jouf, between the two others and above them in look.
+ * Only alliances that have fought are on it; until then the first place waits for them. */
+function allyBoard() {
+  const list = WNEWS.allies || [], medal = ["🥇", "🥈", "🥉"];
+  const towns = (a) => a.towns.map((t) => `<button type="button" class="linkish" data-goplot="${t.plot}">${t.town}</button>`).join(" · ");
+  const rec = (a) => [a.wins ? `🏅 ${ar(a.wins)} ${a.wins === 1 ? "انتصار" : "انتصارات"}` : "", a.hits ? `💥 ${ar(a.hits)} ضربة` : "", a.intc ? `🛡️ ${ar(a.intc)} صد` : ""].filter(Boolean).join(" · ");
+  return `<div class="wn-board wn-ally"><div class="wa-crown" aria-hidden="true">⚔️</div><b class="wa-title">أقوى تحالف في الجوف</b>
+    ${list.length ? `<ol>${list.map((a, i) => `<li class="wa-${i + 1}"><span class="wa-medal">${medal[i]}</span><span class="wa-body"><b><span class="wa-badge" style="--ac:${a.color || "#e0bd72"}">${a.badge || "🤝"}</span> «${a.name}»</b><small>${towns(a)}</small><small class="wa-rec">${rec(a)}</small></span></li>`).join("")}</ol>`
+      : `<p class="wa-wait">🥇 المركز الأول ينتظر أول تحالف يدخل الحرب وينتصر.</p>`}
+  </div>`;
+}
 export async function worldNewsSheet(refreshed) {
   const top = (WNEWS.map || []).slice();
   const big = top.sort((p, q) => q.pop - p.pop).slice(0, 5), happy = (WNEWS.map || []).filter((t) => t.pop >= 30).sort((p, q) => q.happy - p.happy).slice(0, 3);
@@ -222,6 +233,7 @@ export async function worldNewsSheet(refreshed) {
     <div class="wn-weather"><b>🌦️ أجواء الجوف</b><div class="rows">${worldForecast()}</div></div>
     ${big.length || happy.length ? `<div class="wn-boards">
       ${big.length ? `<div class="wn-board"><b>🏆 أكبر المدن</b><ol>${mini(big, (t) => `${money(t.pop)}<small>${ERAS[t.era]?.name || ""}</small>`)}</ol></div>` : ""}
+      ${allyBoard()}
       ${happy.length ? `<div class="wn-board"><b>😊 أسعد المدن</b><ol>${mini(happy, (t) => `${ar(t.happy)}٪`)}</ol></div>` : ""}</div>` : ""}
     <h3>📰 الأخبار</h3>
     <div class="rows">${WNEWS.items.length ? newsRows(WNEWS.items) : `<p class="hint">${refreshed ? "للحين ما صار شي بالجوف." : "نحمّل…"}</p>`}</div>`, "wnews");
@@ -230,7 +242,7 @@ export async function worldNewsSheet(refreshed) {
   if (WNEWS.items.length) store.set("rafaya-wnews-seen", String(WNEWS.items[0].id));
   showNewsCount();
   if (!refreshed) {
-    await Promise.all([wnewsPoll(true), api("/world/map").then((r) => { WNEWS.map = r.plots || []; }).catch(() => {})]);
+    await Promise.all([wnewsPoll(true), api("/world/map").then((r) => { WNEWS.map = r.plots || []; WNEWS.allies = r.allies || []; }).catch(() => {})]);
     if (sheetFor === "wnews") worldNewsSheet(true);
   }
 }
