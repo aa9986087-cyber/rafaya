@@ -1445,3 +1445,20 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .cat.on { background: linear-gradient(180deg, #4a3418, #2a1c0e); border-color: #c9a24e; color: #f3d690; }
 .cat.on svg { color: #f3d690; background: rgba(243, 214, 144, .14); box-shadow: 0 0 0 1px rgba(243, 214, 144, .35) inset; }
 .cat.danger.on { background: linear-gradient(180deg, #8e1c14, #5e110b); }
+
+/* the time banner and the goal in the same royal look (the owner, 30 Nov 2026): warm paper like the cards,
+   bronze and gold; the goal a dark bronze plate with gold letters */
+.when { background: linear-gradient(180deg, #fffaf0, #f3e6c9); color: #3a2a18; border: 1px solid rgba(120, 90, 50, .22); border-radius: 14px; box-shadow: 0 1px 0 #fff inset, 0 6px 14px -8px rgba(60, 40, 20, .55); }
+.when b { color: #7a5212; text-shadow: 0 1px 0 rgba(255, 255, 255, .6); }
+.when span, .when-season { color: #3a2a18; }
+.when .time { background: linear-gradient(180deg, rgba(212, 169, 74, .28), rgba(160, 118, 40, .16)); box-shadow: 0 0 0 1px rgba(160, 118, 40, .28) inset; color: #5a3c0e; font-weight: 700; }
+.when .time[data-p="الليل"], .when .time[data-p="الفجر"] { background: linear-gradient(180deg, #4a3418, #2a1c0e); color: #f3d690; box-shadow: none; }
+.when-season .bar { height: 5px; background: rgba(122, 82, 18, .14); }
+.when-season .bar > i[data-s] { background: linear-gradient(90deg, #a87b2a, #d9b25c); }
+.when .next-era #sNextBar { background: linear-gradient(90deg, #8a5a14, #e0bd72); }
+.when svg { color: #7a5212; stroke: #7a5212; }
+.when .online { color: #2f6b3a; }
+.goal { background: linear-gradient(180deg, #4a3418, #2a1c0e); color: #f6e7c8; border: 1px solid #c9a24e; border-radius: 14px; box-shadow: 0 1px 0 rgba(255, 230, 170, .25) inset, 0 8px 18px -10px rgba(40, 25, 5, .9); font-weight: 700; }
+.goal b, .goal strong { color: #f3d690; }
+.stat .bar { background: rgba(122, 82, 18, .14); }
+#sWater:not(.low), #sPower:not(.low) { background: linear-gradient(90deg, #8a5a14, #d9b25c); }
