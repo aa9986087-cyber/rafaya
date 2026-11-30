@@ -1401,3 +1401,10 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .stat.util { grid-template-columns: minmax(0, 1fr); align-content: center; row-gap: 3px; }
 .stat.util .bar { height: 6px; margin-bottom: 2px; }
 @media (max-width: 380px) { .stat.util { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 6px; } }
+/* one size for every top card (the budget a little wider for its long sum), the same three lines in each */
+.stats { grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); }
+.stats:has(#statDinar:not([hidden])) { grid-template-columns: minmax(0, 1.3fr) 44px repeat(3, minmax(0, 1fr)); }
+.stat { grid-template-rows: auto auto auto; align-content: center; }
+.stat b, .stat small { display: block; white-space: nowrap; overflow: hidden; text-overflow: clip; min-width: 0; }
+#statHappy { justify-items: start; } #statHappy .face { width: 20px; height: 20px; }
+@media (max-width: 380px) { .stats, .stats:has(#statDinar:not([hidden])) { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)); } .stats:has(#statDinar:not([hidden])) { grid-template-columns: minmax(0, 1.3fr) 44px repeat(2, minmax(0, 1fr)); } }

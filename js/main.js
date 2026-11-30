@@ -619,6 +619,16 @@ $("toolRot").addEventListener("click", () => {
 
 // ---------- HUD ----------
 
+/** Shrinks an element's font until its text fits on one line (back to the stylesheet's size when it fits again). */
+function fitText(el, min = 8) {
+  if (!el) return;
+  const key = el.textContent + "|" + el.clientWidth;
+  if (el.dataset.fit === key) return;
+  el.style.fontSize = "";
+  let f = parseFloat(getComputedStyle(el).fontSize) || 14;
+  while (el.scrollWidth > el.clientWidth + 1 && f > min) { f -= 0.5; el.style.fontSize = `${f}px`; }
+  el.dataset.fit = key;
+}
 export function refresh() {
   A = analyze(S);
   { const el = $("sMoney"), txt = money(S.money); // the budget always shows whole: a long sum gets a smaller font until it fits
@@ -636,6 +646,7 @@ export function refresh() {
   $("sHappy").textContent = `${ar(Math.round(S.happy))}٪`;
   $("sFace").innerHTML = face(S.happy < 35 ? 0 : S.happy < 55 ? 1 : S.happy < 75 ? 2 : 3);
   const set = (el, r, show) => { el.style.width = `${Math.round((show ? r : 1) * 100)}%`; el.classList.toggle("low", show && r < 0.95); };
+  for (const id of ["sPop", "sHappy", "sNet", "sGrow"]) fitText($(id)); // the cards are one size: a long number gets a smaller font, never cut
   set($("sWater"), A.waterRatio, true);
   $("sWater").classList.toggle("low", A.waterRatio < 0.95 || A.dryHomes > 0);
   if (A.grid) { set($("sPower"), A.powerRatio, true); $("sPower").classList.toggle("low", A.powerRatio < 0.95 || A.darkHomes > 0); }
