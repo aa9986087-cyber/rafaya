@@ -1372,3 +1372,27 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 #newsBtn, #pauseMenuBtn { margin-top: 0; }
 #sovBtn { background: linear-gradient(180deg, #fff6d8, #f2dc9e); border-color: rgba(176, 125, 12, .4); }
 #warBtn.wr-hot svg { background: rgba(255, 255, 255, .2); stroke: #fff; } #warBtn.wr-hot svg .d { fill: rgba(255, 255, 255, .3); } #warBtn.wr-hot > span { color: #fff; }
+
+/* the build bar and the top cards in the rail's look: warm paper, a colour per part, its icon in a tinted chip */
+.cat { --c: #5a4632; background: linear-gradient(180deg, #fffaf0, #f3e6c9); border-color: rgba(120, 90, 50, .22); box-shadow: 0 1px 0 #fff inset, 0 6px 14px -8px rgba(60, 40, 20, .55); font-weight: 800; color: color-mix(in srgb, var(--c) 70%, #2a221d); padding: 6px 12px 6px 14px; }
+.cat svg { box-sizing: content-box; width: 20px; height: 20px; padding: 4px; border-radius: 9px; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); }
+.cat.on { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 88%, #fff), var(--c)); border-color: var(--c); color: #fff; }
+.cat.on svg { color: #fff; background: rgba(255, 255, 255, .2); }
+.cat[data-cat="home"] { --c: #b5651d; } .cat[data-cat="shop"] { --c: #2b78b5; } .cat[data-cat="farm"] { --c: #3f8a3a; }
+.cat[data-cat="util"] { --c: #1f7a8c; } .cat[data-cat="serv"] { --c: #1f7a68; } .cat[data-cat="road"] { --c: #4b5563; }
+.cat[data-cat="deco"] { --c: #2a8a5e; } .cat[data-cat="proj"] { --c: #7a4fa0; } .cat[data-cat="mil"] { --c: #b3261e; }
+.cat[data-cat="state"] { --c: #b07d0c; } .cat[data-cat="edit"], .cat[data-cat="move"] { --c: #5a4632; } .cat[data-cat="bulldoze"] { --c: #b3261e; }
+.cat.danger.on { background: linear-gradient(180deg, #c8453a, #b3261e); }
+
+.stat { --c: #5a4632; background: linear-gradient(180deg, #fffaf0, #f3e6c9); border-color: rgba(120, 90, 50, .22); box-shadow: 0 1px 0 #fff inset, 0 6px 14px -8px rgba(60, 40, 20, .55); }
+.stat > span:first-child { display: flex; align-items: center; gap: 4px; font-weight: 800; color: color-mix(in srgb, var(--c) 75%, #2a221d); }
+.stat > span:first-child::before, #sPowerLabel::before { content: ""; flex: none; width: 13px; height: 13px; background: var(--c); -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+#sPowerLabel { display: flex; align-items: center; gap: 4px; font-weight: 800; color: color-mix(in srgb, #c98a0c 75%, #2a221d); }
+#sPowerLabel::before { background: #c98a0c; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M13 2 4 14h7l-1 8 9-12h-7z'/%3E%3C/svg%3E"); }
+.stat.money { --c: #1f7a68; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cellipse cx='12' cy='6' rx='8' ry='3.2'/%3E%3Cpath d='M4 8.5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2V12c0 1.8-3.6 3.2-8 3.2S4 13.8 4 12zM4 14.5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2V18c0 1.8-3.6 3.2-8 3.2S4 19.8 4 18z'/%3E%3C/svg%3E"); }
+#statPop { --c: #2b78b5; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='9' cy='7.5' r='3.5'/%3E%3Ccircle cx='17' cy='8.5' r='2.7'/%3E%3Cpath d='M2 20c0-4 3.1-7 7-7s7 3 7 7zM15.5 13.3c3.5-.6 6.5 1.9 6.5 6.7h-4.5c0-2.6-.7-4.9-2-6.7z'/%3E%3C/svg%3E"); }
+#statHappy { --c: #2a8a5e; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z'/%3E%3C/svg%3E"); }
+.stat.util { --c: #1f7a8c; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2s7 7.8 7 12.5a7 7 0 0 1-14 0C5 9.8 12 2 12 2z'/%3E%3C/svg%3E"); }
+.side-btn > span { white-space: nowrap; letter-spacing: -.2px; font-size: min(10px, calc(var(--sz, 44px) * .2)); }
+.side-btn .count { top: 1px; right: 1px; min-width: 16px; height: 16px; font-size: 10px; line-height: 16px; padding: 0 3px; }
+.side-btn .dot { top: 3px; right: 3px; width: 9px; height: 9px; }
