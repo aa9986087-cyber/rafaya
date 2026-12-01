@@ -23,7 +23,8 @@ await mkdir(out, { recursive: true });
 if (closed) {
   await cp(new URL("maintenance.html", root), new URL("index.html", out));
   await cp(new URL("icon.svg", root), new URL("icon.svg", out));
-  console.log("MAINTENANCE: site copied as the maintenance page only");
+  await cp(new URL("admin.html", root), new URL("admin.html", out)); // the owner's control panel stays open (1 Dec 2026)
+  console.log("MAINTENANCE: site copied as the maintenance page only (and the control panel)");
 } else {
   for (const item of ["index.html", "admin.html", "privacy.html", "icon.svg", "icons", "manifest.webmanifest", "sw.js", "css", "js", "vendor", "media"]) await cp(new URL(item, root), new URL(item, out), { recursive: true });
   if (stamp) {
