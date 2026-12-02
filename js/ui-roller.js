@@ -24,25 +24,35 @@ export function makeRoller(box, { vertical, keep = "" } = {}) {
     const off = vertical ? b.offsetTop - (size() - b.offsetHeight) / 2 : b.offsetLeft - (size() - b.offsetWidth) / 2;
     box.scrollTo({ [vertical ? "top" : "left"]: off, behavior: smooth && !reduced() ? "smooth" : "auto" });
   };
-  let active = null;
-  const mark = () => {
-    const b = middle();
-    if (b === active) return;
-    for (const x of items()) x.classList.toggle("r-on", x === b);
-    active = b;
+  let active = null, frame = 0;
+  // smooth like a real wheel: each button shrinks and fades by its distance from the middle, every frame it moves
+  const paint = () => {
+    frame = 0;
+    const list = items(), rb = box.getBoundingClientRect(), mid = vertical ? rb.top + rb.height / 2 : rb.left + rb.width / 2, s = stride() || 1;
+    let best = null, bd = Infinity;
+    for (const b of list) {
+      const r = b.getBoundingClientRect(), c = vertical ? r.top + r.height / 2 : r.left + r.width / 2, d = Math.min(1.6, Math.abs(c - mid) / s);
+      if (d < bd) { bd = d; best = b; }
+      b.style.transform = `scale(${(1 - d * 0.12).toFixed(3)})`; b.style.opacity = (1 - d * 0.4).toFixed(3);
+    }
+    if (best !== active) { for (const x of list) x.classList.toggle("r-on", x === best); active = best; }
   };
-  // keep the chosen one in the middle of the list, so the wheel turns on in both directions
+  const mark = () => { if (!frame) frame = requestAnimationFrame(paint); };
+  // the wheel turns on without end: near an end, a button moves from the far end to this one, and the scroll moves by
+  // exactly one button with it, so nothing on screen jumps
+  const shift = (n) => { if (vertical) box.scrollTop += n; else box.scrollLeft += n; };
   const recenter = () => {
     const list = items(), b = middle();
-    if (!b || list.length < 3) return;
-    const want = Math.floor(list.length / 2);
+    if (!b || list.length < 5) return;
     let i = list.indexOf(b);
-    while (i < want) { box.prepend(items().at(-1)); i++; }
-    while (i > want) { box.append(items()[0]); i--; }
-    to(b, false); mark();
+    const s = stride() + (parseFloat(getComputedStyle(box)[vertical ? "rowGap" : "columnGap"]) || 0);
+    while (i < 2) { box.prepend(items().at(-1)); shift(s); i++; }
+    while (i > list.length - 3) { box.append(items()[0]); shift(-s); i--; }
+    mark();
   };
   let settle = 0;
-  box.addEventListener("scroll", () => { mark(); clearTimeout(settle); settle = setTimeout(recenter, 140); }, { passive: true });
+  box.addEventListener("scroll", () => { mark(); clearTimeout(settle); settle = setTimeout(recenter, 90); const i = items().indexOf(middle()); if (i <= 0 || i >= items().length - 1) recenter(); }, { passive: true });
+  if ("onscrollend" in box) box.addEventListener("scrollend", recenter);
   // a tap on a button not in the middle brings it there (it does not open it)
   box.addEventListener("click", (e) => {
     const b = e.target.closest("button");
