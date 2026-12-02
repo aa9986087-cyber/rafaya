@@ -1536,3 +1536,17 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .hud .stats #sWater:not(.low) { background: #1f7a8c !important; } .hud .stats #sPower:not(.low) { background: #c69214 !important; } /* short: the red stays */
 .hud .stats .stat.dinar { background: linear-gradient(180deg, #f6dc9a33, #f6dc9a14) !important; border-color: #f2d48ae6 !important; }
 .hud .stats .stat.dinar b { justify-self: center; }
+/* the cards centred (the owner: the numbers in the middle, under their icon) */
+.hud .stats .stat { justify-items: center !important; text-align: center; align-content: center; }
+.hud .stats .stat > span:first-child, .hud .stats .stat b, .hud .stats .stat small, .hud .stats #sPowerLabel { justify-self: center !important; }
+.hud .stats .stat.util .bar { justify-self: stretch; }
+#statHappy .face { justify-self: center; }
+/* the day banner and the goal in the same look: transparent on the town, a thin light frame, the words on light plates */
+.hud .when { background: transparent !important; border: 1.5px solid #fffaf0d9 !important; border-radius: 16px; box-shadow: 0 0 0 1px #6b4a2a26, 0 8px 20px -14px #3a250f99 !important; }
+.hud .when-top > b, .hud .when-top > span:not(.time):not(.online), .hud .when-season > span { padding: 0 6px; border-radius: 8px; background: #fffaf0c7; color: #1e140b !important; }
+.hud .when-top > b { color: #6a4610 !important; }
+.hud .when-season { justify-items: start; }
+.hud .when-season .bar { justify-self: stretch; background: #fffaf080 !important; box-shadow: inset 0 0 0 1px #6b4a2a22; }
+.hud .when .time:not([data-p="الليل"]):not([data-p="الفجر"]) { background: #fffaf0d9 !important; }
+.hud .goal { background: #fffaf0b8 !important; color: #2a1c0e !important; border: 1.5px solid #fffaf0d9 !important; box-shadow: 0 0 0 1px #6b4a2a26, 0 8px 20px -14px #3a250f99 !important; }
+.hud .goal b, .hud .goal strong { color: #7a5212 !important; }
