@@ -1150,11 +1150,10 @@ export class WarServer {
             const a = wdOf(b);
             if (a.guarded) continue; // under repair: protected until its repair is done (the owner, 29 Nov 2026)
             // a building already out of action when the strike came falls to rubble (the owner, 28 Nov 2026), never a road
-            // a building being repaired is under scaffolding (the owner, 28 Nov 2026): half the damage, and it never falls to rubble
-            if (!a.wasFlat && !a.fixing && a.before >= (this.cfg.flatAt ?? 101) && B[b.id]?.cat !== "road") { if (!a.flat) { a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; } continue; }
+            if (!a.wasFlat && a.before >= (this.cfg.flatAt ?? 101) && B[b.id]?.cat !== "road") { if (!a.flat) { a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; } continue; }
             if (a.flat || a.wasFlat) continue;
             const room = Math.min(this.cfg.caps.perOp - a.dmg, this.cfg.caps.building - a.before - a.dmg);
-            const add = Math.max(0, Math.min(room, Math.round(base * b.f * (a.fixing ? 0.5 : 1))));
+            const add = Math.max(0, Math.min(room, Math.round(base * b.f)));
             a.dmg += add; if (add) h.reach++;
           }
           h.dmg = base;
@@ -1186,12 +1185,7 @@ export class WarServer {
     res.airdef = p ? p.airdefs.filter((x) => x.wd < 85).length : 0; // working batteries (to tell "no defence" from "no interceptors")
     res.intcValue = res.intcUsed * this.cfg.interceptor.price;
     if (dmg > 0) {
-      for (const a of hurt) {
-        // under repair: the repair goes on and takes in the new damage too (its time grows by it; nothing more to pay)
-        const r0 = a.fixing && !a.flat ? dmgMap.get(`${a.x}:${a.y}`) : null, left = r0?.rep ? Math.max(0, r0.rep.end - now) : 0;
-        const rep = r0?.rep ? { start: now, end: now + left + repairMsOf(a.after - a.before, this.cfg), from: a.after } : null;
-        this.db.put("dmg", `${op.to}:${a.x}:${a.y}`, { x: a.x, y: a.y, bid: a.id, wd: a.after, by: op.from, at: now, ...(a.flat ? { flat: true, lvl: a.lvl } : {}), ...(rep ? { rep } : {}) }, { k1: String(op.to), at: now });
-      }
+      for (const a of hurt) this.db.put("dmg", `${op.to}:${a.x}:${a.y}`, { x: a.x, y: a.y, bid: a.id, wd: a.after, by: op.from, at: now, ...(a.flat ? { flat: true, lvl: a.lvl } : {}) }, { k1: String(op.to), at: now });
       this.db.put("hit", op.id, { x: op.x, y: op.y, at: now, from: op.from, dmg: hurt.reduce((n, a) => n + a.dmg, 0) }, { k1: String(op.to), at: now });
     }
     res.state = damageState(res.after).name;
