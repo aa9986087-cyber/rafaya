@@ -53,41 +53,52 @@ export function makeRoller(box, { vertical, keep = "" } = {}) {
   };
   // still again: from a copy back to its real button, one whole set away (the same picture, so nothing moves)
   const settle = () => { const b = middle(); if (b?._real) to(b._real, false); mark(); };
-  box.addEventListener("scroll", () => mark(), { passive: true });
   // the wheel's own spin (the owner: «يالفيت يلف لين يوقف من نفسه»): the finger drags it, a flick throws it, and it
   // turns on, slower and slower, until it stops by itself on a button. While it turns it keeps to the middle set by
   // whole sets (the same picture), so it never reaches an end.
-  const setLen = () => { const r = realShown(); if (r.length < 2) return 0; return Math.abs(center(r.at(-1)) - center(r[0])) * r.length / (r.length - 1); };
-  // the wheel's place is a number that runs on without end; on screen it is shown within the middle set (the same picture)
-  let p = 0;
+  // the measures are taken once (and again on a resize or a new list), so a turn is only arithmetic: no layout read a frame
+  const M = { n: 0, s: 50, c: 0, lo: 0, L: 0, list: [] };
+  const measure = () => {
+    const list = realShown(); M.list = list; M.n = list.length;
+    if (M.n < 2) return;
+    M.s = Math.abs(center(list.at(-1)) - center(list[0])) / (M.n - 1);
+    M.c = center(list[0]) - size() / 2; M.L = M.s * M.n; M.lo = M.c - M.s / 2;
+  };
+  // the wheel's place is a number that runs on without end; on screen it always sits within the real set
+  let p = 0, onIdx = -1;
   const show = (v) => {
     p = v;
-    const L = setLen(), first = realShown()[0];
-    let q = v;
-    if (L && first) { const lo = center(first) - size() / 2 - L / 2; q = lo + ((((v - lo) % L) + L) % L); }
+    if (M.n < 2) return;
+    const q = M.lo + ((((v - M.lo) % M.L) + M.L) % M.L);
     if (vertical) box.scrollTop = q; else box.scrollLeft = q;
+    const i = Math.max(0, Math.min(M.n - 1, Math.round((q - M.c) / M.s)));
+    if (i !== onIdx) { onIdx = i; active?.classList.remove("r-on"); active = M.list[i]; active?.classList.add("r-on"); }
   };
-  const stepOf = () => { const r = realShown(); return r.length > 1 ? setLen() / r.length : 50; };
-  const centerOff = () => { const f = realShown()[0]; return f ? center(f) - size() / 2 : 0; };
-  let spin = 0, drag = null, moved = false;
+  let spin = 0, drag = null, moved = false, sframe = 0;
+  let rest = 0;
+  box.addEventListener("scroll", () => {
+    if (spin || drag) return;
+    if (!sframe) sframe = requestAnimationFrame(() => { sframe = 0; onIdx = -1; mark(); });
+    clearTimeout(rest); rest = setTimeout(() => { if (spin || drag) return; const b = middle(); if (b?._real) { measure(); show(center(b._real) - size() / 2); } }, 160);
+  }, { passive: true });
   const stop = () => { cancelAnimationFrame(spin); spin = 0; };
-  // a flick: thrown far and fast, slowing at the end, landing exactly on a button (like a phone's own scrolling)
+  // a flick, as a phone scrolls: off at once at the finger's speed, slowing gently to a stop, exactly on a button
   const fling = (vel) => {
-    const s = stepOf(), c = centerOff(), start = p;
-    let target = start + vel * 420;
-    target = c + Math.round((target - c) / s) * s;
-    const dist = target - start, t0 = performance.now(), T = 300 + Math.min(900, Math.abs(dist) * 0.9);
+    const start = p;
+    let target = start + vel * 900;
+    target = M.c + Math.round((target - M.c) / M.s) * M.s;
+    const A = target - start, t0 = performance.now(), TAU = 260;
     stop();
     const step = (t) => {
-      const k = Math.min(1, (t - t0) / T), e = 1 - Math.pow(1 - k, 3);
-      show(start + dist * e); mark();
-      if (k < 1) spin = requestAnimationFrame(step); else { spin = 0; settle(); }
+      const left = A * Math.exp(-(t - t0) / TAU);
+      if (Math.abs(left) < 0.5) { show(target); spin = 0; return; }
+      show(target - left); spin = requestAnimationFrame(step);
     };
     spin = requestAnimationFrame(step);
   };
   const at = (e) => (vertical ? e.clientY : e.clientX);
   box.addEventListener("pointerdown", (e) => {
-    stop(); moved = false; p = pos();
+    stop(); moved = false; measure(); p = pos();
     drag = { id: e.pointerId, start: at(e), from: p, pts: [[performance.now(), at(e)]] };
   });
   box.addEventListener("pointermove", (e) => {
@@ -95,7 +106,7 @@ export function makeRoller(box, { vertical, keep = "" } = {}) {
     const d = at(e) - drag.start;
     if (!moved && Math.abs(d) < 6) return;
     if (!moved) { moved = true; try { box.setPointerCapture(e.pointerId); } catch { /* fine */ } }
-    show(drag.from - d); mark();
+    show(drag.from - d);
     drag.pts.push([performance.now(), at(e)]); if (drag.pts.length > 5) drag.pts.shift();
   });
   const release = (e) => {
@@ -104,7 +115,7 @@ export function makeRoller(box, { vertical, keep = "" } = {}) {
     if (!moved) return;
     const a = pts.find((q) => now - q[0] < 90) || pts[0], b = pts.at(-1);
     const vel = b[0] > a[0] ? -(b[1] - a[1]) / (b[0] - a[0]) : 0;
-    fling(Math.abs(vel) > 0.05 ? vel * 1.6 : 0);
+    fling(Math.abs(vel) > 0.05 ? vel : 0);
   };
   box.addEventListener("pointerup", release); box.addEventListener("pointercancel", release); box.addEventListener("lostpointercapture", release);
   // a tap: on the middle one it opens (a copy taps its real button); on another it comes to the middle; a drag is no tap
@@ -112,10 +123,12 @@ export function makeRoller(box, { vertical, keep = "" } = {}) {
     const b = e.target.closest("button");
     if (moved) { e.preventDefault(); e.stopImmediatePropagation(); moved = false; return; }
     if (!b || !box.contains(b)) return;
-    if (b !== middle()) { e.preventDefault(); e.stopImmediatePropagation(); stop(); to(b); setTimeout(settle, 320); return; }
+    const mid = middle();
+    if (mid && active !== mid) { active?.classList.remove("r-on"); active = mid; mid.classList.add("r-on"); }
+    if (b !== mid) { e.preventDefault(); e.stopImmediatePropagation(); stop(); measure(); p = pos(); const d = center(b) - size() / 2 - pos(); fling(d / 900); return; }
     if (b._real) { e.preventDefault(); e.stopImmediatePropagation(); b._real.click(); }
   }, true);
-  box.addEventListener("wheel", (e) => { e.preventDefault(); stop(); p = pos(); fling((vertical ? e.deltaY : (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX)) / 160); }, { passive: false });
+  box.addEventListener("wheel", (e) => { e.preventDefault(); stop(); p = pos(); fling((vertical ? e.deltaY : (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX)) / 400); }, { passive: false });
   // «↑↓ اسحب» / «→← اسحب» by the wheel
   const hint = document.createElement("small");
   hint.className = "roller-hint"; hint.textContent = vertical ? "↑↓ اسحب" : "→← اسحب";
@@ -126,7 +139,10 @@ export function makeRoller(box, { vertical, keep = "" } = {}) {
     hint.style.left = `${Math.round(r.left + r.width / 2 - hint.offsetWidth / 2)}px`;
     hint.style.top = `${Math.round(vertical ? r.bottom + 4 : r.top - hint.offsetHeight - 2)}px`;
   };
-  addEventListener("resize", place); new ResizeObserver(place).observe(box); setInterval(place, 1000);
+  // shown for the first time (the build bar waits hidden under the main menu), or resized: measured again, the chosen one
+  // back in the middle
+  const remeasure = () => { place(); if (spin || drag) return; const b = active || M.list[Math.floor(M.n / 2)]; measure(); onIdx = -1; if (b && box.clientWidth) show(center(b) - size() / 2); };
+  addEventListener("resize", remeasure); new ResizeObserver(remeasure).observe(box); setInterval(place, 1000);
   const api = {
     /** The list was drawn again (the build bar): copies anew, back to the button with this key (data-cat). */
     refresh() {
@@ -134,7 +150,7 @@ export function makeRoller(box, { vertical, keep = "" } = {}) {
       watch.disconnect(); build(); active = null;
       watch.observe(box, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class", "hidden", "style", "disabled"] });
       const list = realShown(), again = k ? list.find((x) => x.dataset[keep] === k) : null;
-      requestAnimationFrame(() => { to(again || list[Math.floor(list.length / 2)], false); mark(); place(); });
+      requestAnimationFrame(() => requestAnimationFrame(() => { measure(); onIdx = -1; const b = again || list[Math.floor(list.length / 2)]; if (b) show(center(b) - size() / 2); place(); }));
     }
   };
   api.refresh();
