@@ -840,9 +840,9 @@ test("the 100 × 100 map: an old 72 × 72 town is laid out 14 tiles in, and its 
 });
 
 test("the military HQ: fixed at once for money, priced by its level and the town's stage (the owner, 2 Dec 2026)", () => {
-  assert.equal(repairCostOf("milhq", 100, WAR, 5, 2), 1000000); // a greater city's HQ, fully broken (its level does not count)
-  assert.equal(repairCostOf("milhq", 50, WAR, 2, 1), 20000);    // a city's HQ, half broken
-  assert.ok(repairCostOf("milhq", 100, WAR, 0, 0) > repairCostOf("generator", 100, WAR)); // dearer than the old time-and-money repair
+  assert.equal(repairCostOf("milhq", 100, WAR, 5, 2), 700000); // a greater city's HQ, fully broken (its level does not count)
+  assert.equal(repairCostOf("milhq", 50, WAR, 2, 1), 5000);     // a city's HQ, half broken
+  assert.equal(repairCostOf("milhq", 100, WAR, 1, 0), 3000); // a town
   const W = makeWorld();
   const a = W.addTown(10, "الرافعية", { mil: BASE }), b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [30, 30, "generator"]] });
   W.war.handle("settings", { repair: false, refill: false, budget: 0 }, b);
