@@ -1550,3 +1550,19 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .hud .when .time:not([data-p="الليل"]):not([data-p="الفجر"]) { background: #fffaf0d9 !important; }
 .hud .goal { background: #fffaf0b8 !important; color: #2a1c0e !important; border: 1.5px solid #fffaf0d9 !important; box-shadow: 0 0 0 1px #6b4a2a26, 0 8px 20px -14px #3a250f99 !important; }
 .hud .goal b, .hud .goal strong { color: #7a5212 !important; }
+/* calmer (the owner: «زحمة»): one light glass surface per card instead of a plate inside a frame inside a frame,
+   thinner frames, smaller text, and the day box tighter with thin bars */
+.hud .stats .stat { background: #fffaf0a8 !important; border: 1px solid #fffaf0e6 !important; box-shadow: 0 6px 16px -12px #3a250fb3 !important; padding: 4px 5px; gap: 1px; }
+.hud .stats .stat > span:first-child, .hud .stats #sPowerLabel, .hud .stats .stat b, .hud .stats .stat small { background: none !important; padding: 0 2px; }
+.hud .stats .stat > span:first-child::before, .hud .stats #sPowerLabel::before { width: 17px; height: 17px; box-shadow: none; }
+.hud .stats .stat b { font-size: 15px; letter-spacing: -.2px; white-space: nowrap; }
+.hud .stats .stat small { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud .stats .stat .bar { height: 5px; }
+.hud .stats .stat.dinar { background: #f6e3b0b8 !important; }
+.hud .when { background: #fffaf0a8 !important; border: 1px solid #fffaf0e6 !important; box-shadow: 0 6px 16px -12px #3a250fb3 !important; padding: 6px 10px !important; gap: 3px; }
+.hud .when-top > b, .hud .when-top > span:not(.time):not(.online), .hud .when-season > span { background: none !important; padding: 0; }
+.hud .when-top > b { font-size: 15px; }
+.hud .when .time { padding: 1px 8px !important; font-size: 11.5px; }
+.hud .when-season { font-size: 11.5px; }
+.hud .when-season .bar, .hud .when .bar { height: 4px !important; }
+.hud .goal { background: #fffaf0a8 !important; border: 1px solid #fffaf0e6 !important; box-shadow: 0 6px 16px -12px #3a250fb3 !important; padding: 5px 12px !important; font-size: 12.5px !important; min-height: 0 !important; }
