@@ -211,4 +211,5 @@ and import each other's functions. So:
 | Bulletin and chat | `worker.js` `news()`, `chat`; `ui-news.js`, `ui-chat.js`, `main.js` `chatSheet` |
 | Citizen support | `worker.js` `startCitizenSupport2`, `payCitizenSupport`, `flushCitizenSupport` |
 | Google sign-in | `src/google.js`; `worker.js` `google/*`; `ui-account.js` |
+| The wheels (side rail, build bar) | `js/ui-wheel.js` `makeWheel` (moves the game's own buttons by transform; tap = turn or open; red tabs for notifications out of sight), `wheelUp` called at start in `main.js`; styles `.wheel-on` at the end of `css/style.css` |
 | Release notes | `js/whats-new.js` `WHATS_NEW` (shown by `ui-whatsnew.js` `whatsNewSheet`) |

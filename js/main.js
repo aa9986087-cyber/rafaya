@@ -12,6 +12,7 @@ import { WarFX } from "./warfx.js";
 import { watchIcons, ICON_PATHS, medalSvg } from "./icons.js";
 import { castleCrown } from "./ui-castle.js";
 import { findSheet } from "./ui-find.js";
+import { wheelUp } from "./ui-wheel.js";
 import { medalId, WAR, WEAPONS, WEAPON_IDS, TARGETS, canTarget, milStat, weaponBlocker, damageState, warFactor, repairCostOf, repairMsOf, flightMs, relActions, REL_NAMES, REL_ICONS, THREATS, minutesText, kindSum, rubbleCostOf, rubbleMsOf } from "./war.js";
 import { modelKey, setLandStyle, PLACE_STYLE } from "./models.js";
 import { sfx, ambience, warSfx, warMusic, WAR_MUSIC_ON } from "./sound.js";
@@ -2183,6 +2184,7 @@ window.__tod = (t) => { tod = t; playing = false; };
 // ---------- start ----------
 
 renderCats();
+wheelUp(); // the side rail and the build bar turn like a wheel (js/ui-wheel.js)
 refresh();
 showMenu();
 menuBackdrop();
