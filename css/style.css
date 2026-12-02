@@ -1518,3 +1518,21 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 
 /* the wheel moves its buttons itself, every frame: the buttons' own press and hover animations would trail behind it */
 .wheel-on > button:not(.wheel-tab):active { scale: .95; }
+
+/* the top cards in the wheel's look (the owner, 2 Dec 2026): transparent on the town, a thin light frame, each icon a
+   chip in its own colour, the numbers and names on light plates so they read over any part of the town */
+.hud .stats .stat { background: transparent !important; border: 1.5px solid #fffaf0d9 !important; border-radius: 16px; box-shadow: 0 0 0 1px #6b4a2a26, 0 8px 20px -14px #3a250f99 !important; gap: 2px; padding: 5px 6px; }
+.hud .stats .stat > span:first-child, .hud .stats #sPowerLabel { justify-self: start; padding: 1px 5px 1px 6px; border-radius: 8px; background: #fffaf0b3; font-size: 10.5px; font-weight: 800; }
+.hud .stats .stat > span:first-child::before, .hud .stats #sPowerLabel::before { width: 20px; height: 20px; margin-inline-start: -4px; border-radius: 7px; box-shadow: 0 3px 8px -4px #0006; }
+.hud .stats .stat.money { --c: #2a8a5e; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%232a8a5e'/%3E%3Cg transform='translate%284 4%29 scale%28.667%29' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='6.5' rx='7' ry='2.8'/%3E%3Cpath d='M5 6.5v5c0 1.6 3.1 2.8 7 2.8s7-1.2 7-2.8v-5M5 11.5v5c0 1.6 3.1 2.8 7 2.8s7-1.2 7-2.8v-5'/%3E%3C/g%3E%3C/svg%3E"); }
+.hud .stats #statPop { --c: #2b78b5; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%232b78b5'/%3E%3Cg transform='translate%284 4%29 scale%28.667%29' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.2'/%3E%3Cpath d='M3 19c0-3.3 2.7-6 6-6s6 2.7 6 6M15.5 5.2a3 3 0 0 1 0 5.6M17.5 13.4c2 .8 3.5 2.9 3.5 5.6'/%3E%3C/g%3E%3C/svg%3E"); }
+.hud .stats #statHappy { --c: #c0602a; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%23c0602a'/%3E%3Cg transform='translate%284 4%29 scale%28.667%29' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z'/%3E%3C/g%3E%3C/svg%3E"); }
+.hud .stats .stat.util { --c: #1f7a8c; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%231f7a8c'/%3E%3Cg transform='translate%284 4%29 scale%28.667%29' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3s6 6.8 6 11a6 6 0 0 1-12 0c0-4.2 6-11 6-11z' fill='white' stroke='none'/%3E%3C/g%3E%3C/svg%3E"); }
+.hud .stats #sPowerLabel { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%23c69214'/%3E%3Cg transform='translate%284 4%29 scale%28.667%29' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 2 5 13h6l-1 9 8-11h-6z' fill='white' stroke='none'/%3E%3C/g%3E%3C/svg%3E"); color: color-mix(in srgb, #c69214 75%, #2a221d) !important; }
+.hud .stats .stat > span:first-child { color: color-mix(in srgb, var(--c) 75%, #1e140b) !important; }
+.hud .stats .stat b { justify-self: start; max-width: 100%; padding: 0 5px; border-radius: 7px; background: #fffaf0c7; color: #1e140b; }
+.hud .stats .stat small { justify-self: start; max-width: 100%; padding: 0 5px; border-radius: 7px; background: #fffaf0a6; font-weight: 800; }
+.hud .stats .stat .bar { background: #fffaf080 !important; box-shadow: inset 0 0 0 1px #6b4a2a22; }
+.hud .stats #sWater:not(.low) { background: #1f7a8c !important; } .hud .stats #sPower:not(.low) { background: #c69214 !important; } /* short: the red stays */
+.hud .stats .stat.dinar { background: linear-gradient(180deg, #f6dc9a33, #f6dc9a14) !important; border-color: #f2d48ae6 !important; }
+.hud .stats .stat.dinar b { justify-self: center; }
