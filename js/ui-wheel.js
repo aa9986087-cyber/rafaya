@@ -21,7 +21,7 @@ export function makeWheel(box, { vertical, size, badgeOf, hotOf }) {
   // the red tabs live outside the wheel (the wheel clips its icons to its frame), placed against it on every paint
   for (const t of [tabUp, tabDown]) { t.classList.add(vertical ? "wheel-tab-v" : "wheel-tab-h"); document.body.append(t); }
   const isItem = (el) => el !== ring && el !== tabUp && el !== tabDown && el.tagName === "BUTTON" && getComputedStyle(el).display !== "none";
-  let items = [], n = 0, s = size, pos = 0, vel = 0, mid = -1, raf = 0, last = 0, mode = "rest", target = 0;
+  let tabFrame = 0, items = [], n = 0, s = size, pos = 0, vel = 0, mid = -1, raf = 0, last = 0, mode = "rest", target = 0;
   const view = () => (vertical ? box.clientHeight || 3 * s : box.clientWidth || 3 * s);
   const wrap = (v) => ((v % (n * s)) + n * s) % (n * s);
   const centre = () => (n ? ((Math.round(pos / s) % n) + n) % n : -1);
@@ -49,7 +49,7 @@ export function makeWheel(box, { vertical, size, badgeOf, hotOf }) {
     }
     const now = centre();
     if (now !== mid) { items[mid]?.classList.remove("mid"); items[now].classList.add("mid"); if (mid >= 0) WHEEL_BUZZ(3); mid = now; }
-    tabs();
+    if (mode === "rest" || ++tabFrame % 8 === 0) tabs();
   }
   /** The red tabs: a notification on an icon out of sight (above or below, or either side), how many, which way. */
   function tabs() {

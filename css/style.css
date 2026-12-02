@@ -1490,8 +1490,8 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
    the middle one in its colour; a red tab at an end points to a notification out of sight. */
 .wheel-on { touch-action: none; user-select: none; -webkit-user-select: none; }
 .wheel-on > button:not(.wheel-tab) { position: absolute !important; left: 0; top: 0; margin: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; will-change: transform, opacity; transform-origin: center; }
-.wheel-on > button:not(.wheel-tab) svg { filter: drop-shadow(0 0 3px #fffaf0) drop-shadow(0 0 1px #fffaf0); background: transparent !important; transition: background .1s, color .1s; }
-.wheel-on > button:not(.wheel-tab) > span { padding: 1px 6px; border-radius: 8px; background: #fffaf0b3; color: #1e140b !important; text-shadow: 0 0 3px #fffaf0; font-weight: 800; white-space: nowrap; }
+.wheel-on > button:not(.wheel-tab) svg { background: #fffaf0b3 !important; transition: background .1s, color .1s; } /* a light chip (no filters: they cost every frame on a phone) */
+.wheel-on > button:not(.wheel-tab) > span { padding: 1px 6px; border-radius: 8px; background: #fffaf0b3; color: #1e140b !important; font-weight: 800; white-space: nowrap; }
 .wheel-on > button.mid svg { background: var(--c) !important; color: #fff !important; stroke: #fff !important; filter: none; box-shadow: 0 4px 10px -4px var(--c); }
 .wheel-on > button.mid svg .d { fill: rgba(255, 255, 255, .35) !important; }
 .wheel-on > button.mid > span { color: color-mix(in srgb, var(--c) 80%, #000) !important; }
