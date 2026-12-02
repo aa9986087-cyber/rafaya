@@ -1513,7 +1513,7 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 /* «أزرار السحب»: the side buttons and the build bar as wheels, three at a time, the middle one chosen */
 .side.roller-v { grid-auto-rows: var(--sz, 50px); max-height: calc(var(--sz, 50px) * 3 + var(--gap, 6px) * 2) !important; overflow: hidden auto; scroll-snap-type: y mandatory; padding: 0; border-radius: 18px; }
 .side.roller-v > button { scroll-snap-align: center; }
-.roller { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scroll-behavior: auto; }
+.roller { overflow: hidden !important; touch-action: none; scroll-snap-type: none !important; overscroll-behavior: contain; scroll-behavior: auto; user-select: none; -webkit-user-select: none; } /* the wheel turns by its own spin */
 .roller > button { transition: transform .12s ease-out, opacity .12s ease-out; opacity: .6; transform: scale(.88); }
 .roller > button.r-on { opacity: 1; transform: none; box-shadow: 0 0 0 2px #d4a94a, 0 8px 18px -8px rgba(60, 40, 20, .7); }
 .cats.roller-h { width: min(330px, 88vw); margin: 0 auto; gap: 0; scroll-snap-type: x mandatory; padding: 4px 0; }

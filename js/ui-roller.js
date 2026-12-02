@@ -53,20 +53,61 @@ export function makeRoller(box, { vertical, keep = "" } = {}) {
   };
   // still again: from a copy back to its real button, one whole set away (the same picture, so nothing moves)
   const settle = () => { const b = middle(); if (b?._real) to(b._real, false); mark(); };
-  let frame = 0, idle = 0;
-  box.addEventListener("scroll", () => {
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; mark(); });
-    clearTimeout(idle); idle = setTimeout(settle, 180);
-  }, { passive: true });
-  if ("onscrollend" in box) box.addEventListener("scrollend", () => { clearTimeout(idle); settle(); });
-  // a tap: on the middle one it opens (a copy taps its real button); on another it comes to the middle
+  box.addEventListener("scroll", () => mark(), { passive: true });
+  // the wheel's own spin (the owner: «يالفيت يلف لين يوقف من نفسه»): the finger drags it, a flick throws it, and it
+  // turns on, slower and slower, until it stops by itself on a button. While it turns it keeps to the middle set by
+  // whole sets (the same picture), so it never reaches an end.
+  const setLen = () => { const r = realShown(); if (r.length < 2) return 0; return Math.abs(center(r.at(-1)) - center(r[0])) * r.length / (r.length - 1); };
+  const setPos = (v) => {
+    const L = setLen(), first = realShown()[0];
+    if (L && first) { const lo = center(first) - size() / 2 - L / 2, hi = lo + L; if (v < lo) v += L; else if (v > hi) v -= L; }
+    if (vertical) box.scrollTop = v; else box.scrollLeft = v;
+  };
+  let spin = 0, vel = 0, drag = null, moved = false;
+  const stop = () => { cancelAnimationFrame(spin); spin = 0; };
+  const snap = () => { const b = middle(); if (!b) return; to(b, true); setTimeout(settle, 260); };
+  const glide = () => {
+    let last = performance.now();
+    const step = (t) => {
+      const dt = Math.min(48, t - last); last = t;
+      setPos(pos() + vel * dt);
+      vel *= Math.pow(0.955, dt / 16); // friction: a strong flick turns many buttons, then it slows to a stop
+      if (Math.abs(vel) > 0.04) spin = requestAnimationFrame(step); else { spin = 0; snap(); }
+    };
+    stop(); spin = requestAnimationFrame(step);
+  };
+  const at = (e) => (vertical ? e.clientY : e.clientX);
+  box.addEventListener("pointerdown", (e) => {
+    stop(); moved = false;
+    drag = { id: e.pointerId, start: at(e), from: pos(), pts: [[performance.now(), at(e)]] };
+  });
+  box.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = at(e) - drag.start;
+    if (!moved && Math.abs(d) < 6) return;
+    if (!moved) { moved = true; try { box.setPointerCapture(e.pointerId); } catch { /* fine */ } }
+    setPos(drag.from - d);
+    drag.from = pos() + d; // keeps the finger's hold across a whole-set move
+    drag.pts.push([performance.now(), at(e)]); if (drag.pts.length > 6) drag.pts.shift();
+  });
+  const release = (e) => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const pts = drag.pts, now = performance.now(); drag = null;
+    if (!moved) return;
+    const a = pts.find((p) => now - p[0] < 120) || pts[0], b = pts.at(-1);
+    vel = b[0] > a[0] ? -(b[1] - a[1]) / (b[0] - a[0]) : 0;
+    if (Math.abs(vel) > 0.08) glide(); else snap();
+  };
+  box.addEventListener("pointerup", release); box.addEventListener("pointercancel", release); box.addEventListener("lostpointercapture", release);
+  // a tap: on the middle one it opens (a copy taps its real button); on another it comes to the middle; a drag is no tap
   box.addEventListener("click", (e) => {
     const b = e.target.closest("button");
+    if (moved) { e.preventDefault(); e.stopImmediatePropagation(); moved = false; return; }
     if (!b || !box.contains(b)) return;
-    if (b !== middle()) { e.preventDefault(); e.stopImmediatePropagation(); to(b); return; }
+    if (b !== middle()) { e.preventDefault(); e.stopImmediatePropagation(); stop(); to(b); setTimeout(settle, 300); return; }
     if (b._real) { e.preventDefault(); e.stopImmediatePropagation(); b._real.click(); }
   }, true);
-  if (!vertical) box.addEventListener("wheel", (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); box.scrollBy({ left: e.deltaY, behavior: "auto" }); } }, { passive: false });
+  box.addEventListener("wheel", (e) => { e.preventDefault(); vel += (vertical ? e.deltaY : (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX)) * 0.012; if (!spin) glide(); }, { passive: false });
   // «↑↓ اسحب» / «→← اسحب» by the wheel
   const hint = document.createElement("small");
   hint.className = "roller-hint"; hint.textContent = vertical ? "↑↓ اسحب" : "→← اسحب";
