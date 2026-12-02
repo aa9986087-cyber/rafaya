@@ -27,6 +27,7 @@ import { F, FIX, NAME_KEEP, face, floatAt, here, nameLandmarks, renderCards, row
 import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, showNewsCount, whenSheet, wnewsPoll } from "./ui-news.js";
 import { googleResume, deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
+import { makeRoller } from "./ui-roller.js";
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
 import { SOV, joufMult } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
@@ -225,7 +226,7 @@ export function scheduleLayout() {
     const toolHeight = $("toolChip").offsetHeight;
     const bottom = (dockHeight ? dock.offsetTop : visit.offsetHeight ? visit.offsetTop : innerHeight) - (toolHeight ? toolHeight + 12 : 6);
     const available = Math.max(0, bottom - top);
-    const count = [...side.children].filter((b) => getComputedStyle(b).display !== "none").length; // only those showing (the rest wait under «المزيد»)
+    const count = side.classList.contains("roller-v") ? 3 : [...side.children].filter((b) => getComputedStyle(b).display !== "none").length; // the wheel shows three
     // one column, always all of it: on a short screen (a browser with its bars) the buttons and gaps shrink to fit
     const gap = count * 50 + (count - 1) * 6 > available ? 4 : 6;
     const size = Math.min(50, Math.max(30, Math.floor((available - (count - 1) * gap) / count)));
@@ -239,6 +240,8 @@ export function scheduleLayout() {
   });
 }
 addEventListener("resize", () => { resizeCanvas = true; scheduleLayout(); });
+const sideRoller = makeRoller(side, { vertical: true }); // the side buttons turn like a wheel (three at a time)
+document.fonts?.ready.then(() => sideRoller?.refresh());
 view?.addEventListener("resize", scheduleLayout);
 view?.addEventListener("scroll", scheduleLayout);
 if (window.ResizeObserver) {
@@ -601,6 +604,7 @@ const ICONS = {
   bulldoze: `<path ${F} d="M3 13h9v4H3zM5 9h5v4H5z"/><path d="M3 13h9v4H3zM5 9h5v4H5zM12 14l4-3 2 1-1 5h-5M18 12l3 5M4 19.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M9 19.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0"/>`
 };
  // moving, turning and removing: one mode (like the layout editors of the big city games)
+let catsRoller = null;
 function renderCats() {
   $("cats").innerHTML = toolsBar.filter((c) => !c.worldOnly || worldMode).map((c) => `<button type="button" class="cat ${c.id === "bulldoze" ? "danger" : ""} ${(openCat === c.id || tool?.id === c.id) ? "on" : ""}" data-cat="${c.id}"><svg viewBox="0 0 24 24">${ICONS[c.id]}</svg><span>${c.name}</span></button>`).join("");
   $("cats").querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => {
@@ -611,6 +615,7 @@ function renderCats() {
     openCat = openCat === id ? null : id;
     renderCats(); renderCards();
   }));
+  if (!catsRoller) catsRoller = makeRoller($("cats"), { vertical: false, keep: "cat" }); else catsRoller.refresh(); // the build bar turns like a wheel
 }
 
 

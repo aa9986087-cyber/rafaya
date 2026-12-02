@@ -1509,3 +1509,16 @@ details summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
 .sheet:not(.warroom) .prog, .sheet:not(.warroom) .bar { background: rgba(122, 82, 18, .14); }
 .sheet:not(.warroom) input[type=text], .sheet:not(.warroom) textarea, .sheet:not(.warroom) select { border: 1px solid rgba(160, 118, 40, .4); background: #fffdf7; border-radius: 12px; }
 .sheet:not(.warroom) .need { border-color: rgba(142, 28, 20, .3); }
+
+/* «أزرار السحب»: the side buttons and the build bar as wheels, three at a time, the middle one chosen */
+.side.roller-v { grid-auto-rows: var(--sz, 50px); max-height: calc(var(--sz, 50px) * 3 + var(--gap, 6px) * 2) !important; overflow: hidden auto; scroll-snap-type: y mandatory; padding: 0; border-radius: 18px; }
+.side.roller-v > button { scroll-snap-align: center; }
+.roller > button { transition: transform .18s, opacity .18s; }
+.roller > button:not(.r-on) { opacity: .62; transform: scale(.88); }
+.roller > button.r-on { opacity: 1; transform: none; box-shadow: 0 0 0 2px #d4a94a, 0 8px 18px -8px rgba(60, 40, 20, .7); }
+.cats.roller-h { width: min(330px, 88vw); margin: 0 auto; gap: 0; scroll-snap-type: x mandatory; padding: 4px 0; }
+.cats.roller-h .cat { flex: 0 0 calc(100% / 3); flex-direction: column; justify-content: center; gap: 2px; min-height: 58px; padding: 4px 2px; font-size: 11px; line-height: 1.15; text-align: center; scroll-snap-align: center; border-radius: 16px; }
+.cats.roller-h .cat span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cats.roller-h .cat svg { width: 18px; height: 18px; }
+.roller-hint { position: fixed; z-index: 6; font: 800 10px Almarai, sans-serif; color: #5a3c0e; background: rgba(255, 250, 240, .85); padding: 1px 7px; border-radius: 99px; pointer-events: none; white-space: nowrap; }
+body.arranging .roller-hint, body.targeting .roller-hint, body.war-scene .roller-hint { display: none; }
