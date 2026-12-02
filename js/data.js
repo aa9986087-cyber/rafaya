@@ -1,19 +1,23 @@
+import { SOV, sovCost, sovMax } from "./jouf.js";
 // Everything the town can build, research and become. Numbers are per in-game day.
 
-export const MAP_SIZE = 72;
+export const MAP_SIZE = 100; // 72 until 29 Nov 2026: every town moved 14 tiles in, to the middle (sim.js unpack, worker migrateMap)
 /**
  * The town owns the middle (OWN_START … MAP_SIZE − OWN_START, 36 × 36); around it three rings of land
  * are bought in plots, each ring in four sides: the near land (RINGS[0] … OWN_START), the far land,
  * and the edges. A plot further out needs the one inside it on the same side first.
  */
-export const OWN_START = 18;
-export const RINGS = [12, 6, 0];
+export const OWN_START = 32;
+/** The rings of land, from the inside out (each the distance of its outer edge from the map's edge). The last two
+ * (added with the 100 × 100 map, 29 Nov 2026) are for the state stage only. */
+export const RINGS = [26, 20, 14, 7, 0];
+export const STATE_RINGS = 3; // rings from this index on are «نطاق الدولة» and «حدود الدولة»
 // Each side of each ring is split in two halves (a: the west or north half, b: the east or south half),
 // so a plot id is side + ring + half: "na" (near north, west half), "e2b" (far east, south half)…
 const SIDES = [["n", ["الشمال الغربي", "الشمال الشرقي"]], ["e", ["الشرق الشمالي", "الشرق الجنوبي"]], ["s", ["الجنوب الغربي", "الجنوب الشرقي"]], ["w", ["الغرب الشمالي", "الغرب الجنوبي"]]];
-const RING_NAMES = [(n) => `أرض ${n} القريبة`, (n) => `أرض ${n} البعيدة`, (n) => `أطراف ${n}`];
+const RING_NAMES = [(n) => `أرض ${n} القريبة`, (n) => `أرض ${n} البعيدة`, (n) => `أطراف ${n}`, (n) => `نطاق الدولة ${n}`, (n) => `حدود الدولة ${n}`];
 export const PLOTS = RING_NAMES.flatMap((name, k) => SIDES.flatMap(([side, halves]) => ["a", "b"].map((h, j) => ({
-  id: `${side}${k ? k + 1 : ""}${h}`, name: name(halves[j]), ...(k ? { needs: `${side}${k > 1 ? k : ""}${h}` } : {})
+  id: `${side}${k ? k + 1 : ""}${h}`, name: name(halves[j]), ...(k ? { needs: `${side}${k > 1 ? k : ""}${h}` } : {}), ...(k >= STATE_RINGS ? { state: true } : {})
 }))));
 /** Each plot costs more than the last one bought. */
 export const PLOT_PRICES = [3000, 4500, 6000, 7500, 9000, 11000, 13000, 15000, 18000, 21000, 24000, 28000, 32000, 36000, 41000, 46000, 52000, 58000, 65000, 72000, 80000, 90000, 100000, 115000];
@@ -36,8 +40,15 @@ export const ERAS = [
  */
 export const MIL_SLOTS = [0, 4, 6, 9, 12, 15]; // raised by the owner, 28 Nov 2026 (was 3, 5, 7, 9, 11), room for «منظومة الحصن»
 export const milSlotsUsed = (s) => s.tiles.filter((t) => t.b && B[t.b.id]?.slot).length;
-export const milSlotsMax = (s) => MIL_SLOTS[Math.min(s.era || 0, MIL_SLOTS.length - 1)];
+export const milSlotsMax = (s) => MIL_SLOTS[Math.min(s.era || 0, MIL_SLOTS.length - 1)] + (s.state ? sovDefSlots(s) : 0);
+/** وزارة الدفاع of a state: more military buildings (by its level). */
+function sovDefSlots(s) { const t = s.tiles?.find((x) => x.b?.id === "defmin" && !(x.b.build > 0) && !(x.b.wd >= 85)); return t ? SOV.defmin.slots[Math.min(2, t.b.lvl || 0)] : 0; }
 
+/** The welcome gift of every new town (the owner, 29 Nov 2026): once per player, from the game's owner. */
+export const WELCOME = {
+  amount: 10000, title: "حيّاك الله بالجوف! 🌴", sign: "ابراهيم",
+  text: "أهلًا فيك بعالم الجوف. هذي هدية ترحيب ١٠٬٠٠٠ ريال تبدأ فيها مدينتك. ابنِ وكبّر، وإذا احتجت شي ارجع لـ«📖 الدليل»."
+};
 export const CITY_MILESTONE = {
   goal: 80,
   amount: 1000,
@@ -73,7 +84,9 @@ export const CATS = [
   { id: "deco", name: "زينة" },
   { id: "proj", name: "مشاريع كبرى" },
   // only in the world of al-Jouf (see js/war.js): never shown or buildable in a solo town
-  { id: "mil", name: "الدفاع والعسكرية", worldOnly: true }
+  { id: "mil", name: "الدفاع والعسكرية", worldOnly: true },
+  // the sovereign buildings of a state (js/jouf.js): world only, and only once the town is a state
+  { id: "state", name: "الدولة", worldOnly: true, stateOnly: true }
 ];
 
 /*
@@ -189,6 +202,16 @@ export const B = {
   signal: { cat: "road", name: "إشارة مرور", cost: 80, upkeep: 1, era: 1, tech: "asphalt", cap: 170, junction: true, text: "تنظّم التقاطع الزحمة. أرخص من الدوار بس تشيل أقل." },
   parking: { cat: "road", name: "مواقف", cost: 60, upkeep: 0, era: 1, tech: "asphalt", radius: 2, text: "جنب المحلات: الزباين يلقون مكان، فالمحلات القريبة تبيع ١٠٪ أكثر والطرق حولها تخف." }
 };
+// The twelve sovereign buildings of a state (the owner's plan, 29 Nov 2026): one each, riyals here and dinars on the server.
+for (const [id, d] of Object.entries(SOV)) {
+  B[id] = {
+    cat: "state", worldOnly: true, stateOnly: true, sov: true, unique: true, name: d.name, cost: sovCost(id, 0).money, era: GREATER_CITY_STAGE,
+    upkeep: { dinarmine: 120, flagsq: 40, grandmosque: 60 }[id] ?? 300, jobs: { dinarmine: 60, flagsq: 0, grandmosque: 0, palace: 120, intlairport: 400, express: 260 }[id] ?? 150,
+    water: -10, power: id === "flagsq" ? -2 : -24, ...(d.span ? { span: d.span } : {}), ...(d.radius ? { radius: d.radius } : {}), ...(d.happy ? { happy: d.happy[0] } : {}),
+    ...(d.income ? { income: d.income, visitors: true } : {}), ...(id === "grandmosque" ? { service: "mosque" } : {}), ...(id === "court" ? { service: "safety" } : {}),
+    text: d.text
+  };
+}
 
 // A long game: building is dear next to what the town earns. Every price above is multiplied
 // here (roads less, so a player can still lay out streets).
@@ -196,7 +219,7 @@ export const PRICE = { build: 3, road: 2, tech: 3, upkeep: 2, bigIncome: 0.85, s
 // State support for trade: shops and markets cost 30% less (the full price is kept to show the saving).
 export const SUBSIDY = { shop: 0.3 };
 for (const d of Object.values(B)) {
-  d.cost = Math.round(d.cost * (d.cat === "road" || d.cat === "deco" ? PRICE.road : PRICE.build) * (d.cat === "shop" ? PRICE.shop : 1)); // shops cost double again
+  if (!d.sov) d.cost = Math.round(d.cost * (d.cat === "road" || d.cat === "deco" ? PRICE.road : PRICE.build) * (d.cat === "shop" ? PRICE.shop : 1)); // shops cost double again (the sovereign buildings: the owner's prices as they are)
   d.upkeep = Math.round((d.upkeep || 0) * PRICE.upkeep);
   if (d.income && d.era >= 2) d.income = Math.round(d.income * PRICE.bigIncome); // big city earners pay less
   if (SUBSIDY[d.cat]) { d.fullCost = d.cost; d.cost = Math.round(d.cost * (1 - SUBSIDY[d.cat])); }
@@ -259,7 +282,13 @@ export const GREATER_CITY_UPGRADES = {
   avenue: { name: "شارع سريع", from: 0, cost: 185, capacity: 1.6, upkeep: 1.4 }
 };
 export const greaterCityUpgrade = (b) => GREATER_CITY_UPGRADES[b?.id];
+/** A sovereign building's level: what each step multiplies (its price is in js/jouf.js). */
+export const SOV_UP = [
+  { income: 1, jobs: 1, upkeep: 1, radius: 0 }, { income: 1.4, jobs: 1.3, upkeep: 1.4, radius: 2 }, { income: 1.9, jobs: 1.6, upkeep: 1.8, radius: 4 }, { income: 2.4, jobs: 1.9, upkeep: 2.2, radius: 6 }
+];
+export const sovUp = (b) => { const d = SOV[b.id], l = Math.min(sovMax(b.id) - 1, b.lvl || 0); return { ...SOV_UP[l], happy: d.happy ? d.happy[Math.min(2, l)] / d.happy[0] : 1, cost: 0 }; };
 export const bizLevel = (b) => {
+  if (SOV[b?.id]) return sovUp(b);
   const civic = greaterCityUpgrade(b);
   if (civic && b.lvl > civic.from) return { ...BIZ_UP[0], ...civic };
   return (b?.id === "vault" ? { ...BIZ_UP[0], upkeep: VAULT[b.lvl || 0]?.upkeepX || 1 } : MIL[b?.id] ? MIL_UP[b.lvl || 0] : BIZ_UP[(BIZ_LEVELS[b?.id] && b.lvl) || 0]) || BIZ_UP[0];

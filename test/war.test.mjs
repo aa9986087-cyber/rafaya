@@ -37,18 +37,18 @@ const atWar = (W, a, b) => {
 
 test("military buildings: world only, need the command centre, wear war damage separately", () => {
   const solo = newGame(1); solo.era = 2; solo.money = 1e6;
-  assert.match(cantBuild(solo, 20, 20, "milhq"), /عالم الجوف/);
+  assert.match(cantBuild(solo, 34, 34, "milhq"), /عالم الجوف/);
   const s = newGame(2, { site: "world" }); s.world = { plot: 1 }; s.era = 2; s.money = 1e6;
-  assert.match(cantBuild(s, 22, 22, "radar"), /مركز القيادة/);
-  assert.equal(build(s, 20, 20, "milhq"), "");
-  assert.equal(cantBuild(s, 22, 22, "radar"), "");
+  assert.match(cantBuild(s, 36, 36, "radar"), /مركز القيادة/);
+  assert.equal(build(s, 34, 34, "milhq"), "");
+  assert.equal(cantBuild(s, 36, 36, "radar"), "");
   // war damage is its own field, kept in the save, and slows the building down
-  const t = s.tiles[idx(20, 20)];
+  const t = s.tiles[idx(34, 34)];
   t.b.wd = 50;
   const back = unpack(pack(s));
-  assert.equal(back.tiles[idx(20, 20)].b.wd, 50);
-  assert.equal(back.tiles[idx(20, 20)].b.cond, 100);
-  assert.ok(condFactor(back.tiles[idx(20, 20)].b) < 0.7);
+  assert.equal(back.tiles[idx(34, 34)].b.wd, 50);
+  assert.equal(back.tiles[idx(34, 34)].b.cond, 100);
+  assert.ok(condFactor(back.tiles[idx(34, 34)].b) < 0.7);
   assert.equal(warFactor(90), 0);
   // levels of military buildings survive a save
   s.tiles[idx(24, 24)].b = { id: "missilepad", lvl: 2, res: 0, cond: 100 };
@@ -221,6 +221,7 @@ test("caps: one building twice in 6 hours; the bought shield stops strikes, once
   const b = W.addTown(30, "صفان", { era: 3, mil: [[20, 20, "milhq"], [24, 20, "missilepad"], ...Array.from({ length: 8 }, (_, k) => [30 + k, 30, "factory"])] });
   W.war.handle("buy", { req: "m", kind: "missile", n: 6 }, a);
   W.war.handle("buy", { req: "bm", kind: "missile", n: 2 }, b);
+  W.war.handle("settings", { repair: false, refill: false, budget: 0 }, b); // its deputy repairing would protect what it repairs
   atWar(W, a, b);
   const fire = (k, x) => { const r = W.war.handle("launch", { op: `f${k}`, to: 30, x, y: 30, load: { missile: 1 } }, a); if (r.ok) { W.tick(r.op.arriveAt - W.now() + 1); W.war.settle(); W.tick(5 * MIN); } return r; };
   assert.equal(fire(1, 30).ok, true);
@@ -361,7 +362,7 @@ test("near size only: two stages apart, neither starts a war; a war already goin
   // now the big one can strike back
   const a = W.war.acct(big.plot); a.arsenal.drone = 3; W.war.saveAcct(big.plot, a);
   const t = W.towns.get(small.plot).s.tiles.findIndex((x) => x.b?.id === "dronebase");
-  const r = W.war.handle("launch", { op: "r1", to: small.plot, x: t % 72, y: Math.floor(t / 72), load: { drone: 1 } }, big);
+  const r = W.war.handle("launch", { op: "r1", to: small.plot, x: t % 100, y: Math.floor(t / 100), load: { drone: 1 } }, big);
   assert.equal(r.error, undefined, r.error);
 });
 
@@ -432,6 +433,7 @@ test("fair play: three wars at most, launchers slow down once when fired often, 
   const W = makeWorld();
   const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2], [22, 20, "dronebase"]] });
   const others = [30, 31, 32, 33].map((p, i) => W.addTown(p, `مدينة${i}`, { mil: [[20, 20, "milhq"], ...Array.from({ length: 6 }, (_, k) => [30 + k, 30, "factory"])] }));
+  for (const o of others) W.war.handle("settings", { repair: false, refill: false, budget: 0 }, o); // a repair in progress would protect the spot
   for (const [i, o] of others.slice(0, 3).entries()) assert.equal(W.war.handle("rel", { req: `w${i}`, other: o.plot, act: "war" }, a).ok, true);
   assert.match(W.war.handle("rel", { req: "w3", other: 33, act: "war" }, a).error, /الحد/);
   assert.match(W.war.handle("rel", { req: "t3", other: 33, act: "tribute", amount: 1000 }, a).error, /الحد/);
@@ -505,8 +507,11 @@ test("rewards: spoils from economic buildings, medals for the leaders, an offici
   const prize = -st.charges.find((c) => /جائزة النصر/.test(c.why)).amount;
   assert.equal(prize, 40000, "20% of صفان's 200,000");
   assert.equal(W.war.handle("state", { seq: 0 }, b).charges.find((c) => /خسارة الحرب/.test(c.why)).amount, prize);
-  assert.ok(st.medals[10].some((m) => m.name === "القائد الذكي"));
-  assert.ok(st.medals[10].some((m) => m.name === "بطل الجوف"));
+  // the medals go to the champions when the cycle of three days ends (the state update, 29 Nov 2026)
+  W.tick(72 * HOUR); W.war.settle();
+  const med = W.war.handle("state", {}, a).medals;
+  assert.ok(med[10].some((m) => m.name === "القائد الذكي"));
+  assert.ok(med[10].some((m) => m.name === "بطل الجوف"));
   // judged once only
   W.war.handle("state", {}, a);
   assert.equal(W.war.handle("state", {}, a).notes.filter((n) => n.kind === "victory").length, 1);
@@ -583,7 +588,7 @@ test("destructive weapons: everything in reach falls to rubble (never a mosque),
   const fire = (k) => { const r0 = W.war.acct(a.plot); r0.reload = {}; W.war.saveAcct(a.plot, r0); W.tick(MIN); return W.war.handle("launch", { op: `hvx${k}`, to: 2, x: 45 + (k % 3), y: 45, load: { quake: 1 } }, a); };
   W.tick(60 * MIN); W.war.settle();
   for (let k = 0; k < 4; k++) assert.equal(fire(k).ok, true, `strike ${k}`);
-  assert.match(fire(9).error, /المدينة انضربت/, "four a day on one town");
+  assert.match(fire(9).error, /تحمّلت/, "four a day on one town");
   W.addTown(3, "ثالثة", { era: 4, mil: [[20, 20, "milhq"], [21, 20, "house", 2], [22, 20, "house", 2]] });
   W.war.handle("rel", { req: "w3", other: 3, act: "war" }, a); W.tick(WAR.T.warning + MIN); W.war.settle();
   const fire3 = (k) => { const r0 = W.war.acct(a.plot); r0.reload = {}; W.war.saveAcct(a.plot, r0); W.tick(MIN); return W.war.handle("launch", { op: `hvy${k}`, to: 3, x: 20 + k, y: 20, load: { quake: 1 } }, a); };
@@ -788,17 +793,48 @@ test("an old war that ran out just before the day-long rule is a war again until
   assert.equal(W.war.reopenOldWars(), 0, "once");
 });
 
-test("a building being repaired takes half the damage, never falls to rubble, and its repair goes on", () => {
-  const W = makeWorld({ rolls: Array(40).fill(0.99) });
-  const a = W.addTown(10, "الرافعية", { mil: BASE }), b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [30, 30, "generator"]] });
+test("a building under repair is protected: no strike chosen on it, and a blast nearby leaves it alone", () => {
+  const W = makeWorld({ rolls: Array(60).fill(0.99) });
+  const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2], [25, 20, "missilepad", 2]] });
+  const b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [40, 40, "factory"], [41, 40, "factory"]] });
+  W.war.handle("buy", { req: "m", kind: "missile2", n: 6 }, a);
   W.war.handle("settings", { repair: false, refill: false, budget: 0 }, b);
   atWar(W, a, b);
-  const fire = (op) => { const ac = W.war.acct(a.plot); ac.arsenal.missile = 5; ac.reload = {}; W.war.saveAcct(a.plot, ac); const r = W.war.handle("launch", { op, to: 30, x: 30, y: 30, load: { missile: 1 } }, a); assert.equal(r.error, undefined, r.error); W.tick(r.op.arriveAt - W.now() + 1); W.war.settle(); return W.war.handle("state", {}, b).damage.find((d) => d.x === 30 && d.y === 30); };
-  const first = fire("p1").wd;
-  assert.equal(W.war.handle("repair", { req: "rp", x: 30, y: 30 }, b).ok, true);
-  const before = W.war.handle("state", {}, b).damage.find((d) => d.x === 30 && d.y === 30).wd;
-  const d2 = fire("p2");
-  const added = d2.wd - (before - (before - d2.wd > 0 ? 0 : 0));
-  assert.ok(d2.rep, "the repair goes on");
-  assert.ok(added <= Math.ceil(first / 2) + 2, `half the damage (${first} first, now +${added})`);
+  const fire = (k, x, y) => { const ac = W.war.acct(10); ac.reload = {}; W.war.saveAcct(10, ac); const r = W.war.handle("launch", { op: `rp${k}`, to: 30, x, y, load: { missile2: 1 } }, a); if (r.ok) { W.tick(r.op.arriveAt - W.now() + 1); W.war.settle(); } return r; };
+  assert.equal(fire(1, 40, 40).ok, true);
+  assert.equal(W.war.handle("repair", { req: "fix", x: 40, y: 40 }, b).ok, true);
+  assert.match(fire(2, 40, 40).error, /يتصلح الحين/);
+  const before = W.war.handle("state", {}, b).damage.find((d) => d.x === 40 && d.y === 40).wd;
+  assert.equal(fire(3, 41, 40).ok, true); // next door: the blast reaches 40:40, which is under repair
+  const after = W.war.handle("state", {}, b).damage.find((d) => d.x === 40 && d.y === 40);
+  assert.ok(after.rep && after.wd <= before, `left alone: ${before} → ${after.wd}`);
+});
+
+test("the 100 × 100 map: an old 72 × 72 town is laid out 14 tiles in, and its war moves with it", () => {
+  // the save: a building at (20, 20) on the old map stands at (34, 34) on the new one, nothing lost
+  const s = newGame(5, { site: "world" }); s.world = { plot: 3 };
+  const N = Math.round(Math.sqrt(s.tiles.length));
+  assert.equal(N, 100);
+  const o = JSON.parse(pack(s)), old = [];
+  for (let y = 0; y < 72; y++) for (let x = 0; x < 72; x++) old.push(o.tiles[(y + 14) * N + x + 14]);
+  old[20 * 72 + 20] = ":milhq:1:0:0:100";
+  const back = unpack(JSON.stringify({ ...o, tiles: old }));
+  assert.equal(back.tiles.length, 10000);
+  assert.equal(back.tiles[idx(34, 34)].b?.id, "milhq");
+  assert.equal(back.tiles[idx(34, 34)].b.lvl, 1);
+  // the server: damage, hits, the strikes on it and its launchers' reloads move 14 too
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: [[34, 34, "milhq", 2], [38, 34, "missilepad", 2]] }), b = W.addTown(30, "صفان", { mil: [[34, 34, "milhq"], [40, 40, "factory"]] });
+  W.war.handle("buy", { req: "m", kind: "missile", n: 2 }, a);
+  W.war.handle("settings", { repair: false, refill: false, budget: 0 }, b);
+  atWar(W, a, b);
+  const r = W.war.handle("launch", { op: "mv1", to: 30, x: 40, y: 40, load: { missile: 1 } }, a);
+  W.tick(r.op.arriveAt - W.now() + 1); W.war.settle();
+  assert.ok(W.db.get("dmg", "30:40:40"));
+  W.war.shiftTown(30, 14); W.war.shiftTown(10, 14);
+  assert.equal(W.db.get("dmg", "30:40:40"), null);
+  assert.equal(W.db.get("dmg", "30:54:54").x, 54);
+  const op = W.db.get("op", "mv1");
+  assert.equal(op.x, 54); assert.ok(op.result.area.every((h) => h.x >= 50));
+  assert.ok(Object.keys(W.war.acct(10).reload).every((k) => k === "p52:48"), JSON.stringify(W.war.acct(10).reload));
 });

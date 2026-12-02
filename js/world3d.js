@@ -6,7 +6,8 @@ import { buildingMaterials } from "./building-surfaces.js";
 import { tileLane, lanePosition, ISLAND_RADIUS } from "./traffic-path.js";
 import { worldWater, rainField, wetSurface } from "./world-weather.js";
 import { makeNightLighting, bakeNightLighting, addNightLighting, makeHeadlightMaterial } from "./world-lighting.js";
-import { model, modelFar, modelKey, baseKey, makerSeeded, VARIANTS, SETS, FAIR_WHEEL, STREET_LAMP_HEAD, POLE_INSULATORS, POLE_WIRE_HEIGHT } from "./models.js";
+import { flagSvg } from "./jouf.js";
+import { FLAG_POLES, setSovFlag, model, modelFar, modelKey, baseKey, makerSeeded, VARIANTS, SETS, FAIR_WHEEL, STREET_LAMP_HEAD, POLE_INSULATORS, POLE_WIRE_HEIGHT } from "./models.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
@@ -86,6 +87,8 @@ function addDetail(mat, tex, { grain = 0.14, stain = 0.12, streak = 0.1, scale =
 const HALF = N / 2;
 const CAR_LIMIT = { low: 8, medium: 18, high: 32 };
 const TRUCK_LIMIT = 24;
+/** How far the camera may go out: enough to see the whole 100 × 100 land of a town (was 0.45 on the 72 × 72 map). */
+export const ZOOM_MIN = 0.2;
 export const tileCenter = (x, y) => new THREE.Vector3(x - HALF + 0.5, 0, y - HALF + 0.5);
 /** War damage shows in the building's shape: from 25% it sinks (part of it fell in), down to half its height when out of action. */
 export const warSquash = (wd) => (!wd || wd < 25 ? 1 : Math.max(0.5, 1 - (wd - 20) * 0.0063));
@@ -854,6 +857,7 @@ export class World {
     this.smokers = [];
     this.fountains = [...(this.roadFountains || [])];
     this.siteMotion = { pivot_b: [], themepark_b: [] };
+    this.flagSpots = []; // the state's flags (a real cloth that waves, over the palace and the flag square)
     const seen = new Map(), where = new Map(), lights = [];
     this.anims ||= new Map();
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -874,6 +878,7 @@ export class World {
       if (t.b.wd >= 25) { const [tx, tz] = warTilt(t.b.wd, x, y); q.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(tx, 0, tz))); sc.set(1, warSquash(t.b.wd), 1); }
       if (t.b.span) { p.x += (t.b.span - 1) / 2; p.z += (t.b.span - 1) / 2; sc.multiplyScalar(t.b.span); } // a big decoration: across its 2×2, at twice the size
       m4.compose(p, q, sc);
+      if (!(t.b.build > 0) && FLAG_POLES[t.b.id]) for (const [fx, fy, fz, fw] of FLAG_POLES[t.b.id](t.b.lvl || 0)) this.flagSpots.push({ m: m4.clone(), at: new THREE.Vector3(fx, fy, fz), w: fw * (t.b.span || 1), wd: t.b.wd || 0 });
       sc.set(1, 1, 1);
       // Building sites, and a colour variant per house so streets do not look copied.
       let key = t.b.build > 0 ? "construction" : baseKey(modelKey(t.b.id, t.b.lvl));
@@ -952,11 +957,47 @@ export class World {
     this.fx?.syncTown(s); // war: moving parts of military buildings, damage smoke and fire
   }
 
+  /** The state's flags: one cloth each at its pole's top, in the state's colours and emblem, waving in the wind. */
+  placeFlags(flag) {
+    if (this.flagGroup) { this.scene.remove(this.flagGroup); this.flagGroup.traverse((o) => { o.geometry?.dispose(); }); }
+    this.flagGroup = new THREE.Group();
+    this.scene.add(this.flagGroup);
+    if (!this.flagSpots?.length) return;
+    const key = JSON.stringify(flag || {});
+    if (this.flagTexKey !== key) {
+      this.flagTexKey = key;
+      const cv = document.createElement("canvas"); cv.width = 240; cv.height = 160;
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const img = new Image();
+      img.onload = () => { cv.getContext("2d").drawImage(img, 0, 0, 240, 160); tex.needsUpdate = true; };
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(flagSvg(flag || {}, 240).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
+      this.flagTime ||= { value: 0 };
+      const mat = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.75 });
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.flagTime = this.flagTime;
+        sh.vertexShader = "uniform float flagTime;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+          float fk = uv.x; transformed.z += sin(uv.x * 7.0 - flagTime * 5.0) * 0.09 * fk; transformed.y += sin(uv.x * 5.0 - flagTime * 4.0) * 0.03 * fk;`);
+      };
+      this.flagMat?.dispose(); this.flagMat = mat;
+    }
+    for (const f of this.flagSpots) {
+      const h = f.w * 2 / 3, g = new THREE.PlaneGeometry(f.w, h, 12, 4);
+      g.translate(f.w / 2, -h / 2, 0);
+      const m = new THREE.Mesh(g, this.flagMat);
+      const at = f.at.clone().applyMatrix4(f.m), q = new THREE.Quaternion(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
+      f.m.decompose(pos, q, scl);
+      m.position.copy(at); m.quaternion.copy(q);
+      if (f.wd >= 85) m.rotation.z -= 0.9; // a pole hit hard: the flag hangs
+      m.castShadow = true;
+      this.flagGroup.add(m);
+    }
+  }
   sync(s, what = { tiles: true, roads: true, buildings: true }) {
     this.shadowDirty = true;
     // While a flood sweeps the wadi the old buildings must stay on screen to be carried away;
     // the town is redrawn once the water has passed.
     if (this.floodAnim) { this.pendingSync = { s, what: { tiles: true, roads: true, buildings: true } }; return; }
+    setSovFlag(s.state ? s.war?.jouf?.flag : null); // the state's flag over its palace and flag square
     const season = seasonOf(s.day).i;
     if (this.season !== undefined && this.season !== season) what = { ...what, tiles: true, buildings: true };
     this.season = season;
@@ -970,6 +1011,7 @@ export class World {
     if (what.buildings || what.roads) {
       const { wires } = powerNet(s), poles = polePoses(s, wires);
       this.syncBuildings(s, poles); this.syncScenery(s); this.syncWires(wires, poles);
+      this.placeFlags(s.state ? s.war?.jouf?.flag : null);
     }
     this.roads = [];
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (roadAt(s.tiles[idx(x, y)])) this.roads.push([x, y]);
@@ -1274,7 +1316,9 @@ export class World {
   /** What the season's events look like: lanterns for Ramadan and Eid, rain, a camel fair. */
   syncFestive(s) {
     const has = (id) => s.events.some((e) => e.id === id);
-    this.festive = has("ramadan") || has("eid") || has("adha");
+    // a new state's celebration (the owner's plan): lanterns over its streets and a lit town for three days after it is declared
+    const stateParty = !!s.state && Date.now() - (s.war?.jouf?.stateAt || 0) < 3 * 24 * 3600000;
+    this.festive = has("ramadan") || has("eid") || has("adha") || stateParty;
     this.eid = has("eid") || has("adha");
     this.dusty = has("dust");
     this.raining = has("rain");
@@ -1918,6 +1962,8 @@ export class World {
     this.camera.left = -span * this.aspect / 2; this.camera.right = span * this.aspect / 2;
     this.camera.top = span / 2; this.camera.bottom = -span / 2;
     this.camera.updateProjectionMatrix();
+    // zoomed far out (the 100 × 100 land): the haze moves back with the view, so the far side stays clear
+    if (this.scene.fog) { const extra = Math.max(0, span - 20); this.scene.fog.near = 40 + extra; this.scene.fog.far = 90 + extra * 1.6; }
     const dist = 40;
     const lift = v.y || 0, sh = this.shakeOff || { x: 0, z: 0 }; // lift: looking up at something in the air (war scenes); shake: an explosion nearby
     this.camera.position.set(v.x + sh.x + Math.sin(v.yaw) * Math.cos(v.pitch) * dist, lift + Math.sin(v.pitch) * dist, v.z + sh.z + Math.cos(v.yaw) * Math.cos(v.pitch) * dist);
@@ -1925,7 +1971,7 @@ export class World {
   }
 
   pan(dxPx, dyPx) {
-    const span = 9 / this.view.zoom, perPx = span / this.h;
+    const span = 9 / this.view.zoom, perPx = span / this.h * (1 + Math.max(0, 0.45 - this.view.zoom) * 2.2); // far out: a finger moves the town faster
     const right = new THREE.Vector3(Math.cos(this.view.yaw), 0, -Math.sin(this.view.yaw));
     const fwd = new THREE.Vector3(-Math.sin(this.view.yaw), 0, -Math.cos(this.view.yaw));
     const k = perPx / Math.sin(this.view.pitch);
@@ -1950,7 +1996,35 @@ export class World {
     const p = hit.clone().project(this.camera), px = (p.x + 1) / 2 * this.w, py = (1 - p.y) / 2 * this.h;
     this.pan(sx - px, sy - py);
   }
-  zoomBy(f) { this.view.zoom = Math.max(0.45, Math.min(3.2, this.view.zoom * f)); this.updateCamera(); }
+  // ---------- the map keeps moving after the fingers let go, and slows down to a stop ----------
+  /** Called while turning: the speed of the turn (radians a second, smoothed) and the spot it turns around. */
+  trackTurn(da, sx, sy) {
+    const now = performance.now(), dt = Math.max(0.008, (now - (this.turnT || now - 16)) / 1000);
+    this.turnT = now; this.turnV = (this.turnV || 0) * 0.6 + (da / dt) * 0.4; this.turnAtXY = [sx, sy];
+  }
+  trackPan(dx, dy) {
+    const now = performance.now(), dt = Math.max(0.008, (now - (this.panT || now - 16)) / 1000);
+    this.panT = now; this.panV = [(this.panV?.[0] || 0) * 0.6 + (dx / dt) * 0.4, (this.panV?.[1] || 0) * 0.6 + (dy / dt) * 0.4];
+  }
+  releaseTurn() {
+    const fresh = performance.now() - (this.turnT || 0) < 80; // still moving when the fingers left (not held still first)
+    if (fresh && Math.abs(this.turnV || 0) > 0.3) this.glide = { turn: Math.max(-6, Math.min(6, this.turnV)), at: this.turnAtXY };
+    this.turnV = 0;
+  }
+  releasePan() {
+    const fresh = performance.now() - (this.panT || 0) < 80, [vx, vy] = this.panV || [0, 0], sp = Math.hypot(vx, vy);
+    if (fresh && sp > 120) { const k = Math.min(1, 3000 / sp); this.glide = { pan: [vx * k, vy * k] }; }
+    this.panV = null;
+  }
+  stopGlide() { this.glide = null; this.turnV = 0; this.panV = null; }
+  stepGlide(dt) {
+    const g = this.glide;
+    if (!g) return;
+    const keep = Math.exp(-dt * 3.2); // about a second to come to rest
+    if (g.turn != null) { this.turnAt(g.at[0], g.at[1], g.turn * dt); g.turn *= keep; if (Math.abs(g.turn) < 0.04) this.glide = null; }
+    else if (g.pan) { this.pan(g.pan[0] * dt, g.pan[1] * dt); g.pan[0] *= keep; g.pan[1] *= keep; if (Math.hypot(g.pan[0], g.pan[1]) < 12) this.glide = null; }
+  }
+  zoomBy(f) { this.view.zoom = Math.max(ZOOM_MIN, Math.min(3.2, this.view.zoom * f)); this.updateCamera(); }
   turn(dir) { this.view.yawTarget += dir * Math.PI / 2; }
   focus(x, y) { const p = tileCenter(x, y); this.view.x = p.x; this.view.z = p.z; this.updateCamera(); }
 
@@ -1972,7 +2046,7 @@ export class World {
 
   // ---------- pointers, previews and overlays ----------
 
-  setHover(tile, ok) {
+  setHover(tile, ok, span = 1) {
     if (!this.hoverMesh) {
       const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
       this.hoverMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.35, depthWrite: false }));
@@ -1982,10 +2056,11 @@ export class World {
     this.hoverMesh.visible = !!tile;
     if (!tile) return;
     this.hoverMesh.position.copy(tileCenter(tile.x, tile.y)).setY(0.04); // above the wadi's water when it rains
+    this.hoverMesh.position.x += (span - 1) / 2; this.hoverMesh.position.z += (span - 1) / 2; this.hoverMesh.scale.set(span, 1, span); // a big building's whole footprint
     this.hoverMesh.material.color.set(ok === false ? "#ff5a4a" : "#ffffff");
   }
 
-  setGhost(tile, key, ok, ground, angle = 0) {
+  setGhost(tile, key, ok, ground, angle = 0, span = 1) {
     this.ghost.clear();
     if (!tile || !key) return;
     const geo = model(key, ground);
@@ -1995,6 +2070,7 @@ export class World {
       if (!geo[set] || set === "lights" || set === "glow") continue;
       const mesh = new THREE.Mesh(geo[set], ok ? this.mats.ghost : this.mats.ghostBad);
       mesh.position.copy(tileCenter(tile.x, tile.y));
+      if (span > 1) { mesh.position.x += (span - 1) / 2; mesh.position.z += (span - 1) / 2; mesh.scale.setScalar(span); } // as it will stand: across its span, at its size
       mesh.rotation.y = angle;
       this.ghost.add(mesh);
     }
@@ -2181,13 +2257,16 @@ export class World {
   frame(dt, todT) {
     this.clock += dt;
     this.breeze.value = this.clock;
+    if (this.flagTime) this.flagTime.value = this.clock; // the state's flags wave (near or far: they are few)
     const weather = this.waterWeather, rain = this.previewStorm ?? Number(!!this.raining);
     weather.time.value = this.clock;
     weather.rain.value += (rain - weather.rain.value) * (1 - Math.exp(-dt * 1.9));
     const wet = this.previewWet ?? rain;
     weather.wet.value += (wet - weather.wet.value) * (1 - Math.exp(-dt * (wet > weather.wet.value ? 0.29 : 0.043)));
-    this.breezeStrength.value = this.quality === "low" ? 0 : 0.026 + weather.rain.value * 0.036;
-    const v = this.view;
+    this.stepGlide(Math.min(0.05, dt));
+    const v = this.view, far = v.zoom < 0.75; // zoomed out: the palms' sway and the little people's steps can't be seen, so they rest (phone heat), the picture stays the same
+    { const to = this.quality === "low" || far ? 0 : 0.026 + weather.rain.value * 0.036; // fades, never snaps (a sudden stop looked like a flicker)
+      this.breezeStrength.value += (to - this.breezeStrength.value) * Math.min(1, dt * 2.5); }
     if (Math.abs(v.yaw - v.yawTarget) > 1e-3) { v.yaw += (v.yawTarget - v.yaw) * Math.min(1, dt * 8); this.updateCamera(); }
     if (this.groups && this.clock - (this.cullAt || 0) > 0.12) { this.cullAt = this.clock; this.cull(); } // what the camera sees, a few times a second
     this.setTimeOfDay(this.dayCycle || this.previewTod != null ? todT : 0.42);
@@ -2201,21 +2280,25 @@ export class World {
     }
     this.stepFollow(dt);
     this.stepSmoke(dt);
-    this.stepLife(dt);
+    this.stepLife(dt); // every frame, near or far: stepping them less often made the town look like it stuttered (29 Nov 2026)
     this.stepEffects(dt);
     this.stepWeather(dt);
     this.stepFlood(dt);
     this.fx?.step(dt);
     this.stepLightning(dt);
-    this.sun.target.position.set(v.x, 0, v.z);
+    // the shadows' box: its size in steps and its centre on whole shadow texels, so the shadows do not swim or blink
+    // as the camera moves or zooms out (on the 100 × 100 map the box is big and every redraw showed)
+    const rRaw = Math.max(13, 9 / v.zoom * Math.max(1.6, this.aspect * 0.85)), r = Math.ceil(rRaw / 4) * 4;
+    const texel = (2 * r) / (this.sun.shadow.mapSize.x || 2048);
+    this.sun.target.position.set(Math.round(v.x / texel) * texel, 0, Math.round(v.z / texel) * texel);
     this.sun.position.add(this.sun.target.position);
     if (this.renderer.shadowMap.enabled && (this.shadowDirty || this.clock >= (this.nextShadow || 0))) {
-      const r = Math.max(13, 9 / v.zoom * Math.max(1.6, this.aspect * 0.85));
       const camera = this.sun.shadow.camera;
       if (camera.right !== r) { Object.assign(camera, { left: -r, right: r, top: r, bottom: -r }); camera.updateProjectionMatrix(); }
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowDirty = false;
-      this.nextShadow = this.clock + (this.quality === "high" ? 0.12 : 0.22);
+      const still = this.cullKey === this.shadowKey; this.shadowKey = this.cullKey; // a camera at rest redraws its shadows less often
+      this.nextShadow = this.clock + (this.quality === "high" ? 0.12 : 0.22) * (still ? 2.5 : 1);
     }
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
   }

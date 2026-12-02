@@ -1,3 +1,4 @@
+import { SOV } from "./jouf.js";
 // «صراع الجوف»: the rules of war in the world of al-Jouf. Pure functions and numbers only, so the
 // same rules run on the server (src/worker.js through js/warserver.js, which decides every result)
 // and in the game (to show prices, reasons and what an attack could do before asking the server).
@@ -133,12 +134,12 @@ export const TARGETS = {
   mall: "ينقص دخل المجمع"
 };
 /** Mosques are never struck, and a blast near them leaves them whole (the owner's rule). */
-export const MOSQUES = new Set(["mosque", "bigmosque"]);
+export const MOSQUES = new Set(["mosque", "bigmosque", "grandmosque"]); // الجامع الكبير للدولة too (js/jouf.js)
 /** Everything may be struck except the mosques: a strike falls on a spot, and what stands around it is hit too. */
 export const canTarget = (id) => !!B[id] && !MOSQUES.has(id);
 const KIND_TEXT = {
   home: "تتضرر البيوت، ويطلع منها سكانها لين تتصلّح", shop: "ينقص الدخل والوظائف", serv: "تتعطل الخدمة عن الحي", part: "تتضرر الزينة",
-  road: "ينقطع الطريق أو يبطأ", farm: "ينقص الإنتاج", util: "ينقص الماء أو الكهرباء", proj: "يتعطل المشروع لين يتصلّح", deco: "تتضرر الزينة"
+  state: "يتوقف المبنى السيادي لين يتصلّح", road: "ينقطع الطريق أو يبطأ", farm: "ينقص الإنتاج", util: "ينقص الماء أو الكهرباء", proj: "يتعطل المشروع لين يتصلّح", deco: "تتضرر الزينة"
 };
 export const targetText = (id) => TARGETS[id] || KIND_TEXT[B[id]?.cat] || "يتضرر المبنى";
 /**
@@ -176,7 +177,7 @@ export function snapBuildings(snap) {
     const [, id, lvl, res, build] = String(str).split(":");
     if (id && B[id]) list.push({ x: i % n, y: Math.floor(i / n), id, lvl: Number(lvl) || 0, res: Number(res) || 0, build: Number(build) || 0 });
   });
-  return { list, era: o.era || 0, money: Number(o.money) || 0, seq: Number(o.war?.seq) || 0, name: o.name };
+  return { list, era: o.era || 0, money: Number(o.money) || 0, seq: Number(o.war?.seq) || 0, name: o.name, n };
 }
 
 /**
@@ -187,6 +188,7 @@ export function milProfile(snapOrList, dmg = new Map()) {
   const town = Array.isArray(snapOrList) ? { list: snapOrList, era: 0 } : snapBuildings(snapOrList);
   const p = { era: town.era, hq: null, bases: [], pads: [], radars: [], airdefs: [], forts: [], armory: null, barracks: null };
   for (const b of town.list) {
+    if (b.id === "defmin" && !(b.build > 0)) { const wd = dmg.get(`${b.x}:${b.y}`) || 0; if (wd < 85) p.defmin = (b.lvl || 0) + 1; continue; } // وزارة الدفاع of a state (js/jouf.js)
     if (!MIL[b.id] || b.build > 0) continue;
     const it = { x: b.x, y: b.y, lvl: b.lvl, wd: dmg.get(`${b.x}:${b.y}`) || 0 };
     if (b.id === "milhq") p.hq = it;
@@ -208,11 +210,12 @@ export const OPEN_STOCK = 150;
 export function capacity(p) {
   const store = milWorks(p.armory) ? milStat("armory").store * warFactor(p.armory.wd) + (1 - warFactor(p.armory.wd)) : 1;
   const sum = (list, k, id) => list.filter(milWorks).reduce((n, it) => n + Math.round(milStat(id, it.lvl)[k] * (it.wd >= 30 ? 0.5 : 1)), 0);
+  const top = OPEN_STOCK + (p.defmin ? SOV.defmin.arms[p.defmin - 1] : 0); // وزارة الدفاع: more than 150
   return {
-    drones: p.bases.some(milWorks) ? OPEN_STOCK : 0,
-    missiles: p.pads.some(milWorks) ? OPEN_STOCK : 0,
+    drones: p.bases.some(milWorks) ? top : 0,
+    missiles: p.pads.some(milWorks) ? top : 0,
     open: true,
-    intc: Math.min(OPEN_STOCK, Math.floor((sum(p.airdefs, "intc", "airdef") + sum(p.forts || [], "intc", "fortdef")) * store))
+    intc: Math.min(top, Math.floor((sum(p.airdefs, "intc", "airdef") + sum(p.forts || [], "intc", "fortdef")) * store))
   };
 }
 

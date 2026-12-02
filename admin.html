@@ -74,7 +74,7 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["players", "👥 اللاعبين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["players", "👥 اللاعبين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
 function frame(inner) {
   $("app").innerHTML = `<header><h1>🛠️ لوحة تحكم الجوف</h1><button id="out">خروج</button></header>
     <nav>${TABS.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav><main>${inner}</main>`;
@@ -84,7 +84,7 @@ function frame(inner) {
 async function show() {
   if (!token) return login();
   frame(`<p class="muted">نحمّل…</p>`);
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, players, names, gifts, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, players, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
@@ -141,13 +141,15 @@ async function players(q = lastQ) {
   lastQ = q;
   const { list } = await api("players?q=" + encodeURIComponent(q));
   frame(`<input id="q" placeholder="دوّر باسم اللاعب أو المدينة" value="${esc(q)}">
-    ${list.map((p) => `<div class="card"><div class="row"><span><b>${esc(p.town || "بدون مدينة")}</b> <small>${esc(p.name)}</small></span>${p.banned ? `<span class="tag">${p.purged ? "محظور ومحتواه محذوف" : "محظور"}</span>` : ""}</div>
+    ${list.map((p) => `<div class="card"><div class="row"><span><b>${esc(p.town || "بدون مدينة")}</b> <small>${esc(p.name)}</small>${p.hidden ? ' <span class="tag">👻 مخفية</span>' : ""}</span>${p.banned ? `<span class="tag">${p.purged ? "محظور ومحتواه محذوف" : "محظور"}</span>` : ""}</div>
       <small>${p.town ? `${n(p.pop)} ساكن · ${ERAS[p.era] || ""} · ${n(p.money)} ريال · آخر دخول ${ago(p.updated)}` : "ما أسس مدينة"}${p.banned && p.ban_reason ? ` · السبب: ${esc(p.ban_reason)}` : ""}</small>
       ${p.town ? `<div><small>🔔 ${(p.phones || []).length ? p.phones.map((x) => `<span dir="ltr">${esc(x.host)}</span> · ${x.status == null ? "ما انرسل له شي للحين" : x.status >= 200 && x.status < 300 ? `✅ آخر تنبيه انقبل (${x.status}) ${ago(x.at)}` : `❌ آخر تنبيه انرفض (${x.status || "ما وصل للمزوّد"}) ${ago(x.at)}`} · اشترك ${ago(x.created)}`).join("<br>🔔 ") : "التنبيهات مو مشغّلة"}</small></div>` : ""}
       <div class="acts">${p.banned ? `<button class="btn go" data-unban="${esc(p.name)}">فك الحظر</button>` : `<button class="btn bad" data-ban="${esc(p.name)}">⛔ احظر</button>`}
       ${p.purged ? "" : `${purgeButton(p.name)}<button class="btn" data-fix="${esc(p.name)}">✏️ اطلب تغيير الاسم</button>`}
       ${p.plot != null ? `<button class="btn" data-stmt="${p.plot}">🧾 كشف الحساب</button>` : ""}
-      ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
+      ${p.plot != null ? `<button class="btn" data-arms="${p.plot}">🚀 الأسلحة</button>` : ""}
+      ${p.plot != null ? `<button class="btn ${p.hidden ? "go" : ""}" data-hide="${p.plot}" data-on="${p.hidden ? "" : "1"}" data-town="${esc(p.town)}">${p.hidden ? "👁️ أظهره" : "👻 أخفِ"}</button>` : ""}
+      ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
   $("q").onchange = () => players($("q").value);
   bindActs();
 }
@@ -211,6 +213,26 @@ async function reviewAccess() {
   if (tab !== "review" || token !== session) return;
   if (result.error) throw new Error(result.error);
   renderReviewAccess(result);
+  helperCard();
+}
+/** «🔑 رمز للمساعد»: a read-only key for Claude (the owner pastes it in the session's settings), made or cancelled here. */
+async function helperCard() {
+  const h = await api("helper");
+  const box = document.createElement("div"); box.className = "card"; box.id = "helperCard";
+  box.innerHTML = `<h3>🔑 رمز للمساعد</h3>
+    <p>رمز خاص للمساعد (Claude): <b>يقرأ بس</b> الإحصائيات واللاعبين والهدايا والشات والبلاغات والدول. ما يقدر يعدل ولا يحظر ولا يعطي شي.</p>
+    <p class="muted">${h.exists ? `فيه رمز شغّال (انسوى ${ago(h.at)}).` : "ما فيه رمز للحين."}</p>
+    <div id="helperKey"></div>
+    <div class="acts"><button class="btn go" id="helperMake" type="button">${h.exists ? "سوِّ رمز جديد (يلغي القديم)" : "سوِّ رمز للمساعد"}</button>${h.exists ? `<button class="btn bad" id="helperRevoke" type="button">ألغِ الرمز</button>` : ""}</div>`;
+  document.querySelector("main")?.append(box);
+  $("helperMake").onclick = async () => {
+    const r = await api("helper", { action: "make" });
+    if (!r.key) { toast(r.error || "ما زبط"); return; }
+    $("helperKey").innerHTML = `<p><b>انسخ هالرمز الحين</b> (ما يطلع مرة ثانية) وحطه بخانة Value بإعدادات الجلسة:</p>
+      <input id="helperVal" readonly value="${esc(r.key)}" style="direction:ltr;width:100%;font-family:monospace"><button class="btn go" id="helperCopy" type="button">📋 انسخ</button>`;
+    $("helperCopy").onclick = async () => { try { await navigator.clipboard.writeText(r.key); toast("انسخ ✓"); } catch { $("helperVal").select(); document.execCommand("copy"); toast("انسخ ✓"); } };
+  };
+  $("helperRevoke") && ($("helperRevoke").onclick = async () => { const r = await api("helper", { action: "revoke" }); toast(r.error || "انلغى الرمز ✓"); show(); });
 }
 function renderReviewAccess({ configured, enabled }) {
   frame(`<h2>وصول للمراجعة</h2>
@@ -226,7 +248,7 @@ function renderReviewAccess({ configured, enabled }) {
     try {
       const result = await api("review-access", { action: enabled ? "revoke" : "enable" });
       if (result.error) { toast(result.error); return; }
-      if (button.isConnected) renderReviewAccess(result);
+      if (button.isConnected) { renderReviewAccess(result); helperCard(); }
     } catch (e) {
       if (e.message !== "login") toast("ما قدرنا نغيّر وصول المراجعة. جرّب مرة ثانية.");
     } finally {
@@ -263,6 +285,53 @@ async function gifts() {
   const { list } = await api("gifts");
   frame(`<p class="muted">الهدية تدخل فلوسهم أول ما يكون داخل عالم الجوف (لو كان برا، تدخل أول ما يرجع).</p>
     ${list.length ? list.map((g) => `<div class="card row"><span><b>${esc(g.town)}</b> <small>${esc(g.owner)}</small><br><small>${ago(g.at)}</small></span><span><b>+${n(g.amount)}</b> ${g.arrived ? `<span class="tag ok">✅ وصلت</span>` : `<span class="tag">⏳ لسه ما دخل الجوف</span>`}</span></div>`).join("") : `<p class="muted">ما أرسلت هدايا للحين. ترسلها من «👥 اللاعبين».</p>`}`);
+}
+const DEC = { noheavy: "🚫 حظر الأسلحة المدمّرة", sanction: "⚖️ عقوبات", truce: "🕊️ هدنة الجوف العامة", boom: "📈 إنعاش الاقتصاد", rebuild: "🛠️ دعم الإعمار العام" };
+const STATUS = { open: "🗳️ بالتصويت", live: "🟢 شغّال", passed: "انتهى", failed: "انرفض", vetoed: "✋ فيتو" };
+/** A state's flag, roughly (its two colours): the game draws the full flag with its emblem. */
+const flagBox = (f) => f ? `<span style="display:inline-block;width:30px;height:20px;border-radius:3px;vertical-align:middle;background:linear-gradient(180deg,${esc(f.c1)} 0 33%,${esc(f.c2)} 33% 66%,${esc(f.c1)} 66%);border:1px solid #0003"></span>` : "";
+async function allychat() {
+  const { allies } = await api("allychat");
+  frame(`<p class="muted">كل كلام التحالفات (الشغّالة والمنفكّة)، الأحدث كلام أول. ابحث بكلمة أو اسم مدينة:</p>
+    <input id="acFind" placeholder="مثال: سناب، واتساب، حساب، تحويل…" style="width:100%;margin:0 0 10px">
+    <div id="acList">${allies.length ? allies.map((a) => `<details class="card ac" ${allies.length <= 3 ? "open" : ""}><summary class="row"><span>${a.color ? `<span style="color:${esc(a.color)}">●</span> ` : ""}${esc(a.badge || "")} <b>«${esc(a.name)}»</b> ${a.live ? "" : '<small class="muted">(منفكّ)</small>'}<br><small>${a.members.map((m) => `${esc(m.town)} (${esc(m.owner)})`).join(" + ")}</small></span><small>${n(a.lines.length)} رسالة${a.last ? ` · ${ago(a.last)}` : ""}</small></summary>
+      ${a.lines.length ? a.lines.map((l) => `<div class="row acl"><span><b>${esc(l.town)}</b> <small>${esc(l.owner)}</small>: ${esc(l.text)}</span><small>${when(l.at)}</small></div>`).join("") : '<p class="muted">ما تكلموا.</p>'}</details>`).join("") : '<p class="muted">ما فيه تحالفات.</p>'}</div>`);
+  $("acFind").oninput = () => {
+    const q = $("acFind").value.trim();
+    document.querySelectorAll("#acList .ac").forEach((d) => {
+      const lines = [...d.querySelectorAll(".acl")];
+      let hit = !q || d.querySelector("summary").textContent.includes(q);
+      lines.forEach((l) => { const on = !q || hit || l.textContent.includes(q); l.hidden = !on; if (q && l.textContent.includes(q)) hit = true; });
+      if (q && hit) lines.forEach((l) => { if (!d.querySelector("summary").textContent.includes(q)) l.hidden = !l.textContent.includes(q); });
+      d.hidden = !hit; if (q && hit) d.open = true;
+    });
+  };
+}
+async function jouf() {
+  const d = await api("jouf");
+  frame(`<div class="card"><h3>👑 الدول (${n(d.states.length)})</h3>${d.states.length ? d.states.map((s) => `<div class="row"><span>${flagBox(s.flag)} <b>${esc(s.town)}</b> <small>${esc(s.title)} ${esc(s.owner)}${s.motto ? ` · «${esc(s.motto)}»` : ""} · ${ago(s.at)}</small></span><b>🪙 ${n(s.dinar)}</b></div>`).join("") : `<p class="muted">ما فيه دول للحين.</p>`}</div>
+    <div class="card"><h3>🤝 التحالفات (${n(d.allies.length)})</h3>${d.allies.length ? d.allies.map((a) => `<div class="row"><span><span style="color:${esc(a.color)}">●</span> ${esc(a.badge)} <b>«${esc(a.name)}»</b> <small>${esc(a.townA)} + ${esc(a.townB)} · ${ago(a.since)}</small></span><small>💬 ${n(a.chat)}</small></div>`).join("") : `<p class="muted">ما فيه تحالفات للحين.</p>`}</div>
+    <div class="card"><h3>🏛️ المجلس</h3><p class="muted">الرئيس: ${esc(d.pres?.president || "ما فيه")}${d.pres?.cands?.length ? ` · المترشحين: ${d.pres.cands.map(esc).join("، ")}` : ""}</p>
+      ${d.props.length ? d.props.map((p) => `<div class="row"><span><b>${DEC[p.kind] || esc(p.kind)}</b>${p.target ? ` على ${esc(p.target)}` : ""} <small>من ${esc(p.by)} · ${ago(p.at)}</small></span><span><small>✅ ${n(p.yes)} ❌ ${n(p.no)}</small> <span class="tag">${STATUS[p.status] || esc(p.status)}</span></span></div>`).join("") : `<p class="muted">ما انطرح شي.</p>`}</div>
+    <div class="card"><h3>🪙 الدينار: كل اللي عندهم وسجلهم كامل</h3>${d.cycle ? `<p class="muted">دورة الأوسمة ${n(d.cycle.id)} تخلص ${new Date(d.cycle.end).toLocaleString("ar-SA")}</p>` : ""}
+      ${d.dinars.length ? d.dinars.map((x) => `<details class="row" open><summary><b>${esc(x.town)}</b> · 🪙 ${n(x.dinar)}</summary>${x.log.map((l) => `<small>${l.n > 0 ? "+" : ""}${n(l.n)} · ${esc(l.why)} · ${when(l.at)}</small>`).join("<br>")}</details>`).join("") : `<p class="muted">ما أحد عنده دنانير للحين.</p>`}
+      <p class="muted">تعطي أو تخصم دنانير من «👥 اللاعبين» ← زر 🪙 دينار.</p></div>`);
+}
+const ARM_NAMES = { drone: "مسيّرة شاهين", drone2: "مسيّرة متطورة", missile: "صاروخ", missile2: "صاروخ متقدم", quake: "🌋 صاروخ الزلزال", storm: "🌪️ صاروخ الإعصار", intc: "🛡️ صواريخ اعتراضية" };
+/** One town's military (the owner only): what it has now, its military buildings, and what it bought. */
+async function arms(plot) {
+  const d = await api("arms?plot=" + plot);
+  if (d.error) { toast(d.error); return; }
+  const b = d.buildings || {}, list = (name, xs) => xs?.length ? `<div class="row"><span>${name}</span><b>${xs.map((x) => `م${n(x.lvl + 1)}${x.wd ? ` (ضرر ${n(Math.round(x.wd))}٪)` : ""}`).join("، ")}</b></div>` : "";
+  frame(`<button class="btn" id="armsBack">→ رجوع</button>
+    <div class="card"><h3>🚀 أسلحة «${esc(d.town)}»</h3><p class="muted">${esc(d.owner)} · ${ERAS[d.era] || ""} · ${n(d.money)} ريال</p>
+      ${Object.entries(d.arsenal || {}).map(([k, v]) => `<div class="row"><span>${ARM_NAMES[k] || esc(k)}</span><b>${n(v)}</b></div>`).join("")}</div>
+    <div class="card"><h3>🏗️ المباني العسكرية</h3>${b.hq ? `<div class="row"><span>مركز القيادة</span><b>م${n(b.hq.lvl + 1)}</b></div>` : `<p class="muted">ما عنده مركز قيادة.</p>`}
+      ${list("قواعد المسيّرات", b.bases)}${list("منصات الصواريخ", b.pads)}${list("الرادار", b.radars)}${list("الدفاع الجوي", b.airdefs)}${list("منظومة الحصن", b.forts)}${b.armory ? `<div class="row"><span>مستودع الذخائر</span><b>م${n(b.armory.lvl + 1)}</b></div>` : ""}</div>
+    <div class="card"><h3>📊 أرقامه بالحرب</h3><div class="row"><span>ضربات ناجحة</span><b>${n(d.stats.hits || 0)}</b></div><div class="row"><span>ضربات على الدفاعات</span><b>${n(d.stats.defHits || 0)}</b></div><div class="row"><span>اعتراضات</span><b>${n(d.stats.intc || 0)}</b></div><div class="row"><span>انتصارات</span><b>${n(d.stats.wins || 0)}</b></div>
+      <p class="muted">النائب: ${d.settings?.repair ? "يصلح" : "ما يصلح"} · ${d.settings?.refill ? "يعبي الاعتراضيات" : "ما يعبي"}</p></div>
+    <div class="card"><h3>🧾 مشترياته</h3>${d.bought.length ? d.bought.map((c) => `<div class="row"><span>${esc(c.why)} <small>${ago(c.at)}</small></span><b>${n(c.amount)}</b></div>`).join("") : `<p class="muted">ما اشترى شي مسجّل.</p>`}</div>`);
+  $("armsBack").onclick = () => show();
 }
 async function announce() {
   frame(`<div class="card"><h3>📢 إعلان للكل</h3><p class="muted">يطلع بنشرة الجوف وبالشات باسم «الإدارة».</p>
@@ -302,7 +371,19 @@ function bindActs() {
     const text = prompt("رسالة معها (اختياري)", "شكرًا على مشاركتك 🌹") || "";
     const r = await api("gift", { plot: b.dataset.gift, amount, text }); toast(r.error || `وصلت الهدية لـ«${r.town}» 🎁`);
   }));
+  document.querySelectorAll("[data-dinar]").forEach((b) => (b.onclick = async () => {
+    const n = Math.round(Number(prompt(`كم دينار جوف لـ«${b.dataset.town}»؟ (بالسالب للخصم، مثل -2)`, "1")));
+    if (!n) return;
+    const text = prompt("السبب (يطلع له بالسجل)", n > 0 ? "هدية من إدارة الجوف" : "تعديل من إدارة الجوف") || "";
+    const r = await api("dinar", { plot: b.dataset.dinar, n, text }); toast(r.error || `✓ رصيده الحين ${r.dinar} دينار`);
+  }));
   document.querySelectorAll("[data-stmt]").forEach((b) => (b.onclick = () => statement(b.dataset.stmt)));
+  document.querySelectorAll("[data-arms]").forEach((b) => (b.onclick = () => arms(b.dataset.arms)));
+  document.querySelectorAll("[data-hide]").forEach((b) => (b.onclick = async () => {
+    const on = !!b.dataset.on;
+    if (!confirm(on ? `تخفي «${b.dataset.town}» من كل شي؟ ما أحد يشوفها ولا يوصلها، وهي ما تحارب أحد، لين تظهرها.` : `ترجع «${b.dataset.town}» تبان للكل؟`)) return;
+    const r = await api("hide", { plot: b.dataset.hide, on }); toast(r.error || (on ? "انخفت 👻" : "رجعت تبان 👁️")); show();
+  }));
   document.querySelectorAll("[data-fix]").forEach((b) => (b.onclick = () => fixForm(b.dataset.fix, b.dataset.what)));
   document.querySelectorAll("[data-rename]").forEach((b) => (b.onclick = async () => {
     const town = prompt(`الاسم الجديد بدل «${b.dataset.town}»`, "");

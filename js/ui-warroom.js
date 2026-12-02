@@ -15,6 +15,7 @@ import { B, ERAS, WORLD, worldXY } from "./data.js";
 import { HEAVY_ON, medalId, WAR, WEAPONS, WEAPON_IDS, weaponBlocker, relActions, REL_NAMES, REL_ICONS, canTarget, TARGETS, flightMs, damageState, tributeMax, eraGap, kindSum, weaponPrice, repairCostOf, rubbleCostOf } from "./war.js";
 import { medalSvg } from "./icons.js";
 import { warGuide } from "./ui-warguide.js";
+import { withFlags, joufSheet, allyOfferSheet } from "./ui-jouf.js";
 
 export const ROOM = { tab: "attack", enemy: null, talk: null, sel: null, form: "", pick: {}, towns: new Map(), tick: null, back: false };
 // four tabs (the owner, 28 Nov 2026: clear and short); «الترتيب» lives in الجوف, «سجل الجوف» in السجل
@@ -37,6 +38,7 @@ function startRoom(home) {
     <div class="wr-steps">${steps.map(([done, t, sub], i) => `<div class="wr-step ${done ? "done" : i === next ? "now" : ""}"><i>${done ? "✓" : ar(i)}</i><span><b>${t}</b><small>${sub}</small></span>${i === next && i > 0 ? `<button class="btn go" type="button" data-wrbuild>ابنه</button>` : ""}</div>`).join("")}</div>
     <button class="btn block" type="button" id="wrRules">📖 قواعد الحرب باختصار</button>`, "warroom");
   $("sheet").classList.add("warroom");
+  $("wrGuide")?.addEventListener("click", () => { sfx.tap(); warGuide(); });
   $("sheetBody").querySelector("[data-wrbuild]")?.addEventListener("click", () => { sfx.tap(); closeSheet(); document.querySelector('#cats [data-cat="mil"]')?.click(); });
   $("wrRules")?.addEventListener("click", () => { sfx.tap(); warGuide("rules"); });
 }
@@ -260,7 +262,7 @@ function relBlock(r, era) {
     : !["hostile", "warning", "war"].includes(r.state) ? eraGap(home.era, era) : "";
 }
 /** The map of al-Jouf in the room: every town, the fronts between them; a tap opens that town's panel below. */
-function worldSvg(map, st) {
+function worldSvg(map, st, legend = "") {
   const mine = me()?.plot, cell = 10, plots = map.plots;
   const xy = (p) => { const [x, y] = worldXY(p); return [x * cell + cell / 2, y * cell + cell / 2]; };
   const all = plots.map((t) => xy(t.plot));
@@ -295,14 +297,14 @@ function worldSvg(map, st) {
   return `<div class="wr-world-box"><svg class="wr-world" id="wrWorld" viewBox="${v.join(" ")}" role="img" aria-label="خريطة الجوف">${places}${fronts}${towns}${flights}</svg>
     <div class="wr-zoom" data-for="wrWorld"><button type="button" data-wrzoom="1.6" aria-label="قرّب">＋</button><button type="button" data-wrzoom="0.625" aria-label="بعّد">－</button><button type="button" data-wrzoom="0" aria-label="كل الخريطة">⤢</button></div>
     <button type="button" class="wr-allfronts ${ROOM.allFronts ? "on" : ""}" data-wrall>${ROOM.allFronts ? "🔥 أخفِ حروب غيرك" : `🔥 شوف كل حروب الجوف (${ar(map.fronts.filter((f) => !ours(f)).length)})`}</button>
-    <small class="wr-zoom-hint">قرّب بإصبعين أو بـ＋ عشان تشوف أسماء أكثر</small></div>`;
+    ${legend}</div>`;
 }
 async function worldTab(st) {
   const map = await worldMap();
   if (!map) return `<div class="need">ما قدرت أحمّل خريطة الجوف.</div>`;
   const mine = me()?.plot, t = map.plots.find((x) => x.plot === ROOM.sel);
   const legend = `<div class="wm-legend"><span class="me">📍 مدينتك</span><span class="war">حرب</span><span class="hostile">توتر</span><span class="truce">هدنة</span><span class="front">جبهتك</span><span class="front theirs">جبهات غيرك</span></div>`;
-  return `${worldSvg(map, st)}${legend}${t ? diploPanel(st, map, t) : `<p class="hint">اضغط أي مدينة بالخريطة: تطالبها بجزية، تكلّمها، أو تعلن عليها الحرب.</p>${frontsList(map, null)}`}`;
+  return `${worldSvg(map, st, legend)}${t ? diploPanel(st, map, t) : `<p class="hint">اضغط أي مدينة بالخريطة: تطالبها بجزية، تكلّمها، أو تعلن عليها الحرب.</p>${frontsList(map, null)}`}`;
 }
 /** The wars of al-Jouf in words (everyone can read them): who fights whom, and how many strikes landed. */
 function frontsList(map, plot) {
@@ -362,6 +364,7 @@ function diploPanel(st, map, t) {
       ${r.state === "war" ? `<button class="btn go block dp-go" type="button" data-dpdo="attack">🎯 هاجم «${t.town}» الحين</button>` : ""}
       <div class="dp-acts">${big("tribute", "🪙", "طالب بجزية", most >= WAR.tribute.min ? `لين ${money(most)} ريال` : "ميزانيتهم ما تكفي")}${big("war", "⚔️", "أعلن الحرب", WAR.T.warning > 0 ? `تبدأ بعد ${fmtLeft(WAR.T.warning)}` : `تبدأ على طول · ${fmtLeft(WAR.T.war)}`, "danger")}
         ${big("say", "💬", "محادثة", r.chatOpen ? `${ar((r.chat || []).length)} رسالة` : "تهديد أو شروط بكلامك")}${["warning", "war"].includes(r.state) ? big("truce", "🏳️", "اعرض هدنة", "توقف الضربات فترة") : ""}${r.state !== "peace" ? big("peace", "🤝", "اقترح صلح", "تنتهي الحرب") : ""}</div>
+      ${st.jouf?.ally?.others?.includes(t.plot) ? `<div class="dp-wait">🤝 حليفك: تحالف «${escapeHtml(st.jouf.ally.name)}»</div>` : !st.jouf?.ally?.full && !["warning", "war", "hostile"].includes(r.state) ? `<button class="btn block" type="button" id="dpAlly" data-town="${escapeHtml(t.town)}">${st.jouf?.ally ? `🤝 ادعُ «${escapeHtml(t.town)}» للتحالف` : `🤝 اعرض تحالف على «${escapeHtml(t.town)}»`}</button>` : ""}
       ${form}${watchable ? `<button class="btn block" type="button" id="dpFollow">${WARX.follow?.plot === t.plot ? "👁️ أوقف المتابعة" : "👁️ تابع حربها: تشوف كل ضربة تنزل عليها"}</button>` : ""}</div>${frontsList(map, t.plot)}`;
 }
 /**
@@ -482,15 +485,18 @@ export async function warRoom(tab = ROOM.tab) {
   const wars = st.rels.filter((r) => ["war", "warning"].includes(r.state)).length, inc = st.ops.filter((o) => o.side === "in" && o.status === "flying"), incoming = inc.length, attackers = new Set(inc.map((o) => o.from)).size;
   const keep = $("sheetBody").querySelector(".wr-body")?.scrollTop || 0;
   // the top: one head (the town, its stage, three numbers), then only what needs the mayor now
-  sheet(`<div class="wr-head wr-head2"><span class="wr-radar"><i></i></span><span><h2>غرفة العمليات</h2><small>«${escapeHtml(home.name || "مدينتك")}» · ${ERAS[home.era || 0].name}</small></span></div>
+  sheet(`<div class="wr-head wr-head2"><span class="wr-radar"><i></i></span><span><h2>غرفة العمليات</h2><small>«${escapeHtml(home.name || "مدينتك")}» · ${home.state ? "👑 دولة" : ERAS[home.era || 0].name}</small></span><button type="button" class="wr-guide" id="wrGuide">📖 الدليل</button></div>
     <div class="wr-kpis wr-kpis3"><div class="${wars ? "hot" : ""}"><b>${ar(wars)}</b><span>🔥 حروب</span></div><div class="${incoming ? "hot" : ""}"><b>${ar(incoming)}</b><span>🚨 ${attackers > 1 ? `هجوم من ${ar(attackers)} مدن` : "هجوم جاي"}</span></div>
       <div><b>${home.money >= 1e6 ? `${ar((home.money / 1e6).toFixed(1))} م` : money(home.money)}</b><span>💰 الميزانية</span></div></div>
     <div class="wr-strip" id="wrStrip" ${liveOps(st).length ? "" : "hidden"}>${stripHtml(st)}</div>
     ${castleCard()}
+    ${(st.jouf?.ally?.incoming || []).length ? `<button type="button" class="wr-ask ally-in" id="wrAllyIn" style="--ally:${st.jouf.ally.color}">🚨 ${st.jouf.ally.badge} حليفك «${escapeHtml(st.jouf.ally.town)}» عليه ${ar(st.jouf.ally.incoming.length)} ${st.jouf.ally.incoming.length === 1 ? "ضربة" : "ضربات"} بالجو: أولها بعد ${fmtLeft(Math.min(...st.jouf.ally.incoming.map((o) => o.arriveAt)) - warNow())} · افزع له ←</button>` : ""}
     ${asks.filter((r) => !(tab === "world" && ROOM.sel === r.other)).map((r) => `<button type="button" class="wr-ask" data-wrask="${r.other}">${r.tribute && r.tribute.by !== mine ? `🪙 «${r.town}» تطالبك بجزية ${money(r.tribute.amount)} · باقي ${fmtLeft(r.tribute.until - warNow())}` : r.offer && r.offer.by !== mine ? `${r.offer.kind === "truce" ? "🏳️" : "🤝"} «${r.town}» تعرض ${r.offer.kind === "truce" ? "هدنة" : "صلح"}` : `💬 رسالة من «${r.town}»`}<b>افتح ←</b></button>`).join("")}
     <div class="war-tabs wr-tabs">${TABS.map(([k, n]) => `<button type="button" class="${k === tab ? "on" : ""}" data-wrtab="${k}">${n}${k === "world" && asks.length ? " 🔴" : ""}</button>`).join("")}</div>
     <div class="wr-body">${body}</div>`, "warroom");
   $("sheet").classList.add("warroom");
+  $("wrGuide")?.addEventListener("click", () => { sfx.tap(); warGuide(); });
+  $("wrAllyIn")?.addEventListener("click", () => { sfx.tap(); joufSheet("ally"); });
   clearTimeout(ROOM.feedRT); if (tab === "log" && ROOM.logView === "feed") ROOM.feedRT = setTimeout(() => { if (sheetFor === "warroom" && ROOM.tab === "log" && ROOM.logView === "feed") warRoom("log"); }, 15000); // the world's log stays fresh
   const wb = $("sheetBody").querySelector(".wr-body"); if (wb && tab === ROOM.lastTab) wb.scrollTop = keep;
   ROOM.lastTab = tab;
@@ -516,9 +522,10 @@ function bind(st) {
   q("[data-rkonly]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); ROOM.rankOnly = b.dataset.rkonly === "1"; warRoom("rank"); }));
   // al-Jouf and diplomacy
   worldZoom();
-  q("[data-wrsel]").forEach((c) => c.addEventListener("click", () => { if (ROOM.dragged) return; sfx.tap(); const p = Number(c.dataset.wrsel); ROOM.sel = ROOM.sel === p ? null : p; ROOM.form = ""; warRoom("world"); }));
+  q("[data-wrsel]").forEach((c) => c.addEventListener("click", () => { if (ROOM.dragged) return; sfx.tap(); const p = Number(c.dataset.wrsel); ROOM.sel = ROOM.sel === p ? null : p; ROOM.form = ""; const pick = ROOM.sel; Promise.resolve(warRoom("world")).then(() => { if (pick != null) setTimeout(() => $("sheetBody")?.querySelector(".dp-card")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60); }); }));
   q("[data-wrask]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); ROOM.sel = Number(b.dataset.wrask); ROOM.focusSel = true; const r = st.rels.find((x) => x.other === ROOM.sel); ROOM.form = r?.chatOpen && !r.tribute && !r.offer ? "chat" : ""; warRoom("world"); }));
   q("[data-dpform]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); ROOM.form = b.dataset.dpform; warRoom("world"); }));
+  $("dpAlly")?.addEventListener("click", (e) => { sfx.tap(); allyOfferSheet(ROOM.sel, e.currentTarget.dataset.town); }); // an alliance from the war room too (most mayors live here)
   q("[data-dp]").forEach((b) => b.addEventListener("click", () => {
     if (b.dataset.why) { toast(b.dataset.why, "bad"); sfx.deny(); return; }
     sfx.tap();
@@ -733,7 +740,7 @@ const feedLoad = (load) => Object.entries(load || {}).map(([w, n]) => `${weaponI
 function feedItem(it, now, mine) {
   const ago = `قبل ${fmtLeft(Math.max(0, now - it.at))}`, me = (p) => (p === mine ? " me" : "");
   if (it.kind === "op") {
-    const r = it.result, who = `«${it.fromTown}» ← «${it.toTown}»`;
+    const r = it.result, who = withFlags(`«${it.fromTown}» ← «${it.toTown}»`);
     let icon = "🚀", what = `بالجو على ${it.bname} · توصل بعد ${fmtLeft(Math.max(0, it.arriveAt - now))}`, cls = "fly";
     if (r) {
       if (r.blocked) { icon = "🛡️"; what = `ما أصابت (${{ shield: "عليها درع", truce: "صارت هدنة", gone: "الهدف ما عاد موجود", away: "صاحبها غايب" }[r.blocked] || "انلغت"})`; cls = "miss"; }
@@ -743,7 +750,7 @@ function feedItem(it, now, mine) {
     const act = r ? `data-wfplay="${it.id}"` : `data-wffollow="${it.to}" data-wftown="${it.toTown}"`;
     return `<button type="button" class="wf-item ${cls}${me(it.from)}${me(it.to)}" ${act}><i>${icon}</i><span><b>${who}</b><small>${feedLoad(it.load)} ${Object.keys(it.load || {}).map(feedName).join(" + ")}</small><small>${what}</small></span><em>${ago}<br>${r ? "🎬 شوفها" : "👁️ تابع"}</em></button>`;
   }
-  const a = `«${it.byTown}»`, b = `«${it.otherTown}»`;
+  const a = withFlags(`«${it.byTown}»`), b = withFlags(`«${it.otherTown}»`);
   const text = {
     war: ["⚔️", `${a} أعلنت الحرب على ${b}`], victory: ["🏆", `${a} انتصرت على ${b}${it.prize ? ` وأخذت ${money(it.prize)} ريال` : ""}`],
     draw: ["🤝", `انتهت الحرب بين ${a} و${b} بالتعادل`], shield: ["🛡️", `${a} رفعت الدرع: انتهت حربها مع ${b} بدون فوز ولا خسارة`],

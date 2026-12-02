@@ -28,8 +28,9 @@ export function hoverAt(t) {
   if (tool.id === "move") return; // the move tool shows its own preview
   const tile = S.tiles[idx(t.x, t.y)];
   const ok = tool.id === "bulldoze" ? !!(tile.b || tile.t === "rock") : !cantBuild(S, t.x, t.y, tool.id);
-  world.setHover(t, ok);
-  if (tool.id !== "bulldoze" && B[tool.id].cat !== "road" && !tile.b) world.setGhost(t, modelKey(tool.id, tool.lvl || 0), ok, tile.t, ghostAngle(t.x, t.y, tool.id));
+  const span = tool.id !== "bulldoze" ? B[tool.id]?.span || 1 : 1; // a big building: its whole footprint and its real size
+  world.setHover(t, ok, span);
+  if (tool.id !== "bulldoze" && B[tool.id].cat !== "road" && !tile.b) world.setGhost(t, modelKey(tool.id, tool.lvl || 0), ok, tile.t, ghostAngle(t.x, t.y, tool.id), span);
   else world.setGhost(null);
   if (tool.id !== "bulldoze" && (B[tool.id].radius || B[tool.id].reach)) showReach(t.x, t.y, B[tool.id]);
 }

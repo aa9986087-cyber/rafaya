@@ -2,7 +2,9 @@
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { $, A, HOUR_MS, S, ar, arrange, closeSheet, inspect, money, quartersSheet, refresh, save, sheet, sheetFor, store, tool, visitTown, world, worldMapSheet, worldMode } from "./main.js";
 import { showWhatsNewDot, wnMarkAll, wnUnseen } from "./ui-whatsnew.js";
-import { buyPlot, dayOf, decide, districtName, districtOf, hourOf, hoursToElection, optionCost, owns, plotAt, plotPrice, seasonOf, startResearch, voteShare, worldEventsAt } from "./sim.js";
+import { statePlotPay, withFlags, stateGuide } from "./ui-jouf.js";
+import { statePlotPrice } from "./jouf.js";
+import { plotPriceOf, buyPlot, dayOf, decide, districtName, districtOf, hourOf, hoursToElection, optionCost, owns, plotAt, plotPrice, seasonOf, startResearch, voteShare, worldEventsAt } from "./sim.js";
 import { FIX_HINT, answerPost, decisionReaction, followUps, moodOf, replyOptions, topicName, writePosts } from "./news.js";
 import { B, DECISIONS, ELECTION_GRANT, ERAS, HOURS, MAP_SIZE as N, PLOTS, PRAYERS, SEASONS, SEASON_DAYS, TECH } from "./data.js";
 import { floatAt, row, toast } from "./ui-build.js";
@@ -13,7 +15,9 @@ import { regionSheet } from "./ui-region.js";
 
 export function addPosts(posts) {
   if (!posts.length) return;
-  S.news = [...posts, ...(S.news || [])].slice(0, 50);
+  // the town's own bulletin keeps a whole day (the owner, 29 Nov 2026): every post of the last 24 hours, at least the last 50
+  const now = Date.now(), fresh = posts.map((x) => ({ ...x, at: x.at || now }));
+  S.news = [...fresh, ...(S.news || [])].filter((x, i) => i < 50 || now - (x.at || 0) < 24 * 3600000).slice(0, 400);
   S.newsUnread = (S.newsUnread || 0) + posts.length;
   showNewsCount();
   if (sheetFor === "news") newsSheet();
@@ -109,7 +113,9 @@ export function newsSheet() {
   sheet(`${newsTabs("town")}<div class="news-head"><h2>نشرة الرافعية</h2><p>وش يقولون أهل الرافعية عن بلدهم. اختار ردك: الوعد يريّحهم بس لازم توفي، و«نشوف» يرجعون لك بعدها، والرفض يزعّلهم.</p>
     <div class="trust"><span>ثقة الأهالي بالعمدة</span><i class="bar"><i style="width:${trust}%" class="${trust < 45 ? "low" : ""}"></i></i><b>${ar(trust)}٪</b></div></div>
     ${promisesHtml()}
-    <div class="feed">${posts.length ? posts.map(postHtml).join("") : `<p class="empty">للحين ما أحد كتب شي. الناس يتكلمون كل كم ساعة.</p>`}</div>`, "news");
+    <div class="feed">${posts.length ? posts.slice(0, WNEWS.townShow || 40).map(postHtml).join("") : `<p class="empty">للحين ما أحد كتب شي. الناس يتكلمون كل كم ساعة.</p>`}</div>
+    ${posts.length > (WNEWS.townShow || 40) ? `<button type="button" class="btn block" id="postsMore">📰 منشورات أقدم (${ar(posts.length - (WNEWS.townShow || 40))})</button>` : ""}`, "news");
+  $("postsMore")?.addEventListener("click", () => { sfx.tap(); WNEWS.townShow = (WNEWS.townShow || 40) + 40; newsSheet(); });
   bindNewsTabs();
   $("sheetBody").querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => answer(b.dataset.post, b.dataset.kind)));
   $("sheetBody").querySelectorAll("[data-home]").forEach((b) => b.addEventListener("click", () => {
@@ -146,8 +152,9 @@ export function updatesNewsSheet() {
   const list = WHATS_NEW.items.filter(([m]) => m === mode || m === "both");
   wnMarkAll(mode); showWhatsNewDot(); showNewsCount();
   sheet(`${newsTabs("updates")}<div class="news-head"><h2>✨ التحديثات</h2><p>وش تغيّر ${mode === "world" ? "بعالم الجوف" : "باللعب الفردي"}، الأحدث فوق.</p></div>
-    <div class="rows">${list.map(([, icon, title, text]) => `<div class="row wn"><b class="wn-i">${icon}</b><span><b>${title}${fresh.has(title) ? ' <small class="new-tag">جديد</small>' : ""}</b><small>${text}</small></span></div>`).join("")}</div>`, "news-up");
+    <div class="rows">${list.map(([, icon, title, text, guide]) => `<div class="row wn"><b class="wn-i">${icon}</b><span><b>${title}${fresh.has(title) ? ' <small class="new-tag">جديد</small>' : ""}</b><small>${text}</small>${guide ? `<button class="btn go wn-guide" type="button" data-guide="${guide}">📖 الشرح الكامل</button>` : ""}</span></div>`).join("")}</div>`, "news-up");
   bindNewsTabs();
+  $("sheetBody").querySelectorAll("[data-guide]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); if (b.dataset.guide === "state") stateGuide(0, updatesNewsSheet); })); // the explainer, any time
 }
 export function bindNewsTabs() {
   $("sheetBody").querySelectorAll("[data-ntab]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); WNEWS.tab = b.dataset.ntab; newsSheet(); }));
@@ -180,7 +187,7 @@ function strikeOf(x) {
   const n = t.match(/(\d+) وفاة و(\d+) إصابة/);
   return { a: m[1], b: m[2], hit: 1, dead: n ? Number(n[1]) : 0, hurt: n ? Number(n[2]) : 0 };
 }
-const newsRow = (x) => `<div class="row wnews ${x.id > wnewsSeen() ? "new" : ""}"><span>${ar(x.text)}</span><small>${agoText(x.at)}</small></div>`;
+const newsRow = (x) => `<div class="row wnews ${x.id > wnewsSeen() ? "new" : ""}"><span>${withFlags(ar(x.text))}</span><small>${agoText(x.at)}</small></div>`;
 /** The bulletin's lines, newest first: every war's strikes gathered in one card where its newest strike stands. */
 export function newsRows(items) {
   const pairs = new Map();
@@ -198,13 +205,23 @@ export function newsRows(items) {
       const mine = list.filter((e) => e.st.a === from); if (!mine.length) return "";
       const hits = mine.filter((e) => e.st.hit).length, stopped = mine.length - hits, dead = mine.reduce((n, e) => n + (e.st.dead || 0), 0), hurt = mine.reduce((n, e) => n + (e.st.hurt || 0), 0);
       const to = mine[0].st.b;
-      return `<small class="wn-side"><b>🚀 «${from}» ← «${to}»</b> ${ar(mine.length)} ${mine.length === 1 ? "ضربة" : "ضربات"}: ${[hits ? `💥 ${ar(hits)} أصابت` : "", stopped ? `🛡️ ${ar(stopped)} انصدّت` : "", dead ? `⚰️ ${ar(dead)} وفاة` : "", hurt ? `🤕 ${ar(hurt)} إصابة` : ""].filter(Boolean).join(" · ")}</small>`;
+      return `<small class="wn-side"><b>🚀 ${withFlags(`«${from}» ← «${to}»`)}</b> ${ar(mine.length)} ${mine.length === 1 ? "ضربة" : "ضربات"}: ${[hits ? `💥 ${ar(hits)} أصابت` : "", stopped ? `🛡️ ${ar(stopped)} انصدّت` : "", dead ? `⚰️ ${ar(dead)} وفاة` : "", hurt ? `🤕 ${ar(hurt)} إصابة` : ""].filter(Boolean).join(" · ")}</small>`;
     };
     const first = list[list.length - 1].st.a, other = first === list[list.length - 1].st.a ? list[list.length - 1].st.b : first;
-    return `<details class="row wnews wn-war ${fresh ? "new" : ""}"><summary><span><b>🔥 حرب «${first}» على «${other}»</b>${side(first)}${side(other)}</span>
+    return `<details class="row wnews wn-war ${fresh ? "new" : ""}"><summary><span><b>🔥 ${withFlags(`حرب «${first}» على «${other}»`)}</b>${side(first)}${side(other)}</span>
         <small class="wn-meta">آخر ضربة ${agoText(list[0].x.at)} · <em>▾ ${ar(list.length)} ${list.length === 1 ? "خبر" : "أخبار"}</em></small></summary>
       <div class="wn-list">${list.map((e) => newsRow(e.x)).join("")}</div></details>`;
   }).join("");
+}
+/** «أقوى تحالف» (the owner, 30 Nov 2026): the top ranking of al-Jouf, above the two others and grander than them.
+ * Only alliances that have fought are on it; until then the first place waits for them. */
+function allyBoard() {
+  const list = WNEWS.allies || [], medal = ["🥇", "🥈", "🥉"];
+  const towns = (a) => a.towns.map((t) => `<button type="button" class="linkish" data-goplot="${t.plot}">${t.town}</button>`).join(" · ");
+  return `<div class="wn-board wn-ally"><div class="wa-crown" aria-hidden="true">⚔️</div><b class="wa-title">أقوى تحالف في الجوف</b>
+    ${list.length ? `<ol>${list.map((a, i) => `<li class="wa-${i + 1}"><span class="wa-medal">${medal[i]}</span><span class="wa-body"><b><span class="wa-badge" style="--ac:${a.color || "#e0bd72"}">${a.badge || "🤝"}</span> «${a.name}»</b><small>${towns(a)}</small></span><span class="wa-wins"><b>${ar(a.wins)}</b><small>${a.wins === 1 ? "انتصار" : a.wins === 2 ? "انتصارين" : a.wins <= 10 ? "انتصارات" : "انتصار"}</small><em>💥 ${ar(a.hits || 0)} ضربة</em><em>🛡️ ${ar(a.intc || 0)} صد</em></span></li>`).join("")}</ol>`
+      : `<p class="wa-wait">🥇 المركز الأول ينتظر أول تحالف يدخل الحرب وينتصر.</p>`}
+  </div>`;
 }
 export async function worldNewsSheet(refreshed) {
   const top = (WNEWS.map || []).slice();
@@ -215,17 +232,20 @@ export async function worldNewsSheet(refreshed) {
   const mini = (list, val) => list.map((t, i) => `<li><span>${list.length > 1 ? `${ar(i + 1)}. ` : ""}${town(t)}</span><b>${val(t)}</b></li>`).join("");
   sheet(`${newsTabs("world")}<div class="news-head"><h2>🌍 نشرة الجوف</h2><p>اللي يصير بأرض الجوف كلها: الأجواء، والمدن، والحروب.</p></div>
     <div class="wn-weather"><b>🌦️ أجواء الجوف</b><div class="rows">${worldForecast()}</div></div>
+    ${allyBoard()}
     ${big.length || happy.length ? `<div class="wn-boards">
       ${big.length ? `<div class="wn-board"><b>🏆 أكبر المدن</b><ol>${mini(big, (t) => `${money(t.pop)}<small>${ERAS[t.era]?.name || ""}</small>`)}</ol></div>` : ""}
       ${happy.length ? `<div class="wn-board"><b>😊 أسعد المدن</b><ol>${mini(happy, (t) => `${ar(t.happy)}٪`)}</ol></div>` : ""}</div>` : ""}
     <h3>📰 الأخبار</h3>
-    <div class="rows">${WNEWS.items.length ? newsRows(WNEWS.items) : `<p class="hint">${refreshed ? "للحين ما صار شي بالجوف." : "نحمّل…"}</p>`}</div>`, "wnews");
+    <div class="rows">${WNEWS.items.length ? newsRows(WNEWS.items.slice(0, WNEWS.show || 80)) : `<p class="hint">${refreshed ? "للحين ما صار شي بالجوف." : "نحمّل…"}</p>`}</div>
+    ${WNEWS.items.length > (WNEWS.show || 80) ? `<button type="button" class="btn block" id="wnMore">📰 أخبار أقدم (${ar(WNEWS.items.length - (WNEWS.show || 80))})</button>` : ""}`, "wnews");
+  $("wnMore")?.addEventListener("click", () => { sfx.tap(); WNEWS.show = (WNEWS.show || 80) + 80; worldNewsSheet(true); }); // the newest 80 first: the whole day at once was heavy on phones
   bindNewsTabs();
   $("sheetBody").querySelectorAll("[data-goplot]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); const p = Number(b.dataset.goplot); if (p === mine) closeSheet(); else visitTown(p); }));
   if (WNEWS.items.length) store.set("rafaya-wnews-seen", String(WNEWS.items[0].id));
   showNewsCount();
   if (!refreshed) {
-    await Promise.all([wnewsPoll(true), api("/world/map").then((r) => { WNEWS.map = r.plots || []; }).catch(() => {})]);
+    await Promise.all([wnewsPoll(true), api("/world/map").then((r) => { WNEWS.map = r.plots || []; WNEWS.allies = r.allies || []; }).catch(() => {})]);
     if (sheetFor === "wnews") worldNewsSheet(true);
   }
 }
@@ -265,7 +285,7 @@ export function decisionSheet() {
 }
 /** Land outside the town: what it is, what it costs, and a button to buy it. */
 export function plotSheet(id) {
-  const plot = PLOTS.find((p) => p.id === id), price = plotPrice(S);
+  const plot = PLOTS.find((p) => p.id === id), price = plotPriceOf(S, id), sp = plot.state ? statePlotPrice(PLOTS.filter((p) => p.state && S.owned[p.id]).length) : null;
   let wadi = 0, fayda = 0, rocks = 0, size = 0;
   S.tiles.forEach((t, i) => { if (plotAt(i % N, Math.floor(i / N)) !== id) return; size++; if (t.t === "wadi") wadi++; else if (t.t === "fayda") fayda++; else if (t.t === "rock") rocks++; });
   const bought = PLOTS.filter((p) => S.owned[p.id]).length;
@@ -275,11 +295,13 @@ export function plotSheet(id) {
       ${wadi ? row("أرض الوادي (خصبة)", `${ar(wadi)} مربع`, "plus") : ""}
       ${fayda ? row("فيضة", `${ar(fayda)} مربع`, "plus") : ""}
       ${rocks ? row("صخور", `${ar(rocks)}`) : ""}
-      ${row("السعر", `${money(price)} ريال`, S.money >= price ? "" : "minus")}
+      ${row("السعر", `${money(price)} ريال${sp ? ` + ${ar(sp.dinar)} 🪙 دينار` : ""}`, S.money >= price ? "" : "minus")}
+      ${plot.state ? row("أرض الدولة", S.state ? "مفتوحة لدولتك" : "تنفتح لما تصير مدينتك دولة", S.state ? "plus" : "minus") : ""}
       ${row("اشتريت", `${ar(bought)} من ${ar(PLOTS.length)}`)}
     </div>
     <div class="sheet-actions"><button class="btn go block" id="buyPlot" type="button" ${S.money < price ? "disabled" : ""}>${S.money < price ? `تحتاج ${money(price - S.money)} ريال زيادة` : `اشترِ الأرض بـ${money(price)} ريال`}</button></div>`, "plot");
   $("buyPlot").addEventListener("click", () => {
+    if (plot.state) { if (!S.state) { toast("هالأرض للدولة بس: تنفتح لما تصير مدينتك دولة", "bad"); sfx.deny(); return; } statePlotPay(id, () => { const why = buyPlot(S, id); if (why) { toast(why, "bad"); sfx.deny(); return; } sfx.era(); closeSheet(); toast(`صارت ${plot.name} لدولتك!`, "goal"); world.sync(S); refresh(); save(); }); return; }
     const why = buyPlot(S, id);
     if (why) { toast(why, "bad"); sfx.deny(); return; }
     sfx.era(); closeSheet(); toast(`صارت ${plot.name} لك!`, "goal");

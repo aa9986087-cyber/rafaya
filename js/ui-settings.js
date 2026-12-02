@@ -10,6 +10,8 @@ import { menuBackdrop, whatsNewSheet } from "./ui-whatsnew.js";
 import { regionSheet } from "./ui-region.js";
 import { deputySheet } from "./ui-account.js";
 import { achievementsSheet } from "./ui-build.js";
+import { tgSheet } from "./ui-jouf.js";
+import { WARX } from "./ui-war.js";
 
 /** The guide: how to play, how the town grows into a city, and how to upgrade. */
 export function howTo(fromMenu) {
@@ -161,6 +163,7 @@ export function pauseMenu() {
     ${worldMode ? `<button class="row link" id="pmWorld" type="button"><span>🌍 خريطة عالم الجوف</span><b>←</b></button>
     <button class="row link" id="pmDeputy" type="button"><span>🧑‍💼 أوامر نائب العمدة</span><b>←</b></button>` : `<button class="row link" id="pmRegion" type="button"><span>🗺️ خريطة المنطقة</span><b>←</b></button>`}
     ${worldMode ? `<button class="row link" id="pmPlayers" type="button"><span>⏱️ وقتك في اللعبة</span><b>←</b></button>` : ""}
+    <button class="row link tg-row" id="pmTg" type="button"><span>📢 قناة الرافعية بالتلجرام${worldMode && !(WARX.st?.jouf?.tg?.at) ? " · 🎁 ٢ دينار" : ""}</span><b>←</b></button>
     <button class="row link" id="pmAch" type="button"><span>الإنجازات</span><b>${ar(ACHIEVEMENTS.filter((x) => S.ach?.[x.id]).length)}/${ar(ACHIEVEMENTS.length)}</b></button>
     <button class="row link" id="pmSettings" type="button"><span>الإعدادات والنسخة الاحتياطية</span><b>←</b></button>
     <button class="row link" id="pmMain" type="button"><span>القائمة الرئيسية</span><b>←</b></button>
@@ -172,6 +175,7 @@ export function pauseMenu() {
   $("pmWorld")?.addEventListener("click", () => worldMapSheet());
   $("pmDeputy")?.addEventListener("click", () => deputySheet());
   $("pmAch").addEventListener("click", () => achievementsSheet());
+  $("pmTg").addEventListener("click", () => tgSheet());
   $("pmPlayers")?.addEventListener("click", () => playersSheet());
   $("pmSettings").addEventListener("click", () => settingsSheet(false));
   $("pmMain").addEventListener("click", () => { save(); leaveWorld(); closeSheet(); showMenu(); menuBackdrop(); });

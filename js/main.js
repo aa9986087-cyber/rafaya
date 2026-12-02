@@ -6,7 +6,7 @@ import { pendingSaveMatches, rememberPendingSave, townSaveWriter } from "./save-
 import { GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
 import { B, MIL, CATS, TECH, GOALS, ERAS, EVENTS, DECISIONS, ACHIEVEMENTS, MAP_SIZE as N, HOURS, SEASON_DAYS, SEASONS, PRAYERS, PLOTS, LOANS, SUBSIDY, BIZ_LEVELS, bizLevel, VAULT, DISTRICT_NAMES, ELECTION_GRANT, PROVINCE_FEES, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TERRAINS, SITES, REGION, WORLD, worldTerrain, worldPlace, worldXY, worldPlot, townNameKey } from "./data.js";
 import { newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy } from "./sim.js";
-import { World, thumbnail } from "./world3d.js";
+import { World, thumbnail, ZOOM_MIN } from "./world3d.js";
 import { advise, ADVISOR_FEE, ADVISOR_HOURS } from "./advisor.js";
 import { WarFX } from "./warfx.js";
 import { watchIcons, ICON_PATHS, medalSvg } from "./icons.js";
@@ -25,8 +25,10 @@ import { arrBill, arrDrop, arrMovable, arrMove, arrPush, arrRemove, arrRender, a
 import { WARX, apologyBox, cityMilestonePopup, followTown, milHtml, relSheet, startTargeting, targetTap, warBack, warDamageHtml, warKey, warNews, warPoll, warRepairAt, warRubbleHtml, warClearAt, warSeen, warSheet, warTownKey, warWatch } from "./ui-war.js";
 import { F, FIX, NAME_KEEP, face, floatAt, here, nameLandmarks, renderCards, row, toast, toolsBar } from "./ui-build.js";
 import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, showNewsCount, whenSheet, wnewsPoll } from "./ui-news.js";
-import { deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
+import { googleResume, deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
+import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
+import { SOV, joufMult } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
 import { setWarOpen, victoryScreen, zeroEnter } from "./ui-zero.js";
 import { warGuide } from "./ui-warguide.js";
@@ -151,14 +153,46 @@ export function noteTown() {
 // ---------- the 3D town ----------
 
 const canvas = $("map");
-export const world = new World(canvas, { quality: RENDER.world, ultra: !!RENDER.ultra });
+/**
+ * When the phone cannot draw the town (no WebGL, or the drawing stopped: webglcontextlost), say so plainly instead of
+ * staying on «نجهّز الوادي…» forever (the owner's plan, 29 Nov 2026). The save is never touched.
+ */
+function drawFailed(lost) {
+  let box = document.getElementById("loading");
+  if (!box) { box = document.createElement("div"); box.id = "loading"; box.className = "loading"; document.body.append(box); } // (already gone: the game was running)
+  box.classList.remove("done");
+  const html = `<b>الرافعية</b><span>${lost ? "الجوال وقّف رسم المدينة (يصير إذا سخن أو انشغلت الذاكرة)." : "جوالك أو المتصفح ما قدر يرسم المدينة ثلاثية الأبعاد."}</span><small style="max-width:280px;text-align:center;opacity:.8">مدينتك محفوظة ما صار لها شي. سكّر التطبيقات الثانية وجرب مرة ثانية${lost ? "" : "، أو افتح اللعبة من سفاري أو كروم محدّث"}.</small><button type="button" class="btn go" onclick="location.reload()" style="margin-top:10px">🔄 جرّب مرة ثانية</button>`;
+  if (box) { box.innerHTML = html; box.hidden = false; box.style.display = ""; box.classList.remove("out", "gone"); box.style.opacity = "1"; box.style.pointerEvents = "auto"; }
+}
+// The browser can take the drawing away (memory short, a big sheet like «النشرة» on top, back from the background).
+// The player never sees a broken screen for it: when the browser gives the drawing back, the town is drawn again in
+// place (three.js uploads everything anew), with no reload. Only if it does not come back, and no sheet is open
+// (the bulletin being read is never pulled away), the game saves and starts again; three losses in two minutes get
+// the help screen.
+let glLost = 0, glWait = 0;
+function glReload() {
+  if (!glLost) return;
+  if (sheetFor) { glWait = setTimeout(glReload, 1500); return; } // reading a sheet: wait until it closes
+  let tries = [];
+  try { tries = JSON.parse(sessionStorage.getItem("rafaya-gl") || "[]").filter((t) => Date.now() - t < 120000); } catch { /* none */ }
+  if (tries.length >= 2) { drawFailed(true); return; }
+  try { sessionStorage.setItem("rafaya-gl", JSON.stringify([...tries, Date.now()])); } catch { /* fine */ }
+  try { save(true); } catch { /* the last save stands */ }
+  location.reload();
+}
+canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); glLost = Date.now(); clearTimeout(glWait); glWait = setTimeout(glReload, 8000); });
+canvas.addEventListener("webglcontextrestored", () => {
+  glLost = 0; clearTimeout(glWait);
+  try { world.shadowDirty = true; world.resize?.(); } catch { /* drawn on the next frame anyway */ }
+});
+export const world = (() => { try { return new World(canvas, { quality: RENDER.world, ultra: !!RENDER.ultra }); } catch (e) { drawFailed(false); throw e; } })();
 // ?debug: the renderer's numbers for measuring (draw calls, triangles, memory, frame time); nothing changes in the game
 if (new URLSearchParams(location.search).has("debug")) globalThis.RAFAYA_DEBUG = { world, get perf() { return { ...perf, fpsBusy }; }, info: () => ({ ...world.renderer.info.render, ...world.renderer.info.memory, programs: world.renderer.info.programs?.length, dpr: world.renderer.getPixelRatio(), size: [world.w, world.h] }) };
 world.fx = new WarFX(world); // «صراع الجوف»: moving military parts, war damage and the war scenes
 watchIcons(document.body); // every emoji in the page's text shows as its icon (js/icons.js)
 world.dayCycle = settings.daynight;
 // Only trust a saved 3D camera (saves from the old 2D map used other numbers).
-const camOk = (c) => c && [c.x, c.z, c.zoom, c.yawTarget ?? c.yaw].every(Number.isFinite) && Math.abs(c.x) <= N / 2 && Math.abs(c.z) <= N / 2 && c.zoom >= 0.45 && c.zoom <= 3.2;
+const camOk = (c) => c && [c.x, c.z, c.zoom, c.yawTarget ?? c.yaw].every(Number.isFinite) && Math.abs(c.x) <= N / 2 && Math.abs(c.z) <= N / 2 && c.zoom >= ZOOM_MIN && c.zoom <= 3.2;
 function restoreTownCamera(cam) {
   if (camOk(cam)) {
     const yaw = cam.yawTarget ?? cam.yaw;
@@ -222,6 +256,7 @@ export const sync = (roads) => world.sync(S, { tiles: false, roads, buildings: t
 export let drag = null, pinch = null;
 
 canvas.addEventListener("pointerdown", (e) => {
+  world.stopGlide(); // a finger on the map stops a turn or a slide still going
   if (!playing || pointers.size >= 2) return;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -252,7 +287,7 @@ canvas.addEventListener("pointermove", (e) => {
     pinch.turn += da;
     if (!pinch.mode && pinch.d0 > 0 && Math.abs(Math.log(distance / pinch.d0)) > 0.1) pinch.mode = "zoom";
     else if (!pinch.mode && Math.abs(pinch.turn) > 0.26) { pinch.mode = "turn"; da = pinch.turn; }
-    if (pinch.mode === "turn") { const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; world.turnAt(m.x, m.y, da); world.pan(m.x - pinch.mid.x, m.y - pinch.mid.y); pinch.mid = m; return; } // the town turns with the fingers, around the spot between them
+    if (pinch.mode === "turn") { const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; world.turnAt(m.x, m.y, da); world.pan(m.x - pinch.mid.x, m.y - pinch.mid.y); pinch.mid = m; world.trackTurn(da, m.x, m.y); return; } // the town turns with the fingers, around the spot between them
     if (distance > 0 && pinch.d > 0) { world.view.zoom = pinch.zoom; world.zoomBy(distance / pinch.d); }
     else if (distance > 0) { pinch.d = distance; pinch.zoom = world.view.zoom; }
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -266,10 +301,13 @@ canvas.addEventListener("pointermove", (e) => {
     if (!drag.started) { if (!drag.moved) return; drag.started = true; paintAt(drag.x, drag.y); } // from where the finger first touched
     paintAt(e.clientX, e.clientY); return;
   }
-  if (drag.moved) { world.pan(e.clientX - drag.lx, e.clientY - drag.ly); drag.lx = e.clientX; drag.ly = e.clientY; }
+  if (drag.moved) { world.pan(e.clientX - drag.lx, e.clientY - drag.ly); world.trackPan(e.clientX - drag.lx, e.clientY - drag.ly); drag.lx = e.clientX; drag.ly = e.clientY; }
 });
 canvas.addEventListener("pointerup", (e) => {
   if (!pointers.delete(e.pointerId)) return;
+  // let go: a turn keeps turning, a slide keeps sliding, and both slow down to a stop by themselves (the owner, 29 Nov 2026)
+  if (pinch?.mode === "turn" && pointers.size === 1) world.releaseTurn();
+  else if (drag?.moved && !drag.painting && !arrange && pointers.size === 0 && !pinch) world.releasePan();
   if (pointers.size < 2) pinch = null;
   if (arrange && drag && pointers.size === 0) { arrUp(e); drag = null; return; }
   if (drag && !drag.moved && (!drag.painting || !drag.started) && pointers.size === 0) tap(e.clientX, e.clientY);
@@ -402,6 +440,7 @@ export function leaveArrange(keep) {
   world.setGhost(null); world.setHover(null); world.setOverlay(null);
   A = analyze(S); arrSync(); refresh();
   if (keep) { save(); toast(`انحفظ التعديل ✓${removed ? ` · انشال ${ar(removed)} ورجع لك ${money(bill.back)} ريال` : ""}${cleared ? ` · ${ar(cleared)} صخر بـ${money(bill.rocks)}` : ""}`, "goal"); sfx.build(); }
+  if (versionCheck.later) { versionCheck.later = false; setTimeout(() => versionCheck(), keep ? 2500 : 800); } // a release came while arranging: now
 }
 function arrDown(e) {
   const t = world.pick(e.clientX, e.clientY);
@@ -494,6 +533,7 @@ function apply(x, y, quiet) {
   const tile = S.tiles[idx(x, y)];
   if (tool.id === "upgrade") {
     if (!upFits(tile.b)) { if (!quiet) { toast(upgradeWhy(x, y), "bad"); sfx.deny(); } return; }
+    if (SOV[tile.b?.id] && !((S.war?.jouf?.perm?.[tile.b.id] || 0) > (tile.b.lvl || 0) + 1)) { if (!quiet) inspect(x, y); return; } // a sovereign building: from its card (dinars)
     const why = upgradeAt(S, x, y, A);
     if (why) { if (!quiet) { toast(why, "bad"); sfx.deny(); } return; }
     A = analyze(S);
@@ -524,6 +564,8 @@ function apply(x, y, quiet) {
     sfx.remove(); sync(wasRoad);
     clearPreview(quiet);
   } else {
+    // a sovereign building of a state: its dinars on the server first (once), then built here
+    if (B[tool.id]?.sov && !(S.war?.jouf?.perm?.[tool.id] > 0)) { const pre = cantBuild(S, x, y, tool.id); if (pre) { toast(pre, "bad"); sfx.deny(); return; } sovPay(tool.id, 0, () => { const j = ((S.war ||= { seq: 0 }).jouf ||= {}); j.perm = { ...(j.perm || {}), [tool.id]: 1 }; apply(x, y, quiet); }); return; }
     const why = tool.lvl ? buildHouseAt(S, x, y, tool.lvl) : build(S, x, y, tool.id);
     if (why) { if (!quiet || why === "ما يكفي المال") { toast(why, "bad"); sfx.deny(); } return; }
     if (tool.id === "milhq") addPosts([{ id: `d-war-hq${S.day}`, day: S.day, kind: "war", topic: "war", mood: 0, person: { name: "أبو فيصل", role: "من الأهالي", area: "" }, text: "العمدة افتتح مقر القيادة العسكرية، والناس يتساءلون عن المصاريف الجديدة." }]);
@@ -552,6 +594,7 @@ const ICONS = {
   deco: `<path ${F} d="M12 4c2 2.5 2 5 0 7-2-2-2-4.5 0-7zM6 9c3 0 5 2 6 4-3 0-5-1.5-6-4zM18 9c-3 0-5 2-6 4 3 0 5-1.5 6-4z"/><path d="M12 4c2 2.5 2 5 0 7-2-2-2-4.5 0-7zM6 9c3 0 5 2 6 4-3 0-5-1.5-6-4zM18 9c-3 0-5 2-6 4 3 0 5-1.5 6-4zM12 13v8M8 21h8"/>`,
   proj: `<path ${F} d="M10 21V8l2-5 2 5v13z"/><path d="M10 21V8l2-5 2 5v13M7 21h10M10 12h4M10 16h4M4 21v-6h3M20 21v-6h-3"/>`,
   mil: `<path ${F} d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6zM9 12l2 2 4-4"/>`,
+  state: `<path ${F} d="M4 17.5h16l1.2-10-5.2 4L12 5l-4 6.5-5.2-4z"/><path d="M4 17.5h16l1.2-10-5.2 4L12 5l-4 6.5-5.2-4zM4 20.5h16"/>`,
   move: `<path d="M12 3v18M3 12h18M12 3 9 6M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>`,
   edit: `<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4M4 20l1-4"/>`,
   road: `<path ${F} d="M8 3h8l4 18H4z"/><path d="M8 3 4 21M16 3l4 18M12 4v3M12 10v3M12 16v3"/>`,
@@ -596,9 +639,26 @@ $("toolRot").addEventListener("click", () => {
 
 // ---------- HUD ----------
 
+/** Shrinks an element's font until its text fits on one line (back to the stylesheet's size when it fits again). */
+function fitText(el, min = 8) {
+  if (!el) return;
+  const key = el.textContent + "|" + el.clientWidth;
+  if (el.dataset.fit === key) return;
+  el.style.fontSize = "";
+  let f = parseFloat(getComputedStyle(el).fontSize) || 14;
+  while (el.scrollWidth > el.clientWidth + 1 && f > min) { f -= 0.5; el.style.fontSize = `${f}px`; }
+  el.dataset.fit = key;
+}
+/** The town's people kept talking while the mayor was away (the bulletin was empty after every absence):
+ * one post for each morning or evening missed, two at most, the newest news of the town. */
+function awayTalk(hours) {
+  if (!(hours >= 10) || visiting) return;
+  try { addPosts(writePosts(S, A, seasonOf(S.day), Math.min(2, Math.ceil(hours / 12)))); } catch { /* the bulletin waits for the next morning */ }
+}
 export function refresh() {
   A = analyze(S);
-  $("sMoney").textContent = money(S.money);
+  { const el = $("sMoney"), txt = money(S.money); // the budget always shows whole: a long sum gets a smaller font until it fits
+    if (el.textContent !== txt || el.dataset.w !== String(el.clientWidth)) { el.textContent = txt; el.style.fontSize = ""; let f = parseFloat(getComputedStyle(el).fontSize) || 17; while (el.scrollWidth > el.clientWidth + 1 && f > 10) { f -= 0.5; el.style.fontSize = `${f}px`; } el.dataset.w = String(el.clientWidth); } }
   const cap = moneyCap(S), full = A.net > 0 && S.money >= cap;
   $("sNet").textContent = full ? "🔒 الخزنة مليانة" : `${A.net >= 0 ? "+" : "−"}${money(Math.abs(A.net))} تقديري`;
   $("sNet").className = full ? "down" : A.net >= 0 ? "up" : "down";
@@ -612,13 +672,14 @@ export function refresh() {
   $("sHappy").textContent = `${ar(Math.round(S.happy))}٪`;
   $("sFace").innerHTML = face(S.happy < 35 ? 0 : S.happy < 55 ? 1 : S.happy < 75 ? 2 : 3);
   const set = (el, r, show) => { el.style.width = `${Math.round((show ? r : 1) * 100)}%`; el.classList.toggle("low", show && r < 0.95); };
+  for (const id of ["sPop", "sHappy", "sNet", "sGrow"]) fitText($(id)); // the cards are one size: a long number gets a smaller font, never cut
   set($("sWater"), A.waterRatio, true);
   $("sWater").classList.toggle("low", A.waterRatio < 0.95 || A.dryHomes > 0);
   if (A.grid) { set($("sPower"), A.powerRatio, true); $("sPower").classList.toggle("low", A.powerRatio < 0.95 || A.darkHomes > 0); }
   else { $("sPower").style.width = "0%"; $("sPower").classList.remove("low"); }
   $("sPowerLabel").textContent = A.grid ? "كهرباء" : "كهرباء —";
   $("statUtil")?.setAttribute("title", `${A.dryHomes ? `${A.dryHomes} بيت بلا ماء` : "الماء واصل للكل"}${A.grid ? (A.darkHomes ? ` · ${A.darkHomes} بيت بلا كهرباء` : "") : " · ما فيه كهرباء بعد"}`);
-  $("sEra").textContent = !S.site || S.site === "main" ? ERAS[S.era].name : S.name;
+  $("sEra").textContent = !S.site || S.site === "main" ? (S.world && S.state ? "👑 دولة" : ERAS[S.era].name) : S.name;
   { // the next stage and how far the town has come (a tap on the clock shows the details)
     const nx = ERAS[S.era + 1]?.worldOnly && !worldMode ? null : ERAS[S.era + 1];
     $("sNext").hidden = false;
@@ -626,7 +687,7 @@ export function refresh() {
       const from = ERAS[S.era].pop, p = Math.max(0, Math.min(99, Math.floor((S.pop - from) / (nx.pop - from) * 100)));
       $("sNextText").textContent = `🏘️ ${ERAS[S.era].name} ← ${nx.name} · باقي ${ar(Math.max(0, nx.pop - S.pop))} نسمة`;
       $("sNextBar").style.width = `${p}%`;
-    } else { $("sNextText").textContent = `🏙️ ${ERAS[S.era].name} · أعلى مرحلة 👏`; $("sNextBar").style.width = "100%"; }
+    } else { $("sNextText").textContent = S.world && S.state ? "👑 دولة · أعلى مرحلة بالجوف" : `🏙️ ${ERAS[S.era].name} · أعلى مرحلة 👏`; $("sNextBar").style.width = "100%"; }
   }
   const se = seasonOf(S.day);
   // in the world the calendar is shared; the day shown is the town's own (counted from its founding)
@@ -812,6 +873,8 @@ export function inspect(x, y) {
   $("sheetBody").querySelectorAll("[data-follow]").forEach((btn) => btn.addEventListener("click", () => followFamily(idx(x, y), Number(btn.dataset.follow))));
   $("sheetBody").querySelectorAll("[data-day]").forEach((btn) => btn.addEventListener("click", () => familySheet(idx(x, y), Number(btn.dataset.day))));
   $("upgradeOne")?.addEventListener("click", () => {
+    { const b0 = S.tiles[idx(x, y)].b, nl = (b0?.lvl || 0) + 1; // a sovereign building: the next level's dinars on the server first
+      if (SOV[b0?.id] && !((S.war?.jouf?.perm?.[b0.id] || 0) > nl)) { const pre = upgradeBlocker(S, A, x, y); if (pre) { toast(pre, "bad"); sfx.deny(); return; } sovPay(b0.id, nl, () => { const j = ((S.war ||= { seq: 0 }).jouf ||= {}); j.perm = { ...(j.perm || {}), [b0.id]: nl + 1 }; inspect(x, y); setTimeout(() => $("upgradeOne")?.click(), 50); }); return; } }
     const why = upgradeAt(S, x, y, A);
     if (why) { toast(why, "bad"); sfx.deny(); return; }
     sfx.levelUp(); A = analyze(S); sync(ROAD_IDS.includes(t.b.id)); refresh(); save();
@@ -865,7 +928,7 @@ export async function visitTown(code, opts = {}) {
   let town;
   try { town = unpack(data.town.snapshot); } catch { toast("حفظ المدينة خربان", "bad"); return; }
   // war damage is the server's, never the town's own save
-  warDamageOnto(town, data.damage);
+  warDamageOnto(town, data.damage, data.town.snapshot);
   if (visiting) leaveVisit(); // from one visit straight to another: home stays your own town
   save();
   visiting = { code, world: true, info: data.town, comments: data.comments, home: S, cam: S.cam };
@@ -882,9 +945,12 @@ export async function visitTown(code, opts = {}) {
   if (!opts.target && !opts.scene) toast(`أهلًا بك في ${data.town.name}`, "goal");
 }
 /** War damage onto a visited town (the server's, never the town's own save): rubble flat, cleared spots empty. */
-function warDamageOnto(town, rows) {
+function warDamageOnto(town, rows, snapshot = "") {
+  // a town the server still keeps on the old, smaller map: its spots move with it into the middle of ours
+  let off = 0; try { const n = Math.round(Math.sqrt(JSON.parse(snapshot || "{}").tiles?.length || N)); off = n < N ? (N - n) / 2 : 0; } catch { off = 0; }
   for (const t of town.tiles) if (t.b) { delete t.b.wd; delete t.b.flat; }
-  for (const r of rows || []) {
+  for (const r0 of rows || []) {
+    const r = off ? { ...r0, x: r0.x + off, y: r0.y + off } : r0;
     const t = town.tiles[idx(r.x, r.y)];
     if (!t?.b || t.b.id !== r.bid) continue;
     if (r.gone) { if (!(t.b.build > 0)) raze(town, r.x, r.y); continue; }
@@ -898,7 +964,7 @@ export async function refreshVisit() {
   let data, town;
   try { data = await api(`/world/town/${visit.code}`); town = unpack(data.town.snapshot); } catch { return; }
   if (visiting !== visit) return;
-  warDamageOnto(town, data.damage);
+  warDamageOnto(town, data.damage, data.town.snapshot);
   S = town; A = analyze(S);
   world.sync(S, { tiles: true, roads: true, buildings: true });
   refresh();
@@ -1198,8 +1264,8 @@ export async function worldMapSheet(pick) {
   worldPick = pick ?? worldPick;
   if (sheetFor !== "world") sheet(`<h2>🌍 عالم الجوف</h2><p class="hint">نحمّل الخريطة…</p>`, "world"); // something on screen at once (the map comes from the server)
   const id = me();
-  let plots = [], fronts = [];
-  try { const d = await api("/world/map"); plots = d.plots; fronts = d.fronts || []; } catch (e) { if (e.message === "maintenance") worldClosedSheet(); else toast("ما قدرت أوصل للسيرفر", "bad"); return; }
+  let plots = [], fronts = [], tags = {};
+  try { const d = await api("/world/map"); plots = d.plots; fronts = d.fronts || []; tags = d.tags || {}; } catch (e) { if (e.message === "maintenance") worldClosedSheet(); else toast("ما قدرت أوصل للسيرفر", "bad"); return; }
   const byPlot = new Map(plots.map((p) => [p.plot, p]));
   const { cols, rows } = WORLD, cell = 5;
   const colors = { mountain: "#b9a58a", plain: "#e6cf9c", bigwadi: "#c9b878", wadi: "#d8c38e", dunes: "#efc98a", meadow: "#b8c27a" };
@@ -1217,6 +1283,13 @@ export async function worldMapSheet(pick) {
   const fxy = (p) => { const [x, y] = worldXY(p); return [x * cell + cell / 2, y * cell + cell / 2]; };
   cells += fronts.map((f) => { const [ax, ay] = fxy(f.a), [bx, by] = fxy(f.b), d = Math.hypot(bx - ax, by - ay) || 1, lift = Math.min(6, d * 0.12), cx = (ax + bx) / 2 + (by - ay) / d * lift, cy = (ay + by) / 2 - (bx - ax) / d * lift, ours = f.a === id?.plot || f.b === id?.plot;
     return `<path d="M${ax},${ay} Q${cx},${cy} ${bx},${by}" class="wm-war ${f.state} ${ours ? "ours" : ""}"/>`; }).join(""); // a gentle arc each; mine stand out
+  // the alliances (a line in their colour) and the states (a golden frame in their flag's colour)
+  { const done = new Set();
+    for (const [p0, tg] of Object.entries(tags)) {
+      const p = Number(p0);
+      if (tg.flag) { const [x, y] = fxy(p); cells += `<circle cx="${x}" cy="${y}" r="2.6" class="wm-state" style="stroke:${tg.flag.c1}"/>`; }
+      for (const w of tg.ally ? tg.ally.withAll || [tg.ally.with] : []) if (!done.has([p, w].sort().join())) { done.add([p, w].sort().join()); const [ax, ay] = fxy(p), [bx, by] = fxy(w); cells += `<path d="M${ax},${ay} L${bx},${by}" class="wm-ally" style="stroke:${tg.ally.color}"/>`; }
+    } }
   const sel = worldPick, t = sel != null ? byPlot.get(sel) : null;
   const warsOf = (p) => fronts.filter((f) => f.a === p || f.b === p).map((f) => { const o = f.a === p ? f.b : f.a, mine = f.a === p ? f.hitsA : f.hitsB, theirs = f.a === p ? f.hitsB : f.hitsA;
     return row(`${REL_ICONS[f.state] || "⚔️"} ${f.tribute ? "طلب جزية مع" : f.state === "truce" ? "هدنة مع" : f.state === "warning" ? "إنذار حرب مع" : "حرب مع"} «${byPlot.get(o)?.town || "مدينة"}»`, f.state === "war" ? `ضربات ${ar(mine)} مقابل ${ar(theirs)}` : ""); }).join("");
@@ -1225,11 +1298,13 @@ export async function worldMapSheet(pick) {
     const terr = TERRAINS[worldTerrain(sel)];
     if (t) {
       const mine = id?.plot === sel, ago = Math.max(0, Math.round((Date.now() - t.updated) / 60000));
-      detail = `<div class="rg-card"><div class="rg-top"><b>${t.town}</b><small>${ERAS[t.era || 0].name} · قرب ${worldPlace(sel)} · أرض ${terr.name}</small></div>
+      const tg = tags[sel];
+      detail = `<div class="rg-card"><div class="rg-top"><b>${townTagHtml(tg)}${t.town}</b><small>${tg?.flag ? `دولة${tg.title ? ` · ${tg.title} ${t.owner}` : ""}` : ERAS[t.era || 0].name} · قرب ${worldPlace(sel)} · أرض ${terr.name}</small></div>
         ${!mine && fronts.some((f) => (f.a === sel || f.b === sel) && f.state !== "truce") && !fronts.some((f) => (f.a === sel || f.b === sel) && (f.a === id?.plot || f.b === id?.plot)) ? `<button class="btn ${WARX.follow?.plot === sel ? "" : "go"} block wm-follow" id="wmFollow" type="button">${WARX.follow?.plot === sel ? "👁️ أوقف المتابعة" : "👁️ تابع حربها: تشوف كل ضربة تنزل عليها"}</button>` : ""}
         ${(WARX.st?.medals?.[sel] || []).length ? `<div class="medals">${WARX.st.medals[sel].map((x) => `<span>${medalSvg(medalId(x), 46)}<b>${x.name}<small>${x.text}</small></b></span>`).join("")}</div>` : ""}
-        <div class="rows">${warsOf(sel)}${row("العمدة", t.owner)}${row("السكان", money(t.pop || 0))}${row("الرضا", `${ar(t.happy || 0)}٪`)}${row("آخر تحديث", ago < 1 ? "الحين" : ago < 60 ? `قبل ${ar(ago)} دقيقة` : ago < 1440 ? `قبل ${ar(Math.round(ago / 60))} ساعة` : `قبل ${ar(Math.round(ago / 1440))} يوم`)}</div>
-        <div class="sheet-actions keep">${mine ? `<button class="btn go block" id="wmEnter" type="button">ادخل مدينتي</button>${t.renamed ? "" : `<button class="btn block" id="wmRename" type="button">✏️ غيّر اسم مدينتك (مرة وحدة بس)</button>`}` : `${warCardHtml(sel)}<button class="btn go block" id="wmVisit" type="button">ادخلها وشوفها</button><button class="btn block" id="wmReport" type="button">بلّغ عن اسم أو كلام مسيء</button>`}</div></div>`;
+        ${tg?.motto ? `<p class="hint">«${tg.motto.replace(/[<>]/g, "")}»</p>` : ""}
+        <div class="rows">${tg?.ally ? row(`${tg.ally.badge} تحالف «${tg.ally.name.replace(/[<>]/g, "")}»`, `مع ${(tg.ally.withAll || [tg.ally.with]).map((w) => `«${byPlot.get(w)?.town || "مدينة"}»`).join(" و")}`) : ""}${warsOf(sel)}${row("العمدة", t.owner)}${row("السكان", money(t.pop || 0))}${row("الرضا", `${ar(t.happy || 0)}٪`)}${row("آخر تحديث", ago < 1 ? "الحين" : ago < 60 ? `قبل ${ar(ago)} دقيقة` : ago < 1440 ? `قبل ${ar(Math.round(ago / 60))} ساعة` : `قبل ${ar(Math.round(ago / 1440))} يوم`)}</div>
+        <div class="sheet-actions keep">${mine ? `<button class="btn go block" id="wmEnter" type="button">ادخل مدينتي</button>${t.renamed ? "" : `<button class="btn block" id="wmRename" type="button">✏️ غيّر اسم مدينتك (مرة وحدة بس)</button>`}` : `${warCardHtml(sel)}${worldMode && !tg?.ally && !WARX.st?.jouf?.ally?.full ? `<button class="btn block" id="wmAlly" type="button">${WARX.st?.jouf?.ally ? "🤝 ادعُها للتحالف" : "🤝 اعرض تحالف"}</button>` : ""}<button class="btn go block" id="wmVisit" type="button">ادخلها وشوفها</button><button class="btn block" id="wmReport" type="button">بلّغ عن اسم أو كلام مسيء</button>`}</div></div>`;
     } else {
       detail = `<div class="rg-card"><div class="rg-top"><b>أرض فاضية قرب ${worldPlace(sel)}</b><small>أرض ${terr.name}</small></div><p>${terr.text}</p>
         ${id && (id.plot == null) ? `<label class="rg-name">اسم مدينتك <input id="wmTown" type="text" maxlength="20" placeholder="مثلاً: هجرة الشعيب"></label>
@@ -1258,6 +1333,7 @@ export async function worldMapSheet(pick) {
   $("wmRename")?.addEventListener("click", () => { sfx.tap(); renameSheet(t, plots); });
   $("wmVisit")?.addEventListener("click", () => visitTown(sel));
   $("wmRel")?.addEventListener("click", () => relSheet(sel));
+  $("wmAlly")?.addEventListener("click", () => allyOfferSheet(sel, t?.town || "مدينة"));
   $("wmTarget")?.addEventListener("click", (e) => { const why = e.currentTarget.dataset.why; if (why) { toast(why, "bad"); sfx.deny(); return; } startTargeting(sel); });
   $("wmReport")?.addEventListener("click", async () => {
     try { await api("/world/report", { name: id?.name, secret: id?.secret, plot: sel, reason: "اسم أو كلام مسيء" }); toast("وصل البلاغ، شكرًا", "goal"); } catch { toast("سجّل اسمك أول", "bad"); }
@@ -1347,8 +1423,9 @@ async function enterWorldTown() {
   if (globalThis.RAFAYA_PREVIEW_SAMPLE) S.day = worldHourNow();
   if (S.day > worldHourNow() + 6) S.day = Math.floor(worldHourNow()); // a town that ran ahead of the world (the phone's clock pushed forward) comes back to the world's hour
   const gap = worldHourNow() - S.day;
-  const report = S.world.syncConflict ? null : deputyCatchUp(S, gap);
+  const report = S.world.syncConflict ? null : deputyCatchUp(S, gap, Math.random, 600);
   A = analyze(S);
+  awayTalk(gap);
   closeSheet(); setTool(null);
   world.newTown(); world.sync(S, { tiles: true, roads: true, buildings: true });
   restoreTownCamera(S.cam);
@@ -1361,6 +1438,7 @@ async function enterWorldTown() {
   if (!globalThis.RAFAYA_PREVIEW_SAMPLE) setTimeout(maybeWhatsNew, 1200); // after the deputy's report
   setTimeout(pushOffer, 6000); // waits for the report or any screen in front to close
   setTimeout(googleOffer, 20000); // after it: once, the Google link
+  setTimeout(tgOffer, 45000); // and once, the Telegram channel (the owner, 30 Nov 2026)
 }
 
 // ---------- «صراع الجوف»: war in the world of al-Jouf (the server decides; see js/warserver.js) ----------
@@ -1382,15 +1460,25 @@ export function warApply(st) {
   }
   if (home === S && paid > 0) idleClamp(); // asleep: a war bill is paid from the income kept aside first (a refund is not)
   let changed = false;
-  const rows = new Map((st.damage || []).map((r) => [`${r.x}:${r.y}`, r]));
-  home.tiles.forEach((t, i) => {
+  // the state update (js/jouf.js): what the server keeps of this town (dinars, alliance, state, research, council)
+  if (st.jouf) {
+    const j = st.jouf;
+    home.war.jouf = { ally: !!j.ally, fm: j.fm || 0, research: j.research || {}, perm: j.perm || {}, plots: j.plots || [], stateAt: j.state?.at || 0, council: Object.fromEntries((j.council?.effects || []).filter((e) => e.kind !== "sanction").map((e) => [e.kind, e.end])), flag: j.state?.flag || null };
+    if (j.council?.sanctioned) home.war.jouf.council.sanctioned = 1;
+    if (!!home.state !== !!j.state) { home.state = !!j.state; changed = true; if (home === S) setTimeout(() => world.syncFestive?.(S), 50); } // the lanterns of a new state
+    joufHud(j);
+  }
+  // the server's copy of the town on another map (a few minutes around the 100 × 100 update): its spots are not ours yet
+  const sameMap = st.size === N;
+  const rows = new Map((sameMap ? st.damage || [] : []).map((r) => [`${r.x}:${r.y}`, r]));
+  if (sameMap) home.tiles.forEach((t, i) => {
     if (!t.b) return;
     const r = rows.get(`${i % N}:${Math.floor(i / N)}`), mine = r && r.bid === t.b.id, wd = mine ? Math.round(r.wd * 10) / 10 : 0;
     if ((t.b.wd || 0) !== wd) { if (wd) t.b.wd = wd; else delete t.b.wd; changed = true; }
     if (!WARX.scene && !!t.b.flat !== !!(mine && r.flat)) { if (mine && r.flat) t.b.flat = true; else delete t.b.flat; changed = true; }
   });
   // rubble cleared (paid on the server): the land is empty, ready to build on
-  for (const r of st.cleared || []) { const t = home.tiles[idx(r.x, r.y)]; if (t?.b?.id === r.bid && !(t.b.build > 0)) { raze(home, r.x, r.y); changed = true; } }
+  for (const r of sameMap ? st.cleared || [] : []) { const t = home.tiles[idx(r.x, r.y)]; if (t?.b?.id === r.bid && !(t.b.build > 0)) { raze(home, r.x, r.y); changed = true; } }
   // the dead and the injured of every strike that landed on us leave the town (each strike once): fewer people,
   // and a town in mourning (the people come back as it grows again; the grief fades over the hours)
   home.war.toll ||= [];
@@ -1428,8 +1516,8 @@ export function warApply(st) {
   }
   if (lost && !WARX.scene) toast(`⚰️ فقدت المدينة ${ar(lost)} من أهلها في القصف. الله يرحمهم`, "bad");
   if (world.fx && !visiting) {
-    world.fx.repairs = new Map((st.damage || []).filter((r) => r.rep).map((r) => [`${r.x}:${r.y}`, { start: r.rep.start, end: r.rep.end }]));
-    world.fx.clearing = new Map((st.damage || []).filter((r) => r.flat && r.clr).map((r) => [`${r.x}:${r.y}`, { start: r.clr.start, end: r.clr.end }]));
+    world.fx.repairs = new Map((sameMap ? st.damage || [] : []).filter((r) => r.rep).map((r) => [`${r.x}:${r.y}`, { start: r.rep.start, end: r.rep.end }]));
+    world.fx.clearing = new Map((sameMap ? st.damage || [] : []).filter((r) => r.flat && r.clr).map((r) => [`${r.x}:${r.y}`, { start: r.clr.start, end: r.clr.end }]));
     const ds = kindSum(st.arsenal, "drone"), ms = kindSum(st.arsenal, "missile");
     if (ds !== world.fx.droneStock || ms !== world.fx.missileStock) { world.fx.droneStock = ds; world.fx.missileStock = ms; changed = true; } // what stands on the pads
   }
@@ -1486,7 +1574,7 @@ export function warApply(st) {
 function chatListHtml(id) {
   const when = (at) => { const d = new Date(at), today = new Date().toDateString() === d.toDateString(); return d.toLocaleString("ar-SA", today ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }); };
   return CHAT.msgs.length ? CHAT.msgs.map((m) => `<div class="chat-msg ${m.name === id?.name ? "mine" : ""}">
-        <div class="chat-head"><b>${m.name}${castleCrown(m.plot)}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
+        <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.name}${castleCrown(m.plot)}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
         <p>${m.text}</p></div>`).join("") : `<p class="hint">ما أحد كتب للحين. ابدأ السالفة!</p>`;
 }
 /**
@@ -1534,8 +1622,9 @@ export function chatSheet(keep, draft = $("chatText")?.value || "", toBottom = f
     const input = $("chatText");
     if (input?.value.trim() === text) input.value = "";
     sfx.tap();
-    await chatPoll(true);
+    try { await chatPoll(true); } catch { /* the list catches up on the next poll */ }
     if (sheetFor === "chat") chatSheet(true, undefined, true); // the list only: the keyboard stays open for the next message
+    const go = $("chatGo"); if (go) go.disabled = false; // ready for the next message (it stayed locked after a message went)
   };
   $("chatGo").addEventListener("click", send);
   $("chatText").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
@@ -1657,6 +1746,8 @@ export function bankSheet() {
 $("statUtil").addEventListener("click", () => { sfx.tap(); utilSheet(); });
 
 for (const id of ["budgetBtn", "statMoney"]) $(id).addEventListener("click", () => { sfx.tap(); budget(); });
+bindJoufHud();
+setTimeout(googleResume, 2500); // back from Google's page on an iPhone: finish the sign-in
 $("statPop").addEventListener("click", () => { sfx.tap(); popSheet(); });
 /** The people: how many, how many homes for them, who is coming or leaving and why, work, the homes by level. */
 function popSheet() {
@@ -1710,7 +1801,7 @@ $("deputyBtn").addEventListener("click", () => { sfx.tap(); deputySheet(); });
 $("advisorBtn").addEventListener("click", () => { sfx.tap(); advisorSheet(); });
 $("warBtn").addEventListener("click", async () => { sfx.tap(); warRoom(); }); // «غرفة العمليات»: the whole war in one screen
 $("findBtn").addEventListener("click", () => { sfx.tap(); findSheet(); }); // «بحث»: any building of the town, and fly to it
-$("warGuideBtn").addEventListener("click", () => { sfx.tap(); warGuide(); }); // «دليل الحرب»: how war works and its rules
+// «دليل الحرب» moved into «غرفة العمليات» (a small button at its top) to make room for «👑 السيادة» (29 Nov 2026)
 $("warAlert").addEventListener("click", () => { sfx.tap(); warRoom(ROOM.tab); });
 $("warSkip").addEventListener("click", () => { sfx.tap(); WARX.skipFlight = true; world.fx.skip(); });
 
@@ -1962,6 +2053,34 @@ if (perfHud) {
     const fps = Math.round(frames * 1000 / (t - t0)); frames = 0; t0 = t;
     perfHud.textContent = `${fps} fps · ${settings.quality} L${perf.level} · ${world.renderer.getPixelRatio().toFixed(2)}x · ${world.renderer.shadowMap.enabled ? "shadows" : "no shadows"} · ${world.drawnBuildings ?? 0} bld${world.lodFar ? " far" : ""}`; };
 }
+/**
+ * Phones heat up drawing a town nobody can see: chat, news, the war room and the big notices cover the
+ * whole screen, yet the town went on drawing behind them. So a few times a second (and at once when a
+ * sheet opens or closes) we look at nine points of the screen; if something solid covers every one,
+ * the town stops drawing until it shows again. What the player sees never changes.
+ */
+let coverAt = 0, coverSheet = null, covered = false;
+function solidAt(x, y) {
+  for (const el of document.elementsFromPoint(x, y)) {
+    if (el === canvas) return false;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === "hidden") continue;
+    const bg = cs.backgroundColor, m = bg.match(/rgba?\(([^)]+)\)/), a = m ? +(m[1].split(",")[3] ?? 1) : 0;
+    if (a < .97) continue; // only a solid colour hides the town (a shaded gradient, like the main menu's, lets it show)
+    let o = 1; for (let e = el; e && o >= .97; e = e.parentElement) o *= +getComputedStyle(e).opacity;
+    if (o >= .97 && !/blur|opacity/.test(cs.filter)) return true;
+  }
+  return false;
+}
+function townCovered(now) {
+  const sh = $("sheet").hidden;
+  if (sh !== coverSheet) { coverSheet = sh; coverAt = 0; } // a sheet opened or closed: look again now
+  if (now < coverAt) return covered;
+  coverAt = now + 400;
+  const w = innerWidth, h = innerHeight;
+  covered = !pointers.size && !WARX.scene && [.1, .5, .9].every((fx) => [.12, .5, .88].every((fy) => solidAt(w * fx, h * fy)));
+  return covered;
+}
 function frame(now) {
   const busy = pointers.size > 0 || drag || world.fx?.tasks.length || world.fx?.activeParts || world.floodAnim || world.anims?.size || Math.abs(world.view.yaw - world.view.yawTarget) > 1e-3 || arrange;
   // behind an open sheet, or on the main menu, the town barely needs to move
@@ -1982,9 +2101,9 @@ function frame(now) {
     if (S.day > wh + 6) S.day = Math.floor(wh); // ahead of the world (an old clock trick): back to the world's hour, nothing paid
     if (!paused && wh - S.day > 3) {
       // the phone was asleep or the game in the background: the deputy ran the town (with the away cap)
-      const r = deputyCatchUp(S, wh - S.day);
+      const gone = wh - S.day, r = deputyCatchUp(S, gone, Math.random, 600);
       idleClamp(); // asleep and then hidden: still one cap
-      A = analyze(S); world.sync(S, { tiles: true, roads: true, buildings: true }); save(); refresh();
+      A = analyze(S); awayTalk(gone); world.sync(S, { tiles: true, roads: true, buildings: true }); save(); refresh();
       if (r && (r.money || r.pop)) deputyReport(r);
     } else if (!paused && S.day < wh) runHour();
     acc = Math.max(0, Math.min(HOUR_MS - 1, (worldHours() % 1) * HOUR_MS));
@@ -2023,8 +2142,10 @@ function frame(now) {
     world.previewTod += (previewLight - world.previewTod) * (1 - Math.exp(-dt * 5));
     world.previewNight = world.previewTod > .81;
   }
-  world.frame(dt, world.previewTod ?? tod);
-  perfWatch(performance.now() - t0, now, wanted, busy);
+  if (!townCovered(now)) { // hidden behind a solid sheet: the game goes on, only the drawing waits
+    world.frame(dt, world.previewTod ?? tod);
+    perfWatch(performance.now() - t0, now, wanted, busy);
+  }
   perfHud?.tick();
   if (world.follow && world.followPos) {
     const q = world.project(world.followPos), tag = $("followTag");
@@ -2066,5 +2187,5 @@ refresh();
 showMenu();
 menuBackdrop();
 $("loading").classList.add("done");
-setTimeout(() => $("loading").remove(), 700);
+setTimeout(() => { if ($("loading")?.classList.contains("done")) $("loading").remove(); }, 700);
 requestAnimationFrame(frame);

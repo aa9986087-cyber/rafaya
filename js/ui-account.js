@@ -82,7 +82,7 @@ export async function openWorld() {
   } catch { /* the map anyway */ }
   worldMapSheet();
 }
-export const GOOGLE_CLIENT_ID = "610657966885-d15nel049o5fltrq4ospoe4gfb50hf4e.apps.googleusercontent.com";
+export const GOOGLE_CLIENT_ID = "703859858284-pkv2ps9s9b29spi025rgqk4bs7u9f41d.apps.googleusercontent.com"; // the game's own Google client (30 Nov 2026), with /google-back listed
 export const inAppBrowser = () => /Snapchat|TikTok|musical_ly|Instagram|FBAN|FBAV|Line\/|; wv\)/i.test(navigator.userAgent);
 /** Google's own button in `box`; onToken gets the signed answer (checked on the server). */
 export async function googleButton(box, onToken) {
@@ -91,10 +91,27 @@ export async function googleButton(box, onToken) {
   if (inAppBrowser()) { box.innerHTML = `<p class="hint">قوقل ما يسمح بالدخول من داخل سناب وتيك توك وإنستقرام. افتح اللعبة في كروم أو سفاري وادخل بحساب قوقل من هناك.</p>`; return; }
   try {
     const g = await gsi();
-    g.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r) => r?.credential && onToken(r.credential), ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true });
+    // the iPhone and iPad (Safari, 29 Nov 2026): Google's popup page stays white and never gets back to the game.
+    // There Google opens in the same page and comes back to /google-back, which hands the sign-in to the game (googleResume).
+    if (GOOGLE_REDIRECT && appleTouch()) {
+      try { sessionStorage.setItem("rafaya-gwant", onToken === googleLogin ? "login" : "link"); } catch { /* private mode: the popup below */ }
+      g.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, ux_mode: "redirect", login_uri: `${location.origin}/google-back`, auto_select: false });
+    } else g.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r) => r?.credential && onToken(r.credential), ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true });
     box.innerHTML = "";
     g.accounts.id.renderButton(box, { theme: "outline", size: "large", shape: "pill", text: "continue_with", locale: "ar", width: Math.min(320, box.clientWidth || 300) });
   } catch { box.innerHTML = `<p class="hint">ما قدرنا نفتح قوقل الحين، جرّب بعد شوي.</p>`; }
+}
+/** The iPhone's way back from Google (/google-back): on since the new client lists that address (30 Nov 2026). */
+const GOOGLE_REDIRECT = true;
+const appleTouch = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+/** Back from Google's page (the iPhone's way): sign in, or link the player, with what /google-back handed over. */
+export function googleResume(tries = 0) {
+  let cred = "", want = "";
+  try { cred = sessionStorage.getItem("rafaya-gcred") || ""; want = sessionStorage.getItem("rafaya-gwant") || ""; } catch { return; }
+  if (!cred) return;
+  if (want === "link" && !me()) { if (tries < 20) setTimeout(() => googleResume(tries + 1), 2000); return; }
+  try { sessionStorage.removeItem("rafaya-gcred"); } catch { /* read once */ }
+  (want === "link" ? googleLink : googleLogin)(cred);
 }
 /** Once per player, on entering al-Jouf: a screen to link the account to Google (after any screen in front closes). */
 export async function googleOffer(tries = 0) {

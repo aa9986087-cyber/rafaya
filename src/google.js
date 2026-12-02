@@ -1,7 +1,10 @@
 // «الدخول بحساب قوقل»: checks a Google sign-in (an ID token from Google Identity Services) on the server.
 // The token is a JWT signed by Google (RS256); its keys are Google's public ones, fetched and kept an hour.
 // Only the account's own number (sub) is used, hashed before it is stored: no e-mail, no name.
-export const GOOGLE_CLIENT_ID = "610657966885-d15nel049o5fltrq4ospoe4gfb50hf4e.apps.googleusercontent.com";
+// The game's own Google client (made 30 Nov 2026, lists the iPhone's way back /google-back), and the first one:
+// a phone still on old code signs in with it, so both are taken. The account's number (sub) is the same with either.
+export const GOOGLE_CLIENT_ID = "703859858284-pkv2ps9s9b29spi025rgqk4bs7u9f41d.apps.googleusercontent.com";
+export const GOOGLE_CLIENT_IDS = [GOOGLE_CLIENT_ID, "610657966885-d15nel049o5fltrq4ospoe4gfb50hf4e.apps.googleusercontent.com"];
 const CERTS = "https://www.googleapis.com/oauth2/v3/certs";
 let keys = null, keysAt = 0;
 
@@ -17,13 +20,13 @@ async function googleKeys(fetcher, now) {
  * The Google account's number (sub) when the token is real, fresh and for this game; otherwise null.
  * fetcher and now are there for the tests.
  */
-export async function googleSub(token, { fetcher = fetch, now = Date.now(), clientId = GOOGLE_CLIENT_ID } = {}) {
+export async function googleSub(token, { fetcher = fetch, now = Date.now(), clientId = GOOGLE_CLIENT_IDS } = {}) {
   try {
     const [h, p, sig] = String(token || "").split(".");
     if (!h || !p || !sig) return null;
     const head = JSON.parse(text(h)), claims = JSON.parse(text(p));
     if (head.alg !== "RS256") return null;
-    if (claims.aud !== clientId) return null;
+    if (!(Array.isArray(clientId) ? clientId : [clientId]).includes(claims.aud)) return null;
     if (claims.iss !== "accounts.google.com" && claims.iss !== "https://accounts.google.com") return null;
     if (!claims.exp || claims.exp * 1000 < now - 60000) return null;
     if (!claims.sub) return null;

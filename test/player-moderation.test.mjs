@@ -157,7 +157,7 @@ test("owner can ban and purge the associated content without removing another pl
   assert.deepEqual({ ...player }, { banned: 1, purged: 1, secret: null, recovery: null, plot: null, played: 0, google: hash("google") });
   for (const table of ["keys", "handoff", "namefix"]) assert.equal(sql("SELECT * FROM " + table).length, 0, table);
   for (const table of ["reports", "feedback", "awayfix", "pushsubs", "pushq", "citizen_support_push"]) assert.equal(sql("SELECT * FROM " + table).length, 1, table);
-  assert.deepEqual(sql("SELECT id FROM war ORDER BY tbl").map(x => x.id), ["8:1","keep-op","keep-op"]);
+  assert.deepEqual(sql("SELECT id FROM war WHERE tbl != 'jmeta' ORDER BY tbl").map(x => x.id), ["8:1","keep-op","keep-op"]); // (jmeta: the medal cycle and the council, nobody's own)
   const charge = JSON.parse(sql("SELECT data FROM war WHERE id = '8:1'")[0].data);
   assert.deepEqual(charge, { why: "تشغيل عملية على مدينة محذوفة", amount: 900, seq: 1 });
   assert.ok(sockets[0].closed);

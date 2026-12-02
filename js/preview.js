@@ -2,14 +2,18 @@
 // page, so the owner can try «صراع الجوف» from one file before anything goes live. It answers the
 // game's /api/world/* calls itself, with the same war server (js/warserver.js) the live site runs,
 // shorter waits, and three rival towns played by simple bots. Nothing here is ever sent anywhere.
-const PV_KEY = "rafaya-visual-preview-v5"; // v5: the trial opens in الحاضرة الكبرى
-globalThis.RAFAYA_PREVIEW_STORAGE = "rafaya-visual-preview-v5:";
+const PV_KEY = "rafaya-visual-preview-v7"; // v7: the state update, everything open (v6: the 100 × 100 map)
+globalThis.RAFAYA_PREVIEW_STORAGE = "rafaya-visual-preview-v7:";
 const PV_CFG = { ...fastWar(20), marchMs: 60000, troopTime: 0.1, castleShield: 4 * 60000 }; // the trial: a one-minute march to the castle, quick training
 Object.assign(WAR, PV_CFG); // the game shows the same short waits the trial server uses
+// The state update in the trial (the owner, 29 Nov 2026: "everything allowed"): its days are minutes.
+Object.assign(JOUF, { cycleMs: 10 * 60000, winAgainMs: 10 * 60000, allyCool: 2 * 60000, voteMs: 3 * 60000, runMs: 3 * 60000, electMs: 3 * 60000, termMs: 12 * 60000, hourMs: 5000, dayMs: 10 * 60000 });
+for (const d of COUNCIL_DECISIONS) d.ms = 10 * 60000;
 const pvLoad = () => { try { return JSON.parse(localStorage.getItem(PV_KEY) || "null"); } catch { return null; } };
 const pvState = pvLoad() || { players: {}, plots: {}, comments: [], war: {}, bots: false, made: Date.now() };
 globalThis.__ROOM = () => ROOM; // the trial's checks look at the war room's map
 globalThis.__RUBBLE = () => { const out = []; S.tiles.forEach((t, i) => { if (t.b?.flat) out.push({ x: i % MAP_SIZE, y: Math.floor(i / MAP_SIZE), id: t.b.id }); }); return out; }; // the trial's checks: the rubble on the town
+globalThis.__PUT = (id, x, y, lvl = 0) => { const t = S.tiles[idx(x, y)]; t.t = "sand"; t.b = { id, lvl, res: 0, cond: 100 }; if (B[id].span) { t.b.span = B[id].span; for (let dy = 0; dy < B[id].span; dy++) for (let dx = 0; dx < B[id].span; dx++) if (dx || dy) S.tiles[idx(x + dx, y + dy)].b = { id: "decopart", of: idx(x, y), cond: 100 }; } world.sync(S); }; // the trial's checks: a building, as is
 globalThis.__INSPECT = (x, y, z = 0, yaw = null, pitch = null) => { world.focus(x, y); if (z) world.view.zoom = z; if (pitch != null) world.view.pitch = pitch; if (yaw != null) { world.view.yaw = yaw; world.view.yawTarget = yaw; } world.updateCamera(); inspect(x, y); };
 globalThis.__OPS = () => pvDb.list("op", {}).map((o) => ({ id: o.id, to: o.to, status: o.status, x: o.x, y: o.y, load: o.load, res: o.result && { flat: o.result.flat, blocked: o.result.blocked, hits: o.result.hits, area: (o.result.area || []).length } }));
 const pvSave = () => { try { localStorage.setItem(PV_KEY, JSON.stringify({ ...pvState, war: pvDb.dump() })); } catch { /* full: the trial still runs */ } };
@@ -26,7 +30,7 @@ function pvNews(kind, text, plot = null, n = null) {
   pvState.news ||= [];
   if (n != null && pvState.news.some((x) => x.kind === kind && x.plot === plot && x.n === n)) return;
   pvState.news.push({ id: (pvState.news[pvState.news.length - 1]?.id || 0) + 1, kind, plot, n, text, at: Date.now() });
-  pvState.news = pvState.news.slice(-300);
+  pvState.news = pvState.news.filter((x, i, all) => Date.now() - x.at < 48 * 3600000 || i >= all.length - 300).slice(-1500); // like the live one: two days
 }
 const pvWar = new WarServer(pvDb, pvWorld, { cfg: PV_CFG });
 const pvHour = () => Math.floor((Date.now() - Date.UTC(2026, 10, 1)) / 50000) + 3;
@@ -66,9 +70,44 @@ function pvMakeBots() {
 }
 
 /** The bots: the enemy declares war once you have a command centre and strikes now and then; the others answer offers. */
+/** The trial opens on the state update: dinars for everything, a state and cities around to ally with and to vote. */
+function pvJoufSetup(me) {
+  if (pvState.joufReady || !me) return;
+  pvState.joufReady = true;
+  pvWar.addDinar(me.plot, 300, "تجربة: دنانير تجرب فيها كل شي", null, false);
+  pvWar.note(me.plot, "dinar", "🧪 التجربة على التحديث الجديد: معك ٣٠ مليون و٣٠٠ دينار. اضغط «👑 السيادة» بالقائمة: أعلن دولتك، ابنِ المباني السيادية، اعرض تحالف من خريطة الجوف (يردون عليك)، وصوّت بالمجلس. أيام التحديث هنا دقايق.", {}, false);
+  const flags = [{ c1: "#b3132b", c2: "#ffffff", pat: "stripes", em: "swords" }];
+  const enemy = pvBot("enemy"), calm = pvBot("calm"), loud = pvBot("loud");
+  if (enemy) { pvSetEra(enemy, 5); const a = pvWar.acct(enemy.plot); a.state = { flag: flags[0], title: "سلطان", motto: "القوة للجوف", at: Date.now() }; a.dinar = 30; pvWar.saveAcct(enemy.plot, a); }
+  if (calm) pvSetEra(calm, 3);
+  if (loud) pvSetEra(loud, 2);
+  for (const b of [enemy, calm, loud].filter(Boolean)) { const t = pvState.plots[b.plot]; try { const o = JSON.parse(t.snapshot); o.money = 3000000; t.snapshot = JSON.stringify(o); t.money = 3000000; } catch { /* an old save */ } }
+  pvSave();
+}
+/** The bots of the state update: they answer alliance offers, vote, run for the council and talk in it. */
+function pvJoufBots(me) {
+  const now = Date.now(), bots = Object.values(pvState.players).filter((p) => p.bot);
+  for (const o of pvDb.list("aoffer", { k1: String(me.plot) })) {
+    const bot = bots.find((b) => b.plot === o.to);
+    if (bot && now - o.at > 8000) pvWar.handle("ally", { req: `pa${now}${bot.plot}`, act: bot.bot === "enemy" && Math.random() < 0.5 ? "reject" : "accept", from: me.plot }, bot);
+  }
+  for (const p of pvDb.list("cprop", {}).filter((x) => x.status === "open")) for (const bot of bots) {
+    if (!p.yes.includes(bot.plot) && !p.no.includes(bot.plot) && Math.random() < 0.5) pvWar.handle("council", { req: `pv${now}${bot.plot}${p.id}`, act: "vote", id: p.id, yes: Math.random() < 0.7 }, bot);
+  }
+  const pr = pvWar.presRow(now), phase = pvWar.presPhase(pr, now), st = bots.find((b) => pvWar.isState(b.plot));
+  if (phase === "run" && st && !pr.cands.includes(st.plot)) { pvWar.addDinar(st.plot, 1, "تجربة", null, false); pvWar.handle("council", { req: `pr${now}`, act: "run" }, st); }
+  if (phase === "vote" && pr.cands.length) for (const bot of bots) if (pr.votes[bot.plot] == null && Math.random() < 0.5) pvWar.handle("council", { req: `pe${now}${bot.plot}`, act: "elect", cand: pr.cands[Math.floor(Math.random() * pr.cands.length)] }, bot);
+  if (Math.random() < 0.08 && st) { const lines = ["نبي هدنة عامة يا جماعة 🕊️", "إنعاش الاقتصاد ينفعنا كلنا", "اللي يضرب الصغار لازم عقوبات", "صوّتوا لي بالرئاسة 👑"]; pvWar.handle("council", { req: `ps${now}`, act: "say", text: lines[Math.floor(Math.random() * lines.length)] }, st); }
+  if (Math.random() < 0.05 && st && !pvDb.list("cprop", { k1: String(st.plot) }).some((x) => x.status === "open")) { const a = pvWar.acct(st.plot); a.dinar = Math.max(a.dinar || 0, 4); pvWar.saveAcct(st.plot, a); pvWar.handle("council", { req: `pp${now}`, act: "propose", kind: ["truce", "boom", "rebuild", "noheavy"][Math.floor(Math.random() * 4)] }, st); }
+  // the alliance's private chat: the ally answers now and then
+  const al = pvWar.allyOf(me.plot), bot = al && bots.find((b) => b.plot === al.other);
+  if (bot && (al.chat || []).slice(-1)[0]?.by === me.plot && Math.random() < 0.5) pvWar.handle("ally", { req: `pc${now}`, act: "say", text: ["أبشر يا خوي 🤝", "معك لآخر شي", "إذا أحد ضربك علمني", "تمام، نتفق"][Math.floor(Math.random() * 4)] }, bot);
+}
 function pvBots() {
   const me = Object.values(pvState.players).find((p) => !p.bot && p.plot != null);
   if (!me || !pvState.plots[me.plot]?.snapshot) return;
+  pvJoufSetup(me);
+  try { pvJoufBots(me); } catch (e) { console.warn(e); }
   const mine = snapBuildings(pvState.plots[me.plot].snapshot);
   const hasHQ = mine.list.some((b) => b.id === "milhq");
   for (const bot of Object.values(pvState.players).filter((p) => p.bot)) {
@@ -185,6 +224,52 @@ function pvStrike(bot, n, load) {
   return { sent, why };
 }
 const PV_SCENARIOS = [
+  // ---------- the state update (docs/STATE_PLAN.md) ----------
+  ["jguide", "📖 شرح التحديث (اللي يطلع للاعبين)", "الصفحات اللي تطلع لكل لاعب أول ما يفتح اللعبة بعد التحديث، وتبقى بـ«النشرة ← التحديثات».", () => {
+    setTimeout(() => stateGuide(0), 300);
+    return { msg: "📖 هذا اللي يشوفه اللاعب أول مرة", room: "none" };
+  }],
+  ["jdinar", "🪙 دينار الجوف والأوسمة", "يعطيك ٢٥ دينار، ويحط أرقام بسباق الأوسمة، والدورة تخلص بعد دقيقة: تشوف الأبطال ياخذون ٣ دنانير والعداد يتصفر.", () => {
+    const me = pvMe(); pvWar.addDinar(me.plot, 25, "تجربة: دنانير للتجربة");
+    const c = pvWar.cycleNow(); c.end = Date.now() + 60000; pvDb.put("jmeta", "cycle", c, { at: Date.now() });
+    [[me.plot, { hits: 5, wins: 2 }], [pvBot("enemy").plot, { defHits: 3, hits: 4 }], [pvBot("calm").plot, { intc: 4 }]].forEach(([p, st]) => { const a = pvWar.acct(p); for (const [k, n] of Object.entries(st)) pvWar.stat(a, k, n); pvWar.saveAcct(p, a); });
+    return { msg: "🪙 وصلتك ٢٥ دينار، ودورة الأوسمة تخلص بعد دقيقة", room: "none", jouf: "dinar" };
+  }],
+  ["jallyoffer", "🤝 عرض تحالف يوصلك", "«النبك» تعرض عليك تحالف: اقبل وشوف التحالف (الرسوم، الشات، الإعمار، الاعتراضيات).", () => {
+    const me = pvMe(), bot = pvBot("calm");
+    for (const p of [me.plot, bot.plot]) { const a = pvWar.acct(p); delete a.allyCool; pvWar.saveAcct(p, a); }
+    { const al = pvWar.allyOf(me.plot); if (al) pvWar.handle("ally", { req: `pl${Date.now()}`, act: "leave" }, me); for (const p of [me.plot, bot.plot]) { const a = pvWar.acct(p); delete a.allyCool; pvWar.saveAcct(p, a); } }
+    pvWar.saveRel(me.plot, bot.plot, { a: Math.min(me.plot, bot.plot), b: Math.max(me.plot, bot.plot), state: "peace", since: Date.now(), hist: [], lastThreat: {} });
+    const r = pvWar.handle("ally", { req: `ao${Date.now()}`, act: "offer", to: me.plot, allyName: "درع الشمال", color: "#2f5f9e", badge: "🛡️" }, bot);
+    return { msg: r.error ? `ما زبط: ${r.error}` : "🤝 وصلك عرض تحالف من «النبك»", room: "none", jouf: "ally" };
+  }],
+  ["jfazaa", "⚔️ حليفك انهجم: افزع له", "تصير حليف «النبك»، و«هجرة الشعيب» تعلن عليها الحرب وتضربها: يطلع لك زر «افزع لحليفك».", () => {
+    const me = pvMe(), ally = pvBot("calm"), enemy = pvBot("enemy");
+    if (!pvWar.allyOf(me.plot)) pvWar.allyCreate([me.plot, ally.plot], "درع الشمال", "#2f5f9e", "🛡️", Date.now(), [{ by: ally.plot, at: Date.now(), text: "يا خوي لا تخلينا 🙏" }]);
+    const now = Date.now(), r = { a: Math.min(ally.plot, enemy.plot), b: Math.max(ally.plot, enemy.plot), state: "war", since: now, warStart: now, warEnd: now + 3600000, rules: 2, hist: [{ at: now, by: enemy.plot, kind: "war", text: "إعلان حرب" }], lastThreat: {} };
+    pvWar.saveRel(ally.plot, enemy.plot, r);
+    pvWar.note(me.plot, "allyHit", "🚨 حليفك «النبك» انضرب من «هجرة الشعيب»! تقدر تفزع له من «🤝 التحالف».", { from: enemy.plot });
+    return { msg: "🚨 «هجرة الشعيب» هجمت على حليفك «النبك»", room: "none", jouf: "ally" };
+  }],
+  ["jstate", "👑 أعلن دولتك", "مدينتك تصير «الحاضرة الكبرى» ومعك ٥ مليون و٦٠ دينار: صمم علمك وأعلن الدولة، وبعدها ابنِ المباني السيادية من «البناء ← الدولة».", () => {
+    const me = pvMe(); pvWar.addDinar(me.plot, Math.max(0, 60 - pvWar.dinarOf(me.plot)), "تجربة: دنانير الدولة");
+    S.era = Math.max(S.era, 5); S.money = Math.max(S.money, 5000000); refresh(); save();
+    setTimeout(() => worldSync(true), 50);
+    return { msg: "👑 جاهز تعلن دولتك: صمم العلم تحت", room: "none", jouf: "state" };
+  }],
+  ["jcouncil", "🏛️ مجلس دول الجوف", "«هجرة الشعيب» و«النبك» يصيرون دول، وفيه قرار مطروح للتصويت، والترشح للرئاسة مفتوح، وكلام بقاعة النقاش.", () => {
+    const me = pvMe(), now = Date.now();
+    const flags = [{ c1: "#b3132b", c2: "#ffffff", pat: "stripes", em: "swords" }, { c1: "#1c3f94", c2: "#d4a017", pat: "frame", em: "falcon" }];
+    ["enemy", "calm"].forEach((k, i) => { const b = pvBot(k), a = pvWar.acct(b.plot); a.state = { flag: flags[i], title: ["سلطان", "أمير"][i], motto: ["القوة للجوف", "بالعز نبني"][i], at: now }; a.dinar = 20; pvWar.saveAcct(b.plot, a); });
+    const by = pvBot("enemy");
+    if (!pvDb.list("cprop", {}).some((p) => p.status === "open")) pvWar.handle("council", { req: `cp${now}`, act: "propose", kind: "boom" }, by);
+    const pr = pvWar.presRow(now); pr.start = now - 1000; pr.cands = []; pr.votes = {}; pr.done = false; pvDb.put("jmeta", "pres", pr, { at: now });
+    pvWar.handle("council", { req: `cr${now}`, act: "run" }, pvBot("calm"));
+    pvWar.handle("council", { req: `cs${now}`, act: "say", text: "يا جماعة، إنعاش الاقتصاد ينفعنا كلنا: صوّتوا موافق" }, by);
+    pvWar.handle("council", { req: `cs2${now}`, act: "say", text: "موافقين، بس نبي هدنة بعدها 🕊️" }, pvBot("calm"));
+    if (!pvWar.dinarOf(me.plot)) pvWar.addDinar(me.plot, 10, "تجربة: دنانير المجلس");
+    return { msg: "🏛️ المجلس شغّال: صوّت وناقش", room: "none", jouf: "council" };
+  }],
   ["jouf", "🔥 كل الجوف بحرب (المدن الحقيقية)", "خريطة الجوف الحالية بأماكن المدن الحقيقية، وكل مدينة تقدر تحارب داخلة حرب مع لين ٣ من جيرانها، ومدينتك معهم: شوف الجبهات بالخريطة، وضربات جاية عليك من ٣ مدن.", () => {
     const me = pvMe(), mine = pvState.plots[me.plot], era = mine?.era || 5, top = (e) => Math.min(e || 0, 4);
     const bots = ["enemy", "loud"].map((k) => pvBot(k)), own = [me.plot, ...bots.map((b) => b.plot)];
@@ -333,6 +418,7 @@ globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
     try { out = sc[3](); pvSave(); } catch (e) { toast(`ما زبط: ${e.message}`, "bad"); return; }
     closeSheet(); toast(out.msg, "goal");
     await warPoll(true);
+    if (out.jouf) { setTimeout(() => joufSheet(out.jouf), 400); return; }
     if (out.plot != null) { ROOM.sel = out.plot; ROOM.form = out.chat ? "chat" : ""; }
     if (out.follow) followTown(out.plot, pvState.plots[out.plot]?.town || "");
     if (out.room !== "none") setTimeout(() => warRoom(out.room || (out.plot != null ? "world" : "log")), 500); // every scenario lands in the war room
@@ -387,10 +473,11 @@ function pvRoute(p, body) {
   if (!post && p[0].startsWith("news")) {
     pvState.news ||= [];
     if (!pvState.news.length) for (const t of Object.values(pvState.plots)) pvNews("town", `🏕️ تأسست «${t.town}» بأرض الجوف. حيّاهم الله`, t.plot, 0);
-    return { items: pvState.news.slice(-60).reverse(), now: Date.now() };
+    const day = pvState.news.filter((x) => Date.now() - x.at < 24 * 3600000); // a whole day, like the live one
+    return { items: (day.length >= 60 ? day : pvState.news.slice(-60)).slice().reverse(), now: Date.now() };
   }
   if (post && p[0] === "me") { const pl = pvState.players[body?.name]; return { name: body?.name, started: pl?.created || Date.now() - 3 * 86400000, played: pl?.played ?? 4 * 3600 + 25 * 60, renamed: !!pl?.renamed }; } // the trial: the player's own time
-  if (!post && p[0] === "map") return { plots: Object.values(pvState.plots).map(({ snapshot, ...t }) => t), fronts: pvWar.fronts(), flights: pvWar.flights() };
+  if (!post && p[0] === "map") return { plots: Object.values(pvState.plots).map(({ snapshot, ...t }) => t), fronts: pvWar.fronts(), flights: pvWar.flights(), tags: pvWar.mapTags(), allies: pvWar.allyBoard?.() || [] };
   if (!post && p[0] === "town") {
     const t = pvState.plots[Number(p[1])];
     if (!t) throw new Error("404");
@@ -413,6 +500,7 @@ function pvRoute(p, body) {
     me.plot = Number(body.plot);
     pvState.plots[me.plot] = { plot: me.plot, owner: me.name, town: body.town || "هجرة", terrain: body.terrain || "plain", pop: 9, happy: 55, money: 0, era: 0, updated: Date.now(), snapshot: "" };
     pvNews("town", `🏕️ تأسست «${pvState.plots[me.plot].town}» بأرض الجوف. حيّاهم الله`, me.plot, 0);
+    if (!me.welcomed) { me.welcomed = true; pvWar.fine(me.plot, -WELCOME.amount, "gift", `🌴 ${WELCOME.title} ${WELCOME.text} — ${WELCOME.sign}`, "gift", { amount: WELCOME.amount, text: WELCOME.text, title: WELCOME.title, sign: WELCOME.sign }); } // the welcome gift, like the live one
     return { ok: true, plot: me.plot };
   }
   if (p[0] === "newname") { // the player's own name, once only (like the live one)
@@ -619,7 +707,7 @@ function pvGreaterCity(s, put) {
   for (const [x, y, id, lvl] of [[33,25,"mall",1], [36,23,"hospital",4], [34,23,"university",1], [22,43,"airport",1], [25,43,"station",1],
     [28,43,"bigstadium",1], [40,47,"skyline",1], [37,47,"themepark",1], [52,35,"desal",1], [48,38,"powerplant",1]]) put(x, y, id, lvl);
   for (let x = 35; x <= 42; x++) put(x, 48, "avenue", 1);
-  s.era = 5; s.money = 3000000;
+  s.era = 5; s.money = 30000000; // the trial: enough for a state and its buildings
 }
 
 function pvSample() {
