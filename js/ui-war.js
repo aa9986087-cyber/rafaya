@@ -880,7 +880,7 @@ export function warDamageHtml(b) {
   if (visiting) return html;
   if (rep) html += `<div class="need ok">🔧 يتصلح الحين: يخلص بعد ${fmtLeft(rep.end - warNow())} · 🛡️ محمي من الضربات لين يخلص</div>`;
   else html += `<div class="sheet-actions"><button class="btn go block" id="warRepair" type="button" ${S.money < cost ? "disabled" : ""}>🔧 إصلاح الأضرار العسكرية (${money(cost)} ريال)</button></div>
-    <p class="hint">${ms ? `يستغرق ${fmtLeft(ms)}، ويرجّع كفاءة المبنى ١٠٠٪ تدريجيًا. ما يحتاج مواد بناء.` : "مركز القيادة يتصلح على طول بالفلوس، وسعره على قد مستواه ومرحلة مدينتك."}</p>`;
+    <p class="hint">${ms ? `يستغرق ${fmtLeft(ms)}، ويرجّع كفاءة المبنى ١٠٠٪ تدريجيًا. ما يحتاج مواد بناء.` : "مركز القيادة يتصلح على طول بالفلوس، وسعره على قد مرحلة مدينتك."}</p>`;
   return html;
 }
 /** A building a destructive weapon flattened: only rubble is left, to clear (paid on the server) before building again. */

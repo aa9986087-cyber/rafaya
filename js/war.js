@@ -47,9 +47,9 @@ export const WAR = {
   maxWars: 3,                 // a town is at war with three towns at most at once
   casualty: { dead: 0.06, hurt: 0.3, warned: 0.6 }, // of the people reached (occupants × damage): killed, injured; × warned when the sirens sounded
   repairPerPoint: 45 * 1000,  // repair time: 45 s per point of damage (a building at 60% → 45 min)
-  // the military HQ (the owner, 2 Dec 2026): never repaired over time; paid in full and fixed at once, by its level and
-  // the town's stage (a full repair: full × stage × (1 + perLvl × level), less for less damage)
-  hqFix: { full: 20000, stage: [0.5, 1, 2, 4, 8, 15], perLvl: 0.5 },
+  // the military HQ (the owner, 2 Dec 2026): never repaired over time; paid and fixed at once, by the town's stage
+  // alone (a full repair; less for less damage): village 10k, town 20k, city 40k, governorate 80k, capital 160k, greater 1M
+  hqFix: { full: 20000, stage: [0.5, 1, 2, 4, 8, 50], perLvl: 0 },
   repairPrice: 0.006,         // repair: × the building's price, per point of damage (halved 28 Nov 2026: out of action ≈ half its price)
   autoBudget: 5000,           // the deputy's old default budget a day (a town still on it gets autoBudgets by its stage)
   autoBudgets: [5000, 5000, 15000, 40000, 80000, 150000], // the deputy's default budget a day by stage (village … greater city)
