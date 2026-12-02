@@ -838,3 +838,22 @@ test("the 100 × 100 map: an old 72 × 72 town is laid out 14 tiles in, and its 
   assert.equal(op.x, 54); assert.ok(op.result.area.every((h) => h.x >= 50));
   assert.ok(Object.keys(W.war.acct(10).reload).every((k) => k === "p52:48"), JSON.stringify(W.war.acct(10).reload));
 });
+
+test("the military HQ: fixed at once for money, priced by its level and the town's stage (the owner, 2 Dec 2026)", () => {
+  assert.equal(repairCostOf("milhq", 100, WAR, 5, 0), 300000); // a greater city's HQ, fully broken
+  assert.equal(repairCostOf("milhq", 50, WAR, 2, 2), 40000);   // a city's level-2 HQ, half broken
+  assert.ok(repairCostOf("milhq", 100, WAR, 0, 0) > repairCostOf("generator", 100, WAR)); // dearer than the old time-and-money repair
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: BASE }), b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [30, 30, "generator"]] });
+  W.war.handle("settings", { repair: false, refill: false, budget: 0 }, b);
+  W.war.handle("buy", { req: "m", kind: "missile", n: 1 }, a);
+  atWar(W, a, b);
+  const r = W.war.handle("launch", { op: "h", to: 30, x: 20, y: 20, load: { missile: 1 } }, a);
+  W.tick(r.op.arriveAt - W.now() + 1);
+  const hq = W.war.handle("state", {}, b).damage.find((d) => d.x === 20 && d.y === 20);
+  if (!hq) return; // intercepted this time: nothing to repair
+  const rp = W.war.handle("repair", { req: "hq", x: 20, y: 20 }, b);
+  assert.equal(rp.ok, true); assert.equal(rp.ms, 0); // at once
+  W.tick(1000); W.war.settle();
+  assert.equal(W.war.handle("state", {}, b).damage.some((d) => d.x === 20 && d.y === 20), false);
+});

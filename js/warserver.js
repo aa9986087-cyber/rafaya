@@ -1230,7 +1230,7 @@ export class WarServer {
     if (a.settings.repair && !refillOnly) {
       for (const r of [...this.damage(info.plot).values()].sort((p, q) => q.wd - p.wd)) {
         if (r.rep || r.flat) continue;
-        const cost = Math.round(repairCostOf(r.bid, r.wd, this.cfg) * this.repairFactor(info.plot));
+        const cost = Math.round(repairCostOf(r.bid, r.wd, this.cfg, info.snap.era || info.era, this.hqLvl(info, r)) * (r.bid === "milhq" ? 1 : this.repairFactor(info.plot)));
         if (cost > left() || cost > this.available(info, a)) continue;
         this.startRepair(info.plot, r, a, cost, now, true);
         a.spent.amt += cost;
@@ -1240,20 +1240,25 @@ export class WarServer {
   }
 
   startRepair(plot, r, a, cost, now, byDeputy) {
-    const ms = Math.round(repairMsOf(r.wd, this.cfg) * this.repairFactor(plot));
+    const ms = Math.round(repairMsOf(r.wd, this.cfg, r.bid) * this.repairFactor(plot));
     this.db.put("dmg", `${plot}:${r.x}:${r.y}`, { x: r.x, y: r.y, bid: r.bid, wd: r.wd, by: r.by, at: r.at, rep: { start: now, end: now + ms, from: r.wd } }, { k1: String(plot), at: now });
     this.charge(plot, a, cost, `${byDeputy ? "النائب بدأ " : ""}إصلاح ${B[r.bid]?.name || "مبنى"}`);
-    this.note(plot, "repair", `🔧 ${byDeputy ? "النائب بدأ " : "بدأ "}إصلاح ${B[r.bid]?.name || "مبنى"} (${nf(cost)} ريال)، يخلص بعد ${minutesText(ms)}.`, { x: r.x, y: r.y });
+    this.note(plot, "repair", ms ? `🔧 ${byDeputy ? "النائب بدأ " : "بدأ "}إصلاح ${B[r.bid]?.name || "مبنى"} (${nf(cost)} ريال)، يخلص بعد ${minutesText(ms)}.` : `🔧 ${byDeputy ? "النائب صلّح " : "تصلّح "}${B[r.bid]?.name || "مبنى"} على طول (${nf(cost)} ريال).`, { x: r.x, y: r.y });
     return ms;
   }
 
+  /** The level of the damaged HQ (its price goes by it), from the town's save. */
+  hqLvl(info, r) {
+    if (r?.bid !== "milhq" || !info) return 0;
+    try { return this.profileOf(info)?.hq?.lvl || 0; } catch { return 0; }
+  }
   repair(body, me) {
     const x = Math.round(Number(body.x)), y = Math.round(Number(body.y)), now = this.now();
     const info = this.townInfo(me.plot), r = this.damage(me.plot).get(`${x}:${y}`);
     if (!r) return { error: "ما فيه ضرر هنا" };
     if (r.flat) return { error: "هذا ركام: ما يتصلح، شيله وابنِ من جديد" };
     if (r.rep) return { error: "يتصلح الحين" };
-    const a = this.acct(me.plot), cost = Math.round(repairCostOf(r.bid, r.wd, this.cfg) * this.repairFactor(me.plot));
+    const a = this.acct(me.plot), cost = Math.round(repairCostOf(r.bid, r.wd, this.cfg, info?.snap.era || info?.era, this.hqLvl(info, r)) * (r.bid === "milhq" ? 1 : this.repairFactor(me.plot)));
     if (this.available(info, a) < cost) return { error: "ما يكفي المال" };
     const ms = this.startRepair(me.plot, r, a, cost, now, false);
     this.saveAcct(me.plot, a);

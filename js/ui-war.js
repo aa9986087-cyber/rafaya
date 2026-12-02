@@ -873,14 +873,14 @@ export function opReport(op, fresh) {
 export function warDamageHtml(b) {
   if (!worldMode || !b?.wd) return "";
   const d = damageState(b.wd), rep = world.fx?.repairs.get(WARX.inspectAt);
-  const cost = repairCostOf(b.id, b.wd), ms = repairMsOf(b.wd);
+  const home = visiting ? visiting.home : S, cost = repairCostOf(b.id, b.wd, WAR, home?.era, b.lvl), ms = repairMsOf(b.wd, WAR, b.id);
   let html = `<h3>💥 ضرر عسكري</h3><div class="rows">${row("الحالة", `${d.name} · ${ar(Math.round(b.wd))}٪`, "minus")}<i class="prog cond"><i style="width:${100 - b.wd}%" class="low"></i></i>
     ${row("كفاءة المبنى الحين", `${ar(Math.round(warFactor(b.wd) * 100))}٪`, "minus")}${targetText(b.id) ? row("الأثر", targetText(b.id)) : ""}</div>`;
   if (b.wd >= (WAR.flatAt ?? 101) && !rep) html += `<div class="need">⚠️ المبنى معطّل: لو انضرب مرة ثانية <b>ينهدم ويصير ركام</b>، ويحسب من خراب مدينتك. صلّحه بسرعة.</div>`;
   if (visiting) return html;
   if (rep) html += `<div class="need ok">🔧 يتصلح الحين: يخلص بعد ${fmtLeft(rep.end - warNow())} · 🛡️ محمي من الضربات لين يخلص</div>`;
   else html += `<div class="sheet-actions"><button class="btn go block" id="warRepair" type="button" ${S.money < cost ? "disabled" : ""}>🔧 إصلاح الأضرار العسكرية (${money(cost)} ريال)</button></div>
-    <p class="hint">يستغرق ${fmtLeft(ms)}، ويرجّع كفاءة المبنى ١٠٠٪ تدريجيًا. ما يحتاج مواد بناء.</p>`;
+    <p class="hint">${ms ? `يستغرق ${fmtLeft(ms)}، ويرجّع كفاءة المبنى ١٠٠٪ تدريجيًا. ما يحتاج مواد بناء.` : "مركز القيادة يتصلح على طول بالفلوس، وسعره على قد مستواه ومرحلة مدينتك."}</p>`;
   return html;
 }
 /** A building a destructive weapon flattened: only rubble is left, to clear (paid on the server) before building again. */
