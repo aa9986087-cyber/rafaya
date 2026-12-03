@@ -426,6 +426,11 @@ export class WarServer {
     const at = this.world?.openAt?.() || 0;
     return now < at ? `⏳ الحرب ما بدأت: ساعة الصفر بعد ${minutesText(at - now)}` : "";
   }
+  /** «هدنة عامة»: a truce for everyone (after a maintenance): no new war, tribute, threat or strike until it ends. */
+  calm(now) {
+    const at = this.world?.calmUntil?.() || 0;
+    return now < at ? `🕊️ هدنة عامة بعد الصيانة: ما فيه حرب ولا ضربات، تنتهي بعد ${minutesText(at - now)}` : "";
+  }
   /** Wars (and declared warnings) a town is in now. */
   warsOf(plot, now) { return this.db.list("rel", { either: String(plot) }).filter((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state)).length; }
   /**
@@ -524,7 +529,7 @@ export class WarServer {
   }
   /** Send soldiers walking to the castle: to take it, or (its holder) to guard it. Five minutes from anywhere. */
   march(body, me) {
-    const now = this.now(), why = this.notOpen(now); if (why) return { error: why };
+    const now = this.now(), why = this.notOpen(now) || this.calm(now); if (why) return { error: why };
     const info = this.townInfo(me.plot);
     if (!info?.snap.list.length) return { error: "زامن مدينتك أول (افتحها شوي)" };
     const p = this.profileOf(info); if (!p.hq) return { error: "ابنِ مركز القيادة العسكرية أول" };
@@ -819,6 +824,7 @@ export class WarServer {
     if (!(act in allowed)) return { error: "طلب غير معروف" };
     // before zero hour nothing that leads to a war: no declaration, no tribute, no threats or talk, no hostility
     if (["war", "tribute", "say", "endchat", "threat", "hostile"].includes(act) && this.notOpen(now)) return { error: this.notOpen(now) };
+    if (["war", "tribute", "threat", "hostile"].includes(act) && this.calm(now)) return { error: this.calm(now) };
     // a town under its shield: no war and no tribute on it until the shield is down (it ended its wars, 28 Nov 2026)
     if (["war", "tribute"].includes(act)) { const sh = this.shieldUntil(them, now); if (sh) return { error: `«${them.town}» عليها درع حماية: تقدر بعد ${minutesText(sh - now)}` }; }
     if (allowed[act]) return { error: allowed[act] };
@@ -931,6 +937,7 @@ export class WarServer {
     const block = conflictBlocker({ ...mine, era: mine.snap.era || mine.era, created: me.created || mine.created }, { ...them, era: them.snap.era || them.era }, now, this.cfg, r);
     if (block) return { error: block };
     if (this.notOpen(now)) return { error: this.notOpen(now) };
+    if (this.calm(now)) return { error: this.calm(now) };
     if (r.state === "warning") return { error: `الحرب تبدأ بعد ${minutesText(r.warStart - now)}` };
     if (r.state !== "war") return { error: r.state === "truce" ? "فيه هدنة: ما يصير تضرب" : "ما فيه حرب مع هالمدينة" };
     // a spot in the town: whatever stands there and around it is hit (never a mosque)

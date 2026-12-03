@@ -213,4 +213,5 @@ and import each other's functions. So:
 | Google sign-in | `src/google.js`; `worker.js` `google/*`; `ui-account.js` |
 | The wheels (side rail, build bar) | `js/ui-wheel.js` `makeWheel` (moves the game's own buttons by transform; tap = turn or open; red tabs for notifications out of sight), `wheelUp` called at start in `main.js`; styles `.wheel-on` at the end of `css/style.css` |
 | Luxury touches | `js/ui-lux.js`: `luxWatch` (called in `refresh`: gold coins fly to the budget on a real gain, a blue arrow on new people), `luxMenu` (gold crest and dust on the main menu), `luxInk` (each player's chat colour); glass sheets, toasts and chat in the «الفخامة» block at the end of `css/style.css` (war room, castle, zero hour and the Jouf map keep their own look) |
+| General truce after a maintenance | `calmStart("calm_reopen_v1")` in `src/worker.js` (24 h from the first unfrozen start; a chat note), `WarServer.calm` in `js/warserver.js` blocks war, tribute, threats and strikes; running wars keep their clock and end as they stand |
 | Release notes | `js/whats-new.js` `WHATS_NEW` (shown by `ui-whatsnew.js` `whatsNewSheet`) |

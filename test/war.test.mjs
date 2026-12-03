@@ -480,6 +480,22 @@ test("zero hour: before it no war, tribute, threats, talk or strike; building is
   assert.equal(W.war.handle("rel", { req: "z5", other: 30, act: "war" }, a).ok, true);
 });
 
+test("general truce (after a maintenance): no new war, tribute or strike; a running war keeps its clock and ends as it stands", () => {
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2]] }), b = W.addTown(30, "صفان", { mil: BASE }), c = W.addTown(50, "طبرجل", { mil: BASE });
+  W.war.handle("buy", { req: "m", kind: "missile", n: 6 }, a);
+  atWar(W, a, b);
+  let calm = W.now() + 24 * HOUR;
+  W.war.world.calmUntil = () => calm;
+  assert.match(W.war.handle("rel", { req: "c1", other: 50, act: "war" }, a).error, /هدنة عامة/);
+  assert.match(W.war.handle("rel", { req: "c2", other: 50, act: "tribute", amount: 1000 }, a).error, /هدنة عامة/);
+  assert.match(W.war.handle("launch", { op: "c3", to: 30, x: 30, y: 30, load: { missile: 1 } }, a).error, /هدنة عامة/);
+  assert.equal(W.war.handle("state", {}, a).rels.find((r) => r.other === 30 || r.b === 30 || r.a === 30)?.state, "war", "the war is still there");
+  calm = W.now() - 1;
+  const r = W.war.handle("launch", { op: "c4", to: 30, x: 30, y: 30, load: { missile: 1 } }, a);
+  assert.doesNotMatch(r.error || "", /هدنة عامة/, "the truce is over");
+});
+
 test("rewards: spoils from economic buildings, medals for the leaders, an official victory when the war ends", () => {
   const W = makeWorld();
   const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2]] });

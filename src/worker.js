@@ -215,6 +215,7 @@ export class Board extends DurableObject {
       news: (kind, text, plot) => this.news(kind, text, plot),
       badText: (t) => badText(t) || this.moderation.blockedChat(t), // the talk between two mayors goes through the chat's own filter
       openAt: () => this.warOpenAt(), // ساعة الصفر: no war, tribute or strike before it
+      calmUntil: () => this.calmAt || 0, // a truce for everyone (after a maintenance): no new war and no strike until then
       ping: (plot) => this.live({ t: "war" }, plot), // a war note for this town: its game asks for the state now
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
@@ -237,6 +238,7 @@ export class Board extends DurableObject {
     this.pushAllOnce("reopen_push_v1", "🎮 رجعت الرافعية!", "اللعبة رجعت تشتغل، ومعها تحديثات جديدة: أسلحة مدمّرة، ومنظومة الحصن، ومباني عسكرية أكثر. ادخل وشوف وش الجديد 🔥");
     this.clockBan();
     this.clockChat();
+    this.calmStart("calm_reopen_v1"); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
     this.outageRefund();
     // the server was down a while (nothing synced): the towns that were playing just before kept running
     // on their phones, and must not be taken for away (or ahead) when they sync again
@@ -257,6 +259,23 @@ export class Board extends DurableObject {
     }
   }
   /** Once: the same announcement in the world's chat, from «المطور» (the owner asked, 27 Nov 2026). */
+  /**
+   * «هدنة عامة» (the owner, 3 Dec 2026): when the world opens again after the maintenance, 24 hours in which no town
+   * may declare a war, ask a tribute, threaten or strike. Wars already running keep their clock and end as they stand
+   * (their winner and spoils by what happened before). Begun once, the first time the world runs unfrozen with this
+   * key unset; while frozen it waits. The chat is told.
+   */
+  calmStart(key) {
+    const row = this.sql.exec("SELECT value FROM meta WHERE key = ?", key).toArray()[0];
+    if (row) { this.calmAt = Number(row.value) || 0; return; }
+    if (FREEZE) return; // it starts when the world opens
+    const now = vnow(); this.calmAt = now + 24 * 3600 * 1000;
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(this.calmAt));
+    if (!this.sql.exec("SELECT 1 FROM players LIMIT 1").toArray().length) return; // a brand-new world (tests): nothing to say
+    this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, ?, ?, ?, ?)", DEV_NAME, null, "", "🕊️ هدنة عامة ٢٤ ساعة بعد الصيانة: ما فيه إعلان حرب ولا ضربات. الحروب المفتوحة تكمل وقتها وتخلص بنتيجتها، وغنايمها توصل لأصحابها.", now);
+    this.sql.exec("DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 500)");
+    try { const message = this.sql.exec("SELECT id, name, plot, town, text, at FROM chat ORDER BY id DESC LIMIT 1").toArray()[0]; this.live({ t: "chat", message }); } catch { /* nobody listening */ }
+  }
   clockChat() {
     if (this.sql.exec("SELECT 1 FROM meta WHERE key = 'clock_chat_v1'").toArray().length) return;
     if (!this.sql.exec("SELECT 1 FROM players LIMIT 1").toArray().length) return; // a brand-new world (tests): nothing to announce
