@@ -12,3 +12,9 @@ Open assets used by the game (all free to use):
   permission notice appear in all copies.
 - vendor/sound/: the rain and thunder recordings given by the game's owner for the game (rain.mp3 cut from the owner's
   rain recording; thunder-near.mp3 from the owner's thunder clip; thunder-far*.mp3 from the rain recording's own rumbles).
+- vendor/sound/war-*.mp3: real war sounds from OpenGameArt.org, all CC0 (public domain), trimmed and levelled for the game:
+  war-siren.mp3 from "Sirens and Alarm Noise" (aquinn); war-radar.mp3 from "Sonar Ping" (spiceman);
+  war-launch.mp3 from "Missile sound" (mikeask); war-roar.mp3 from "Rocket Engine" (theminesareshakin);
+  war-thump.mp3 and war-blast-heavy.mp3 from "Battle at sea" (thimras: cannon fire, cannon hit);
+  war-blast.mp3 from "Chunky Explosion" (joth); war-blast-air.mp3 and war-blast-water.mp3 from
+  "Tiny Naval Battle Sounds Set" (qubodup, made from US military and other public domain recordings).

@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { MAP_SIZE } from "./data.js";
 import { idx } from "./sim.js";
-import { model, SETS, MIL_LAYOUT, WIND_TOWERS } from "./models.js";
+import { model, SETS, MIL_LAYOUT, WIND_TOWERS, LAUNCH_RIG } from "./models.js";
 import { iconImage } from "./icons.js";
 import { tileCenter, warSquash, warTilt } from "./world3d.js";
 
@@ -458,9 +458,23 @@ export class WarFX {
       const SX = STATE_FX[o.wid], heavy = HEAVY_FX.has(o.wid), big = heavy ? 1.5 : SX || o.wid === "missile2" ? 1.2 : 1;
       const q = this.w.quality === "low" ? 0.5 : 1, faint = !!SX?.faint;
       const before = { x: v.x, z: v.z, zoom: v.zoom, pitch: v.pitch, yaw: v.yaw };
-      const pivot = part?.pivot;
+      const pivot = part?.pivot, RIG = LAUNCH_RIG[o.wid];
+      // a state missile goes up on its own rail, made to its size (not out of the canisters of the small ones)
+      let railed = null;
+      if (RIG && pivot) {
+        for (const ch of pivot.children) ch.visible = false;
+        pivot.add(this.mesh(`rig_${o.wid}`));
+        railed = this.mesh(SX.mesh); railed.position.set(0, RIG.y, RIG.L / 2); railed.userData.loaded = true; pivot.add(railed);
+      }
       // 1. the film begins: low and close on the launcher, the camera turning slowly round it
-      await this.camTo({ x: c.x, z: c.z, zoom: 2.4, y: 0.3, pitch: 0.3, yaw: v.yaw - 0.3 }, 1.4);
+      // from the side the missile lies on (three-quarters on), so it is seen on its rail, not the rail's underside
+      let yaw = v.yaw - 0.3;
+      if (part?.group) {
+        const n = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), part.group.rotation.y);
+        const want = Math.atan2(n.x, n.z) + 0.6;
+        yaw = v.yaw + Math.atan2(Math.sin(want - v.yaw), Math.cos(want - v.yaw)); // the short way round
+      }
+      await this.camTo({ x: c.x, z: c.z, zoom: 2.6, y: 0.3, pitch: 0.42, yaw }, 1.6);
       o.sfx?.prep();
       // 2. the erector rises: two warning lamps blink, the hydraulics breathe out vapour
       const lamps = [[0.32, 0.3], [-0.32, -0.3]].map(([dx, dz]) => { const l = this.sprite("flash", "#ff3b30", THREE.AdditiveBlending); l.position.set(c.x + dx, 0.38, c.z + dz); l.scale.set(0.3, 0.3, 1); return l; });
@@ -469,17 +483,17 @@ export class WarFX {
         const t = k * 2.9;
         if (pivot) pivot.rotation.x = -1.2 * fxEase(Math.min(1, t / 2));
         lamps.forEach((l, i) => { l.material.opacity = Math.sin(t * 9 + i * Math.PI) > 0 ? 1 : 0.15; });
-        v.yaw = y0 - 0.25 * k; v.yawTarget = v.yaw; v.zoom = 2.4 + 0.25 * k; this.w.updateCamera(); // a slow push in
+        v.yaw = y0 - 0.25 * k; v.yawTarget = v.yaw; v.zoom = 2.6 + 0.25 * k; this.w.updateCamera(); // a slow push in
         if (Math.random() < (t > 2 ? 0.7 : 0.25) * q) { const a = Math.random() * Math.PI * 2; this.emit("smoke", new THREE.Vector3(c.x + Math.cos(a) * 0.3, 0.12, c.z + Math.sin(a) * 0.3), { color: "#f4f1ec", size: 0.22, life: 1.6, alpha: 0.55, grow: 2.2, v: new THREE.Vector3(Math.cos(a) * 0.5, 0.35, Math.sin(a) * 0.5), drag: 0.4 }); }
       });
       for (const l of lamps) { this.flyers.remove(l); this.pool.push(l); }
       // the tubes it fires from: loaded ones first, then any (the store may already count them as gone)
       const all = part?.missiles || [], want = Math.max(1, Math.min(o.n || 1, all.length || 1));
-      const missiles = [...all.filter((m) => m.userData.loaded), ...all.filter((m) => !m.userData.loaded)].slice(0, want);
+      const missiles = railed ? [railed] : [...all.filter((m) => m.userData.loaded), ...all.filter((m) => !m.userData.loaded)].slice(0, want);
       if (!missiles.length) missiles.push(null);
       const live = missiles.filter(Boolean);
       const at = (m, z) => m.localToWorld(new THREE.Vector3(0, 0, z));
-      if (live.length && (o.wid === "missile2" || heavy || SX)) live.forEach((m, i) => { // the tube holds a heavy (or a state) missile: the one that slides out is that missile
+      if (!railed && live.length && (o.wid === "missile2" || heavy || SX)) live.forEach((m, i) => { // the tube holds a heavy (or a state) missile: the one that slides out is that missile
         const hm = this.mesh(SX?.mesh || "wMissile2"); hm.position.copy(m.position); hm.quaternion.copy(m.quaternion); m.parent.add(hm);
         m.visible = false; hm.userData = { ...m.userData, swap: m }; live[i] = hm;
       });
@@ -490,8 +504,8 @@ export class WarFX {
         const mm = live.find((x) => x.userData.swap === m) || m;
         if (mm) { mm.getWorldPosition(start); mm.getWorldQuaternion(qt); mm.visible = false; if (mm.userData.swap) mm.parent?.remove(mm); (mm.userData.swap || mm).userData.loaded = false; }
         else { start.set(c.x, 0.4, c.z); qt.setFromEuler(new THREE.Euler(-1.2, 0, 0)); }
-        fly.position.copy(start); fly.quaternion.copy(qt); fly.scale.setScalar(big > 1 ? 1.15 : 1); this.flyers.add(fly);
-        return { fly, start, delay: i * 0.55, dirUp: new THREE.Vector3(0, 0, 1).applyQuaternion(qt), lit: false };
+        fly.position.copy(start); fly.quaternion.copy(qt); this.flyers.add(fly);
+        return { fly, start, delay: i * 0.55, dirUp: new THREE.Vector3(0, 0, 1).applyQuaternion(qt), lit: false, half: RIG ? RIG.L / 2 : o.wid === "missile2" || heavy ? 0.31 : 0.25 };
       });
       o.sfx?.launch(o.wid);
       const up = new THREE.Vector3(o.dir?.x * 0.22 || 0, 1, o.dir?.z * 0.22 || 0).normalize();
@@ -505,7 +519,7 @@ export class WarFX {
           if (tt <= 0) continue;
           if (!f.lit) { // ignition: a blinding flash at the base, the ground thumps, a cloud of exhaust bursts out along the ground
             f.lit = true;
-            const base = f.start.clone().addScaledVector(f.dirUp, -0.3);
+            const base = f.start.clone().addScaledVector(f.dirUp, -f.half);
             this.emit("flash", base, { size: 1.7 * big, life: 0.3, color: SX?.core || "#fff1c8" });
             const n = Math.round((faint ? 10 : 34) * big * q);
             for (let j = 0; j < n; j++) { const a = (j / n) * Math.PI * 2 + Math.random() * 0.3, sp = (1.4 + Math.random() * 1.6) * big; this.emit("smoke", new THREE.Vector3(c.x + Math.cos(a) * 0.25, 0.22 + Math.random() * 0.12, c.z + Math.sin(a) * 0.25), { keep: true, color: "#ffcf96", to: "#ddd6ca", toK: 0.25, size: (0.32 + Math.random() * 0.25) * big, life: 3.5 + Math.random() * 2, alpha: faint ? 0.3 : 0.62, grow: 2.6, v: new THREE.Vector3(Math.cos(a) * sp, 0.12 + Math.random() * 0.3, Math.sin(a) * sp), drag: 0.28 }); }
@@ -518,7 +532,7 @@ export class WarFX {
           f.fly.position.copy(f.start).addScaledVector(dir, d);
           f.fly.lookAt(f.fly.position.clone().add(dir));
           f.fly.rotateZ(tt * 0.6); // a slow roll as it climbs
-          const sc = f.fly.scale.x, back = f.fly.position.clone().addScaledVector(dir, -0.32 * sc), aft = dir.clone().negate();
+          const back = f.fly.position.clone().addScaledVector(dir, -f.half - 0.02), aft = dir.clone().negate();
           // the plume: a white-hot core, a long flame and the bright knots in it
           const fa = faint ? 0.45 : 1;
           this.emit("flame", back, { v: aft.clone().multiplyScalar(1.6), size: 0.42 * big * fa, color: SX?.flame });
@@ -540,7 +554,7 @@ export class WarFX {
         // the camera keeps the first missile in the shot, rising with it and drawing back to show the column
         const lead = flying[0], lt = Math.max(0, t - lead.delay);
         if (lt > 0.5) { const p = lead.fly.position; v.y += (Math.min(p.y * 0.8, 3.2) - (v.y || 0)) * 0.06; v.x += (Math.min(p.x, c.x + 1.2) - v.x) * 0.02; }
-        v.zoom = 2.65 + (Math.max(1.05, 2.65 - lt * 0.5) - 2.65) * Math.min(1, lt / 2.6); v.yaw -= 0.0006; v.yawTarget = v.yaw;
+        v.zoom = 2.85 + (Math.max(1.05, 2.85 - lt * 0.55) - 2.85) * Math.min(1, lt / 2.6); v.yaw -= 0.0006; v.yawTarget = v.yaw;
         this.w.updateCamera();
       });
       for (const f of flying) this.flyers.remove(f.fly);
@@ -608,7 +622,7 @@ export class WarFX {
     if (ads.length && !defends && o.noAmmo) { o.banner?.("🛡️ الدفاع الجوي بلا صواريخ اعتراضية!", "bad"); await this.wait(1.2); }
     if (o.detected) {
       o.banner?.(strikes.length > 1 ? `⚠️ تم رصد ${String(strikes.reduce((n, st) => n + st.weapons.length, 0)).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d])} أهداف جوية` : "⚠️ تم رصد هدف جوي", "warn");
-      o.sfx?.alarm();
+      o.sfx?.radar?.(); o.sfx?.alarm();
       this.alertT = 6;
       for (const r of o.radars || []) {
         const p = tileCenter(r.x, r.y), sp = this.sprite("flash", "#ff3b30", THREE.AdditiveBlending);

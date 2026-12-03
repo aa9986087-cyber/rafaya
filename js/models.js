@@ -2256,6 +2256,41 @@ function stateMissileParts(b, kind) {
   b.rbox(0.03, 0.022, 0.07, 0.008, "#3a3c3f", { y: -R * 0.95, z: -h + 0.08 }, "paint");
   for (let k = 0; k < 4; k++) fin(R, k * Math.PI / 2 + Math.PI / 4, 0.04, 0.05, -h + 0.03, "#8e8a7c", "paint", 0.005);
 }
+/**
+ * The launch rail each state missile goes up on (seen in the launch scene, on the erector of «منصة الصواريخ»):
+ * sized to that missile, so it sits on it instead of poking out of a canister made for a smaller one.
+ * L, R: the missile's length and radius; at: where along it the clamps hold it (clear of its wings); y: its axis height.
+ */
+export const LAUNCH_RIG = {
+  meteor: { L: 0.84, R: 0.068, at: [0.14, 0.5, 0.8], frame: "#2b2c2e", trim: "#c8962f", heavy: true },
+  flood: { L: 0.84, R: 0.068, at: [0.14, 0.5, 0.8], frame: "#1d3445", trim: "#e9eef0", heavy: true },
+  thunder: { L: 0.66, R: 0.06, at: [0.15, 0.5, 0.82], frame: MC.olive, trim: "#b3261e", heavy: true },
+  hyper: { L: 0.72, R: 0.036, at: [0.12, 0.45, 0.78], frame: "#3c4248", trim: "#6fc8f0" },
+  ghost: { L: 0.6, R: 0.05, at: [0.45, 0.8], frame: "#2a2d31", trim: "#3a3e43" },
+  cruise: { L: 0.62, R: 0.032, at: [0.2, 0.82], frame: MC.olive, trim: MC.flag }
+};
+for (const r of Object.values(LAUNCH_RIG)) r.y = 0.03 + r.R + 0.012;
+function launchRigParts(b, kind) {
+  const { L, R, at, frame, trim, heavy, y } = LAUNCH_RIG[kind];
+  const len = L + 0.08, z0 = len / 2 - 0.04, w = 0.05 + R * 1.3;
+  b.rbox(w, 0.03, len, 0.006, frame, { z: z0 }, "paint");                                                     // the beam
+  for (const x of [-1, 1]) b.box(0.008, 0.012, len - 0.02, MC.steel, { x: x * R * 0.65, y: 0.03, z: z0 }, "metal"); // the guide rails it slides on
+  for (let k = 0; k <= 4; k++) b.box(w + 0.012, 0.012, 0.016, MC.steelDark, { y: -0.012, z: -0.03 + (k / 4) * (len - 0.02) }, "metal");
+  for (const k of at) { // the clamps: an arch over the body on two posts
+    const z = k * L;
+    b.add(new THREE.TorusGeometry(R + 0.009, 0.0055, 6, 20, Math.PI), MC.steelDark, { y, z }, "metal");
+    for (const x of [-1, 1]) b.box(0.01, y - 0.03, 0.014, MC.steelDark, { x: x * (R + 0.009), y: 0.03, z }, "metal");
+    b.box(0.03, 0.006, 0.016, trim, { y: y + R + 0.009, z }, "paint");
+  }
+  b.rbox(0.05, 0.045, 0.06, 0.008, frame, { x: w / 2 + 0.02, z: 0.02 }, "paint");                              // the cable box at its back
+  b.cyl(0.004, 0.004, 0.09, MC.black, { x: w / 2 + 0.005, y: 0.02, z: 0.08, rx: Math.PI / 2 }, 6, "matte");    // the umbilical
+  b.cyl(0.013, 0.013, 0.3, MC.steel, { y: -0.2, z: 0.24, rx: 0.95 }, 10, "metal");                             // the hydraulic ram
+  if (heavy) {
+    for (const x of [-1, 1]) b.box(0.006, 0.045, len * 0.62, frame, { x: x * (w / 2 + 0.004), y: -0.005, z: z0 - len * 0.12 }, "paint"); // side armour
+    for (const x of [-1, 1]) b.box(0.007, 0.012, len * 0.5, trim, { x: x * (w / 2 + 0.008), y: 0.012, z: z0 - len * 0.12 }, "paint");
+  }
+  b.box(0.012, 0.012, 0.012, "#ff3b30", { x: -w / 2 - 0.004, y: 0.03, z: len - 0.06 }, "glow");               // the arming light
+}
 function interceptorParts(b) {
   const L = 0.34, R = 0.02, h = L / 2;
   b.lathe([[0, -h], [R, -h], [R, h - 0.07], [R * 0.6, h - 0.025], [0, h]], MC.white, { rx: Math.PI / 2 }, 12, "paint");
@@ -2509,6 +2544,8 @@ Object.assign(MAKERS, {
   wInterceptor(b) { interceptorParts(b); },
   wHyper(b) { stateMissileParts(b, "hyper"); }, wThunder(b) { stateMissileParts(b, "thunder"); },
   wGhost(b) { stateMissileParts(b, "ghost"); }, wCruise(b) { stateMissileParts(b, "cruise"); },
+  rig_meteor(b) { launchRigParts(b, "meteor"); }, rig_flood(b) { launchRigParts(b, "flood"); }, rig_thunder(b) { launchRigParts(b, "thunder"); },
+  rig_hyper(b) { launchRigParts(b, "hyper"); }, rig_ghost(b) { launchRigParts(b, "ghost"); }, rig_cruise(b) { launchRigParts(b, "cruise"); },
   wFlood(b) { stateMissileParts(b, "flood"); }, wMeteor(b) { stateMissileParts(b, "meteor"); }
 });
 const MIL_MODELS = ["milhq", "dronebase", "missilepad", "radar", "airdef", "fortdef"];
