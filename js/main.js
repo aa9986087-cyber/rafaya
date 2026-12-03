@@ -13,6 +13,7 @@ import { watchIcons, ICON_PATHS, medalSvg } from "./icons.js";
 import { castleCrown } from "./ui-castle.js";
 import { findSheet } from "./ui-find.js";
 import { wheelUp } from "./ui-wheel.js";
+import { luxInk, luxMenu, luxWatch } from "./ui-lux.js";
 import { medalId, WAR, WEAPONS, WEAPON_IDS, TARGETS, canTarget, milStat, weaponBlocker, damageState, warFactor, repairCostOf, repairMsOf, flightMs, relActions, REL_NAMES, REL_ICONS, THREATS, minutesText, kindSum, rubbleCostOf, rubbleMsOf } from "./war.js";
 import { modelKey, setLandStyle, PLACE_STYLE } from "./models.js";
 import { sfx, ambience, warSfx, warMusic, WAR_MUSIC_ON } from "./sound.js";
@@ -670,6 +671,7 @@ export function refresh() {
   const gr = S.lastGrowth || 0;
   $("sGrow").textContent = gr ? `${gr > 0 ? "+" : "−"}${ar(Math.abs(gr))} آخر ساعة` : `السعة ${money(A.cap)}`;
   $("sGrow").className = gr > 0 ? "up" : gr < 0 ? "down" : "";
+  luxWatch(S, visiting); // money that came in flies to the budget as gold coins (js/ui-lux.js)
   $("sHappy").textContent = `${ar(Math.round(S.happy))}٪`;
   $("sFace").innerHTML = face(S.happy < 35 ? 0 : S.happy < 55 ? 1 : S.happy < 75 ? 2 : 3);
   const set = (el, r, show) => { el.style.width = `${Math.round((show ? r : 1) * 100)}%`; el.classList.toggle("low", show && r < 0.95); };
@@ -1574,7 +1576,7 @@ export function warApply(st) {
 /** The messages of the chat, as HTML (the list only). */
 function chatListHtml(id) {
   const when = (at) => { const d = new Date(at), today = new Date().toDateString() === d.toDateString(); return d.toLocaleString("ar-SA", today ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }); };
-  return CHAT.msgs.length ? CHAT.msgs.map((m) => `<div class="chat-msg ${m.name === id?.name ? "mine" : ""}">
+  return CHAT.msgs.length ? CHAT.msgs.map((m) => `<div class="chat-msg ${m.name === id?.name ? "mine" : ""}" style="--c:${luxInk(m.name)}">
         <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.name}${castleCrown(m.plot)}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
         <p>${m.text}</p></div>`).join("") : `<p class="hint">ما أحد كتب للحين. ابدأ السالفة!</p>`;
 }
@@ -2185,6 +2187,7 @@ window.__tod = (t) => { tod = t; playing = false; };
 
 renderCats();
 wheelUp(); // the side rail and the build bar turn like a wheel (js/ui-wheel.js)
+luxMenu(); // the gold crest and dust on the main menu (js/ui-lux.js)
 refresh();
 showMenu();
 menuBackdrop();
