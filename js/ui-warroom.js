@@ -419,7 +419,7 @@ function defTab(st) {
 /** One damaged building: its state, and a button that becomes the time left once its repair (or rubble clearing) runs. */
 function fixRowHtml({ x, y, b }, home) {
   const k = `${x}:${y}`, run = b.flat ? world.fx?.clearing?.get(k) : world.fx?.repairs?.get(k);
-  const cost = b.flat ? rubbleCostOf(b.id, b.lvl, WAR, home.era) : repairCostOf(b.id, b.wd);
+  const cost = b.flat ? rubbleCostOf(b.id, b.lvl, WAR, home.era) : repairCostOf(b.id, b.wd, WAR, home.era, b.lvl);
   const btn = run ? `<span class="btn wr-fixing" data-t1="${run.end}">⏳ ${fmtLeft(run.end - warNow())}</span>`
     : `<button class="btn go" type="button" data-wrfix="${k}" data-flat="${b.flat ? 1 : ""}" ${home.money < cost ? "disabled" : ""}>${b.flat ? "🧹 شيل" : "صلّح"}<small>${money(cost)}</small></button>`;
   return `<div class="row" data-wrrow="${k}"><span><b>${b.flat ? `🧱 ركام ${B[b.id].name}` : B[b.id].name}</b><small>${b.flat ? "انهدم: شيله وابنِ من جديد" : stateTag(b.wd)}</small></span>${btn}</div>`;
@@ -428,7 +428,7 @@ function fixRowHtml({ x, y, b }, home) {
 function fixTodo(hurt, flat) {
   return hurt.filter(({ x, y, b }) => !!b.flat === flat && !(flat ? world.fx?.clearing?.get(`${x}:${y}`) : world.fx?.repairs?.get(`${x}:${y}`)));
 }
-const fixCost = (b, home) => (b.flat ? rubbleCostOf(b.id, b.lvl, WAR, home.era) : repairCostOf(b.id, b.wd));
+const fixCost = (b, home) => (b.flat ? rubbleCostOf(b.id, b.lvl, WAR, home.era) : repairCostOf(b.id, b.wd, WAR, home.era, b.lvl));
 /** «🔧 صلّح الكل» and «🧹 شيل كل الركام»: each for one total; when the money is short, the worst go first. */
 function fixAllHtml(hurt, home) {
   const btn = (flat, label) => { const todo = fixTodo(hurt, flat); if (!todo.length) return ""; const total = todo.reduce((n, { b }) => n + fixCost(b, home), 0);
