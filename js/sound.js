@@ -163,16 +163,108 @@ export const sfx = {
 // ---------- «صراع الجوف»: war sounds (they can be turned off alone, in the settings) ----------
 let warOn = true;
 try { warOn = localStorage.getItem("rafaya-war-sound") !== "0"; } catch { /* default on */ }
-/** A burst of filtered noise: rockets, blasts, whooshes. */
-function noiseHit(dur, { from = 800, to = 200, vol = 0.2, type = "lowpass", at = 0, attack = 0.01 } = {}) {
-  if (!on || !warOn) return;
+// ---------- the war's sound engine: layers of noise and tone through one mixer, a compressor and the echo of open desert ----------
+// A rocket is a deep roar with a crackle in it, a blast is a crack, a punch you feel and a long rolling rumble
+// (the owner's own thunder recording, slowed and darkened, is that rumble).
+let warBus = null;
+function bus() {
+  if (warBus) return warBus;
+  const a = ac(), comp = a.createDynamicsCompressor();
+  comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.4;
+  const out = a.createGain(); out.gain.value = 0.95; comp.connect(out).connect(a.destination);
+  const dry = a.createGain(); dry.connect(comp);
+  const verb = a.createConvolver(); verb.buffer = desertEcho(a);
+  const wet = a.createGain(); wet.gain.value = 0.55; verb.connect(wet).connect(comp);
+  return (warBus = { a, dry, verb });
+}
+/** The echo of the desert: a dark 3 s tail and two late returns from the far hills. */
+function desertEcho(a) {
+  const len = Math.floor(a.sampleRate * 3.2), b = a.createBuffer(2, len, a.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch); let y = 0;
+    for (let i = 0; i < len; i++) { const t = i / a.sampleRate; y += 0.22 * ((Math.random() * 2 - 1) - y); d[i] = y * Math.exp(-t * 1.5) * Math.min(1, t / 0.012); }
+    for (const [at, g] of [[0.34 + ch * 0.05, 0.5], [0.81 + ch * 0.07, 0.28]]) { const s0 = Math.floor(at * a.sampleRate); let z = 0; for (let i = 0; i < a.sampleRate * 0.3 && s0 + i < len; i++) { z += 0.15 * ((Math.random() * 2 - 1) - z); d[s0 + i] += z * g * Math.exp(-i / a.sampleRate * 9); } }
+  }
+  return b;
+}
+const wbufs = {};
+/** Noises made once: white (a crack), brown (a roar) and crackle (the pops in a rocket's fire, things falling). */
+function wbuf(kind) {
+  if (wbufs[kind]) return wbufs[kind];
+  const a = ac(), len = a.sampleRate * 3, b = a.createBuffer(1, len, a.sampleRate), d = b.getChannelData(0);
+  if (kind === "white") for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  else if (kind === "brown") { let l = 0; for (let i = 0; i < len; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5; } }
+  else { let i = 0; while (i < len) { i += Math.floor(a.sampleRate * (0.001 + Math.random() * 0.009)); const amp = Math.pow(Math.random(), 2.2) * (Math.random() < 0.5 ? -1 : 1), L = 12 + Math.random() * 90; for (let j = 0; j < L && i + j < len; j++) d[i + j] += amp * Math.exp(-j / (L / 4)) * (1 - 2 * (j % 2) * 0.6); } }
+  return (wbufs[kind] = b);
+}
+/** A curve over [t, t + dur]: evenly spaced values (frequencies ramp exponentially, the rest in straight lines). */
+function curve(param, vals, t, dur, exp) {
+  const v = Array.isArray(vals) ? vals : [vals];
+  param.cancelScheduledValues(t); param.setValueAtTime(v[0], t);
+  for (let i = 1; i < v.length; i++) { const at = t + (dur * i) / (v.length - 1); if (exp) param.exponentialRampToValueAtTime(Math.max(1, v[i]), at); else param.linearRampToValueAtTime(v[i], at); }
+}
+/** The loudness: [[part of dur, gain], ...]. */
+function envelope(param, pts, t, dur) { param.setValueAtTime(0, t); for (const [k, g] of pts) param.linearRampToValueAtTime(g, t + k * dur); }
+const warLive = () => on && warOn;
+/** One layer of noise through a filter, with its loudness, its place left or right and how much of it echoes. */
+function layer({ buf = "brown", at = 0, dur = 1, type = "lowpass", f = 800, q = 0.7, g = [[0.02, 0.3], [1, 0]], pan = 0, echo = 0.35, rate = 1 }) {
+  if (!warLive()) return;
   try {
-    const a = ac(), t = a.currentTime + at, src = a.createBufferSource();
-    src.buffer = noiseBuffer(a);
-    const f = a.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(Math.max(40, to), t + dur);
-    const g = a.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + dur + 0.05);
+    const { a, dry, verb } = bus(), t = a.currentTime + at, src = a.createBufferSource();
+    src.buffer = wbuf(buf); src.loop = true; src.playbackRate.value = rate;
+    const fl = a.createBiquadFilter(); fl.type = type; fl.Q.value = q; curve(fl.frequency, f, t, dur, true);
+    const gn = a.createGain(); envelope(gn.gain, g, t, dur);
+    src.connect(fl).connect(gn);
+    let o = gn;
+    if (a.createStereoPanner) { const p = a.createStereoPanner(); curve(p.pan, pan, t, dur); gn.connect(p); o = p; }
+    o.connect(dry);
+    if (echo) { const e = a.createGain(); e.gain.value = echo; o.connect(e).connect(verb); }
+    src.start(t, Math.random() * 1.5); src.stop(t + dur + 0.1);
   } catch { /* no audio */ }
+}
+/** A tone you feel more than hear (the punch of a blast, the engine's low hum). */
+function sub({ at = 0, dur = 1, f = [70, 30], g = [[0.01, 0.5], [1, 0]], type = "sine", echo = 0.1, lp = 0 }) {
+  if (!warLive()) return;
+  try {
+    const { a, dry, verb } = bus(), t = a.currentTime + at, o = a.createOscillator(), gn = a.createGain();
+    o.type = type; curve(o.frequency, f, t, dur, true); envelope(gn.gain, g, t, dur);
+    let x = o; if (lp) { const fl = a.createBiquadFilter(); fl.type = "lowpass"; fl.frequency.value = lp; o.connect(fl); x = fl; }
+    x.connect(gn).connect(dry); if (echo) { const e = a.createGain(); e.gain.value = echo; gn.connect(e).connect(verb); }
+    o.start(t); o.stop(t + dur + 0.05);
+  } catch { /* no audio */ }
+}
+/** The owner's thunder, as the far rumble of a blast: slowed (deeper), darkened, sent into the echo. */
+function rumble(name, { at = 0, rate = 0.75, gain = 0.6, lp = 900, echo = 0.4 } = {}) {
+  if (!warLive()) return;
+  const want = ac().currentTime + at;
+  recording(name).then((buf) => {
+    if (!buf || !warLive()) return;
+    try {
+      const { a, dry, verb } = bus(), src = a.createBufferSource(), fl = a.createBiquadFilter(), gn = a.createGain();
+      src.buffer = buf; src.playbackRate.value = rate; fl.type = "lowpass"; fl.frequency.value = lp; gn.gain.value = gain;
+      src.connect(fl).connect(gn).connect(dry); const e = a.createGain(); e.gain.value = echo; gn.connect(e).connect(verb);
+      src.start(Math.max(a.currentTime, want));
+    } catch { /* no audio */ }
+  });
+}
+/** A rocket motor: the ignition thump, the roar swelling, the crackle in the fire, and it going away. */
+function rocket({ dur = 4, gain = 1, deep = 1, crackle = 1, at = 0, away = 0.4 }) {
+  sub({ at, dur: 0.9, f: [80 * deep, 32], g: [[0.01, 0.55 * gain], [1, 0]] });
+  layer({ buf: "white", at, dur: 0.45, f: [2600, 180], g: [[0.005, 0.45 * gain], [1, 0]], echo: 0.5 });
+  layer({ buf: "brown", at, dur, f: [380 * deep, 950 * deep, 700 * deep, 260], g: [[0.12, 0.75 * gain], [0.55, 0.6 * gain], [1, 0]], pan: [0, away * 0.5, away], echo: 0.45 });
+  layer({ buf: "white", at, dur: dur * 0.85, type: "bandpass", q: 0.6, f: [500, 1500, 900, 400], g: [[0.15, 0.14 * gain], [0.5, 0.1 * gain], [1, 0]], pan: [0, away], echo: 0.4 });
+  if (crackle) layer({ buf: "crackle", at: at + 0.1, dur: dur * 0.8, type: "highpass", q: 0.5, f: [900, 1400, 700], g: [[0.15, 0.5 * gain * crackle], [0.6, 0.35 * gain * crackle], [1, 0]], pan: [0, away], echo: 0.35, rate: 0.9 });
+  sub({ at, dur, f: [38 * deep, 32 * deep], g: [[0.1, 0.22 * gain], [0.6, 0.16 * gain], [1, 0]], type: "triangle", lp: 90 });
+}
+/** A blast: the crack, the punch, the body of it, things falling, and the rumble rolling away. */
+function blastSound({ size = 1, at = 0, bright = 0 }) {
+  layer({ buf: "white", at, dur: 0.12, type: "highpass", f: [1800 + bright * 2000, 900], g: [[0.002, 0.7 * Math.min(1.2, size)], [1, 0]], echo: 0.7 });
+  sub({ at, dur: 0.7 + size * 0.5, f: [95, 26], g: [[0.005, 0.95], [0.3, 0.5], [1, 0]], echo: 0.15 });
+  layer({ buf: "white", at, dur: 1.2 + size * 0.8, f: [3200, 700, 60], g: [[0.004, 0.95], [0.12, 0.45], [1, 0]], echo: 0.75 });
+  layer({ buf: "brown", at: at + 0.05, dur: 2.2 + size * 1.6, f: [500, 120, 50], g: [[0.03, 0.85], [0.4, 0.45], [1, 0]], echo: 0.6 });
+  layer({ buf: "crackle", at: at + 0.25, dur: 1.2 + size * 0.8, f: [3000, 900], g: [[0.1, 0.22 * size], [1, 0]], echo: 0.4 }); // pieces falling
+  rumble("sound/thunder-near.mp3", { at: at + 0.08, rate: 0.78 - Math.min(0.2, size * 0.06), gain: 0.5 + size * 0.15, lp: 700 + bright * 600 });
+  if (size > 1.5) { rumble("sound/thunder-far.mp3", { at: at + 0.6, rate: 0.62, gain: 0.55, lp: 500 }); sub({ at: at + 0.15, dur: 3.5, f: [42, 24], g: [[0.05, 0.6], [1, 0]], echo: 0.2 }); }
 }
 const wtone = (...args) => { if (warOn) tone(...args); };
 export const warSfx = {
@@ -180,33 +272,52 @@ export const warSfx = {
   set(v) { warOn = v; try { localStorage.setItem("rafaya-war-sound", v ? "1" : "0"); } catch { /* fine */ } },
   /** The siren: rising and falling. */
   alarm() { for (let i = 0; i < 3; i++) { wtone(520, 0.42, { type: "sawtooth", vol: 0.035, at: i * 0.5, slide: 380 }); } },
-  /** The launcher getting ready: hydraulics and beeps. */
-  prep() { noiseHit(1.4, { from: 300, to: 900, vol: 0.05, type: "bandpass", attack: 0.3 }); [0, 0.5, 1].forEach((t) => wtone(1200, 0.08, { type: "square", vol: 0.025, at: t })); },
-  /** Each state missile has its own voice: ⚡ a rising electric crack, 💥 a deep roar, 👻 a hush, 🎯 a jet whine. */
+  /** The launcher getting ready: the hydraulics push the erector up, it locks, three beeps count down. */
+  prep() {
+    layer({ buf: "brown", dur: 2.1, type: "bandpass", q: 3, f: [260, 520, 600], g: [[0.15, 0.22], [0.85, 0.22], [1, 0]], echo: 0.2 });
+    sub({ dur: 2.1, f: [92, 118], g: [[0.15, 0.05], [0.85, 0.05], [1, 0]], type: "sawtooth", lp: 400, echo: 0.1 });
+    layer({ buf: "white", at: 2.05, dur: 0.25, f: [1400, 200], g: [[0.01, 0.35], [1, 0]], echo: 0.4 }); // the lock
+    sub({ at: 2.05, dur: 0.3, f: [120, 60], g: [[0.01, 0.3], [1, 0]] });
+    layer({ buf: "white", at: 2.3, dur: 0.6, type: "highpass", f: [3000, 2000], g: [[0.1, 0.06], [1, 0]], echo: 0.3 }); // vapour hissing out
+    [2.2, 2.5, 2.8].forEach((t, i) => wtone(i === 2 ? 1760 : 1320, 0.09, { type: "sine", vol: 0.05, at: t }));
+  },
+  /** Each missile has its own voice; the heavy ones are longer and deeper, and you feel them. */
   launch(w) {
-    if (w === "flood") { noiseHit(3.6, { from: 900, to: 80, vol: 0.38, attack: 0.25 }); noiseHit(2.4, { from: 2400, to: 600, vol: 0.12, type: "bandpass", attack: 0.6, at: 0.4 }); wtone(38, 3, { type: "sawtooth", vol: 0.1, slide: -10 }); return; } // a roar like a breaking sea
-    if (w === "meteor") { noiseHit(4, { from: 1400, to: 40, vol: 0.42, attack: 0.1 }); wtone(30, 3.4, { type: "sawtooth", vol: 0.12, slide: -8 }); wtone(90, 2.4, { type: "square", vol: 0.03, slide: -50, at: 0.3 }); return; }
-    if (w === "hyper") { noiseHit(0.5, { from: 6000, to: 1500, vol: 0.3, type: "highpass", attack: 0.01 }); wtone(300, 0.9, { type: "sawtooth", vol: 0.05, slide: 2400 }); wtone(900, 0.5, { type: "square", vol: 0.02, at: 0.1, slide: 3000 }); noiseHit(1.2, { from: 2500, to: 200, vol: 0.18, at: 0.15 }); return; }
-    if (w === "thunder") { noiseHit(3.2, { from: 1200, to: 60, vol: 0.36, attack: 0.08 }); wtone(42, 2.4, { type: "sawtooth", vol: 0.1, slide: -14 }); wtone(55, 2, { type: "sine", vol: 0.12, slide: -20, at: 0.1 }); return; }
-    if (w === "ghost") { noiseHit(1.6, { from: 900, to: 200, vol: 0.09, type: "lowpass", attack: 0.3 }); wtone(110, 1.4, { type: "sine", vol: 0.03, slide: -40 }); return; }
-    if (w === "cruise") { noiseHit(1.2, { from: 1600, to: 300, vol: 0.18, attack: 0.05 }); wtone(620, 2.2, { type: "triangle", vol: 0.03, slide: 380, at: 0.3 }); wtone(1240, 2, { type: "sine", vol: 0.012, slide: 700, at: 0.4 }); return; }
-    noiseHit(2.4, { from: 1800, to: 120, vol: 0.28, attack: 0.04 }); wtone(70, 1.6, { type: "sawtooth", vol: 0.06, slide: -30 }); },
+    if (w === "ghost") { rocket({ dur: 2.6, gain: 0.3, deep: 0.8, crackle: 0, away: 0.2 }); return; } // a hush
+    if (w === "hyper") { rocket({ dur: 2, gain: 0.8, deep: 1.4, crackle: 0.6, away: 0.6 }); layer({ buf: "white", at: 0.7, dur: 0.18, type: "highpass", f: [4000, 2500], g: [[0.005, 0.5], [1, 0]], echo: 0.8 }); sub({ at: 0.7, dur: 0.5, f: [70, 35], g: [[0.005, 0.4], [1, 0]] }); sub({ at: 0.2, dur: 1.2, f: [400, 2600], g: [[0.2, 0.025], [1, 0]], type: "sawtooth", lp: 3000 }); return; } // gone with a sonic crack
+    if (w === "cruise") { rocket({ dur: 1.6, gain: 0.7, crackle: 0.7, away: 0.3 }); sub({ at: 1, dur: 3, f: [520, 900, 760], g: [[0.2, 0.04], [0.7, 0.035], [1, 0]], type: "sawtooth", lp: 1600, echo: 0.3 }); layer({ buf: "white", at: 1, dur: 3, type: "bandpass", q: 1.2, f: [1800, 2600, 1500], g: [[0.2, 0.1], [1, 0]], pan: [0, 0.5] }); return; } // the booster, then the jet
+    if (w === "meteor") { rocket({ dur: 6, gain: 1.25, deep: 0.7, crackle: 1.3, away: 0.3 }); layer({ buf: "white", at: 0.4, dur: 5, type: "highpass", f: [2500, 4000], g: [[0.2, 0.08], [1, 0]], echo: 0.3 }); rumble("sound/thunder-far.mp3", { rate: 0.55, gain: 0.35, lp: 300 }); return; }
+    if (w === "flood") { rocket({ dur: 5.5, gain: 1.2, deep: 0.75, crackle: 1.1, away: 0.3 }); layer({ buf: "brown", at: 0.3, dur: 4.5, type: "bandpass", q: 0.4, f: [300, 1200, 400], g: [[0.2, 0.3], [1, 0]], echo: 0.5 }); rumble("sound/thunder-far2.mp3", { rate: 0.58, gain: 0.3, lp: 320 }); return; } // like a sea wave rising
+    if (w === "thunder" || w === "storm" || w === "quake") { rocket({ dur: 5, gain: 1.1, deep: 0.8, crackle: 1.1 }); return; }
+    if (w === "missile2") { rocket({ dur: 4.4, gain: 0.95, deep: 0.9 }); return; }
+    rocket({ dur: 3.6, gain: 0.85 });
+  },
   drone() { wtone(180, 1.8, { type: "sawtooth", vol: 0.025, slide: 60 }); wtone(185, 1.8, { type: "sawtooth", vol: 0.02, slide: 70 }); },
+  /** It goes over: louder as it comes, a fall in pitch as it passes, from one side to the other. */
   whoosh(w) {
-    if (w === "meteor") { wtone(2200, 1.6, { type: "sine", vol: 0.05, slide: -1900 }); noiseHit(1.6, { from: 3000, to: 300, vol: 0.14, type: "bandpass", attack: 1 }); return; } // a falling whistle
-    if (w === "flood") { noiseHit(2, { from: 1200, to: 300, vol: 0.16, type: "lowpass", attack: 0.8 }); return; } // a rushing wave
-    if (w === "hyper") { noiseHit(0.35, { from: 8000, to: 2000, vol: 0.2, type: "highpass", attack: 0.02 }); wtone(2400, 0.3, { type: "sawtooth", vol: 0.02, slide: -1800 }); return; } // a crack: gone before you hear it
-    if (w === "thunder") { noiseHit(1.6, { from: 1400, to: 200, vol: 0.16, type: "bandpass", attack: 0.5 }); wtone(80, 1.6, { type: "sawtooth", vol: 0.04, slide: -30 }); return; }
-    if (w === "ghost") { noiseHit(1.2, { from: 700, to: 300, vol: 0.05, type: "lowpass", attack: 0.6 }); return; } // nearly silent
-    if (w === "cruise") { wtone(880, 2, { type: "triangle", vol: 0.025, slide: -260 }); noiseHit(2, { from: 2200, to: 900, vol: 0.06, type: "bandpass", attack: 0.4 }); return; } // a jet passing low
-    noiseHit(0.9, { from: 3000, to: 500, vol: 0.12, type: "bandpass", attack: 0.3 }); },
-  intercept() { noiseHit(0.8, { from: 2500, to: 400, vol: 0.12, attack: 0.02 }); },
-  airBurst() { noiseHit(1.2, { from: 1400, to: 90, vol: 0.3 }); wtone(60, 0.7, { type: "sine", vol: 0.12, slide: -25 }); },
+    if (w === "ghost") { layer({ buf: "brown", dur: 1.6, f: [500, 300], g: [[0.6, 0.1], [1, 0]], pan: [-0.5, 0.5], echo: 0.2 }); return; } // nearly silent
+    if (w === "hyper") { layer({ buf: "white", dur: 0.4, type: "highpass", f: [7000, 2500], g: [[0.05, 0.35], [1, 0]], pan: [-0.6, 0.6], echo: 0.6 }); return; } // gone before you hear it
+    if (w === "meteor") { sub({ dur: 2.2, f: [2600, 280], g: [[0.5, 0.05], [0.95, 0.06], [1, 0]], type: "sine", echo: 0.4 }); layer({ buf: "crackle", dur: 2.2, type: "highpass", f: [1200, 800], g: [[0.7, 0.4], [1, 0]], pan: [-0.4, 0.2], echo: 0.4 }); layer({ buf: "brown", dur: 2.2, f: [300, 1200], g: [[0.8, 0.6], [1, 0]], echo: 0.4 }); return; } // a burning stone falling
+    if (w === "cruise") { sub({ dur: 2.4, f: [980, 1060, 620], g: [[0.55, 0.05], [1, 0]], type: "sawtooth", lp: 1800, echo: 0.3 }); layer({ buf: "white", dur: 2.4, type: "bandpass", q: 1, f: [2600, 3200, 900], g: [[0.55, 0.18], [1, 0]], pan: [-0.7, 0.7] }); return; } // a jet passing low
+    const big = w === "flood" || w === "thunder" || w === "storm" || w === "quake";
+    layer({ buf: "white", dur: 1.8, type: "bandpass", q: 1.1, f: [1500, 3400, 600], g: [[0.6, big ? 0.28 : 0.2], [1, 0]], pan: [-0.7, 0.7], echo: 0.5 });
+    layer({ buf: "brown", dur: 1.8, f: [300, 1000, 300], g: [[0.6, big ? 0.6 : 0.35], [1, 0]], pan: [-0.5, 0.5], echo: 0.4 });
+  },
+  /** The air defence fires: a short sharp rocket. */
+  intercept() { rocket({ dur: 1.6, gain: 0.55, deep: 1.3, crackle: 0.8, away: -0.5 }); },
+  /** The two meet in the air: a hard crack high up and a rumble with no thud in it. */
+  airBurst() { layer({ buf: "white", dur: 0.1, type: "highpass", f: [2500, 1200], g: [[0.002, 0.6], [1, 0]], echo: 0.9 }); layer({ buf: "white", dur: 1.2, f: [2500, 200], g: [[0.004, 0.6], [0.2, 0.25], [1, 0]], echo: 0.8 }); rumble("sound/thunder-far.mp3", { rate: 0.95, gain: 0.45, lp: 1200 }); },
+  /** The hit. The destructive ones shake the whole phone. */
   boom(w) {
-    if (w === "meteor" || w === "flood") { noiseHit(4, { from: 600, to: 25, vol: 0.55 }); wtone(28, 3, { type: "sine", vol: 0.28, slide: -10 }); noiseHit(2, { from: 400, to: 30, vol: 0.3, at: 0.5 }); if (w === "meteor") noiseHit(0.5, { from: 9000, to: 1200, vol: 0.2, type: "highpass" }); return; } // the ground itself
-    if (w === "thunder") { noiseHit(3, { from: 700, to: 30, vol: 0.5 }); wtone(32, 2.2, { type: "sine", vol: 0.24, slide: -12 }); noiseHit(1.4, { from: 500, to: 40, vol: 0.28, at: 0.35 }); return; } // the thunder: a long deep rumble
-    if (w === "hyper") { noiseHit(0.4, { from: 9000, to: 1500, vol: 0.25, type: "highpass" }); }
-    noiseHit(1.8, { from: 900, to: 50, vol: 0.42 }); wtone(48, 1.1, { type: "sine", vol: 0.18, slide: -20 }); noiseHit(0.5, { from: 4000, to: 800, vol: 0.06, type: "highpass", at: 0.08 }); },
+    if (w === "meteor") { blastSound({ size: 2.4, bright: 0.6 }); layer({ buf: "crackle", at: 0.3, dur: 3, f: [4000, 1200], g: [[0.1, 0.35], [1, 0]], echo: 0.5 }); return; } // and the burning stones falling
+    if (w === "flood") { blastSound({ size: 2.1 }); layer({ buf: "white", at: 0.25, dur: 3.2, type: "bandpass", q: 0.5, f: [1600, 600, 300], g: [[0.15, 0.3], [1, 0]], echo: 0.6 }); return; } // and a wash of spray
+    if (w === "storm" || w === "quake") { blastSound({ size: 1.9 }); return; }
+    if (w === "thunder") { blastSound({ size: 1.6 }); return; }
+    if (w === "hyper") { blastSound({ size: 1, bright: 1 }); return; }
+    if (w === "ghost" || w === "cruise") { blastSound({ size: 0.9, bright: 0.3 }); return; }
+    if (w === "drone" || w === "drone2") { blastSound({ size: 0.55, bright: 0.4 }); return; }
+    blastSound({ size: w === "missile2" ? 1.1 : 0.85 });
+  },
   ok() { [784, 1047].forEach((f, i) => wtone(f, 0.14, { type: "triangle", vol: 0.05, at: i * 0.1 })); }
 };
 
