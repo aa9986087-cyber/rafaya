@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { register } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { newGame, pack, unpack } from "../js/sim.js";
+import { newGame, pack, unpack, worldWallTime } from "../js/sim.js";
 import { rememberPendingSave, townSaveWriter } from "../js/save-version.js";
 import { CITY_MILESTONE } from "../js/data.js";
 
@@ -17,9 +17,14 @@ const workerLoader = `export function resolve(specifier, context, next) {
 register(`data:text/javascript,${encodeURIComponent(workerLoader)}`);
 const { Board } = await import("../src/worker.js");
 
-function worldFixture(t) {
+function worldFixture(t, clockMeta = {}) {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
+  if (Object.keys(clockMeta).length) {
+    db.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)");
+    const put = db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)");
+    for (const [key, value] of Object.entries(clockMeta)) put.run(key, String(value));
+  }
   const messages = [];
   const board = new Board({
     storage: {
@@ -196,6 +201,40 @@ test("the 80th eligible city credits all current towns once and announces it in 
   assert.equal(charges().filter(({ why }) => why === "gift").length, 2, "the two new towns: one welcome each");
   assert.equal((await request("chat")).messages.filter(hasAnnouncement).length, 1);
   assert.equal((await request("news")).items.filter(hasAnnouncement).length, 1);
+});
+
+test("maintenance pauses world ages and deadlines but keeps calendar timestamps and push expiry correct", async (t) => {
+  const frozenFor = 53 * 3600000, reopenAt = Date.now() - frozenFor - 180000;
+  const { board, db, request } = worldFixture(t, {
+    frozen_total: frozenFor, calm_reopen_v1: reopenAt + 86400000
+  });
+  const clock = await request("clock");
+  assert.deepEqual(clock.pauses, [[reopenAt, frozenFor]]);
+  assert.ok(Math.abs(Date.now() - clock.now - frozenFor) < 2000);
+  assert.equal(worldWallTime(reopenAt - 1, clock.pauses), reopenAt - 1);
+  assert.equal(worldWallTime(reopenAt + 60000, clock.pauses), reopenAt + frozenFor + 60000);
+  assert.equal(worldWallTime(reopenAt + 180000, [...clock.pauses, [reopenAt + 120000, frozenFor + 3600000]]), reopenAt + 180000 + frozenFor + 3600000);
+  assert.ok(board.calmAt - clock.now > 23 * 3600000);
+
+  board.news("admin", "Test world bulletin", null, null, false);
+  const feed = await request("news");
+  const latest = feed.items.find((item) => item.text === "Test world bulletin");
+  assert.ok(feed.now - latest.at < 2000, "the bulletin measures the news against world time");
+
+  const token = "test-owner-session";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const panel = await board.fetch(new Request("https://example.test/api/admin/stats", { headers: { "x-admin": token } }));
+  assert.equal(panel.status, 200);
+  assert.deepEqual(JSON.parse(panel.headers.get("x-rafaya-world-pauses")), clock.pauses);
+  assert.ok(Math.abs(Number(panel.headers.get("x-rafaya-world-now")) - clock.now) < 2000);
+
+  const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+  t.mock.method(board, "vapid", async () => ({ key: keys.privateKey, pub: "test-key" }));
+  const deliver = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 201 }));
+  assert.equal(await board.wake({ endpoint: "https://push.example.test/subscription", k: "test" }, {}, null, "60"), 201);
+  const jwt = deliver.mock.calls[0].arguments[1].headers.Authorization.split(/[ .]/)[2];
+  const { exp } = JSON.parse(Buffer.from(jwt, "base64url").toString());
+  assert.ok(Math.abs(exp - Math.floor(Date.now() / 1000) - 12 * 3600) < 2, "the push token expires in 12 real hours");
 });
 
 test("a phone clock pushed ahead does not pay the hours the world has not reached", async (t) => {

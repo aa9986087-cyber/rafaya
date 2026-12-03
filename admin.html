@@ -54,12 +54,25 @@ const $ = (id) => document.getElementById(id);
 const n = (v) => Number(v || 0).toLocaleString("ar-SA");
 const esc = (t) => String(t ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
 const purgeButton = (name) => `<button class="btn bad" data-purge="${esc(name)}">حظر وحذف المحتوى</button>`;
-const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? "الحين" : m < 60 ? `قبل ${n(m)} د` : m < 1440 ? `قبل ${n(Math.round(m / 60))} س` : `قبل ${n(Math.round(m / 1440))} يوم`; };
+let worldTime = null, worldPauses = [];
+const adminWorldNow = () => worldTime ?? Date.now();
+const adminWorldDate = (at) => {
+  for (let i = worldPauses.length - 1; i >= 0; i--) {
+    if (at >= worldPauses[i][0]) return new Date(at + worldPauses[i][1]);
+  }
+  return new Date(at);
+};
+const ago = (at) => { const m = Math.round((adminWorldNow() - at) / 60000); return m < 1 ? "الحين" : m < 60 ? `قبل ${n(m)} د` : m < 1440 ? `قبل ${n(Math.round(m / 60))} س` : `قبل ${n(Math.round(m / 1440))} يوم`; };
 const ERAS = ["قرية", "بلدة", "مدينة", "محافظة", "حاضرة", "الحاضرة الكبرى"];
 let token = localStorage.getItem("rafaya-admin") || "", tab = "home", lastQ = ""; // lastQ: the players search stays after an action
 function toast(t) { const el = $("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.display = "none"; }, 2500); }
 async function api(path, body) {
   const r = await fetch("/api/admin/" + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", "x-admin": token }, body: body ? JSON.stringify(body) : undefined });
+  const at = Number(r.headers.get("x-rafaya-world-now"));
+  if (at > 0) {
+    worldTime = at;
+    worldPauses = JSON.parse(r.headers.get("x-rafaya-world-pauses") || "[]");
+  }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { token = ""; localStorage.removeItem("rafaya-admin"); login(); throw new Error("login"); }
   return j;
@@ -155,7 +168,7 @@ async function players(q = lastQ) {
 }
 const FIX_REASONS = [["person", "اسم شخص حقيقي غير اسمه"], ["tribe", "اسم أو رمز عائلة أو فخذ أو قبيلة"], ["bad", "كلام ما يصلح"], ["fake", "يوهم إنه من الإدارة"]];
 const WHAT = { both: "اسمه واسم مدينته", name: "اسمه بس", town: "اسم مدينته بس" };
-const left = (due) => { const m = Math.round((due - Date.now()) / 60000); return m <= 0 ? "خلصت المهلة" : m >= 60 ? `باقي ${n(Math.floor(m / 60))} س ${n(m % 60)} د` : `باقي ${n(m)} د`; };
+const left = (due) => { const m = Math.round((due - adminWorldNow()) / 60000); return m <= 0 ? "خلصت المهلة" : m >= 60 ? `باقي ${n(Math.floor(m / 60))} س ${n(m % 60)} د` : `باقي ${n(m)} د`; };
 async function names() {
   const [{ list }, { rules, matches }] = await Promise.all([api("namefix"), api("name-rules")]);
   frame(`<form class="card" id="nameRules">
@@ -206,7 +219,7 @@ function fixForm(name, what = "both") {
 const MOVES = { hour: "تشغيل المدينة (دخل وصرف الساعة)", away: "تشغيل المدينة وقت الغياب", build: "بناء", upgrade: "تطوير", materials: "شراء مواد بناء", land: "شراء أرض", fill: "ردم الوادي", rock: "إزالة صخر", move: "نقل مبنى", remove: "مبلغ رجع من إزالة مبنى", repair: "ترميم", insurance: "تعويض التأمين", shield: "درع الغياب سدّد الدين", loan: "مبلغ قرض", payoff: "سداد قرض", research: "بحث", decision: "قرار البلدية", investment: "عائد استثمار", goal: "مكافأة مهمة", election: "دعم الانتخابات", grant: "دعم المحافظ", fee: "رسوم المحافظة السنوية", cleaning: "تنظيف الطرق", gift: "هدية من الإدارة", refund: "مبلغ رجّعته الإدارة", worldBill: "عملية في عالم الجوف (حرب، إصلاح، شراء)", transfer: "تحويل بين المدن", awayLimit: "خصم كسب الغياب الزايد", idleLimit: "كسب فوق حد الخمول", idleCover: "تغطية مصروف من كسب الخمول" };
 const COSTS = { staff: "رواتب البلدية", cleaning: "النظافة", waterNet: "شبكة الماء", roads: "الطرق والإنارة", services: "الخدمات", utilities: "تشغيل الماء والكهرباء", business: "تشغيل المحلات والمزارع والمصانع", military: "القوة العسكرية", sites: "مواقع الإنشاء", loan: "أقساط القروض", insurance: "التأمين", health: "علاج التلوث", theft: "سرقات" };
 const signed = (v) => `<span class="${v > 0 ? "plus" : v < 0 ? "minus" : ""}" dir="ltr">${v > 0 ? "+" : v < 0 ? "−" : ""}${n(Math.abs(Math.round(v)))}</span>`;
-const when = (at) => new Date(at).toLocaleString("ar-SA", { dateStyle: "medium", timeStyle: "short" });
+const when = (at, calendar = false) => (calendar ? new Date(at) : adminWorldDate(at)).toLocaleString("ar-SA", { dateStyle: "medium", timeStyle: "short" });
 async function reviewAccess() {
   const session = token;
   const result = await api("review-access");
@@ -266,7 +279,7 @@ async function statement(plot) {
   const byKind = {}; for (const e of log) (byKind[e.kind] ||= 0), (byKind[e.kind] += e.amount);
   const box = $("stmt");
   box.innerHTML = `<div class="noprint acts"><button class="btn go" onclick="print()">🖨️ اطبع</button><button class="btn" onclick="document.getElementById('stmt').style.display='none'">✕ سكّر</button></div>
-    <h2>🧾 كشف حساب «${esc(d.town)}»</h2><p class="muted">العمدة: ${esc(d.owner)} · ${n(d.pop)} ساكن · آخر دخول ${when(d.updated)} · طُبع ${when(Date.now())}</p>
+    <h2>🧾 كشف حساب «${esc(d.town)}»</h2><p class="muted">العمدة: ${esc(d.owner)} · ${n(d.pop)} ساكن · آخر دخول ${when(d.updated)} · طُبع ${when(Date.now(), true)}</p>
     <div class="card"><b>الرصيد الحين: ${signed(d.money)} ريال</b>${d.money < 0 ? `<br><small class="minus">الحساب بالسالب</small>` : ""}</div>
     ${L?.hour ? `<h3>الساعة الواحدة باللعبة (آخر ما شافه السيرفر)</h3><table><tr><th>البند</th><th>المبلغ</th></tr>
       <tr><td>ضريبة الأهالي</td><td>${signed(L.hour.tax)}</td></tr><tr><td>المحلات</td><td>${signed(L.hour.shops)}</td></tr><tr><td>المزارع والمصانع</td><td>${signed(L.hour.farms)}</td></tr>
@@ -313,7 +326,7 @@ async function jouf() {
     <div class="card"><h3>🤝 التحالفات (${n(d.allies.length)})</h3>${d.allies.length ? d.allies.map((a) => `<div class="row"><span><span style="color:${esc(a.color)}">●</span> ${esc(a.badge)} <b>«${esc(a.name)}»</b> <small>${esc(a.townA)} + ${esc(a.townB)} · ${ago(a.since)}</small></span><small>💬 ${n(a.chat)}</small></div>`).join("") : `<p class="muted">ما فيه تحالفات للحين.</p>`}</div>
     <div class="card"><h3>🏛️ المجلس</h3><p class="muted">الرئيس: ${esc(d.pres?.president || "ما فيه")}${d.pres?.cands?.length ? ` · المترشحين: ${d.pres.cands.map(esc).join("، ")}` : ""}</p>
       ${d.props.length ? d.props.map((p) => `<div class="row"><span><b>${DEC[p.kind] || esc(p.kind)}</b>${p.target ? ` على ${esc(p.target)}` : ""} <small>من ${esc(p.by)} · ${ago(p.at)}</small></span><span><small>✅ ${n(p.yes)} ❌ ${n(p.no)}</small> <span class="tag">${STATUS[p.status] || esc(p.status)}</span></span></div>`).join("") : `<p class="muted">ما انطرح شي.</p>`}</div>
-    <div class="card"><h3>🪙 الدينار: كل اللي عندهم وسجلهم كامل</h3>${d.cycle ? `<p class="muted">دورة الأوسمة ${n(d.cycle.id)} تخلص ${new Date(d.cycle.end).toLocaleString("ar-SA")}</p>` : ""}
+    <div class="card"><h3>🪙 الدينار: كل اللي عندهم وسجلهم كامل</h3>${d.cycle ? `<p class="muted">دورة الأوسمة ${n(d.cycle.id)} تخلص ${adminWorldDate(d.cycle.end).toLocaleString("ar-SA")}</p>` : ""}
       ${d.dinars.length ? d.dinars.map((x) => `<details class="row" open><summary><b>${esc(x.town)}</b> · 🪙 ${n(x.dinar)}</summary>${x.log.map((l) => `<small>${l.n > 0 ? "+" : ""}${n(l.n)} · ${esc(l.why)} · ${when(l.at)}</small>`).join("<br>")}</details>`).join("") : `<p class="muted">ما أحد عنده دنانير للحين.</p>`}
       <p class="muted">تعطي أو تخصم دنانير من «👥 اللاعبين» ← زر 🪙 دينار.</p></div>`);
 }

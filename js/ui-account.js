@@ -1,6 +1,6 @@
 // Names the owner asked to change, Google sign-in, the world map sheet, moving and renaming a town.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
-import { $, S, ar, arrange, closeSheet, gsi, leaveArrange, leaveWorld, loadClock, money, refresh, save, sheet, sheetFor, showMenu, store, visiting, worldMapSheet, worldMode } from "./main.js";
+import { $, S, ar, arrange, closeSheet, gsi, leaveArrange, leaveWorld, loadClock, money, refresh, save, sheet, sheetFor, showMenu, store, visiting, worldMapSheet, worldMode, worldNow } from "./main.js";
 import { FIX, row, toast } from "./ui-build.js";
 import { WORLD_ID, WORLD_SAVE, api, esc, handoffSheet, keepDeviceSave, makeWorldTown, me, onlineOk, prepareWorldSave } from "./ui-online.js";
 import { DEPUTY, pack, unpack } from "./sim.js";
@@ -9,7 +9,7 @@ import { menuBackdrop } from "./ui-whatsnew.js";
 import { WARX } from "./ui-war.js";
 import { ERAS, townNameKey } from "./data.js";
 
-export const fixLeft = (due) => { const m = Math.max(0, Math.round((due - Date.now()) / 60000)); return m >= 60 ? `${ar(Math.floor(m / 60))} ساعة${m % 60 ? ` و${ar(m % 60)} دقيقة` : ""}` : `${ar(m)} دقيقة`; };
+export const fixLeft = (due) => { const m = Math.max(0, Math.round((due - worldNow()) / 60000)); return m >= 60 ? `${ar(Math.floor(m / 60))} ساعة${m % 60 ? ` و${ar(m % 60)} دقيقة` : ""}` : `${ar(m)} دقيقة`; };
 export function namefixSheet(f) {
   if (sheetFor === "namefix" || sheetFor === "update") return;
   FIX.ask = f;

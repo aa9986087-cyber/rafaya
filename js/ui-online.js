@@ -1,7 +1,7 @@
 // Online: the API, visiting towns, the world account, phone notifications, the iPhone app, updates, live hints.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { menuBackdrop } from "./ui-whatsnew.js";
-import { $, S, ar, arrange, canRegisterWorker, chatSheet, closeSheet, isIOS, lastSync, leaveArrange, leaveVisit, leaveWorld, playing, recoverWorldSave, refreshVisit, save, sendWorldSave, sheet, sheetFor, showMenu, standalone, store, storePrefix, visiting, worldClock, worldMapSheet, worldMode, worldNow } from "./main.js";
+import { $, S, ar, arrange, canRegisterWorker, chatSheet, closeSheet, isIOS, lastSync, leaveArrange, leaveVisit, leaveWorld, playing, recoverWorldSave, refreshVisit, save, sendWorldSave, sheet, sheetFor, showMenu, standalone, store, storePrefix, visiting, worldClock, worldMapSheet, worldMode, worldNow, worldDate } from "./main.js";
 import { FIX, toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
 import { joufHours, newGame, pack } from "./sim.js";
@@ -39,7 +39,7 @@ export function visitComments() {
   if (!visiting) return;
   const v = visiting;
   sheet(`<h2>💬 تعليقات على ${v.info.name}</h2>
-    <div class="rows">${v.comments.length ? v.comments.map((c) => `<div class="row ol-com"><span><b>${c.author}</b><small>${new Date(c.at).toLocaleDateString("ar-SA")}</small></span><p>${c.text}</p></div>`).join("") : `<p class="hint">ما أحد علّق للحين.</p>`}</div>
+    <div class="rows">${v.comments.length ? v.comments.map((c) => `<div class="row ol-com"><span><b>${c.author}</b><small>${worldDate(c.at).toLocaleDateString("ar-SA")}</small></span><p>${c.text}</p></div>`).join("") : `<p class="hint">ما أحد علّق للحين.</p>`}</div>
     <h3>اكتب تعليقك</h3>
     <textarea id="olText" maxlength="200" rows="3" placeholder="مدينتك حلوة! عجبني…"></textarea>
     <div class="sheet-actions keep"><button class="btn go block" id="olSend" type="button">أرسل باسم ${me()?.name || "زائر"}</button></div>`, "online");
@@ -50,7 +50,7 @@ export function visitComments() {
       const id = me();
       if (!id) { toast("سجّل اسمك في عالم الجوف أول", "bad"); return; }
       await api(`/world/town/${v.code}/comment`, { name: id.name, secret: id.secret, text });
-      v.comments.unshift({ author: id.name, text, at: Date.now() });
+      v.comments.unshift({ author: id.name, text, at: worldNow() });
       sfx.coin(); toast("وصل تعليقك ✓", "goal"); visitComments();
     } catch { toast("ما وصل التعليق، جرب بعدين", "bad"); }
   });

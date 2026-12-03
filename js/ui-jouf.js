@@ -1,7 +1,7 @@
 // The state update on the game's side (docs/STATE_PLAN.md): the «🪙 دينار الجوف» chip on the top bar, and one
 // sheet with four tabs: الدينار والأوسمة · التحالف · الدولة · مجلس دول الجوف. Everything here asks the server
 // (js/jouf-server.js); the game only shows what it answers.
-import { $, S, ar, closeSheet, money, sheet, sheetFor, store, visiting, worldMode } from "./main.js";
+import { $, S, ar, closeSheet, money, sheet, sheetFor, store, visiting, worldMode, worldDate } from "./main.js";
 import { WARX, warApi, warPoll, warReq, warNow, fmtLeft } from "./ui-war.js";
 import { ROOM, warRoom } from "./ui-warroom.js";
 import { me, api } from "./ui-online.js";
@@ -113,7 +113,7 @@ function j_dinarTab(j) {
     <div class="rows">${row("🏆 النصر بحرب فيها ضربات", jDn(JOUF.winDinar))}${row("🤝 فزعتك لحليف وانتصر", jDn(JOUF.fazaaDinar))}${row("🏅 بطل وسام بالدورة", jDn(JOUF.medalDinar))}${row("⛏️ منجم الدينار (للدول)", "كل ٢٤ ساعة أو أسرع")}</div>
     <p class="hint">نفس المدينة ما تعطيك دنانير نصر مرتين خلال ٣ أيام.</p>
     <h3>السجل</h3>
-    ${j.dlog.length ? `<div class="rows">${j.dlog.map((l) => `<div class="row"><span>${jEsc(l.why)}<small>${new Date(l.at - (WARX.offset || 0)).toLocaleString("ar-SA", { weekday: "short", hour: "numeric", minute: "2-digit" })}</small></span><b class="${l.n > 0 ? "plus" : "minus"}">${l.n > 0 ? "+" : "−"}${ar(Math.abs(l.n))}</b></div>`).join("")}</div>` : `<p class="hint">ما فيه حركة للحين.</p>`}`;
+    ${j.dlog.length ? `<div class="rows">${j.dlog.map((l) => `<div class="row"><span>${jEsc(l.why)}<small>${worldDate(l.at).toLocaleString("ar-SA", { weekday: "short", hour: "numeric", minute: "2-digit" })}</small></span><b class="${l.n > 0 ? "plus" : "minus"}">${l.n > 0 ? "+" : "−"}${ar(Math.abs(l.n))}</b></div>`).join("")}</div>` : `<p class="hint">ما فيه حركة للحين.</p>`}`;
 }
 function j_mineCard(m) {
   return `<div class="jf-card"><div class="jf-top"><b>⛏️ ${jEsc(m.name)}</b><small>${m.hurt ? "متضرر: وقف التعدين لين تصلحه" : m.full ? "المخزن مليان: وقف لين تجمع" : `الدينار الجاي بعد ${fmtLeft(m.next)}`}</small></div>
@@ -140,7 +140,7 @@ function j_allyTab(j) {
   }
   const many = a.others.length > 1, allies = a.members.filter((m) => !m.me);
   const wars = a.wars.map((w) => `<div class="row"><span><b>⚔️ «${jEsc(w.town)}»${many ? ` ضد «${jEsc(w.allyTown)}»` : ""}</b><small>${w.starter === w.enemy ? "هي اللي بدأت" : "حليفك بدأ"} · تخلص بعد ${jLeft(w.warEnd)}</small></span>${w.joined ? `<button class="btn danger" type="button" data-fight="${w.enemy}">⚔️ روح لديرته</button>` : `<button class="btn danger" type="button" data-fazaa="${w.enemy}">افزع لحليفك</button>`}</div>`).join("");
-  return `${offersIn}<div class="jf-card ally" style="--ally:${a.color}"><div class="jf-top"><b>${a.badge} تحالف «${jEsc(a.name)}»</b><small>مع ${allies.map((m) => `«${jEsc(m.town)}» (${jEsc(m.owner)})`).join(" و")} · من ${new Date(a.since - (WARX.offset || 0)).toLocaleDateString("ar-SA", { month: "short", day: "numeric" })}</small></div>
+  return `${offersIn}<div class="jf-card ally" style="--ally:${a.color}"><div class="jf-top"><b>${a.badge} تحالف «${jEsc(a.name)}»</b><small>مع ${allies.map((m) => `«${jEsc(m.town)}» (${jEsc(m.owner)})`).join(" و")} · من ${worldDate(a.since).toLocaleDateString("ar-SA", { month: "short", day: "numeric" })}</small></div>
     <div class="rows">${row("📈 خط التجارة", `+${ar(Math.round(tradeBonusOf(j.fm) * 100))}٪ تجارة وزوار`)}${row("🛡️ رادار حليفك", a.radar ? "شغّال: +٥٪ تصدي لك" : "ما عنده رادار شغّال")}</div></div>
     ${a.full ? "" : `<div class="need ok">➕ تقدر تدعو <b>مدينة ثالثة</b> لتحالفكم: من خريطة الجوف أو «القيادة» اضغط المدينة ← «🤝 ادعُها للتحالف». هي بس تدفع رسوم مرحلتها.</div>`}
     ${a.incoming.length ? `<div class="need">🚨 ضربات بالجو على ${many ? "حلفائك" : "حليفك"}: ${a.incoming.map((o) => `${many ? `على «${jEsc(o.allyTown)}» ` : ""}من «${jEsc(o.from)}» على ${jEsc(o.bname)} (بعد ${fmtLeft(o.arriveAt - warNow())})`).join(" · ")}</div>` : ""}
@@ -298,7 +298,7 @@ async function j_councilTab(j) {
     </div>
     <div data-cpane="pres" ${WARX.cTab === "pres" ? "" : "hidden"}>
       <div class="jf-card"><div class="jf-top"><b>👑 رئيس المجلس</b><small>${phaseText}</small></div>
-        ${pr.president ? `<p>${jName(pr.president)} لين ${new Date(pr.termEnd - (WARX.offset || 0)).toLocaleDateString("ar-SA", { weekday: "long" })} · الفيتو ${pr.veto ? "انستخدم" : "باقي"} · القرار المجاني ${pr.free ? "انستخدم" : "باقي"}</p>` : `<p class="hint">ما فيه رئيس الحين.</p>`}</div>
+        ${pr.president ? `<p>${jName(pr.president)} لين ${worldDate(pr.termEnd).toLocaleDateString("ar-SA", { weekday: "long" })} · الفيتو ${pr.veto ? "انستخدم" : "باقي"} · القرار المجاني ${pr.free ? "انستخدم" : "باقي"}</p>` : `<p class="hint">ما فيه رئيس الحين.</p>`}</div>
       <h3>المترشحين</h3>
       ${pr.cands.length ? `<div class="rows">${pr.cands.map((x) => `<div class="row"><span>${jName(x)}</span>${pr.phase === "vote" && c.canVote && pr.voted == null ? `<button class="btn go" type="button" data-elect="${x.plot}">صوّت</button>` : pr.voted === x.plot ? `<b class="plus">صوتك ✓</b>` : x.n != null && pr.phase !== "run" ? `<b>${ar(x.n)} صوت</b>` : ""}</div>`).join("")}</div>` : `<p class="hint">ما أحد مترشح للحين.</p>`}
       ${pr.phase === "run" && c.isState ? `<button class="btn go block" type="button" id="cRun">🗳️ ترشح (${jDn(JOUF.runFee)})</button>` : ""}

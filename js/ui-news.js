@@ -1,6 +1,6 @@
 // نشرة الرافعية (solo) and نشرة الجوف (the world bulletin).
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
-import { $, A, HOUR_MS, S, ar, arrange, closeSheet, inspect, money, quartersSheet, refresh, save, sheet, sheetFor, store, tool, visitTown, world, worldMapSheet, worldMode } from "./main.js";
+import { $, A, HOUR_MS, S, ar, arrange, closeSheet, inspect, money, quartersSheet, refresh, save, sheet, sheetFor, store, tool, visitTown, world, worldMapSheet, worldMode, worldNow } from "./main.js";
 import { showWhatsNewDot, wnMarkAll, wnUnseen } from "./ui-whatsnew.js";
 import { statePlotPay, withFlags, stateGuide } from "./ui-jouf.js";
 import { statePlotPrice } from "./jouf.js";
@@ -172,7 +172,8 @@ export function worldForecast() {
     ${soon.length ? soon.map((e) => row(`${icon(e.id)} ${e.name}`, `بعد ${ar(e.in)} ساعة`)).join("") : `<p class="hint">ما فيه شي متوقع بالـ٤٨ ساعة الجاية.</p>`}`;
 }
 export function agoText(at) {
-  const m = Math.max(0, Math.round((Date.now() - at) / 60000));
+  // World bulletin timestamps use the server's clock, which pauses during maintenance.
+  const m = Math.max(0, Math.round((worldNow() - at) / 60000));
   return m < 1 ? "الحين" : m < 60 ? `قبل ${ar(m)} دقيقة` : m < 1440 ? `قبل ${ar(Math.round(m / 60))} ساعة` : `قبل ${ar(Math.round(m / 1440))} يوم`;
 }
 // ---------- the strikes of one war in one card (the owner, 28 Nov 2026): no line lost, the list kept short ----------

@@ -2,7 +2,7 @@
 // (ours and theirs, with their countdowns) and a small map of the front; below, five tabs: a batch attack on
 // several targets at once, defence and refilling, the enemies, negotiation, and the log with the damage to
 // repair. Alerts never throw the mayor out of it; a scene they choose to watch brings them back after.
-import { $, S, ar, closeSheet, money, sheet, sheetFor, visiting, world, worldMode } from "./main.js";
+import { $, S, ar, closeSheet, money, sheet, sheetFor, visiting, world, worldMode, worldDate } from "./main.js";
 import { WARX, sceneMode, setSceneMode, weaponIcon, warApi, warNow, warPoll, warReq, warSyncNow, secLeft, fmtLeft, relTimer, weaponsText, replayOp, replayFeed, warDefenseScene, warSalvoScene, salvoOf, followTown, launcherTimes, warRepairAt, warSheet, startTargeting, stateTag, warTownKey } from "./ui-war.js";
 import { api, me } from "./ui-online.js";
 import { ZERO } from "./ui-zero.js";
@@ -325,7 +325,7 @@ function diploPanel(st, map, t) {
   const block = relBlock(r, t.era);
   const acts = relActions(r.state === "peace" && !r.hist?.length && !r.chat?.length ? null : { ...r, a: Math.min(mine, t.plot), b: Math.max(mine, t.plot) }, mine, now, block);
   // ساعة الصفر: before it, the buttons say when they open (the server refuses them too)
-  const zeroLeft = ZERO.at - (Date.now() + (WARX.offset || 0));
+  const zeroLeft = ZERO.at - now;
   if (zeroLeft > 0) for (const k of ["war", "tribute", "say", "endchat"]) acts[k] = `⏳ تنفتح بساعة الصفر: بعد ${fmtLeft(zeroLeft)}`;
   const most = tributeMax(t.money);
   const big = (act, icon, label, sub, cls = "") => `<button type="button" class="dp-act ${cls}" data-dp="${act}" ${acts[act] ? `data-why="${acts[act]}" aria-disabled="true"` : ""}><i>${icon}</i><b>${label}</b><small>${acts[act] || sub}</small></button>`;
@@ -352,7 +352,7 @@ function diploPanel(st, map, t) {
       <div class="dp-row"><button class="btn danger" type="button" data-dpdo="war" ${k ? "" : "disabled"}>⚔️ أعلن الحرب</button><button class="btn" type="button" data-dpform="">تراجع</button></div></div>`;
   } else if (ROOM.form === "chat") {
     const lines = r.chat || [];
-    form = `<div class="dp-chat"><div class="dp-lines" id="dpLines">${lines.length ? lines.map((l) => `<p class="${l.by === mine ? "me" : "them"}"><span>${escapeHtml(l.text)}</span><small>${new Date(l.at - (WARX.offset || 0)).toLocaleTimeString("ar-SA", { hour: "numeric", minute: "2-digit" })}</small></p>`).join("") : `<p class="dp-empty">اكتب تهديدك أو شروطك. يوصلهم إشعار ويقدرون يردون هنا.</p>`}</div>
+    form = `<div class="dp-chat"><div class="dp-lines" id="dpLines">${lines.length ? lines.map((l) => `<p class="${l.by === mine ? "me" : "them"}"><span>${escapeHtml(l.text)}</span><small>${worldDate(l.at).toLocaleTimeString("ar-SA", { hour: "numeric", minute: "2-digit" })}</small></p>`).join("") : `<p class="dp-empty">اكتب تهديدك أو شروطك. يوصلهم إشعار ويقدرون يردون هنا.</p>`}</div>
       <div class="dp-send"><input id="wrSay" type="text" maxlength="200" placeholder="اكتب رسالتك…" enterkeyhint="send"><button class="btn go" type="button" data-dpdo="say">إرسال</button></div>
       ${r.chatOpen ? `<button class="btn danger block" type="button" data-dpdo="endchat">⚔️ أنهِ المحادثة${acts.war ? "" : " وابدأ الحرب"}</button>` : ""}</div>`;
   }

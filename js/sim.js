@@ -132,6 +132,13 @@ export function joufHours(now, { epoch, slowAt, fastAt }) {
   if (ms <= b) return a / 50000 + (ms - a) / 75000;
   return a / 50000 + (b - a) / 75000 + (ms - b) / 50000;
 }
+/** Convert a stored world timestamp to calendar time using the pause in effect when it was recorded. */
+export function worldWallTime(at, pauses = []) {
+  for (let i = pauses.length - 1; i >= 0; i--) {
+    if (at >= pauses[i][0]) return at + pauses[i][1];
+  }
+  return at;
+}
 /** Wall-clock time at the start of the numbered game day (the world began on hour 3). */
 export function joufDayStart(day, { epoch, slowAt, fastAt }) {
   const hours = (day - 1) * HOURS - 2;
