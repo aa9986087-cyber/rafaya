@@ -566,7 +566,7 @@ export const joufMixin = {
       const a = this.acct(row.plot), v = this.facTick(row.plot, a, now);
       this.saveAcct(row.plot, a);
       if (!v) continue;
-      const items = v.makes.filter((w) => v.sell[w] && (v.store[w] || 0) > 0).map((w) => ({ w, n: v.store[w], price: v.price[w] }));
+      const items = v.makes.filter((w) => v.sell[w] && (v.store[w] || 0) > 0).map((w) => ({ w, n: v.store[w], price: v.price[w], dinar: FACTORY.dinar[w] || 0 }));
       if (items.length) out.push({ plot: row.plot, town: this.townName(row.plot), flag: a.state.flag, title: a.state.title, items, me: row.plot === me.plot });
     }
     return { market: out.sort((x, y) => Math.min(...x.items.map((i) => i.price)) - Math.min(...y.items.map((i) => i.price))) };
@@ -586,15 +586,19 @@ export const joufMixin = {
     const info = this.townInfo(me.plot), a = this.acct(me.plot), why = this.armsRoom(info, a, w, n);
     if (why) { this.saveAcct(from, sa); return { error: why }; }
     if (this.available(info, a) < cost) { this.saveAcct(from, sa); return { error: "ما يكفي المال" }; }
+    const dn = (FACTORY.dinar[w] || 0) * n; // each also costs dinars: they go to the state that made it
+    if ((a.dinar || 0) < dn) { this.saveAcct(from, sa); return { error: `تحتاج ${jNf(dn)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` }; }
     sa.fac.store[w] -= n;
     const seller = this.townName(from), buyer = info.town;
     this.charge(from, sa, -cost, `بيع ${jNf(n)} ${WEAPONS[w].name} لـ«${buyer}»`);
+    if (dn) this.addDinar(from, dn, `بيع ${jNf(n)} ${WEAPONS[w].name} لـ«${buyer}»`, sa, false);
     this.saveAcct(from, sa);
     a.arsenal[w] = (a.arsenal[w] || 0) + n;
     const c = this.charge(me.plot, a, cost, `شراء ${jNf(n)} ${WEAPONS[w].name} من «${seller}»`);
+    if (dn) this.addDinar(me.plot, -dn, `شراء ${jNf(n)} ${WEAPONS[w].name} من «${seller}»`, a, false);
     this.saveAcct(me.plot, a);
-    this.note(from, "sale", `🏭 «${buyer}» اشترت ${jNf(n)} ${WEAPONS[w].name} من مصنعك بـ${jNf(cost)} ريال.`);
-    return { ok: true, charge: c, arsenal: a.arsenal };
+    this.note(from, "sale", `🏭 «${buyer}» اشترت ${jNf(n)} ${WEAPONS[w].name} من مصنعك بـ${jNf(cost)} ريال${dn ? ` و${jNf(dn)} ${DINAR.name}` : ""}.`);
+    return { ok: true, charge: c, arsenal: a.arsenal, dinar: a.dinar || 0 };
   },
   /** Repairs of war damage cost less and go faster with «هندسة الطوارئ» and the council's «دعم الإعمار». */
   repairFactor(plot) {

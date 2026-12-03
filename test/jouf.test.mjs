@@ -242,18 +242,22 @@ test("the state's missile factory: makes what the ruler picks, sells at a price 
   assert.match(W.war.handle("fac", { req: req(), sub: "set", make: "hyper" }, s).error, /طوّره/);
   assert.equal(W.war.handle("fac", { req: req(), sub: "set", make: "thunder" }, s).ok, true);
   assert.match(W.war.handle("fac", { req: req(), sub: "set", price: { thunder: 1 } }, s).error, /بين/);
-  assert.equal(W.war.handle("fac", { req: req(), sub: "set", price: { thunder: 40000 }, sell: { thunder: true } }, s).ok, true);
+  assert.equal(W.war.handle("fac", { req: req(), sub: "set", price: { thunder: 400000 }, sell: { thunder: true } }, s).ok, true);
   W.tick(9 * HOUR); W.war.handle("state", {}, s);
   const fac = W.war.handle("state", {}, s).jouf?.fac || W.war.acct(s.plot).fac;
   assert.equal(W.war.acct(s.plot).fac.store.thunder, 2, "one every 4 hours");
   // the market shows it, another town buys one at the state's price, the state is paid
   const m = W.war.handle("market", {}, b).market;
-  assert.equal(m[0].plot, s.plot); assert.equal(m[0].items[0].price, 40000);
-  const r = W.war.handle("mbuy", { req: req(), from: s.plot, w: "thunder", n: 1, price: 40000 }, b);
+  assert.equal(m[0].plot, s.plot); assert.equal(m[0].items[0].price, 400000); assert.equal(m[0].items[0].dinar, 2);
+  // it costs dinars too: none, no sale; with them, they go to the state
+  assert.match(W.war.handle("mbuy", { req: req(), from: s.plot, w: "thunder", n: 1, price: 400000 }, b).error, /دينار/);
+  W.war.addDinar(b.plot, 5, "test");
+  const r = W.war.handle("mbuy", { req: req(), from: s.plot, w: "thunder", n: 1, price: 400000 }, b);
   assert.equal(r.ok, true, r.error);
+  assert.equal(W.war.dinarOf(b.plot), 3); assert.equal(W.war.dinarOf(s.plot) >= 2, true, "the dinars go to the state");
   assert.equal(W.war.acct(b.plot).arsenal.thunder, 1);
   assert.equal(W.war.acct(s.plot).fac.store.thunder, 1);
-  assert.equal(W.war.db.list("charge", { k1: "1" }).some((c) => c.amount === -40000), true, "the state is paid");
+  assert.equal(W.war.db.list("charge", { k1: "1" }).some((c) => c.amount === -400000), true, "the state is paid");
   // the state takes the other one for itself
   assert.equal(W.war.handle("fac", { req: req(), sub: "take", w: "thunder", n: 1 }, s).ok, true);
   assert.equal(W.war.acct(s.plot).arsenal.thunder, 1);

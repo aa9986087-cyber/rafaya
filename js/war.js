@@ -87,10 +87,10 @@ export const WEAPONS = {
   // the state missiles (the owner, 3 Dec 2026): made only in a state's «مصنع صواريخ الدولة» (js/jouf.js FACTORY) and bought
   // from a state, never from the shop. speed × the flight time; stealth: no radar sees it coming and the defence
   // fights it without the radar's help; low: it flies under the radar (the radar helps less).
-  cruise: { name: "كروز «الحرّة»", kind: "missile", state: true, price: 22000, fee: 1500, power: 64, evade: 0.6, blast: 1.1, speed: 1.6, low: true, needs: ["missilepad", 1], icon: "🎯", text: "صاروخ كروز يطير واطي بين الكثبان: الرادار يشوفه متأخر، ودقيق يركّز ضرره على هدفه. أبطأ من غيره." },
-  thunder: { name: "صاروخ «الرعد»", kind: "missile", state: true, price: 30000, fee: 2200, power: 74, evade: 0.8, blast: 3.2, speed: 1, needs: ["missilepad", 1], icon: "💥", text: "انفجاره ضخم: يغطي مساحة واسعة ويصيب مباني كثيرة مرة وحدة (بدون ركام)." },
-  ghost: { name: "صاروخ «الشبح»", kind: "missile", state: true, price: 36000, fee: 2500, power: 52, evade: 0.6, blast: 1.4, speed: 1, stealth: true, needs: ["missilepad", 1], icon: "👻", text: "خفي: الرادار ما يكشفه، فما يجي إنذار ولا صفارات، والدفاع يتصدى له بدون عون الرادار." },
-  hyper: { name: "صاروخ «البرق» الفرط صوتي", kind: "missile", state: true, price: 48000, fee: 3000, power: 58, evade: 0.3, blast: 1.3, speed: 0.25, needs: ["missilepad", 2], icon: "⚡", text: "أسرع شي بالجوف: يوصل بربع الوقت، والدفاع الجوي بالكاد يلحق عليه. يحتاج مجمع صواريخ." },
+  cruise: { name: "كروز «الحرّة»", kind: "missile", state: true, price: 120000, dinar: 1, fee: 6000, power: 64, evade: 0.6, blast: 1.1, speed: 1.6, low: true, needs: ["missilepad", 1], icon: "🎯", text: "صاروخ كروز يطير واطي بين الكثبان: الرادار يشوفه متأخر، ودقيق يركّز ضرره على هدفه. أبطأ من غيره." },
+  thunder: { name: "صاروخ «الرعد»", kind: "missile", state: true, price: 250000, dinar: 2, fee: 12000, power: 74, evade: 0.8, blast: 3.2, speed: 1, needs: ["missilepad", 1], icon: "💥", text: "انفجاره ضخم: يغطي مساحة واسعة ويصيب مباني كثيرة مرة وحدة (بدون ركام)." },
+  ghost: { name: "صاروخ «الشبح»", kind: "missile", state: true, price: 200000, dinar: 2, fee: 10000, power: 52, evade: 0.6, blast: 1.4, speed: 1, stealth: true, needs: ["missilepad", 1], icon: "👻", text: "خفي: الرادار ما يكشفه، فما يجي إنذار ولا صفارات، والدفاع يتصدى له بدون عون الرادار." },
+  hyper: { name: "صاروخ «البرق» الفرط صوتي", kind: "missile", state: true, price: 300000, dinar: 3, fee: 15000, power: 58, evade: 0.3, blast: 1.3, speed: 0.25, needs: ["missilepad", 2], icon: "⚡", text: "أسرع شي بالجوف: يوصل بربع الوقت، والدفاع الجوي بالكاد يلحق عليه. يحتاج مجمع صواريخ." },
   // the destructive weapons (the owner, 28 Nov 2026): every building they reach (never a mosque) falls to rubble,
   // to be cleared before anything is built there again. Only «منظومة الحصن» can stop them. Off until HEAVY_ON.
   ...(HEAVY_ON ? HEAVY_WEAPONS() : {})

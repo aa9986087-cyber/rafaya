@@ -7,7 +7,7 @@ import { warApi, warPoll, warReq, weaponIcon, fmtLeft } from "./ui-war.js";
 import { toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
 import { WEAPONS } from "./war.js";
-import { flagSvg, FACTORY } from "./jouf.js";
+import { flagSvg, FACTORY, DINAR } from "./jouf.js";
 
 const ARMS = { n: {}, busy: false };
 const armsEsc = (t) => String(t ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
@@ -25,11 +25,11 @@ export async function marketSheet() {
   const list = r.market || [];
   const body = list.length ? list.map((s) => `<div class="arms-state"><div class="arms-seller">${flagSvg(s.flag, 34)}<span><b>${armsEsc(s.title)} «${armsEsc(s.town)}»</b><small>${s.me ? "مصنعك: تاخذ منه من صفحة المصنع" : "دولة تبيع من مصنعها"}</small></span></div>
       ${s.items.map((it) => { const k = `${s.plot}:${it.w}`, n = Math.min(it.n, ARMS.n[k] || 1);
-        return `<div class="arms-item">${armsHead(it.w)}<div class="arms-buy"><span class="arms-price">${money(it.price)}<small>ريال للصاروخ · باقي ${ar(it.n)}</small></span>
+        return `<div class="arms-item">${armsHead(it.w)}<div class="arms-buy"><span class="arms-price">${money(it.price)}${it.dinar ? ` <i class="arms-dn">+ ${ar(it.dinar)} ${DINAR.icon}</i>` : ""}<small>ريال${it.dinar ? ` و${ar(it.dinar)} دينار` : ""} للصاروخ · باقي ${ar(it.n)}</small></span>
           ${s.me ? "" : `<span class="arms-step"><button type="button" data-armsn="${k}" data-d="-1" ${n <= 1 ? "disabled" : ""}>−</button><b>${ar(n)}</b><button type="button" data-armsn="${k}" data-d="1" ${n >= Math.min(12, it.n) ? "disabled" : ""}>+</button></span>
-          <button class="btn go" type="button" data-armsbuy="${k}" data-price="${it.price}" data-n="${n}">اشترِ ${ar(n)} · ${money(it.price * n)}</button>`}</div></div>`; }).join("")}</div>`).join("")
+          <button class="btn go" type="button" data-armsbuy="${k}" data-price="${it.price}" data-n="${n}">اشترِ ${ar(n)} · ${money(it.price * n)}${it.dinar ? ` + ${ar(it.dinar * n)} ${DINAR.icon}` : ""}</button>`}</div></div>`; }).join("")}</div>`).join("")
     : `<div class="arms-empty"><b>🏭 ما فيه دولة تبيع الحين</b><small>الصواريخ الجديدة تنصنع بمصانع الدول بس. لما تحط دولة صواريخها للبيع تطلع هنا.</small></div>`;
-  sheet(`<h2>🏭 سوق صواريخ الدول</h2><p class="hint">صواريخ ما تنباع بالمتجر: تصنعها الدول وتحدد سعرها. تحتاج منصة صواريخ مطوّرة ومكان بمخزنك.</p>${body}`, "arms-market");
+  sheet(`<h2>🏭 سوق صواريخ الدول</h2><p class="hint">صواريخ ما تنباع بالمتجر: تصنعها الدول وتحدد سعرها. كل صاروخ له سعر بالريال ومعه دينار يروح للدولة. تحتاج منصة صواريخ مطوّرة ومكان بمخزنك.</p>${body}`, "arms-market");
   const sb = $("sheetBody");
   sb.querySelectorAll("[data-armsn]").forEach((b) => b.addEventListener("click", () => {
     sfx.tap(); const k = b.dataset.armsn, max = list.find((s) => `${s.plot}` === k.split(":")[0])?.items.find((i) => i.w === k.split(":")[1])?.n || 1;
@@ -57,7 +57,7 @@ export async function factorySheet() {
   const lines = f.makes.map((w) => { const r = f.range[w];
     return `<div class="arms-item ${f.make === w ? "on" : ""}">${armsHead(w)}
       <div class="arms-fac-row"><button type="button" class="arms-make ${f.make === w ? "on" : ""}" data-armsmake="${w}">${f.make === w ? "⚙️ يتصنع الحين" : "اصنعه"}</button><small>تكلفة الصناعة ${money(f.makeCost[w])} · بالمخزن <b>${ar(f.store[w] || 0)}</b></small></div>
-      <div class="arms-fac-row"><label>سعر البيع <input type="number" inputmode="numeric" min="${r.min}" max="${r.max}" step="500" value="${f.price[w]}" data-armsprice="${w}"></label><small>من ${money(r.min)} إلى ${money(r.max)}</small></div>
+      <div class="arms-fac-row"><label>سعر البيع <input type="number" inputmode="numeric" min="${r.min}" max="${r.max}" step="500" value="${f.price[w]}" data-armsprice="${w}"></label><small>من ${money(r.min)} إلى ${money(r.max)} · والمشتري يدفع معه ${ar(FACTORY.dinar[w] || 0)} دينار لك</small></div>
       <div class="arms-fac-row"><button type="button" class="arms-sell ${f.sell[w] ? "on" : ""}" data-armssell="${w}">${f.sell[w] ? "✓ معروض بالسوق" : "اعرضه للبيع"}</button>
         <button type="button" class="btn" data-armstake="${w}" ${(f.store[w] || 0) ? "" : "disabled"}>خذ واحد لترسانتك</button></div></div>`; }).join("");
   const locked = Object.keys(FACTORY.base).filter((w) => !f.makes.includes(w)).map((w) => `<span class="arms-lock">${weaponIcon(w)} ${WEAPONS[w].name}: يفتح مع تطوير المصنع</span>`).join("");

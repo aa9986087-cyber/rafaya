@@ -276,7 +276,7 @@ const PV_SCENARIOS = [
     refresh(); save(); setTimeout(() => worldSync(true), 50);
     // «النبك»: a state whose factory sells now
     const a = pvWar.acct(bot.plot); a.state ||= { flag: { c1: "#1c3f94", c2: "#d4a017", pat: "frame", em: "falcon" }, title: "أمير", motto: "بالعز نبني", at: now };
-    a.fac = { at: now, prog: 0, make: "ghost", store: { cruise: 6, thunder: 4, ghost: 3 }, price: { cruise: 26000, thunder: 41000, ghost: 52000 }, sell: { cruise: true, thunder: true, ghost: true } };
+    a.fac = { at: now, prog: 0, make: "ghost", store: { cruise: 6, thunder: 4, ghost: 3 }, price: { cruise: 140000, thunder: 290000, ghost: 230000 }, sell: { cruise: true, thunder: true, ghost: true } };
     pvWar.saveAcct(bot.plot, a);
     const t = pvState.plots[bot.plot];
     try { const o = JSON.parse(t.snapshot); if (!o.tiles.some((x) => String(x).split(":")[1] === "missilefac")) { const i = o.tiles.findIndex((x) => !String(x).split(":")[1]); if (i >= 0) o.tiles[i] = `sand:missilefac:1:0:0`; } t.snapshot = JSON.stringify(o); } catch { /* as it is */ }
@@ -446,11 +446,19 @@ const PV_SCENARIOS = [
     return { plot: null, msg: "رجع السلام مع الكل." };
   }],
 ];
+/** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
+const PV_NEW = { key: "statemissiles-1", ids: ["jfactory", "j4missiles"], first: "jfactory" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
+  const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>
-    ${PV_SCENARIOS.map(([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`).join("")}`, "scenarios");
-  document.querySelectorAll("[data-sc]").forEach((b) => b.addEventListener("click", async () => {
-    const sc = PV_SCENARIOS.find(([id]) => id === b.dataset.sc);
+    <h3>🆕 آخر تحديث</h3>${PV_SCENARIOS.filter(([id]) => PV_NEW.ids.includes(id)).map(btn).join("")}
+    <h3>كل السيناريوهات</h3>${PV_SCENARIOS.filter(([id]) => !PV_NEW.ids.includes(id)).map(btn).join("")}`, "scenarios");
+  document.querySelectorAll("[data-sc]").forEach((b) => b.addEventListener("click", () => pvRun(b.dataset.sc)));
+};
+/** Put the owner into one scenario. */
+async function pvRun(scId) {
+  {
+    const sc = PV_SCENARIOS.find(([id]) => id === scId);
     let out;
     // a war scenario needs the war open (the live rule): it lifts the trial's countdown (one button brings it back)
     if (!["zero", "count100", "win", "peace"].includes(sc[0]) && pvState.zeroAt > Date.now()) { pvState.zeroAt = 0; pvState.zeroLock = false; setWarOpen(0); }
@@ -461,8 +469,21 @@ globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
     if (out.plot != null) { ROOM.sel = out.plot; ROOM.form = out.chat ? "chat" : ""; }
     if (out.follow) followTown(out.plot, pvState.plots[out.plot]?.town || "");
     if (out.room !== "none") setTimeout(() => warRoom(out.room || (out.plot != null ? "world" : "log")), 500); // every scenario lands in the war room
-  }));
-};
+  }
+}
+// the first time this trial opens after an update: straight into the newest thing, ready to try
+{
+  let calm = 0;
+  const go = setInterval(() => {
+    if (pvState.newSeen === PV_NEW.key) { clearInterval(go); return; }
+    // once the game is in and the start-up pages (the guide, the news) are closed for a moment
+    const busy = document.body.classList.contains("at-menu") || !worldMode || !pvMe() || !WARX.st || !document.getElementById("sheet")?.hidden || document.getElementById("introVid");
+    calm = busy ? 0 : calm + 1;
+    if (calm < 3) return;
+    clearInterval(go); pvState.newSeen = PV_NEW.key; pvSave();
+    pvRun(PV_NEW.first);
+  }, 1000);
+}
 
 /** The trial's zero hour: 100 days of al-Jouf from the first time the trial opens (as the live site does at release). */
 function pvZero() { if (pvState.zeroAt === undefined || pvState.zeroAt > Date.now()) { pvState.zeroAt = Date.now() - JOUF_DAY; pvSave(); } return pvState.zeroAt; } // the war is open in the live world: so in the trial too
@@ -782,7 +803,7 @@ globalThis.RAFAYA_PREVIEW_RESET = () => {
 {
   document.body.classList.add("visual-preview");
   document.querySelector(".menu-eyebrow").textContent = "تجربة الرافعية الجديدة";
-  document.querySelector(".menu-sub").textContent = "تجربة الحاضرة الكبرى: لف وقرّب، وجرّب الليل والنهار";
+  document.querySelector(".menu-sub").textContent = "🆕 الجديد: مصانع صواريخ الدول وسوقها، والصواريخ الأربعة";
   document.getElementById("mPlayLabel").dataset.start = "ادخل الحاضرة الكبرى";
   document.getElementById("mPlayHint").dataset.start = "مدينة جاهزة للاستكشاف والبناء • حفظ محلي";
   const scen = document.createElement("button");

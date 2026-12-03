@@ -1662,6 +1662,7 @@ body:not(.at-menu) .lux-dust { display: none; }
 .arms-thunder { background: radial-gradient(ellipse at 70% 50%, #5a2010, #1a0c08); } .arms-cruise { background: radial-gradient(ellipse at 50% 60%, #4a3a20, #1c150a); }
 .arms-name { display: grid; gap: 2px; } .arms-name b { font-size: 14.5px; } .arms-name small { font-size: 11px; color: var(--ink-2); }
 .arms-buy, .arms-fac-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.arms-dn { font-style: normal; font-size: 13px; color: #8a6414; }
 .arms-price { font: 800 17px var(--body); color: #7a5212; display: grid; flex: 1; } .arms-price small { font-size: 10.5px; color: var(--ink-2); font-weight: 700; }
 .arms-step { display: inline-flex; align-items: center; gap: 6px; background: #fffaf0; border-radius: 99px; padding: 2px; border: 1px solid #e8dcc0; }
 .arms-step button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: #f3e5c8; font-weight: 800; } .arms-step b { min-width: 18px; text-align: center; }

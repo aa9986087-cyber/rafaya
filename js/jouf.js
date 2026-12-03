@@ -107,7 +107,8 @@ export const FACTORY = {
   store: [8, 14, 22], // the factory's store holds …
   make: 0.35, // the making cost: × the base price, paid by the state when a missile is done
   price: { min: 0.7, max: 2.5 }, // the selling price a ruler may set: × the base price
-  base: { cruise: 22000, thunder: 30000, ghost: 36000, hyper: 48000 } // the base price of each (its weapon's own price)
+  base: { cruise: 120000, thunder: 250000, ghost: 200000, hyper: 300000 }, // the owner (3 Dec 2026): above النفود, under the destructive ones (a state pays ×3 for those: 450 ألف and 1٫2 مليون)
+  dinar: { cruise: 1, thunder: 2, ghost: 2, hyper: 3 } // the base price of each (its weapon's own price)
 };
 export const factoryMakes = (lvl) => FACTORY.makes[Math.max(0, Math.min(FACTORY.makes.length - 1, lvl))];
 export const priceRange = (w) => ({ min: Math.round(FACTORY.base[w] * FACTORY.price.min), max: Math.round(FACTORY.base[w] * FACTORY.price.max) });
