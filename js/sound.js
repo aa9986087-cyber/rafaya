@@ -246,19 +246,13 @@ function rumble(name, { at = 0, rate = 0.75, gain = 0.6, lp = 900, echo = 0.4 } 
     } catch { /* no audio */ }
   });
 }
-/** A missile leaving: the ignition thump, the launch, then the motor's roar going away. */
-function liftoff({ rate = 1, gain = 1, roar = 4, away = 0.5, deep = false }) {
-  sample("war-thump", { rate: rate * (deep ? 0.7 : 0.9), gain: 0.9 * gain, echo: 0.6 });
-  if (deep) punch(0, 1.3);
-  sample("war-launch", { at: 0.05, rate, gain: 0.9 * gain, echo: 0.5 });
-  sample("war-roar", { at: 0.15, rate: [rate * (deep ? 0.8 : 1), rate * (deep ? 0.7 : 0.85)], gain: 0.85 * gain, dur: roar, fadeIn: 0.3, lp: deep ? 1400 : 2600, pan: [0, away], loop: true, echo: 0.5 });
-}
-/** A big hit: the recording of the blast, the punch, the debris and the thunder rolling away. */
-function hit({ name = "war-blast", rate = 1, gain = 1, size = 1 }) {
-  sample(name, { rate, gain, echo: 0.6 });
-  punch(0, size);
-  rumble("sound/thunder-near.mp3", { at: 0.12, rate: 0.8 - Math.min(0.2, size * 0.06), gain: 0.25 + size * 0.15, lp: 800 });
-}
+// Every weapon has its own launch and its own blast (vendor/sound/war-l-<id>.mp3 and war-b-<id>.mp3): each one is
+// mixed from CC0 recordings (see vendor/ASSETS-LICENSE.txt), so a cheap drone buzzes away and pops, and «النيزك» shakes the ground.
+const WAR_IDS = ["drone", "drone2", "missile", "missile2", "quake", "storm", "thunder", "hyper", "ghost", "cruise", "flood", "meteor"];
+const wid = (w) => (WAR_IDS.includes(w) ? w : "missile");
+// how big each one feels: the punch you feel under the blast, the far thunder after it, and how loud it is
+const WAR_SIZE = { drone: 0.4, drone2: 0.6, missile: 0.9, missile2: 1.2, quake: 2, storm: 1.9, thunder: 1.7, hyper: 1.1, ghost: 1, cruise: 1, flood: 2.2, meteor: 2.5 };
+const WAR_GAIN = { drone: 0.75, drone2: 0.8, ghost: 0.55 };
 const wtone = (...args) => { if (warOn) tone(...args); };
 export const warSfx = {
   get on() { return warOn; },
@@ -273,44 +267,39 @@ export const warSfx = {
   alarm() { sample("war-siren", { gain: 0.85, echo: 0.5 }); },
   /** The radar sees it: a ping. */
   radar() { sample("war-radar", { gain: 0.5, echo: 0.3 }); },
-  /** Each missile has its own voice; the heavy ones are slower (deeper), longer and you feel them. */
+  /** Its own launch; the heavy ones you also feel. */
   launch(w) {
-    if (w === "ghost") { liftoff({ rate: 1.1, gain: 0.3, roar: 2.4 }); return; }                 // a hush
-    if (w === "hyper") { liftoff({ rate: 1.35, gain: 0.85, roar: 2, away: 0.8 }); sample("war-blast-air", { at: 0.75, rate: 1.5, gain: 0.35, hp: 600, echo: 0.8 }); return; } // gone with a crack
-    if (w === "cruise") { liftoff({ rate: 1.15, gain: 0.75, roar: 3.4, away: 0.4 }); return; }
-    if (w === "meteor") { liftoff({ rate: 0.72, gain: 1.15, roar: 6, deep: true, away: 0.3 }); rumble("sound/thunder-far.mp3", { at: 0.4, rate: 0.6, gain: 0.3, lp: 400 }); return; }
-    if (w === "flood") { liftoff({ rate: 0.78, gain: 1.1, roar: 5.5, deep: true, away: 0.3 }); rumble("sound/thunder-far2.mp3", { at: 0.4, rate: 0.6, gain: 0.28, lp: 400 }); return; }
-    if (w === "thunder" || w === "storm" || w === "quake") { liftoff({ rate: 0.85, gain: 1, roar: 5, deep: true }); return; }
-    if (w === "missile2") { liftoff({ rate: 0.95, gain: 0.9, roar: 4.2 }); return; }
-    liftoff({ rate: 1.05, gain: 0.8, roar: 3.6 });
+    const k = wid(w), size = WAR_SIZE[k];
+    sample(`war-l-${k}`, { gain: WAR_GAIN[k] || 1, echo: 0.5, pan: [0, 0.35] });
+    if (size >= 1.6) punch(0, size * 0.6);
   },
-  drone() { wtone(180, 1.8, { type: "sawtooth", vol: 0.025, slide: 60 }); wtone(185, 1.8, { type: "sawtooth", vol: 0.02, slide: 70 }); },
-  /** It goes over: its roar, higher as it comes and lower as it passes, from one side to the other. */
+  /** A drone's motor as it lifts off (each drone its own). */
+  drone(w) { const k = w === "drone2" ? "drone2" : "drone"; sample(`war-l-${k}`, { gain: WAR_GAIN[k], echo: 0.4, pan: [0, 0.4] }); },
+  /** It goes over: higher as it comes and lower as it passes, from one side to the other. A drone buzzes over. */
   whoosh(w) {
-    const r = { ghost: 1.1, hyper: 1.5, cruise: 1.2, meteor: 0.7, flood: 0.8, thunder: 0.85, storm: 0.85, quake: 0.85 }[w] || 1;
-    const g = w === "ghost" ? 0.15 : w === "meteor" || w === "flood" ? 0.8 : 0.55, d = w === "hyper" ? 0.8 : 2.2;
+    const k = wid(w);
+    if (k === "drone" || k === "drone2") { sample(`war-l-${k}`, { rate: [1.08, 1.04, 0.9], gain: 0.35, dur: 2.2, fadeIn: 1, pan: [-0.7, 0.7], echo: 0.4 }); return; }
+    const r = { ghost: 1.1, hyper: 1.5, cruise: 1.2, meteor: 0.7, flood: 0.8, thunder: 0.85, storm: 0.85, quake: 0.85 }[k] || 1;
+    const g = k === "ghost" ? 0.15 : k === "meteor" || k === "flood" ? 0.8 : 0.55, d = k === "hyper" ? 0.8 : 2.2;
     sample("war-roar", { rate: [r * 1.2, r * 1.15, r * 0.8], gain: g, dur: d, fadeIn: d * 0.55, pan: [-0.7, 0.7], loop: true, echo: 0.45 });
-    if (w === "meteor") sample("war-launch", { rate: 0.6, gain: 0.5, lp: 2000, echo: 0.5 }); // a burning stone falling
+    if (k === "meteor") sample("war-launch", { rate: 0.6, gain: 0.5, lp: 2000, echo: 0.5 }); // a burning stone falling
   },
   /** The air defence fires. */
   intercept() { sample("war-launch", { rate: 1.3, gain: 0.55, pan: [-0.3, -0.6], echo: 0.5 }); sample("war-thump", { rate: 1.4, gain: 0.35, echo: 0.4 }); },
   /** The two meet in the air: a hard crack high up and a far rumble. */
   airBurst() { sample("war-blast-air", { gain: 0.85, echo: 0.8 }); rumble("sound/thunder-far.mp3", { at: 0.1, rate: 0.95, gain: 0.35, lp: 1200 }); },
-  /** The hit. The destructive ones shake the whole phone. */
+  /** Its own blast: the recording, the punch you feel and, for the big ones, the thunder rolling away. */
   boom(w) {
-    if (w === "meteor") { hit({ rate: 0.72, gain: 1, size: 2.4 }); sample("war-blast-heavy", { at: 0.05, rate: 0.75, gain: 0.8 }); rumble("sound/thunder-far.mp3", { at: 0.6, rate: 0.62, gain: 0.5, lp: 500 }); return; }
-    if (w === "flood") { hit({ rate: 0.8, gain: 0.9, size: 2.1 }); sample("war-blast-water", { at: 0.08, rate: 0.75, gain: 0.85 }); sample("war-blast-heavy", { at: 0.05, rate: 0.85, gain: 0.6 }); return; } // and the spray
-    if (w === "storm" || w === "quake") { hit({ rate: 0.8, size: 1.9 }); sample("war-blast-heavy", { at: 0.05, rate: 0.85, gain: 0.7 }); return; }
-    if (w === "thunder") { hit({ rate: 0.85, size: 1.6 }); sample("war-blast-heavy", { at: 0.05, gain: 0.6 }); return; }
-    if (w === "hyper") { hit({ rate: 1.05, size: 1 }); sample("war-blast-air", { rate: 1.2, gain: 0.5 }); return; }
-    if (w === "drone" || w === "drone2") { hit({ name: "war-blast-air", rate: 1.1, gain: 0.8, size: 0.5 }); return; }
-    hit({ rate: w === "missile2" ? 0.95 : 1.05, gain: 0.9, size: w === "missile2" ? 1.1 : 0.85 });
+    const k = wid(w), size = WAR_SIZE[k];
+    sample(`war-b-${k}`, { gain: WAR_GAIN[k] || 1, echo: 0.6 });
+    punch(0, size);
+    if (size >= 1.5) rumble("sound/thunder-near.mp3", { at: 0.2, rate: 0.8 - Math.min(0.2, size * 0.06), gain: 0.2 + size * 0.1, lp: 700 });
   },
   ok() { [784, 1047].forEach((f, i) => wtone(f, 0.14, { type: "triangle", vol: 0.05, at: i * 0.1 })); }
 };
 
 // the war recordings are made ready at the first touch, so the first launch is not silent while they load
-const WAR_RECS = ["war-thump", "war-launch", "war-roar", "war-blast", "war-blast-heavy", "war-blast-air", "war-blast-water", "war-siren", "war-radar"];
+export const WAR_RECS = ["war-thump", "war-launch", "war-roar", "war-blast-air", "war-siren", "war-radar", ...WAR_IDS.flatMap((w) => [`war-l-${w}`, `war-b-${w}`])];
 addEventListener("pointerdown", () => { if (warOn && on) for (const n of WAR_RECS) recording(`sound/${n}.mp3`); }, { passive: true, once: true });
 // the theme starts with the first touch (phones only let sound start after one) and keeps playing
 addEventListener("pointerdown", () => { if (!warTheme.src && !warTheme.starting) { warTheme.starting = true; warMusic.play().finally(() => { warTheme.starting = false; }); } }, { passive: true });

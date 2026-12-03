@@ -495,7 +495,7 @@ export function banner(text, cls = "") {
   b.textContent = text; b.className = `war-banner ${cls}`; b.hidden = false;
   clearTimeout(banner.t); banner.t = setTimeout(() => { b.hidden = true; }, 2600);
 }
-export const fxSfx = () => ({ prep: () => warSfx.prep(), launch: (w) => warSfx.launch(w), drone: () => warSfx.drone(), whoosh: (w) => warSfx.whoosh(w), intercept: () => warSfx.intercept(), airBurst: () => warSfx.airBurst(), boom: (w) => warSfx.boom(w), alarm: () => warSfx.alarm(), radar: () => warSfx.radar() });
+export const fxSfx = () => ({ prep: () => warSfx.prep(), launch: (w) => warSfx.launch(w), drone: (w) => warSfx.drone(w), whoosh: (w) => warSfx.whoosh(w), intercept: () => warSfx.intercept(), airBurst: () => warSfx.airBurst(), boom: (w) => warSfx.boom(w), alarm: () => warSfx.alarm(), radar: () => warSfx.radar() });
 /** Where the attack comes from, as a direction on the ground of the target town. */
 export function dirFrom(from, to) { const [ax, ay] = worldXY(from), [bx, by] = worldXY(to); const d = Math.hypot(ax - bx, ay - by) || 1; return { x: (ax - bx) / d, z: (ay - by) / d }; }
 /** The al-Jouf map with the operation's path and a moving marker, until it arrives (or is skipped). */

@@ -565,7 +565,7 @@ export class WarFX {
       this.light.distance = 7;
     } else {
       // drones: rotors spin up, they lift off, turn toward the target and go
-      o.sfx?.drone();
+      o.sfx?.drone(o.wid);
       const ds = (part?.drones || []).slice(0, Math.max(1, o.n || 1));
       const flying = ds.length ? ds.map((d, i) => {
         const fly = this.mesh(o.wid === "drone2" ? "wDrone2" : "wDrone"), rotor = this.mesh(o.wid === "drone2" ? "wRotor2" : "wRotor");
