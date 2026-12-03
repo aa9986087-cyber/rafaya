@@ -261,8 +261,8 @@ const PV_SCENARIOS = [
     const me = pvMe(), now = Date.now(), bot = pvBot("calm");
     const mine = pvWar.acct(me.plot);
     mine.state ||= { flag: { c1: "#0f5e3c", c2: "#d4a017", pat: "frame", em: "palm" }, title: "ملك", motto: "الجوف أولًا", at: now };
-    mine.fac = { at: now, prog: 0, make: "hyper", store: { cruise: 3, thunder: 2, ghost: 2, hyper: 1 }, price: {}, sell: { cruise: true } };
-    Object.assign(mine.arsenal, { cruise: 1, thunder: 1, ghost: 1, hyper: 1 }); mine.reload = {};
+    mine.fac = { at: now, prog: 0, make: "meteor", store: { cruise: 3, thunder: 2, ghost: 2, hyper: 1, flood: 1, meteor: 1 }, price: {}, sell: { cruise: true, flood: true } };
+    Object.assign(mine.arsenal, { cruise: 1, thunder: 1, ghost: 1, hyper: 1, flood: 1, meteor: 1 }); mine.reload = {};
     pvWar.saveAcct(me.plot, mine);
     S.era = Math.max(S.era, 5); S.money = Math.max(S.money, 3000000);
     // the works stand in a free 2×2 spot near the middle; the launchers grow to the complex (the hypersonic one needs it)
@@ -276,13 +276,22 @@ const PV_SCENARIOS = [
     refresh(); save(); setTimeout(() => worldSync(true), 50);
     // «النبك»: a state whose factory sells now
     const a = pvWar.acct(bot.plot); a.state ||= { flag: { c1: "#1c3f94", c2: "#d4a017", pat: "frame", em: "falcon" }, title: "أمير", motto: "بالعز نبني", at: now };
-    a.fac = { at: now, prog: 0, make: "ghost", store: { cruise: 6, thunder: 4, ghost: 3 }, price: { cruise: 140000, thunder: 290000, ghost: 230000 }, sell: { cruise: true, thunder: true, ghost: true } };
+    a.fac = { at: now, prog: 0, make: "flood", store: { cruise: 6, thunder: 4, ghost: 3, flood: 2 }, price: { cruise: 140000, thunder: 290000, ghost: 230000, flood: 3400000 }, sell: { cruise: true, thunder: true, ghost: true, flood: true } };
     pvWar.saveAcct(bot.plot, a);
     const t = pvState.plots[bot.plot];
-    try { const o = JSON.parse(t.snapshot); if (!o.tiles.some((x) => String(x).split(":")[1] === "missilefac")) { const i = o.tiles.findIndex((x) => !String(x).split(":")[1]); if (i >= 0) o.tiles[i] = `sand:missilefac:1:0:0`; } t.snapshot = JSON.stringify(o); } catch { /* as it is */ }
+    try { const o = JSON.parse(t.snapshot); if (!o.tiles.some((x) => String(x).split(":")[1] === "missilefac")) { const i = o.tiles.findIndex((x) => !String(x).split(":")[1]); if (i >= 0) o.tiles[i] = `sand:missilefac:2:0:0`; } t.snapshot = JSON.stringify(o); } catch { /* as it is */ }
     setTimeout(() => factorySheet(), 1800);
     return { msg: "🏭 مصنعك جاهز، و«النبك» تبيع بالسوق", room: "none" };
   }],
+  ...["meteor", "flood"].map((w) => [`j${w}`, w === "meteor" ? "🌠 صاروخ النيزك عليك" : "🌊 صاروخ الطوفان عليك", `«هجرة الشعيب» (دولة) تطلق ${WEAPONS[w].name} على أزحم حارة بمدينتك. بدون تطوير «${w === "meteor" ? "درع النيزك" : "درع الطوفان"}» منظومة الحصن ما تقدر عليه: طوّرها من «غرفة العمليات ← الدفاع» وجرب مرة ثانية وشوفها تتصدى.`, () => {
+    const me = pvMe(), bot = pvBot("enemy"); pvSetEra(bot, 4); pvSetRel(bot, me, "war");
+    const ba = pvWar.acct(bot.plot); ba.state ||= { flag: { c1: "#b3132b", c2: "#ffffff", pat: "stripes", em: "swords" }, title: "سلطان", motto: "القوة للجوف", at: Date.now() }; ba.heavyLog = []; pvWar.saveAcct(bot.plot, ba);
+    for (const r of pvDb.list("op", { k2: String(me.plot) })) if (Object.keys(r.load || {}).some((k) => WEAPONS[k]?.heavy)) { r.launchAt = 0; pvDb.put("op", r.id, r, { k1: String(r.from), k2: String(r.to), at: 0 }); } // the trial: the daily cap starts over
+    pvArm(me.plot, { intc: 30 });
+    { const t = pvState.plots[bot.plot]; try { const o = JSON.parse(t.snapshot); o.money = Math.max(o.money || 0, 50000000); t.snapshot = JSON.stringify(o); } catch { /* as it is */ } } // a state's budget, for the launch fee
+    const up = pvWar.acct(me.plot).fortUp || 0, r = pvHeavy(bot, w);
+    return { plot: null, room: "none", msg: r.error ? `ما زبط: ${r.error}` : `${WEAPONS[w].icon} ${WEAPONS[w].name} جاي عليك: ${up >= WEAPONS[w].shield ? "منظومة الحصن مطوّرة وبتحاول تصده" : "منظومة الحصن ما تقدر عليه بدون تطوير"}` };
+  }]),
   ["j4missiles", "🚀 الصواريخ الأربعة الجديدة عليك", "«هجرة الشعيب» تطلق عليك دفعة: ⚡ البرق، 👻 الشبح، 💥 الرعد، 🎯 الحرّة. كل واحد بشكله وصوته وطيرانه.", () => {
     pvLandAll();
     const me = pvMe(), bot = pvBot("enemy"); pvSetEra(bot, 4); pvSetRel(bot, me, "war");
@@ -447,7 +456,7 @@ const PV_SCENARIOS = [
   }],
 ];
 /** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
-const PV_NEW = { key: "statemissiles-1", ids: ["jfactory", "j4missiles"], first: "jfactory" };
+const PV_NEW = { key: "statemissiles-2", ids: ["jfactory", "jmeteor", "jflood", "j4missiles"], first: "jfactory" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
   const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>
@@ -476,10 +485,11 @@ async function pvRun(scId) {
   let calm = 0;
   const go = setInterval(() => {
     if (pvState.newSeen === PV_NEW.key) { clearInterval(go); return; }
+    try { store.set("rafaya-tg-seen", "1"); } catch { /* not ready yet */ } // the Telegram page stays out of the way of the new thing
     // once the game is in and the start-up pages (the guide, the news) are closed for a moment
     const busy = document.body.classList.contains("at-menu") || !worldMode || !pvMe() || !WARX.st || !document.getElementById("sheet")?.hidden || document.getElementById("introVid");
     calm = busy ? 0 : calm + 1;
-    if (calm < 3) return;
+    if (calm < 6) return;
     clearInterval(go); pvState.newSeen = PV_NEW.key; pvSave();
     pvRun(PV_NEW.first);
   }, 1000);
@@ -803,7 +813,7 @@ globalThis.RAFAYA_PREVIEW_RESET = () => {
 {
   document.body.classList.add("visual-preview");
   document.querySelector(".menu-eyebrow").textContent = "تجربة الرافعية الجديدة";
-  document.querySelector(".menu-sub").textContent = "🆕 الجديد: مصانع صواريخ الدول وسوقها، والصواريخ الأربعة";
+  document.querySelector(".menu-sub").textContent = "🆕 الجديد: صاروخ النيزك والطوفان، ومصانع صواريخ الدول";
   document.getElementById("mPlayLabel").dataset.start = "ادخل الحاضرة الكبرى";
   document.getElementById("mPlayHint").dataset.start = "مدينة جاهزة للاستكشاف والبناء • حفظ محلي";
   const scen = document.createElement("button");

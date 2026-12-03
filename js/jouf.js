@@ -102,13 +102,16 @@ export const SOV_IDS = Object.keys(SOV);
  * at a price it sets between a floor and a ceiling (× the base price).
  */
 export const FACTORY = {
-  makes: [["cruise", "thunder"], ["cruise", "thunder", "ghost"], ["cruise", "thunder", "ghost", "hyper"]], // by level
+  makes: [["cruise", "thunder"], ["cruise", "thunder", "ghost"], ["cruise", "thunder", "ghost", "hyper", "flood", "meteor"]], // by level
   hours: [4, 3, 2], // one missile every … hours
   store: [8, 14, 22], // the factory's store holds …
   make: 0.35, // the making cost: × the base price, paid by the state when a missile is done
   price: { min: 0.7, max: 2.5 }, // the selling price a ruler may set: × the base price
-  base: { cruise: 120000, thunder: 250000, ghost: 200000, hyper: 300000 }, // the owner (3 Dec 2026): above النفود, under the destructive ones (a state pays ×3 for those: 450 ألف and 1٫2 مليون)
-  dinar: { cruise: 1, thunder: 2, ghost: 2, hyper: 3 } // the base price of each (its weapon's own price)
+  base: { cruise: 120000, thunder: 250000, ghost: 200000, hyper: 300000, flood: 3000000, meteor: 8000000 }, // the owner (3 Dec 2026): above النفود, under the destructive ones (a state pays ×3 for those: 450 ألف and 1٫2 مليون)
+  dinar: { cruise: 1, thunder: 2, ghost: 2, hyper: 3, flood: 10 }, // the dinars a buyer pays with each (to the state)
+  makeK: { meteor: 1 }, // «النيزك» costs its whole price to make (× base, instead of make)…
+  makeDinar: { meteor: 25 }, // …and dinars from the state
+  slow: { flood: 3, meteor: 6 } // these take … times as long to make
 };
 export const factoryMakes = (lvl) => FACTORY.makes[Math.max(0, Math.min(FACTORY.makes.length - 1, lvl))];
 export const priceRange = (w) => ({ min: Math.round(FACTORY.base[w] * FACTORY.price.min), max: Math.round(FACTORY.base[w] * FACTORY.price.max) });

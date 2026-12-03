@@ -3,15 +3,15 @@
 // floor and a ceiling, and puts it up for sale; anyone in al-Jouf (other states too) buys from the market. Every
 // number here is the server's (js/jouf-server.js: facAct, market, mbuy); the game only shows and asks.
 import { $, ar, money, sheet, sheetFor, worldMode } from "./main.js";
-import { warApi, warPoll, warReq, weaponIcon, fmtLeft } from "./ui-war.js";
+import { WARX, warApi, warPoll, warReq, weaponIcon, fmtLeft } from "./ui-war.js";
 import { toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
-import { WEAPONS } from "./war.js";
+import { WEAPONS, FORT_UP } from "./war.js";
 import { flagSvg, FACTORY, DINAR } from "./jouf.js";
 
 const ARMS = { n: {}, busy: false };
 const armsEsc = (t) => String(t ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
-const ARMS_LINE = { cruise: "يطير واطي ودقيق", thunder: "انفجاره يغطي مساحة كبيرة", ghost: "ما يكشفه الرادار: بدون إنذار", hyper: "يوصل بربع الوقت وصعب ينصاد" };
+const ARMS_LINE = { cruise: "يطير واطي ودقيق", thunder: "انفجاره يغطي مساحة كبيرة", ghost: "ما يكشفه الرادار: بدون إنذار", hyper: "يوصل بربع الوقت وصعب ينصاد", flood: "مدمّر: أقوى من الإعصار ويخليها ركام", meteor: "الأقوى بالجوف: ضعف مساحة الإعصار، ما ينباع" };
 /** One missile's card head: its picture, its name and what it is good at. */
 const armsHead = (w) => `<span class="arms-pic arms-${w}">${weaponIcon(w)}</span><span class="arms-name"><b>${WEAPONS[w].name}</b><small>${ARMS_LINE[w] || ""} · القوة ${ar(WEAPONS[w].power)} · تشغيل ${money(WEAPONS[w].fee)}</small></span>`;
 
@@ -54,12 +54,12 @@ export async function factorySheet() {
   if (sheetFor !== "arms-fac") return;
   if (!f) { sheet(`<h2>🏭 مصنع صواريخ الدولة</h2><div class="need">${armsEsc(r0.error || "ابنِ «مصنع صواريخ الدولة» أول (من البناء ← الدولة).")}</div>`, "arms-fac"); return; }
   const next = f.hurt ? "متضرر: وقف لين تصلحه" : f.full ? "المخزن مليان: بع أو خذ منه" : f.short ? "ينتظر فلوس: تكلفة الصناعة أكثر من ميزانيتك" : `الصاروخ الجاي بعد ${fmtLeft(f.next)}`;
-  const lines = f.makes.map((w) => { const r = f.range[w];
-    return `<div class="arms-item ${f.make === w ? "on" : ""}">${armsHead(w)}
-      <div class="arms-fac-row"><button type="button" class="arms-make ${f.make === w ? "on" : ""}" data-armsmake="${w}">${f.make === w ? "⚙️ يتصنع الحين" : "اصنعه"}</button><small>تكلفة الصناعة ${money(f.makeCost[w])} · بالمخزن <b>${ar(f.store[w] || 0)}</b></small></div>
-      <div class="arms-fac-row"><label>سعر البيع <input type="number" inputmode="numeric" min="${r.min}" max="${r.max}" step="500" value="${f.price[w]}" data-armsprice="${w}"></label><small>من ${money(r.min)} إلى ${money(r.max)} · والمشتري يدفع معه ${ar(FACTORY.dinar[w] || 0)} دينار لك</small></div>
+  const lines = f.makes.map((w) => { const r = f.range[w], keep = WEAPONS[w].noSell;
+    return `<div class="arms-item ${f.make === w ? "on" : ""} ${WEAPONS[w].heavy ? "arms-heavy" : ""}">${armsHead(w)}
+      <div class="arms-fac-row"><button type="button" class="arms-make ${f.make === w ? "on" : ""}" data-armsmake="${w}">${f.make === w ? "⚙️ يتصنع الحين" : "اصنعه"}</button><small>تكلفة الصناعة ${money(f.makeCost[w])}${f.makeDinar?.[w] ? ` و${ar(f.makeDinar[w])} دينار` : ""} · كل ${ar(f.hours?.[w] || 0)} ساعات · بالمخزن <b>${ar(f.store[w] || 0)}</b></small></div>
+      ${keep ? `<div class="arms-fac-row"><small class="arms-keep">🔒 للدولة بس: ما ينباع ولا ينعرض بالسوق</small><button type="button" class="btn" data-armstake="${w}" ${(f.store[w] || 0) ? "" : "disabled"}>خذ واحد لترسانتك</button></div>` : `<div class="arms-fac-row"><label>سعر البيع <input type="number" inputmode="numeric" min="${r.min}" max="${r.max}" step="500" value="${f.price[w]}" data-armsprice="${w}"></label><small>من ${money(r.min)} إلى ${money(r.max)} · والمشتري يدفع معه ${ar(FACTORY.dinar[w] || 0)} دينار لك</small></div>
       <div class="arms-fac-row"><button type="button" class="arms-sell ${f.sell[w] ? "on" : ""}" data-armssell="${w}">${f.sell[w] ? "✓ معروض بالسوق" : "اعرضه للبيع"}</button>
-        <button type="button" class="btn" data-armstake="${w}" ${(f.store[w] || 0) ? "" : "disabled"}>خذ واحد لترسانتك</button></div></div>`; }).join("");
+        <button type="button" class="btn" data-armstake="${w}" ${(f.store[w] || 0) ? "" : "disabled"}>خذ واحد لترسانتك</button></div>`}</div>`; }).join("");
   const locked = Object.keys(FACTORY.base).filter((w) => !f.makes.includes(w)).map((w) => `<span class="arms-lock">${weaponIcon(w)} ${WEAPONS[w].name}: يفتح مع تطوير المصنع</span>`).join("");
   sheet(`<h2>🏭 ${["مصنع الصواريخ", "مصنع الصواريخ المتقدم", "مجمّع الصناعات الصاروخية"][f.lvl]}</h2>
     <div class="arms-gauge"><div><b>${ar(f.held)}<small>/${ar(f.cap)}</small></b><span>بالمخزن</span></div><div><b>${ar(FACTORY.hours[f.lvl])}<small> ساعات</small></b><span>لكل صاروخ</span></div><div><b>${f.make ? weaponIcon(f.make) : ""}</b><span>${next}</span></div></div>
@@ -75,10 +75,30 @@ export async function factorySheet() {
   $("armsSave").addEventListener("click", () => { const price = {}; sb.querySelectorAll("[data-armsprice]").forEach((i) => { price[i.dataset.armsprice] = Number(i.value); }); act({ sub: "set", price }, "✓ انحفظت الأسعار"); });
 }
 
+/** «منظومة الحصن»'s upgrades against «الطوفان» and «النيزك»: without them the fort can't even try. */
+export async function fortSheet() {
+  if (!worldMode) return;
+  await warPoll(true);
+  const st = WARX.st, have = st?.jouf?.fortUp || 0, forts = (st?.profile?.forts || []).length;
+  const rows = FORT_UP.map((u, i) => { const done = have > i, next = have === i;
+    return `<div class="arms-item ${done ? "on" : ""}"><span class="arms-pic arms-fort">${u.icon}</span><span class="arms-name"><b>${u.name}</b><small>${u.text}</small></span>
+      <div class="arms-buy"><span class="arms-price">${money(u.money)} <i class="arms-dn">+ ${ar(u.dinar)} ${DINAR.icon}</i><small>ريال و${ar(u.dinar)} دينار</small></span>
+      ${done ? `<b class="arms-done">✓ مطوّرة</b>` : `<button class="btn go" type="button" data-fortup="${i + 1}" ${next && forts ? "" : "disabled"}>${next ? "طوّر" : "بعد اللي قبله"}</button>`}</div></div>`; }).join("");
+  sheet(`<h2>🛡️ تطوير منظومة الحصن</h2><p class="hint">صاروخ «الطوفان» وصاروخ «النيزك» ما تقدر عليهم «منظومة الحصن» العادية: تحتاج التطوير اللي ضده، وكل محاولة اعتراض تاخذ صواريخ اعتراضية أكثر (الطوفان ٣، النيزك ٤).</p>
+    ${forts ? "" : `<div class="need">ابنِ «منظومة الحصن» أول (من البناء ← العسكري).</div>`}${rows}`, "arms-fort");
+  $("sheetBody").querySelectorAll("[data-fortup]").forEach((b) => b.addEventListener("click", async () => {
+    if (ARMS.busy) return; ARMS.busy = true; b.disabled = true;
+    const r = await warApi("fortup", { req: warReq(), lvl: Number(b.dataset.fortup) });
+    ARMS.busy = false;
+    if (r.error) { toast(r.error, "bad"); sfx.deny(); fortSheet(); return; }
+    sfx.goal?.(); toast(`🛡️ ${FORT_UP[Number(b.dataset.fortup) - 1].name}: منظومة الحصن تطوّرت`, "goal"); fortSheet();
+  }));
+}
+
 /** Any «🏭» button anywhere opens the market or the factory (the shop, the war room, the state). Once, at start. */
 export function armsUp() {
   document.addEventListener("click", (e) => {
-    const m = e.target.closest?.("[data-armsmarket]"), f = e.target.closest?.("[data-armsfactory]");
-    if (m) { sfx.tap(); marketSheet(); } else if (f) { sfx.tap(); factorySheet(); }
+    const m = e.target.closest?.("[data-armsmarket]"), f = e.target.closest?.("[data-armsfactory]"), t = e.target.closest?.("[data-armsfort]");
+    if (m) { sfx.tap(); marketSheet(); } else if (f) { sfx.tap(); factorySheet(); } else if (t) { sfx.tap(); fortSheet(); }
   });
 }

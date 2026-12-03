@@ -6,7 +6,7 @@
 // Tables (same store as the war): ally (an alliance, by the pair), aoffer (an offer from → to), jmeta (one-off rows:
 // the medal cycle, the council's chat and presidency), cprop (a council decision put to the vote).
 import { B, ERAS, GREATER_CITY_STAGE, PLOTS } from "./data.js";
-import { MEDALS, relNow, conflictBlocker, eraGap, minutesText, capacity, milProfile, WEAPONS, weaponBlocker, kindSum } from "./war.js";
+import { MEDALS, relNow, conflictBlocker, eraGap, minutesText, capacity, milProfile, WEAPONS, weaponBlocker, kindSum, FORT_UP } from "./war.js";
 import {
   JOUF, DINAR, allyFee, ALLY_MIN_ERA, ALLY_COLORS, ALLY_BADGES, cleanFlag, RULER_TITLES, SOV, sovCost, sovMax, MINE, RESEARCH,
   statePlotPrice, COUNCIL_DECISIONS, canVoteEra, allyIntcDay, FACTORY, factoryMakes, priceRange
@@ -17,7 +17,7 @@ const jNf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, 
 const jClean = (v, n) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
 const jDay = (now) => Math.floor(now / JOUF.dayMs);
 
-export const JOUF_ACTIONS = new Set(["ally", "jstate", "spend", "mine", "council", "councilview", "dinarlog", "fac", "market", "mbuy"]);
+export const JOUF_ACTIONS = new Set(["ally", "jstate", "spend", "mine", "council", "councilview", "dinarlog", "fac", "market", "mbuy", "fortup"]);
 
 export const joufMixin = {
   // ---------- the dinar ----------
@@ -499,8 +499,9 @@ export const joufMixin = {
     a.fac ||= { at: now, prog: 0, store: {}, make: "cruise", price: {}, sell: {} };
     const f = a.fac; f.store ||= {}; f.price ||= {}; f.sell ||= {};
     if (!b) { f.at = now; f.prog = 0; return null; }
-    const lvl = Math.min(FACTORY.makes.length - 1, b.lvl || 0), makes = factoryMakes(lvl), cap = FACTORY.store[lvl], per = FACTORY.hours[lvl] * JOUF.hourMs;
+    const lvl = Math.min(FACTORY.makes.length - 1, b.lvl || 0), makes = factoryMakes(lvl), cap = FACTORY.store[lvl];
     if (!makes.includes(f.make)) f.make = makes[0];
+    const per = FACTORY.hours[lvl] * JOUF.hourMs * (FACTORY.slow[f.make] || 1);
     const d = this.damage(plot).get(`${b.x}:${b.y}`), hurt = !!d && (d.flat || d.wd >= 85);
     const held = () => Object.values(f.store).reduce((n, k) => n + (k || 0), 0);
     let short = false;
@@ -508,17 +509,19 @@ export const joufMixin = {
     else {
       f.prog = (f.prog || 0) + Math.max(0, now - (f.at || now)); f.at = now;
       while (f.prog >= per && held() < cap) {
-        const cost = Math.round(FACTORY.base[f.make] * FACTORY.make);
-        if (this.available(info, a) < cost) { short = true; f.prog = per; break; } // waits for the money
+        const cost = this.facCost(f.make), dn = FACTORY.makeDinar[f.make] || 0;
+        if (this.available(info, a) < cost || (a.dinar || 0) < dn) { short = true; f.prog = per; break; } // waits for the money (and the dinars)
         this.charge(plot, a, cost, `صناعة ${WEAPONS[f.make].name}`);
+        if (dn) this.addDinar(plot, -dn, `صناعة ${WEAPONS[f.make].name}`, a, false);
         f.store[f.make] = (f.store[f.make] || 0) + 1; f.prog -= per;
       }
       if (held() >= cap) f.prog = 0;
     }
-    return { lvl, makes, make: f.make, store: { ...f.store }, held: held(), cap, per, next: hurt || held() >= cap || short ? 0 : Math.max(0, per - f.prog), hurt, short, full: held() >= cap,
+    return { lvl, makes, make: f.make, store: { ...f.store }, held: held(), cap, per, hours: Object.fromEntries(makes.map((w) => [w, FACTORY.hours[lvl] * (FACTORY.slow[w] || 1)])), makeDinar: Object.fromEntries(makes.map((w) => [w, FACTORY.makeDinar[w] || 0])), noSell: makes.filter((w) => WEAPONS[w].noSell), next: hurt || held() >= cap || short ? 0 : Math.max(0, per - f.prog), hurt, short, full: held() >= cap,
       price: Object.fromEntries(makes.map((w) => [w, this.facPrice(f, w)])), sell: Object.fromEntries(makes.map((w) => [w, !!f.sell[w]])),
-      range: Object.fromEntries(makes.map((w) => [w, priceRange(w)])), makeCost: Object.fromEntries(makes.map((w) => [w, Math.round(FACTORY.base[w] * FACTORY.make)])) };
+      range: Object.fromEntries(makes.map((w) => [w, priceRange(w)])), makeCost: Object.fromEntries(makes.map((w) => [w, this.facCost(w)])) };
   },
+  facCost(w) { return Math.round(FACTORY.base[w] * (FACTORY.makeK[w] ?? FACTORY.make)); },
   facPrice(f, w) { const r = priceRange(w); return Math.max(r.min, Math.min(r.max, Math.round(f.price?.[w] || FACTORY.base[w]))); },
   /** The ruler: what to make, the prices and what is for sale; or a few from the store into the state's own arsenal. */
   facAct(body, me) {
@@ -531,7 +534,7 @@ export const joufMixin = {
       if (body.make != null) { if (!v.makes.includes(body.make)) return { error: "المصنع ما يصنع هذا للحين: طوّره" }; f.make = body.make; }
       for (const w of v.makes) {
         if (body.price?.[w] != null) { const r = priceRange(w), p = Math.round(Number(body.price[w]) || 0); if (p < r.min || p > r.max) return { error: `سعر ${WEAPONS[w].name} لازم يكون بين ${jNf(r.min)} و${jNf(r.max)}` }; f.price[w] = p; }
-        if (body.sell?.[w] != null) f.sell[w] = !!body.sell[w];
+        if (body.sell?.[w] != null) f.sell[w] = !!body.sell[w] && !WEAPONS[w].noSell; // «النيزك» is never sold
       }
       this.saveAcct(me.plot, a);
       return { ok: true, fac: this.facTick(me.plot, a, now) };
@@ -566,7 +569,7 @@ export const joufMixin = {
       const a = this.acct(row.plot), v = this.facTick(row.plot, a, now);
       this.saveAcct(row.plot, a);
       if (!v) continue;
-      const items = v.makes.filter((w) => v.sell[w] && (v.store[w] || 0) > 0).map((w) => ({ w, n: v.store[w], price: v.price[w], dinar: FACTORY.dinar[w] || 0 }));
+      const items = v.makes.filter((w) => v.sell[w] && !WEAPONS[w].noSell && (v.store[w] || 0) > 0).map((w) => ({ w, n: v.store[w], price: v.price[w], dinar: FACTORY.dinar[w] || 0 }));
       if (items.length) out.push({ plot: row.plot, town: this.townName(row.plot), flag: a.state.flag, title: a.state.title, items, me: row.plot === me.plot });
     }
     return { market: out.sort((x, y) => Math.min(...x.items.map((i) => i.price)) - Math.min(...y.items.map((i) => i.price))) };
@@ -579,7 +582,7 @@ export const joufMixin = {
     const sa = this.acct(from);
     if (!sa.state) return { error: "هذي مو دولة" };
     const v = this.facTick(from, sa, now);
-    if (!v || !v.sell[w]) { this.saveAcct(from, sa); return { error: "الدولة ما تبيع هالصاروخ" }; }
+    if (!v || !v.sell[w] || WEAPONS[w].noSell) { this.saveAcct(from, sa); return { error: "الدولة ما تبيع هالصاروخ" }; }
     if ((v.store[w] || 0) < n) { this.saveAcct(from, sa); return { error: v.store[w] ? `باقي عندهم ${jNf(v.store[w])} بس` : "خلص من مخزنهم" }; }
     const price = v.price[w], cost = price * n;
     if (body.price != null && Math.round(Number(body.price)) !== price) { this.saveAcct(from, sa); return { error: `تغيّر السعر: صار ${jNf(price)} للصاروخ`, price }; }
@@ -599,6 +602,21 @@ export const joufMixin = {
     this.saveAcct(me.plot, a);
     this.note(from, "sale", `🏭 «${buyer}» اشترت ${jNf(n)} ${WEAPONS[w].name} من مصنعك بـ${jNf(cost)} ريال${dn ? ` و${jNf(dn)} ${DINAR.name}` : ""}.`);
     return { ok: true, charge: c, arsenal: a.arsenal, dinar: a.dinar || 0 };
+  },
+  /** «منظومة الحصن»'s next upgrade against «الطوفان» then «النيزك»: money and dinars, a working fort needed. */
+  fortUp(body, me) {
+    const a = this.acct(me.plot), cur = a.fortUp || 0, up = FORT_UP[cur];
+    if (!up) return { error: "منظومة الحصن مطوّرة لآخر تطوير" };
+    if (body.lvl != null && Number(body.lvl) !== cur + 1) return { error: "طوّر اللي قبله أول" };
+    const info = this.townInfo(me.plot);
+    if (!info || !info.snap.list.some((b) => b.id === "fortdef" && !(b.build > 0))) return { error: "ابنِ «منظومة الحصن» أول" };
+    if (this.available(info, a) < up.money) return { error: "ما يكفي المال" };
+    if ((a.dinar || 0) < up.dinar) return { error: `تحتاج ${jNf(up.dinar)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` };
+    this.charge(me.plot, a, up.money, `تطوير منظومة الحصن: ${up.name}`);
+    this.addDinar(me.plot, -up.dinar, `تطوير منظومة الحصن: ${up.name}`, a, false);
+    a.fortUp = cur + 1;
+    this.saveAcct(me.plot, a);
+    return { ok: true, fortUp: a.fortUp, dinar: a.dinar };
   },
   /** Repairs of war damage cost less and go faster with «هندسة الطوارئ» and the council's «دعم الإعمار». */
   repairFactor(plot) {
@@ -784,7 +802,7 @@ export const joufMixin = {
       dinar: a.dinar || 0, dlog: (a.dlog || []).slice(-15).reverse(),
       cycle: { id: c.id, end: c.end, race: this.raceOf(c), champs: Object.fromEntries(Object.entries(c.champs || {}).map(([k, v]) => [k, { ...v, town: this.townName(v.plot) }])), mine: a.cyc?.id === c.id ? a.cyc : {} },
       ally, offers, allyCool: a.allyCool?.until > now ? a.allyCool : null,
-      state: a.state || null, perm: a.perm || {}, plots: a.plots || [], research: a.research || {}, mine, fac,
+      state: a.state || null, perm: a.perm || {}, plots: a.plots || [], research: a.research || {}, mine, fac, fortUp: a.fortUp || 0,
       fm: this.sovLevel(me.plot, "foreignmin"),
       council: { effects, sanctioned: effects.some((e) => e.kind === "sanction" && e.target === me.plot), open: this.db.list("cprop", {}).filter((p) => p.status === "open" && !p.yes.includes(me.plot) && !p.no.includes(me.plot)).length, president: pr.president != null && pr.termEnd > now ? pr.president : null },
       canVote: this.canVote(me.plot),
@@ -855,6 +873,7 @@ export const joufMixin = {
       case "fac": return this.once(me.plot, body.req, () => this.facAct(body, me));
       case "market": return this.market(me);
       case "mbuy": return this.once(me.plot, body.req, () => this.mbuy(body, me));
+      case "fortup": return this.once(me.plot, body.req, () => this.fortUp(body, me));
       case "dinarlog": return { dlog: (this.acct(me.plot).dlog || []).slice().reverse() };
       case "tg": { // the Telegram channel was opened: the reward is due in a quarter of an hour (once a town)
         const a = this.acct(me.plot), now = this.now();

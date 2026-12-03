@@ -2199,6 +2199,25 @@ function stateMissileParts(b, kind) {
   const X = { rx: Math.PI / 2 };
   /** A fin standing straight out of the body (radius R) at angle a: how far out, how long, where along it. */
   const fin = (R, a, out, len, z, color, set = "paint", th = 0.006) => b.box(th, out, len, color, { x: Math.cos(a) * (R + out / 2 - 0.004), y: Math.sin(a) * (R + out / 2 - 0.004), z, rz: a - Math.PI / 2 }, set);
+  if (kind === "flood" || kind === "meteor") {
+    // the state's destructive ones: big and heavy. «الطوفان» deep blue with white wave bands and a sea-green nose;
+    // «النيزك» black with gold bands and a nose that glows like a burning stone
+    const fl = kind === "flood", L = 0.84, R = 0.068, h = L / 2;
+    const body = fl ? "#123a55" : "#151619", fins = fl ? "#0b2537" : "#0e0f11";
+    b.lathe([[0, -h], [R * 0.75, -h], [R * 0.95, -h + 0.05], [R, -h + 0.12], [R, h - 0.24], [R * 0.9, h - 0.15], [R * 0.62, h - 0.07], [R * 0.28, h - 0.02], [0, h]], body, X, 22, "paint");
+    if (fl) {
+      b.lathe([[0, h - 0.15], [R * 0.91, h - 0.15], [R * 0.62, h - 0.07], [R * 0.28, h - 0.02], [0, h + 0.002]], "#5fd0d6", X, 22, "shiny");
+      for (const z of [-0.06, 0.02, 0.1]) b.add(new THREE.TorusGeometry(R * 1.005, 0.006, 6, 24), "#f2f6f7", { z, ...X, rx: 0 }, "paint");
+    } else {
+      b.lathe([[0, h - 0.15], [R * 0.93, h - 0.15], [R * 0.65, h - 0.07], [R * 0.3, h - 0.02], [0, h + 0.003]], "#ff8a2a", X, 22, "glow");
+      for (const z of [-0.1, 0.04]) b.add(new THREE.CylinderGeometry(R * 1.02, R * 1.02, 0.022, 22), SOVC.gold, { z, ...X }, "metal");
+    }
+    b.add(new THREE.CylinderGeometry(R * 1.02, R * 1.02, 0.012, 22), SOVC.gold, { z: h - 0.25, ...X }, "metal");
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; fin(R, a, 0.1, 0.16, -h + 0.09, fins, "paint", 0.01); fin(R, a, 0.035, 0.06, -h + 0.03, SOVC.gold, "metal", 0.0105); }
+    b.add(new THREE.CylinderGeometry(R * 0.62, R * 0.82, 0.05, 18, 1, true), MC.steelDark, { z: -h - 0.02, ...X }, "metal");
+    b.add(new THREE.CylinderGeometry(R * 0.55, R * 0.5, 0.012, 18), fl ? "#7fe0ff" : "#ffb347", { z: -h - 0.04, ...X }, "glow");
+    return;
+  }
   if (kind === "hyper") {
     const L = 0.72, R = 0.036, h = L / 2;
     b.lathe([[0, -h], [R * 0.9, -h], [R, -h + 0.04], [R, 0], [R * 0.8, h * 0.45], [R * 0.45, h * 0.8], [R * 0.12, h - 0.01], [0, h]], "#1c1e22", X, 18, "paint");
@@ -2489,7 +2508,8 @@ Object.assign(MAKERS, {
   wRotor(b) { rotorParts(b, false); }, wRotor2(b) { rotorParts(b, true); },
   wInterceptor(b) { interceptorParts(b); },
   wHyper(b) { stateMissileParts(b, "hyper"); }, wThunder(b) { stateMissileParts(b, "thunder"); },
-  wGhost(b) { stateMissileParts(b, "ghost"); }, wCruise(b) { stateMissileParts(b, "cruise"); }
+  wGhost(b) { stateMissileParts(b, "ghost"); }, wCruise(b) { stateMissileParts(b, "cruise"); },
+  wFlood(b) { stateMissileParts(b, "flood"); }, wMeteor(b) { stateMissileParts(b, "meteor"); }
 });
 const MIL_MODELS = ["milhq", "dronebase", "missilepad", "radar", "airdef", "fortdef"];
 /** The base of a military building without its moving parts, when it has them (else the full model). */

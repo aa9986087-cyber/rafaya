@@ -197,7 +197,7 @@ export async function warSheet(tab = "home") {
       ${!p.airdefs.length ? `<div class="need">💡 مدينتك بلا دفاع جوي: أي هجوم يوصل. ابنِ بطارية دفاع جوي ورادار، واشترِ صواريخ اعتراضية.</div>` : !ars.intc ? `<div class="need">💡 الدفاع الجوي بلا ذخيرة: اشترِ صواريخ اعتراضية من «الدفاع».</div>` : ""}
       <p class="hint">للهجوم: افتح خريطة الجوف، اختر مدينة بينك وبينها حرب، واضغط «🎯 استهداف المدينة».</p>`;
   } else if (tab === "arms") {
-    body = `<p class="hint">الأسعار من ميزانية مدينتك. المسيّرات تنحفظ بالقاعدة، والصواريخ على المنصات.</p><button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: البرق، الشبح، الرعد، الحرّة</button><div class="rows">` + WEAPON_IDS.filter((w) => !WEAPONS[w].state).map((w) => {
+    body = `<p class="hint">الأسعار من ميزانية مدينتك. المسيّرات تنحفظ بالقاعدة، والصواريخ على المنصات.</p><button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: الطوفان، البرق، الشبح، الرعد، الحرّة</button><div class="rows">` + WEAPON_IDS.filter((w) => !WEAPONS[w].state).map((w) => {
       const W = WEAPONS[w], why = weaponBlocker(p, w), kind = W.kind === "drone" ? "drones" : "missiles", room = caps[kind] - (W.kind === "drone" ? drones : missiles);
       return `<div class="war-arm ${why ? "locked" : ""}"><b class="ic">${weaponIcon(w)}</b><span><b>${W.name}</b><small>${W.text}</small><small>القوة ${ar(W.power)} · السعر ${money(weaponPrice(w, home.era))} ريال · تشغيل ${money(weaponFee(w, home.era))} · عندك <b>${ar(ars[w])}</b></small>${why ? `<small class="minus">${why}</small>` : ""}</span>
         ${why ? "" : `<button class="btn go" type="button" data-buy="${w}" ${room <= 0 || home.money < weaponPrice(w, home.era) ? "disabled" : ""}>+١</button>`}</div>`;
@@ -319,10 +319,14 @@ export async function startTargeting(plot) {
   toast("🎯 اضغط أي مكان بالمدينة: الضربة تنزل عليه وعلى اللي حوله (المساجد محمية)", "");
 }
 /** The weapons ready for this town's attack, best first (missiles before drones). */
-const readyWeapons = () => { const st = WARX.st, p = st?.profile; return p ? ["storm", "quake", "missile2", "missile", "drone2", "drone"].filter((w) => !weaponBlocker(p, w) && st.arsenal[w] > 0) : []; };
+const readyWeapons = () => { const st = WARX.st, p = st?.profile; return p ? ["meteor", "flood", "storm", "quake", "hyper", "thunder", "ghost", "cruise", "missile2", "missile", "drone2", "drone"].filter((w) => !weaponBlocker(p, w) && st.arsenal[w] > 0) : []; };
 
 /** Each weapon drawn in its own shape (inline SVG, coloured by the button it sits in). */
 const WEAPON_SVG = {
+  // «الطوفان»: a long deep-blue body, a white wave band and a teal warhead
+  flood: `<svg viewBox="0 0 64 24" aria-hidden="true"><defs><linearGradient id="wgF" x1="0" x2="1"><stop offset="0" stop-color="#0d2f4a"/><stop offset="1" stop-color="#1b6f8f"/></linearGradient></defs><path d="M6 12 L13 3 H44 L63 12 L44 21 H13 Z" fill="url(#wgF)"/><path d="M44 3 L63 12 L44 21 Z" fill="#7fe0e6"/><path d="M20 12 q3 -4 6 0 t6 0 t6 0" stroke="#fff" stroke-width="2.2" fill="none"/><path d="M6 12 L2 4 H10 Z M6 12 L2 20 H10 Z" fill="#0a2236"/></svg>`,
+  // «النيزك»: black and gold, a burning nose, a fiery tail
+  meteor: `<svg viewBox="0 0 64 24" aria-hidden="true"><defs><radialGradient id="wgM" cx=".2" cy=".5" r=".9"><stop offset="0" stop-color="#fff1b8"/><stop offset=".4" stop-color="#ff9a2a"/><stop offset="1" stop-color="#b3261e"/></radialGradient></defs><path d="M2 12 L12 7 L10 12 L12 17 Z" fill="#ff7a1a" opacity=".85"/><path d="M10 12 L16 3 H44 L63 12 L44 21 H16 Z" fill="#17181b"/><path d="M44 3 L63 12 L44 21 Z" fill="url(#wgM)"/><rect x="24" y="3" width="3" height="18" fill="#d9a540"/><rect x="36" y="3" width="2" height="18" fill="#d9a540"/></svg>`,
   // the state missiles (the owner, 3 Dec 2026): each its own look
   // كروز «الحرّة»: long and slim, small straight wings, a tail fin, sand with a gold band
   cruise: `<svg viewBox="0 0 64 24" aria-hidden="true"><path d="M4 12 L10 9 H52 Q60 10 62 12 Q60 14 52 15 H10 Z" fill="#d8c9a3"/><path d="M52 9 Q60 10 62 12 Q60 14 52 15 Z" fill="#6b5a3a"/><path d="M26 15 L34 15 L30 21 L24 21 Z M26 9 L34 9 L30 3 L24 3 Z" fill="#a88f5c"/><path d="M4 12 L9 5 H12 L10 9 Z M4 12 L9 19 H12 L10 15 Z" fill="#8a7448"/><rect x="40" y="9" width="3" height="6" fill="#d9a540"/><path d="M14 12 H48" stroke="#fff6" stroke-width="1"/></svg>`,
@@ -359,7 +363,7 @@ function strikeView() {
 /** Counts said the Arabic way: one, two, then the number. */
 const spotsText = (n) => (n === 1 ? "مكان واحد" : n === 2 ? "مكانين" : `${ar(n)} ${n <= 10 ? "أماكن" : "مكان"}`);
 const hitsText = (n) => (n === 1 ? "ضربة وحدة" : n === 2 ? "ضربتين" : `${ar(n)} ${n <= 10 ? "ضربات" : "ضربة"}`);
-const W_POWER = { drone: "ضرر خفيف", drone2: "ضرر متوسط", missile: "ضرر قوي", missile2: "ضرر كبير", quake: "يخليها ركام", storm: "يمسح حارة ركام", cruise: "دقيق وواطي", thunder: "انفجار ضخم", ghost: "بدون إنذار", hyper: "فرط صوتي" };
+const W_POWER = { flood: "أقوى من الإعصار", meteor: "الأقوى بالجوف", drone: "ضرر خفيف", drone2: "ضرر متوسط", missile: "ضرر قوي", missile2: "ضرر كبير", quake: "يخليها ركام", storm: "يمسح حارة ركام", cruise: "دقيق وواطي", thunder: "انفجار ضخم", ghost: "بدون إنذار", hyper: "فرط صوتي" };
 /**
  * The attack panel, in two plain steps: pick the weapon (big cards with what is left), then tap the town where
  * it falls. Every spot is a row (what is there, how many buildings it reaches, how many weapons) with − + and a
@@ -926,7 +930,7 @@ export function milHtml(b) {
   if (st.cap && b.id === "dronebase") lines.push(row("سعة المسيّرات", ar(st.cap)), row("مسيّرات بالعملية", ar(st.salvo)), row("وقت التجهيز", reloadText(st.reload)));
   if (st.cap && b.id === "missilepad") lines.push(row("صواريخ عليها", ar(st.cap)), row("وقت التجهيز", reloadText(st.reload)));
   if (st.detect) lines.push(row("يرفع دقة الدفاع", `×${ar(st.detect)}`));
-  if (st.vsHeavy) lines.push(row("ضد صاروخ الزلزال والإعصار", `${ar(Math.round(st.vsHeavy * 100))}٪`), row("صواريخ اعتراضية", ar(st.intc)), row("كل محاولة اعتراض", `${ar(WAR.heavyIntc)} صواريخ اعتراضية`));
+  if (st.vsHeavy) lines.push(row("ضد صاروخ الزلزال والإعصار", `${ar(Math.round(st.vsHeavy * 100))}٪`), row("صواريخ اعتراضية", ar(st.intc)), row("كل محاولة اعتراض", `${ar(WAR.heavyIntc)} صواريخ اعتراضية`), row("ضد الطوفان والنيزك", (WARX.st?.jouf?.fortUp || 0) >= 2 ? "مطوّرة للاثنين" : (WARX.st?.jouf?.fortUp || 0) === 1 ? "الطوفان بس" : "تحتاج تطوير"));
   if (st.vsDrone) lines.push(row("ضد المسيّرات", `${ar(Math.round(st.vsDrone * 100))}٪`), row("ضد الصواريخ", `${ar(Math.round(st.vsMissile * 100))}٪`), row("صواريخ اعتراضية", ar(st.intc)));
   if (st.store) lines.push(row("يزيد التخزين", "٥٠٪"));
   return lines.join("");

@@ -77,7 +77,9 @@ const STATE_FX = {
   ghost: { mesh: "wGhost", flame: "#6f7a86", core: "#a9b4bf", trail: "#8a9098", nose: null, dur: 1, faint: true }, // no light, a faint shimmer
   cruise: { mesh: "wCruise", flame: "#ffcf7a", core: "#fff0c8", trail: "#e6e1d6", nose: "#38d26b", dur: 1.35, low: true } // low over the ground, pops up at the end
 };
-const HEAVY_FX = new Set(["quake", "storm", "thunder"]); // the destructive weapons (js/war.js): bigger missile, bigger blast
+STATE_FX.flood = { mesh: "wFlood", flame: "#7fe0ff", core: "#e8fbff", trail: "#cfe9ef", nose: "#5fd0d6", dur: 1.2 }; // a sea-green fire and a white wake
+STATE_FX.meteor = { mesh: "wMeteor", flame: "#ff8a2a", core: "#fff1b8", trail: "#ffb46a", nose: "#ff5a1a", dur: 1.1, fall: true }; // comes down from high like a burning stone
+const HEAVY_FX = new Set(["quake", "storm", "thunder", "flood", "meteor"]); // the destructive weapons (js/war.js): bigger missile, bigger blast
 export class WarFX {
   constructor(world) {
     this.w = world;
@@ -589,7 +591,7 @@ export class WarFX {
       const SX = STATE_FX[h.w], missile = h.kind === "missile" || !!SX, dur = (missile ? 1.5 : 2.5) * (h.tried ? 1.25 : 1) * (SX?.dur || 1);
       const sdir = st.dir ? new THREE.Vector3(st.dir.x, 0, st.dir.z).normalize() : dir, sside = new THREE.Vector3(-sdir.z, 0, sdir.x);
       const lateral = ((k % 5) - 2) * 0.9;
-      const from = st.c.clone().addScaledVector(sdir, missile ? 11 : 8).addScaledVector(sside, lateral).setY(SX?.low ? 1.1 : missile ? 7 : 3);
+      const from = st.c.clone().addScaledVector(sdir, SX?.fall ? 5 : missile ? 11 : 8).addScaledVector(sside, lateral).setY(SX?.low ? 1.1 : SX?.fall ? 14 : missile ? 7 : 3);
       const fly = SX ? this.mesh(SX.mesh) : this.mesh({ missile: "wMissile", missile2: "wMissile2", quake: "wMissile2", storm: "wMissile2", drone: "wDrone", drone2: "wDrone2" }[h.w] || "wMissile");
       const rotor = !missile ? this.mesh(h.w === "drone2" ? "wRotor2" : "wRotor") : null;
       if (rotor) fly.add(rotor);
@@ -628,6 +630,8 @@ export class WarFX {
           if (h.w === "hyper") for (let j = 0; j < 3; j++) this.emit("trail", back.clone().addScaledVector(aft, j * 0.15), { size: 0.16 * sc, life: 0.9, color: "#cfefff", alpha: 0.9, v: new THREE.Vector3() }); // a straight white-blue streak
           else if (SX?.faint) { if (Math.random() < 0.5) this.emit("trail", back, { size: 0.22 * sc, life: 0.8, color: SX.trail, alpha: 0.2 }); if (Math.random() < 0.15) this.emit("flash", p, { size: 0.35 * sc, life: 0.12, color: "#7d8fa3", alpha: 0.35 }); } // a shimmer
           else if (Math.random() < 0.9) this.emit("trail", back, { size: 0.3 * sc, life: SX?.low ? 1.4 : 2.6, color: SX?.trail || "#e9e5dd", alpha: 0.8 });
+          if (h.w === "meteor") { this.emit("fire", back, { size: 0.7 * sc, life: 0.5, grow: 1.2, v: aft.clone().multiplyScalar(0.6) }); if (Math.random() < 0.6) this.emit("smoke", back.clone(), { size: 0.5 * sc, life: 2.2, color: "#3a2a22", alpha: 0.7 }); } // a burning trail
+          if (h.w === "flood" && Math.random() < 0.5) this.emit("trail", back.clone().addScaledVector(aft, 0.2), { size: 0.45 * sc, life: 1.8, color: "#bfe9f2", alpha: 0.55 }); // a wide white wake
           if (SX?.low && Math.random() < 0.35) this.emit("dust", p.clone().setY(0.15), { size: 0.35, life: 0.9, color: "#cdb68c" }); // it kicks up the sand under it
           if (k === 0 && !SX?.faint) { this.light.position.copy(back); this.light.intensity = 3; this.lightT = 0.12; }
         } else {
@@ -710,6 +714,8 @@ export class WarFX {
       for (let i = 0; i < 16; i++) this.wait(0.3 + i * 0.05).then(() => this.emit("smoke", st.c.clone().setY(1.2 + i * 0.12), { keep: true, size: 1.4 + i * 0.12, life: 7, color: i % 2 ? "#2a241f" : "#4a4038", alpha: 0.9, grow: 2.4, v: new THREE.Vector3((Math.random() - 0.5) * 0.5, 1.2, (Math.random() - 0.5) * 0.5) }));
     }
     this.onFlash?.(missile ? Math.min(1, 0.45 + r * 0.25) : 0.35);
+    if (h?.w === "flood") for (let i = 0; i < 48; i++) { const an = (i / 48) * Math.PI * 2; this.emit("dust", st.c.clone().setY(0.15), { size: 1.1, life: 2.6, color: i % 2 ? "#cfe3e6" : "#bfa983", v: new THREE.Vector3(Math.cos(an) * (3.6 + r), 0.5, Math.sin(an) * (3.6 + r)) }); } // «الطوفان»: a wave of dust and spray rolling out
+    if (h?.w === "meteor") { this.emit("flash", st.c.clone().setY(1), { size: 7, life: 0.4, color: "#fff1c8" }); for (let i = 0; i < 40; i++) this.emit("spark", st.c.clone().setY(0.5), { color: i % 2 ? "#ffb347" : "#ff5a1a", size: 0.12, v: new THREE.Vector3((Math.random() - 0.5) * 8, 3 + Math.random() * 4, (Math.random() - 0.5) * 8) }); } // «النيزك»: a blinding flash and burning stones
     if (h?.w === "thunder") for (let i = 0; i < 36; i++) { const an = (i / 36) * Math.PI * 2; this.emit("fire", st.c.clone().setY(0.2), { size: 0.7, life: 1.2, grow: 1.4, v: new THREE.Vector3(Math.cos(an) * (2.6 + r), 0.25, Math.sin(an) * (2.6 + r)) }); } // «الرعد»: a ring of fire rolling out
     if (h?.w === "hyper") { this.emit("flash", st.c.clone().setY(0.6), { size: 4, life: 0.25, color: "#cfefff" }); for (let i = 0; i < 20; i++) this.emit("spark", st.c.clone().setY(0.4), { color: "#9fe0ff", v: new THREE.Vector3((Math.random() - 0.5) * 6, 2 + Math.random() * 3, (Math.random() - 0.5) * 6) }); } // «البرق»: a blue-white flash and sparks
     this.explode(st.top.clone().setY(0.35), big, false);

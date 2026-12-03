@@ -261,6 +261,7 @@ export class WarServer {
     const dmg = new Map([...this.damage(info.plot)].map(([k, r]) => [k, r.wd]));
     const p = milProfile(info.snap.list, dmg);
     p.era = info.snap.era || info.era || 0;
+    p.fortUp = this.acct(info.plot).fortUp || 0; // «منظومة الحصن»'s upgrades against «الطوفان»/«النيزك»
     return p;
   }
   /** Money the town can still spend: its last synced budget, less war charges it has not applied yet. */
@@ -599,7 +600,7 @@ export class WarServer {
     if (me.plot == null) return { error: "no town" };
     switch (action) {
       case "state": return this.state(body, me);
-      case "ally": case "jstate": case "spend": case "mine": case "council": case "councilview": case "dinarlog": case "tg": case "fac": case "market": case "mbuy": return this.joufHandle(action, body, me);
+      case "ally": case "jstate": case "spend": case "mine": case "council": case "councilview": case "dinarlog": case "tg": case "fac": case "market": case "mbuy": case "fortup": return this.joufHandle(action, body, me);
       case "buy": return this.once(me.plot, body.req, () => this.buy(body, me));
       case "rel": return this.once(me.plot, body.req, () => this.relAct(body, me));
       case "launch": return this.once(me.plot, body.op, () => this.launch(body, me));
@@ -1146,7 +1147,7 @@ export class WarServer {
     for (const w of weapons) {
       const h = { w, intercepted: false, tried: false, dmg: 0, chance: 0, reach: 0 };
       if (!res.blocked && p) {
-        const chance0 = interceptChance(p, w), chance = chance0 ? Math.min(0.97, chance0 + intcPlus) : 0, need = isHeavy(w) ? this.cfg.heavyIntc : 1;
+        const chance0 = interceptChance(p, w), chance = chance0 ? Math.min(0.97, chance0 + intcPlus) : 0, need = isHeavy(w) ? (WEAPONS[w].intc || this.cfg.heavyIntc) : 1;
         if (chance > 0 && da.arsenal.intc >= need) {
           h.tried = true; h.chance = Math.round(chance * 100); da.arsenal.intc -= need; res.intcUsed += need;
           if (this.rand() < chance) h.intercepted = true;

@@ -91,6 +91,12 @@ export const WEAPONS = {
   thunder: { name: "صاروخ «الرعد»", kind: "missile", state: true, price: 250000, dinar: 2, fee: 12000, power: 74, evade: 0.8, blast: 3.2, speed: 1, needs: ["missilepad", 1], icon: "💥", text: "انفجاره ضخم: يغطي مساحة واسعة ويصيب مباني كثيرة مرة وحدة (بدون ركام)." },
   ghost: { name: "صاروخ «الشبح»", kind: "missile", state: true, price: 200000, dinar: 2, fee: 10000, power: 52, evade: 0.6, blast: 1.4, speed: 1, stealth: true, needs: ["missilepad", 1], icon: "👻", text: "خفي: الرادار ما يكشفه، فما يجي إنذار ولا صفارات، والدفاع يتصدى له بدون عون الرادار." },
   hyper: { name: "صاروخ «البرق» الفرط صوتي", kind: "missile", state: true, price: 300000, dinar: 3, fee: 15000, power: 58, evade: 0.3, blast: 1.3, speed: 0.25, needs: ["missilepad", 2], icon: "⚡", text: "أسرع شي بالجوف: يوصل بربع الوقت، والدفاع الجوي بالكاد يلحق عليه. يحتاج مجمع صواريخ." },
+  // the state's destructive missiles (the owner, 3 Dec 2026): stronger than الإعصار and very dear, made only by a
+  // level-3 state factory. «الطوفان» is sold in the market; «النيزك», the strongest, is never sold (the state that
+  // makes it keeps it). shield: the «منظومة الحصن» upgrade (FORT_UP) a town needs before its fort can even try;
+  // intc: interceptors one try takes.
+  flood: { name: "صاروخ «الطوفان»", kind: "missile", state: true, heavy: true, price: 3000000, dinar: 10, fee: 150000, power: 100, evade: 0.7, blast: 3.2, speed: 1, intc: 3, shield: 1, needs: ["missilepad", 2], minEra: 4, icon: "🌊", text: "أقوى من الإعصار: يمسح مساحة أكبر ويخليها ركام. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع الطوفان»." },
+  meteor: { name: "صاروخ «النيزك»", kind: "missile", state: true, heavy: true, noSell: true, price: 8000000, dinar: 25, fee: 300000, power: 100, evade: 0.55, blast: 3.7, speed: 1, intc: 4, shield: 2, needs: ["missilepad", 2], minEra: 4, icon: "🌠", text: "أقوى سلاح بالجوف: ينزل من السما مثل النيزك ويمسح ضعف مساحة الإعصار. ما ينباع: الدولة تصنعه لنفسها بس. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع النيزك»." },
   // the destructive weapons (the owner, 28 Nov 2026): every building they reach (never a mosque) falls to rubble,
   // to be cleared before anything is built there again. Only «منظومة الحصن» can stop them. Off until HEAVY_ON.
   ...(HEAVY_ON ? HEAVY_WEAPONS() : {})
@@ -99,8 +105,13 @@ function HEAVY_WEAPONS() { return {
   quake: { name: "صاروخ الزلزال", kind: "missile", heavy: true, price: 150000, fee: 10000, power: 100, evade: 1, blast: 1.6, needs: ["missilepad", 2], minEra: 4, icon: "🌋", text: "مدمّر: يسوّي كل المباني اللي حوله بالأرض ويخليها ركام. الدفاع الجوي العادي ما يقدر عليه، بس «منظومة الحصن»." },
   storm: { name: "صاروخ الإعصار", kind: "missile", heavy: true, price: 400000, fee: 25000, power: 100, evade: 0.8, blast: 2.6, needs: ["missilepad", 2], minEra: 4, icon: "🌪️", text: "أقوى سلاح بالجوف: يمسح حارة كاملة ويخليها ركام، وأصعب بالاعتراض حتى على «منظومة الحصن»." }
 }; }
+/** «منظومة الحصن»'s upgrades against the state's destructive missiles (the owner: priced near the missiles). In order. */
+export const FORT_UP = [
+  { name: "درع الطوفان", icon: "🌊", money: 2500000, dinar: 8, text: "منظومة الحصن تقدر تعترض صاروخ «الطوفان»." },
+  { name: "درع النيزك", icon: "🌠", money: 7000000, dinar: 20, text: "منظومة الحصن تقدر تعترض صاروخ «النيزك» (والطوفان)." }
+];
 /** What a weapon costs a town of this stage (the destructive ones ×3 for a greater city: the owner, 28 Nov 2026). */
-export const stageMult = (wid, era) => (WEAPONS[wid]?.heavy && (era || 0) >= GREATER_CITY_STAGE ? 3 : 1);
+export const stageMult = (wid, era) => (WEAPONS[wid]?.heavy && !WEAPONS[wid].state && (era || 0) >= GREATER_CITY_STAGE ? 3 : 1);
 export const weaponPrice = (wid, era) => WEAPONS[wid].price * stageMult(wid, era);
 export const weaponFee = (wid, era) => WEAPONS[wid].fee * stageMult(wid, era);
 /** A destructive weapon: what it reaches falls to rubble. */
@@ -246,6 +257,7 @@ export function weaponBlocker(p, wid) {
 export function interceptChance(p, wid) {
   const w = WEAPONS[wid], ads = (w?.heavy ? p.forts || [] : p.airdefs).filter(milWorks).sort((a, b) => b.lvl - a.lvl || a.wd - b.wd);
   if (!ads.length || !w) return 0; // a destructive weapon: only «منظومة الحصن» tries
+  if ((w.shield || 0) > (p.fortUp || 0)) return 0; // «الطوفان»/«النيزك»: only a fort with the upgrade against it
   const best = ads[0], st = milStat(w.heavy ? "fortdef" : "airdef", best.lvl);
   let c = (w.heavy ? st.vsHeavy : w.kind === "drone" ? st.vsDrone : st.vsMissile) * (1 - best.wd * 0.008);
   c += Math.min(0.12, (ads.length - 1) * 0.06);

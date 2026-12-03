@@ -1658,6 +1658,9 @@ body:not(.at-menu) .lux-dust { display: none; }
 .arms-item.on { border-color: #e9c46a; box-shadow: 0 0 0 2px #e9c46a66, 0 6px 16px -12px #3a250fb3; }
 .arms-pic { width: 72px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 60%, #3a2a18, #1a120a); box-shadow: inset 0 0 0 1px #c9a24e55; }
 .arms-pic .w-ic { width: 60px; height: 24px; filter: drop-shadow(0 2px 4px #000a); }
+.arms-flood { background: radial-gradient(ellipse at 70% 50%, #1b5a73, #08202e); } .arms-meteor { background: radial-gradient(ellipse at 75% 50%, #6a2a10, #120b08); } .arms-fort { background: radial-gradient(ellipse at 50% 40%, #4a4f45, #1c1f1a); font-size: 26px; display: grid; place-items: center; }
+.arms-item.arms-heavy { border-color: rgba(179, 38, 30, .45); box-shadow: 0 0 0 1px rgba(217, 165, 64, .35) inset; }
+.arms-keep { color: #8a2a1e; font-weight: 800; } .arms-done { color: var(--palm); font-weight: 800; white-space: nowrap; }
 .arms-hyper { background: radial-gradient(ellipse at 70% 50%, #1d3a52, #0c1620); } .arms-ghost { background: radial-gradient(ellipse at 50% 50%, #2a3138, #0e1114); }
 .arms-thunder { background: radial-gradient(ellipse at 70% 50%, #5a2010, #1a0c08); } .arms-cruise { background: radial-gradient(ellipse at 50% 60%, #4a3a20, #1c150a); }
 .arms-name { display: grid; gap: 2px; } .arms-name b { font-size: 14.5px; } .arms-name small { font-size: 11px; color: var(--ink-2); }

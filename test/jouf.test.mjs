@@ -264,6 +264,30 @@ test("the state's missile factory: makes what the ruler picks, sells at a price 
   void fac;
 });
 
+test("«الطوفان» and «النيزك»: the strongest is never sold; the fort can't touch them without its upgrade", async () => {
+  const { interceptChance, milProfile, FORT_UP } = await import("../js/war.js");
+  const PADS = [[34, 34, "milhq"], [38, 34, "missilepad", 2], [40, 34, "radar", 2], [42, 34, "fortdef", 2]];
+  const W = makeWorld(), s = W.addTown(1, "الدولة", { era: 5, mil: [[50, 50, "missilefac", 2], ...PADS] }), b = W.addTown(2, "المشتري", { era: 5, mil: PADS });
+  const sa = W.war.acct(s.plot); sa.state = { flag: {}, title: "أمير" }; W.war.saveAcct(s.plot, sa);
+  W.war.handle("state", {}, s);
+  // «النيزك» can't be put up for sale
+  assert.equal(W.war.handle("fac", { req: req(), sub: "set", make: "meteor", sell: { meteor: true } }, s).ok, true);
+  assert.equal(W.war.acct(s.plot).fac.sell.meteor, false);
+  // the fort: nothing against them until upgraded, then something; the upgrades cost money and dinars, in order
+  const p = W.war.profileOf(W.war.townInfo(b.plot));
+  assert.equal(interceptChance(p, "flood"), 0); assert.equal(interceptChance(p, "meteor"), 0); assert.ok(interceptChance(p, "storm") > 0);
+  assert.match(W.war.handle("fortup", { req: req(), lvl: 2 }, b).error, /قبله/);
+  assert.match(W.war.handle("fortup", { req: req(), lvl: 1 }, b).error, /دينار/);
+  W.war.addDinar(b.plot, 40, "test");
+  assert.equal(W.war.handle("fortup", { req: req(), lvl: 1 }, b).ok, true);
+  assert.equal(W.war.dinarOf(b.plot), 40 - FORT_UP[0].dinar);
+  const p1 = W.war.profileOf(W.war.townInfo(b.plot));
+  assert.ok(interceptChance(p1, "flood") > 0); assert.equal(interceptChance(p1, "meteor"), 0);
+  assert.equal(W.war.handle("fortup", { req: req(), lvl: 2 }, b).ok, true);
+  assert.ok(interceptChance(W.war.profileOf(W.war.townInfo(b.plot)), "meteor") > 0);
+  void milProfile;
+});
+
 test("the state missiles: the hypersonic flies in a quarter of the time; the ghost is not seen coming", async () => {
   const { flightMs, interceptChance, milProfile } = await import("../js/war.js");
   assert.equal(Math.round(flightMs(1, 40, "hyper") / flightMs(1, 40, "missile") * 100), 25);

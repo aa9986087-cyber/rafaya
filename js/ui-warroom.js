@@ -405,7 +405,7 @@ function defTab(st) {
     <div class="wr-types">${WEAPON_IDS.filter((w) => ars[w] > 0).map((w) => `<span>${weaponIcon(w)}<small>${WEAPONS[w].name}</small><b>${ar(ars[w])}</b></span>`).join("") || `<small class="hint">ما عندك صواريخ ولا مسيّرات للحين</small>`}</div>
     <div class="rows">${p.airdefs.length || (p.forts || []).length ? line("intc", WAR.interceptor.name, weaponIcon("intc"), WAR.interceptor.price, "") : row("الدفاع الجوي", "✕ ما فيه: ابنِ بطارية دفاع جوي")}
       ${WEAPON_IDS.filter((w) => !WEAPONS[w].state).map((w) => line(w, WEAPONS[w].name, weaponIcon(w), weaponPrice(w, home.era), weaponBlocker(p, w))).join("")}</div>
-    <button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: البرق، الشبح، الرعد، الحرّة</button>`;
+    <button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: الطوفان، البرق، الشبح، الرعد، الحرّة</button>`;
   return `${subTabs("def", "mine", DEF_VIEWS)}${guardHtml(st)}
     <div class="sheet-actions keep"><button class="btn go block" type="button" id="wrFillAll">${caps.open ? `⚡ عبّي الاعتراضية (${ar(ars.intc)}/${ar(caps.intc)})` : "⚡ عبّي كل شي مرة وحدة"}</button></div>
     ${shieldCard(st)}
@@ -462,8 +462,10 @@ function guardHtml(st) {
     : ads.length < 3 ? "➕ كل بطارية زيادة (لين ٣) ترفع تصديك شوي" : HEAVY_ON && !(p.forts || []).some(ok) ? "🏰 ابنِ «منظومة الحصن»: بدونها صاروخ الزلزال والإعصار يخلون مبانيك ركام" : "✓ دفاعك بأعلى ما يقدر";
   // one short row (the owner, 28 Nov 2026): the best chance against drones, missiles and (when on) the destructive ones
   const bestOf = (kind) => Math.max(0, ...WEAPON_IDS.filter((w) => WEAPONS[w].kind === kind && !WEAPONS[w].heavy).map((w) => st.intercept?.[w] || 0));
-  const heavy = WEAPON_IDS.filter((w) => WEAPONS[w].heavy), cells = [["🛩️", "المسيّرات", bestOf("drone")], ["🚀", "الصواريخ", bestOf("missile")], ...(heavy.length ? [["🧱", "المدمّرة", Math.max(...heavy.map((w) => st.intercept?.[w] || 0))]] : [])];
-  return `<div class="wr-guard wr-guard2"><b>🛡️ تصدّيك</b><div>${cells.map(([i, n, v]) => `<span><small>${i} ${n}</small><b>${ar(Math.round(v * 100))}٪</b></span>`).join("")}</div><small>${tip}</small></div>`;
+  const heavy = WEAPON_IDS.filter((w) => WEAPONS[w].heavy && !WEAPONS[w].state), cells = [["🛩️", "المسيّرات", bestOf("drone")], ["🚀", "الصواريخ", bestOf("missile")], ...(heavy.length ? [["🧱", "المدمّرة", Math.max(...heavy.map((w) => st.intercept?.[w] || 0))]] : []),
+    ...WEAPON_IDS.filter((w) => WEAPONS[w].heavy && WEAPONS[w].state).map((w) => [WEAPONS[w].icon, WEAPONS[w].name.replace(/^صاروخ /, ""), st.intercept?.[w] || 0])]; // «الطوفان» and «النيزك»: 0 until the fort is upgraded
+  const forts = (st.profile?.forts || []).length;
+  return `<div class="wr-guard wr-guard2"><b>🛡️ تصدّيك</b><div>${cells.map(([i, n, v]) => `<span><small>${i} ${n}</small><b>${ar(Math.round(v * 100))}٪</b></span>`).join("")}</div><small>${tip}</small>${forts ? `<button class="btn block arms-market-btn" type="button" data-armsfort>🛡️ تطوير منظومة الحصن ضد الطوفان والنيزك</button>` : ""}</div>`;
 }
 /** Open the war room (or draw it again) on a tab. */
 export async function warRoom(tab = ROOM.tab) {
