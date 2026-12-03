@@ -197,7 +197,7 @@ export async function warSheet(tab = "home") {
       ${!p.airdefs.length ? `<div class="need">💡 مدينتك بلا دفاع جوي: أي هجوم يوصل. ابنِ بطارية دفاع جوي ورادار، واشترِ صواريخ اعتراضية.</div>` : !ars.intc ? `<div class="need">💡 الدفاع الجوي بلا ذخيرة: اشترِ صواريخ اعتراضية من «الدفاع».</div>` : ""}
       <p class="hint">للهجوم: افتح خريطة الجوف، اختر مدينة بينك وبينها حرب، واضغط «🎯 استهداف المدينة».</p>`;
   } else if (tab === "arms") {
-    body = `<p class="hint">الأسعار من ميزانية مدينتك. المسيّرات تنحفظ بالقاعدة، والصواريخ على المنصات.</p><div class="rows">` + WEAPON_IDS.map((w) => {
+    body = `<p class="hint">الأسعار من ميزانية مدينتك. المسيّرات تنحفظ بالقاعدة، والصواريخ على المنصات.</p><button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: البرق، الشبح، الرعد، الحرّة</button><div class="rows">` + WEAPON_IDS.filter((w) => !WEAPONS[w].state).map((w) => {
       const W = WEAPONS[w], why = weaponBlocker(p, w), kind = W.kind === "drone" ? "drones" : "missiles", room = caps[kind] - (W.kind === "drone" ? drones : missiles);
       return `<div class="war-arm ${why ? "locked" : ""}"><b class="ic">${weaponIcon(w)}</b><span><b>${W.name}</b><small>${W.text}</small><small>القوة ${ar(W.power)} · السعر ${money(weaponPrice(w, home.era))} ريال · تشغيل ${money(weaponFee(w, home.era))} · عندك <b>${ar(ars[w])}</b></small>${why ? `<small class="minus">${why}</small>` : ""}</span>
         ${why ? "" : `<button class="btn go" type="button" data-buy="${w}" ${room <= 0 || home.money < weaponPrice(w, home.era) ? "disabled" : ""}>+١</button>`}</div>`;
@@ -323,6 +323,15 @@ const readyWeapons = () => { const st = WARX.st, p = st?.profile; return p ? ["s
 
 /** Each weapon drawn in its own shape (inline SVG, coloured by the button it sits in). */
 const WEAPON_SVG = {
+  // the state missiles (the owner, 3 Dec 2026): each its own look
+  // كروز «الحرّة»: long and slim, small straight wings, a tail fin, sand with a gold band
+  cruise: `<svg viewBox="0 0 64 24" aria-hidden="true"><path d="M4 12 L10 9 H52 Q60 10 62 12 Q60 14 52 15 H10 Z" fill="#d8c9a3"/><path d="M52 9 Q60 10 62 12 Q60 14 52 15 Z" fill="#6b5a3a"/><path d="M26 15 L34 15 L30 21 L24 21 Z M26 9 L34 9 L30 3 L24 3 Z" fill="#a88f5c"/><path d="M4 12 L9 5 H12 L10 9 Z M4 12 L9 19 H12 L10 15 Z" fill="#8a7448"/><rect x="40" y="9" width="3" height="6" fill="#d9a540"/><path d="M14 12 H48" stroke="#fff6" stroke-width="1"/></svg>`,
+  // صاروخ «الرعد»: thick and dark, its warhead glowing red, two orange bands
+  thunder: `<svg viewBox="0 0 64 24" aria-hidden="true"><defs><radialGradient id="wgT" cx=".3" cy=".5" r=".8"><stop offset="0" stop-color="#ffd27a"/><stop offset=".5" stop-color="#e2542b"/><stop offset="1" stop-color="#7a1a10"/></radialGradient></defs><path d="M8 12 L14 3 H44 L62 12 L44 21 H14 Z" fill="#2f2c2a"/><path d="M44 3 L62 12 L44 21 Z" fill="url(#wgT)"/><rect x="34" y="3" width="3" height="18" fill="#e2802b"/><rect x="28" y="3" width="2" height="18" fill="#e2802b"/><path d="M8 12 L3 2 H10 L14 8 Z M8 12 L3 22 H10 L14 16 Z" fill="#4a4440"/><path d="M16 7 H42" stroke="#fff3" stroke-width="1.2"/></svg>`,
+  // صاروخ «الشبح»: faceted and flat, matte black, edges catching the light
+  ghost: `<svg viewBox="0 0 64 24" aria-hidden="true"><path d="M4 12 L14 5 L40 4 L62 12 L40 20 L14 19 Z" fill="#23272b"/><path d="M14 5 L40 4 L62 12 L40 12 Z" fill="#33393f"/><path d="M4 12 L14 5 L40 4 L62 12 L40 20 L14 19 Z" fill="none" stroke="#8fa3b3" stroke-width=".8" stroke-opacity=".7"/><path d="M20 12 L12 2 H18 L28 10 Z M20 12 L12 22 H18 L28 14 Z" fill="#2b3035" stroke="#8fa3b3" stroke-width=".6" stroke-opacity=".6"/><path d="M44 12 L54 12" stroke="#7fd3ff" stroke-width="1" stroke-opacity=".6"/></svg>`,
+  // صاروخ «البرق»: a white-gold wedge, its nose glowing blue-hot
+  hyper: `<svg viewBox="0 0 64 24" aria-hidden="true"><defs><linearGradient id="wgH" x1="0" x2="1"><stop offset="0" stop-color="#f4ead2"/><stop offset=".7" stop-color="#e9c46a"/><stop offset="1" stop-color="#fff"/></linearGradient><radialGradient id="wgH2" cx=".9" cy=".5" r=".5"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#8fe3ff"/><stop offset="1" stop-color="#8fe3ff00"/></radialGradient></defs><path d="M4 9 L52 10 L63 12 L52 14 L4 15 L8 12 Z" fill="url(#wgH)"/><path d="M6 9 L14 3 L22 9 Z M6 15 L14 21 L22 15 Z" fill="#c9a24e"/><path d="M10 12 H50" stroke="#a8741c" stroke-width=".8"/><circle cx="60" cy="12" r="6" fill="url(#wgH2)"/></svg>`,
   // صاروخ طويق: a slim missile, pointed nose, four fins
   missile: `<svg viewBox="0 0 64 24" aria-hidden="true"><path d="M6 12 L16 7 H50 L60 12 L50 17 H16 Z" fill="#e9e4d6"/><path d="M50 7 L60 12 L50 17 Z" fill="#c8463a"/><rect x="22" y="7" width="3" height="10" fill="#8a7a55"/><path d="M8 12 L2 3 L12 7 Z M8 12 L2 21 L12 17 Z" fill="#8a8f8c"/><path d="M6 10 H0 V14 H6 Z" fill="#ffb347"/></svg>`,
   // صاروخ النفود: heavy, thick body, red band, big fins
@@ -350,7 +359,7 @@ function strikeView() {
 /** Counts said the Arabic way: one, two, then the number. */
 const spotsText = (n) => (n === 1 ? "مكان واحد" : n === 2 ? "مكانين" : `${ar(n)} ${n <= 10 ? "أماكن" : "مكان"}`);
 const hitsText = (n) => (n === 1 ? "ضربة وحدة" : n === 2 ? "ضربتين" : `${ar(n)} ${n <= 10 ? "ضربات" : "ضربة"}`);
-const W_POWER = { drone: "ضرر خفيف", drone2: "ضرر متوسط", missile: "ضرر قوي", missile2: "ضرر كبير", quake: "يخليها ركام", storm: "يمسح حارة ركام" };
+const W_POWER = { drone: "ضرر خفيف", drone2: "ضرر متوسط", missile: "ضرر قوي", missile2: "ضرر كبير", quake: "يخليها ركام", storm: "يمسح حارة ركام", cruise: "دقيق وواطي", thunder: "انفجار ضخم", ghost: "بدون إنذار", hyper: "فرط صوتي" };
 /**
  * The attack panel, in two plain steps: pick the weapon (big cards with what is left), then tap the town where
  * it falls. Every spot is a row (what is there, how many buildings it reaches, how many weapons) with − + and a
@@ -482,7 +491,7 @@ export function banner(text, cls = "") {
   b.textContent = text; b.className = `war-banner ${cls}`; b.hidden = false;
   clearTimeout(banner.t); banner.t = setTimeout(() => { b.hidden = true; }, 2600);
 }
-export const fxSfx = () => ({ prep: () => warSfx.prep(), launch: () => warSfx.launch(), drone: () => warSfx.drone(), whoosh: () => warSfx.whoosh(), intercept: () => warSfx.intercept(), airBurst: () => warSfx.airBurst(), boom: () => warSfx.boom(), alarm: () => warSfx.alarm() });
+export const fxSfx = () => ({ prep: () => warSfx.prep(), launch: (w) => warSfx.launch(w), drone: () => warSfx.drone(), whoosh: (w) => warSfx.whoosh(w), intercept: () => warSfx.intercept(), airBurst: () => warSfx.airBurst(), boom: (w) => warSfx.boom(w), alarm: () => warSfx.alarm() });
 /** Where the attack comes from, as a direction on the ground of the target town. */
 export function dirFrom(from, to) { const [ax, ay] = worldXY(from), [bx, by] = worldXY(to); const d = Math.hypot(ax - bx, ay - by) || 1; return { x: (ax - bx) / d, z: (ay - by) / d }; }
 /** The al-Jouf map with the operation's path and a moving marker, until it arrives (or is skipped). */

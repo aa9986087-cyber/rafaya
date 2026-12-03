@@ -257,6 +257,45 @@ const PV_SCENARIOS = [
     setTimeout(() => worldSync(true), 50);
     return { msg: "👑 جاهز تعلن دولتك: صمم العلم تحت", room: "none", jouf: "state" };
   }],
+  ["jfactory", "🏭 مصنع الصواريخ وسوق الدول", "تصير دولة ويتبنى لك «مجمّع الصناعات الصاروخية» ومخزنه فيه صواريخ، و«النبك» دولة تبيع من مصنعها. حدد أسعارك واعرضها، واشترِ من السوق، وبترسانتك واحد من كل نوع تجرب تطلقه.", () => {
+    const me = pvMe(), now = Date.now(), bot = pvBot("calm");
+    const mine = pvWar.acct(me.plot);
+    mine.state ||= { flag: { c1: "#0f5e3c", c2: "#d4a017", pat: "frame", em: "palm" }, title: "ملك", motto: "الجوف أولًا", at: now };
+    mine.fac = { at: now, prog: 0, make: "hyper", store: { cruise: 3, thunder: 2, ghost: 2, hyper: 1 }, price: {}, sell: { cruise: true } };
+    Object.assign(mine.arsenal, { cruise: 1, thunder: 1, ghost: 1, hyper: 1 }); mine.reload = {};
+    pvWar.saveAcct(me.plot, mine);
+    S.era = Math.max(S.era, 5); S.money = Math.max(S.money, 3000000);
+    // the works stand in a free 2×2 spot near the middle; the launchers grow to the complex (the hypersonic one needs it)
+    S.tiles.forEach((t) => { if (t.b?.id === "missilepad") t.b.lvl = 2; });
+    if (!S.tiles.some((t) => t.b?.id === "missilefac")) {
+      const free = (x, y) => [0, 1].every((dx) => [0, 1].every((dy) => { const t = S.tiles[idx(x + dx, y + dy)]; return t && !t.b && t.t !== "water"; }));
+      const c = Math.floor(MAP_SIZE / 2); let at = null;
+      for (let r = 2; r < c && !at; r++) for (let y = c - r; y <= c + r && !at; y++) for (let x = c - r; x <= c + r && !at; x++) if (x > 0 && y > 0 && x < MAP_SIZE - 2 && y < MAP_SIZE - 2 && free(x, y)) at = [x, y];
+      if (at) globalThis.__PUT("missilefac", at[0], at[1], 2);
+    }
+    refresh(); save(); setTimeout(() => worldSync(true), 50);
+    // «النبك»: a state whose factory sells now
+    const a = pvWar.acct(bot.plot); a.state ||= { flag: { c1: "#1c3f94", c2: "#d4a017", pat: "frame", em: "falcon" }, title: "أمير", motto: "بالعز نبني", at: now };
+    a.fac = { at: now, prog: 0, make: "ghost", store: { cruise: 6, thunder: 4, ghost: 3 }, price: { cruise: 26000, thunder: 41000, ghost: 52000 }, sell: { cruise: true, thunder: true, ghost: true } };
+    pvWar.saveAcct(bot.plot, a);
+    const t = pvState.plots[bot.plot];
+    try { const o = JSON.parse(t.snapshot); if (!o.tiles.some((x) => String(x).split(":")[1] === "missilefac")) { const i = o.tiles.findIndex((x) => !String(x).split(":")[1]); if (i >= 0) o.tiles[i] = `sand:missilefac:1:0:0`; } t.snapshot = JSON.stringify(o); } catch { /* as it is */ }
+    setTimeout(() => factorySheet(), 1800);
+    return { msg: "🏭 مصنعك جاهز، و«النبك» تبيع بالسوق", room: "none" };
+  }],
+  ["j4missiles", "🚀 الصواريخ الأربعة الجديدة عليك", "«هجرة الشعيب» تطلق عليك دفعة: ⚡ البرق، 👻 الشبح، 💥 الرعد، 🎯 الحرّة. كل واحد بشكله وصوته وطيرانه.", () => {
+    pvLandAll();
+    const me = pvMe(), bot = pvBot("enemy"); pvSetEra(bot, 4); pvSetRel(bot, me, "war");
+    const spots = snapBuildings(pvState.plots[me.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id)).sort(() => Math.random() - .5).slice(0, 4);
+    pvArm(bot.plot, { hyper: 1, ghost: 1, thunder: 1, cruise: 1 });
+    const t = pvState.plots[bot.plot];
+    try { const o = JSON.parse(t.snapshot); o.tiles = o.tiles.map((str) => { const q = String(str).split(":"); if (q[1] === "missilepad") q[2] = "2"; return q.join(":"); }); t.snapshot = JSON.stringify(o); } catch { /* as it is */ }
+    // a salvo of three (the most a salvo takes), and the cruise on its own path a moment later
+    const r = pvWar.handle("salvo", { op: `s4${Date.now()}`, to: me.plot, targets: spots.slice(0, 3).map((b, i) => ({ x: b.x, y: b.y, load: { [["hyper", "ghost", "thunder"][i]]: 1 } })) }, bot);
+    if (spots[3]) pvWar.handle("launch", { op: `s4c${Date.now()}`, to: me.plot, x: spots[3].x, y: spots[3].y, load: { cruise: 1 } }, bot);
+    pvFill(me);
+    return { plot: null, room: "none", msg: r.error ? `ما زبط: ${r.error}` : "🚀 أربعة صواريخ دول جاية عليك: البرق يوصل أول" };
+  }],
   ["jcouncil", "🏛️ مجلس دول الجوف", "«هجرة الشعيب» و«النبك» يصيرون دول، وفيه قرار مطروح للتصويت، والترشح للرئاسة مفتوح، وكلام بقاعة النقاش.", () => {
     const me = pvMe(), now = Date.now();
     const flags = [{ c1: "#b3132b", c2: "#ffffff", pat: "stripes", em: "swords" }, { c1: "#1c3f94", c2: "#d4a017", pat: "frame", em: "falcon" }];

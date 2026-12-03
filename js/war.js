@@ -84,6 +84,13 @@ export const WEAPONS = {
   drone2: { name: "مسيّرة صقر", kind: "drone", price: 2400, fee: 300, power: 26, evade: 0.8, blast: 0.95, needs: ["dronebase", 1], icon: "🦅", text: "أغلى وأذكى: تتهرب من الدفاع أكثر وضررها أكبر." },
   missile: { name: "صاروخ طويق", kind: "missile", price: 4500, fee: 500, power: 38, evade: 0.75, blast: 1.5, needs: ["missilepad", 0], icon: "🚀", text: "سريع وضرره متوسط. الدفاع المتوسط والمتقدم يقدرون عليه." },
   missile2: { name: "صاروخ النفود", kind: "missile", price: 11000, fee: 900, power: 56, evade: 0.55, blast: 2.1, needs: ["missilepad", 2], icon: "☄️", text: "الأقوى: ضرر كبير ويصعب اعتراضه. يحتاج مجمع صواريخ." },
+  // the state missiles (the owner, 3 Dec 2026): made only in a state's «مصنع صواريخ الدولة» (js/jouf.js FACTORY) and bought
+  // from a state, never from the shop. speed × the flight time; stealth: no radar sees it coming and the defence
+  // fights it without the radar's help; low: it flies under the radar (the radar helps less).
+  cruise: { name: "كروز «الحرّة»", kind: "missile", state: true, price: 22000, fee: 1500, power: 64, evade: 0.6, blast: 1.1, speed: 1.6, low: true, needs: ["missilepad", 1], icon: "🎯", text: "صاروخ كروز يطير واطي بين الكثبان: الرادار يشوفه متأخر، ودقيق يركّز ضرره على هدفه. أبطأ من غيره." },
+  thunder: { name: "صاروخ «الرعد»", kind: "missile", state: true, price: 30000, fee: 2200, power: 74, evade: 0.8, blast: 3.2, speed: 1, needs: ["missilepad", 1], icon: "💥", text: "انفجاره ضخم: يغطي مساحة واسعة ويصيب مباني كثيرة مرة وحدة (بدون ركام)." },
+  ghost: { name: "صاروخ «الشبح»", kind: "missile", state: true, price: 36000, fee: 2500, power: 52, evade: 0.6, blast: 1.4, speed: 1, stealth: true, needs: ["missilepad", 1], icon: "👻", text: "خفي: الرادار ما يكشفه، فما يجي إنذار ولا صفارات، والدفاع يتصدى له بدون عون الرادار." },
+  hyper: { name: "صاروخ «البرق» الفرط صوتي", kind: "missile", state: true, price: 48000, fee: 3000, power: 58, evade: 0.3, blast: 1.3, speed: 0.25, needs: ["missilepad", 2], icon: "⚡", text: "أسرع شي بالجوف: يوصل بربع الوقت، والدفاع الجوي بالكاد يلحق عليه. يحتاج مجمع صواريخ." },
   // the destructive weapons (the owner, 28 Nov 2026): every building they reach (never a mosque) falls to rubble,
   // to be cleared before anything is built there again. Only «منظومة الحصن» can stop them. Off until HEAVY_ON.
   ...(HEAVY_ON ? HEAVY_WEAPONS() : {})
@@ -242,8 +249,8 @@ export function interceptChance(p, wid) {
   const best = ads[0], st = milStat(w.heavy ? "fortdef" : "airdef", best.lvl);
   let c = (w.heavy ? st.vsHeavy : w.kind === "drone" ? st.vsDrone : st.vsMissile) * (1 - best.wd * 0.008);
   c += Math.min(0.12, (ads.length - 1) * 0.06);
-  const radar = p.radars.filter(milWorks).sort((a, b) => b.lvl - a.lvl)[0];
-  c *= radar ? milStat("radar", radar.lvl).detect * (1 - radar.wd * 0.006) : 0.55;
+  const radar = w.stealth ? null : p.radars.filter(milWorks).sort((a, b) => b.lvl - a.lvl)[0]; // «الشبح»: no radar sees it
+  c *= radar ? milStat("radar", radar.lvl).detect * (1 - radar.wd * 0.006) * (w.low ? 0.8 : 1) : 0.55; // a cruise flies under it
   if (milWorks(p.hq)) c += milStat("milhq", p.hq.lvl).guard;
   return warClamp(c * w.evade, 0, 0.85);
 }
@@ -254,7 +261,7 @@ export const detects = (p) => p.radars.some(milWorks);
 export function flightMs(fromPlot, toPlot, wid, cfg = WAR) {
   const [ax, ay] = worldXY(fromPlot), [bx, by] = worldXY(toPlot);
   const f = cfg.flight[WEAPONS[wid].kind], d = Math.hypot(ax - bx, ay - by);
-  return Math.round(f.base + d * f.perCell);
+  return Math.round((f.base + d * f.perCell) * (WEAPONS[wid].speed || 1)); // a state missile: its own speed
 }
 
 /** The damage one weapon does when it lands (before the caps), from a roll in 0 … 1. */

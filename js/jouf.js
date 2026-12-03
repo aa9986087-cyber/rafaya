@@ -91,9 +91,26 @@ export const SOV = {
   intel: { tier: 2, icon: "📡", span: 2, name: "مركز الاستخبارات والاتصالات", levels: ["مركز الاستخبارات", "مركز الاستخبارات المتقدم", "قيادة الاستخبارات والاتصالات"], text: "يوسّع كشف تحركات الجوف ويعطي إنذارًا أبكر وأوضح وقت الهجوم.", detect: [0.04, 0.06, 0.08], warn: [0.15, 0.25, 0.35] },
   grandmosque: { tier: 3, icon: "🕌", span: 3, name: "الجامع الكبير للدولة", levels: ["الجامع الكبير", "الجامع الكبير بساحاته", "جامع الدولة الكبير"], text: "مدى ديني ضخم يغطي أحياء واسعة ويرفع الرضا بقوة. محمي تمامًا من الضربات مثل باقي المساجد.", happy: [18, 22, 26], radius: 16 },
   research: { tier: 2, icon: "🔬", span: 2, name: "مركز أبحاث الدولة", levels: ["مركز أبحاث الدولة", "مركز الأبحاث المتقدم", "مدينة الأبحاث"], text: "يفتح ٥ أبحاث شاملة ترفع كفاءة المباني العادية دفعة وحدة." },
+  missilefac: { tier: 2, icon: "🏭", span: 2, name: "مصنع صواريخ الدولة", levels: ["مصنع الصواريخ", "مصنع الصواريخ المتقدم", "مجمّع الصناعات الصاروخية"], text: "يصنع صواريخ ما تنباع إلا عند الدول: كروز «الحرّة» و«الرعد»، ومع التطوير «الشبح» و«البرق» الفرط صوتي. تستخدمها أو تبيعها لكل الجوف بالسعر اللي تحدده." },
   dinarmine: { tier: 0, icon: "⛏️", span: 2, name: "منجم دينار الجوف", levels: MINE.map((m) => m.name), text: "ينتج دينار الجوف على وقت السيرفر. يوقف لما يمتلي مخزنه لين تجمعه، ويوقف إذا تضرر بالحرب." }
 };
 export const SOV_IDS = Object.keys(SOV);
+/**
+ * «مصنع صواريخ الدولة» (the owner, 3 Dec 2026): the four state missiles are made only here. The factory makes one
+ * missile at a time of the kind the ruler picks, every so many hours (server time), paying its making cost when it is
+ * done; its store holds so many. The state fires them itself or sells them to anyone in al-Jouf (other states too)
+ * at a price it sets between a floor and a ceiling (× the base price).
+ */
+export const FACTORY = {
+  makes: [["cruise", "thunder"], ["cruise", "thunder", "ghost"], ["cruise", "thunder", "ghost", "hyper"]], // by level
+  hours: [4, 3, 2], // one missile every … hours
+  store: [8, 14, 22], // the factory's store holds …
+  make: 0.35, // the making cost: × the base price, paid by the state when a missile is done
+  price: { min: 0.7, max: 2.5 }, // the selling price a ruler may set: × the base price
+  base: { cruise: 22000, thunder: 30000, ghost: 36000, hyper: 48000 } // the base price of each (its weapon's own price)
+};
+export const factoryMakes = (lvl) => FACTORY.makes[Math.max(0, Math.min(FACTORY.makes.length - 1, lvl))];
+export const priceRange = (w) => ({ min: Math.round(FACTORY.base[w] * FACTORY.price.min), max: Math.round(FACTORY.base[w] * FACTORY.price.max) });
 export const sovMax = (id) => (id === "dinarmine" ? MINE.length : 3);
 /** What building (lvl 0) or reaching level lvl of a sovereign building costs: { money, dinar }. */
 export function sovCost(id, lvl) {

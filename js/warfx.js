@@ -70,7 +70,14 @@ function fxTexture(kind) {
   return (FX_TEX[kind] = t);
 }
 
-const HEAVY_FX = new Set(["quake", "storm"]); // the destructive weapons (js/war.js): bigger missile, bigger blast
+/** The state missiles (js/jouf.js FACTORY): each its own model, flame, flight and blast. */
+const STATE_FX = {
+  hyper: { mesh: "wHyper", flame: "#8fd8ff", core: "#e8f7ff", trail: "#bfe6ff", nose: null, dur: 0.45 },  // a blue plasma streak, there before you see it
+  thunder: { mesh: "wThunder", flame: "#ffb347", core: "#ffe2a8", trail: "#d6cfc2", nose: "#ff2a1a", dur: 1.15 }, // heavy and slow, the ground shakes
+  ghost: { mesh: "wGhost", flame: "#6f7a86", core: "#a9b4bf", trail: "#8a9098", nose: null, dur: 1, faint: true }, // no light, a faint shimmer
+  cruise: { mesh: "wCruise", flame: "#ffcf7a", core: "#fff0c8", trail: "#e6e1d6", nose: "#38d26b", dur: 1.35, low: true } // low over the ground, pops up at the end
+};
+const HEAVY_FX = new Set(["quake", "storm", "thunder"]); // the destructive weapons (js/war.js): bigger missile, bigger blast
 export class WarFX {
   constructor(world) {
     this.w = world;
@@ -457,8 +464,8 @@ export class WarFX {
       const live = missiles.filter(Boolean);
       const at = (m, z) => m.localToWorld(new THREE.Vector3(0, 0, z));
       if (live.length) {
-        if (o.wid === "missile2" || HEAVY_FX.has(o.wid)) live.forEach((m, i) => { // the tube holds a heavy missile: the one that slides out is that missile
-          const heavy = this.mesh("wMissile2"); heavy.position.copy(m.position); heavy.quaternion.copy(m.quaternion); m.parent.add(heavy);
+        if (o.wid === "missile2" || HEAVY_FX.has(o.wid) || STATE_FX[o.wid]) live.forEach((m, i) => { // the tube holds a heavy (or a state) missile: the one that slides out is that missile
+          const heavy = this.mesh(STATE_FX[o.wid]?.mesh || "wMissile2"); heavy.position.copy(m.position); heavy.quaternion.copy(m.quaternion); m.parent.add(heavy);
           m.visible = false; heavy.userData = { ...m.userData, swap: m }; live[i] = heavy;
         });
         for (const m of live) { m.visible = true; m.userData.z0 = m.position.z; }
@@ -474,7 +481,7 @@ export class WarFX {
       }
       for (const [i, m] of missiles.entries()) {
         // the missile leaves its rail: from the arm to the world
-        const fly = this.mesh(o.wid === "missile2" || HEAVY_FX.has(o.wid) ? "wMissile2" : "wMissile");
+        const fly = this.mesh(STATE_FX[o.wid]?.mesh || (o.wid === "missile2" || HEAVY_FX.has(o.wid) ? "wMissile2" : "wMissile"));
         const start = new THREE.Vector3(), q = new THREE.Quaternion();
         const mm = m?.userData.swap ? live.find((x) => x.userData.swap === m) || m : live.find((x) => x.userData.swap === m) || m;
         if (mm) { mm.getWorldPosition(start); mm.getWorldQuaternion(q); mm.visible = false; if (mm.userData.swap) { mm.parent?.remove(mm); } else { mm.position.z = mm.userData.z0 ?? mm.position.z; } (mm.userData.swap || mm).userData.loaded = false; } else { start.set(c.x, 0.4, c.z); q.setFromEuler(new THREE.Euler(-1.2, 0, 0)); }
@@ -482,24 +489,26 @@ export class WarFX {
         this.flyers.add(fly);
         flying.push({ fly, start, delay: i * 0.45, dirUp: new THREE.Vector3(0, 0, 1).applyQuaternion(q) });
       }
-      o.sfx?.launch();
-      this.shake(0.05, 0.6);
+      const SX = STATE_FX[o.wid];
+      o.sfx?.launch(o.wid);
+      this.shake(o.wid === "thunder" ? 0.1 : 0.05, 0.6);
       this.camTo({ x: c.x, z: c.z, zoom: Math.min(this.w.view.zoom, 1.1), y: 1.2 }, 2.6); // the pad stays in the shot while the missile climbs away
       await this.tween(2.6, (k) => {
         const t = k * 2.6;
         for (const f of flying) {
           const tt = Math.max(0, t - f.delay);
           if (tt <= 0) continue;
-          const d = 0.6 * tt * tt * 2.2 + tt * 0.3;               // accelerating
+          const d = (0.6 * tt * tt * 2.2 + tt * 0.3) * (o.wid === "hyper" ? 1.8 : o.wid === "cruise" ? 0.7 : 1); // accelerating (the hypersonic one far faster)
           const bend = Math.min(1, tt / 1.2);                          // turns toward straight up
           const dir = f.dirUp.clone().lerp(new THREE.Vector3(o.dir?.x * 0.25 || 0, 1, o.dir?.z * 0.25 || 0), bend).normalize();
           f.fly.position.copy(f.start).addScaledVector(dir, d);
           f.fly.lookAt(f.fly.position.clone().add(dir));
           const back = f.fly.position.clone().addScaledVector(dir, -0.32);
-          this.emit("flame", back, { v: dir.clone().multiplyScalar(-1.5), size: 0.34 });
-          this.emit("flame", back.clone().addScaledVector(dir, -0.08), { v: dir.clone().multiplyScalar(-2.5), size: 0.22, life: 0.1 });
-          if (f === flying[0]) { this.light.position.copy(back); this.light.intensity = 4; this.lightT = 0.15; }
-          if (Math.random() < 0.8) this.emit("trail", back, { v: new THREE.Vector3((Math.random() - 0.5) * 0.15, 0.05, (Math.random() - 0.5) * 0.15) });
+          this.emit("flame", back, { v: dir.clone().multiplyScalar(-1.5), size: 0.34 * (SX?.faint ? 0.5 : 1), color: SX?.flame });
+          this.emit("flame", back.clone().addScaledVector(dir, -0.08), { v: dir.clone().multiplyScalar(-2.5), size: 0.22, life: 0.1, color: SX?.core });
+          if (o.wid === "hyper" && tt > 0.4 && Math.random() < 0.25) this.emit("flash", back, { size: 0.9, life: 0.1, color: "#9fe0ff", alpha: 0.8 }); // the plasma bursts
+          if (f === flying[0] && !SX?.faint) { this.light.position.copy(back); this.light.intensity = 4; this.lightT = 0.15; }
+          if (Math.random() < (SX?.faint ? 0.3 : 0.8)) this.emit("trail", back, { v: new THREE.Vector3((Math.random() - 0.5) * 0.15, 0.05, (Math.random() - 0.5) * 0.15), color: SX?.trail, alpha: SX?.faint ? 0.25 : undefined });
           if (tt < 0.25) for (let j = 0; j < 2; j++) this.emit("smoke", new THREE.Vector3(c.x + (Math.random() - 0.5) * 0.6, 0.1, c.z + (Math.random() - 0.5) * 0.6), { color: "#d8d2c6", v: new THREE.Vector3((Math.random() - 0.5) * 1.6, 0.3, (Math.random() - 0.5) * 1.6), size: 0.6 });
         }
       });
@@ -577,11 +586,11 @@ export class WarFX {
     const total = strikes.reduce((n, st) => n + st.weapons.length, 0);
     let hits = 0, n = 0;
     const one = async (h, k, st) => {
-      const missile = h.kind === "missile", dur = (missile ? 1.5 : 2.5) * (h.tried ? 1.25 : 1);
+      const SX = STATE_FX[h.w], missile = h.kind === "missile" || !!SX, dur = (missile ? 1.5 : 2.5) * (h.tried ? 1.25 : 1) * (SX?.dur || 1);
       const sdir = st.dir ? new THREE.Vector3(st.dir.x, 0, st.dir.z).normalize() : dir, sside = new THREE.Vector3(-sdir.z, 0, sdir.x);
       const lateral = ((k % 5) - 2) * 0.9;
-      const from = st.c.clone().addScaledVector(sdir, missile ? 11 : 8).addScaledVector(sside, lateral).setY(missile ? 7 : 3);
-      const fly = this.mesh({ missile: "wMissile", missile2: "wMissile2", quake: "wMissile2", storm: "wMissile2", drone: "wDrone", drone2: "wDrone2" }[h.w] || "wMissile");
+      const from = st.c.clone().addScaledVector(sdir, missile ? 11 : 8).addScaledVector(sside, lateral).setY(SX?.low ? 1.1 : missile ? 7 : 3);
+      const fly = SX ? this.mesh(SX.mesh) : this.mesh({ missile: "wMissile", missile2: "wMissile2", quake: "wMissile2", storm: "wMissile2", drone: "wDrone", drone2: "wDrone2" }[h.w] || "wMissile");
       const rotor = !missile ? this.mesh(h.w === "drone2" ? "wRotor2" : "wRotor") : null;
       if (rotor) fly.add(rotor);
       fly.position.copy(from); fly.scale.setScalar(1); this.flyers.add(fly);
@@ -589,6 +598,11 @@ export class WarFX {
       const top = st.top;
       // a missile comes in high and dives at the end; a drone flies low and steady, then drops on it
       const at = (kk) => {
+        if (SX?.low) { // hugs the ground, pops up over the town, then dives on it
+          const p = from.clone().lerp(top, kk);
+          p.y = kk < 0.75 ? 1.1 + Math.sin(kk * 26) * 0.04 : kk < 0.88 ? fxLerp(1.1, top.y + 1.8, fxEase((kk - 0.75) / 0.13)) : fxLerp(top.y + 1.8, top.y, (kk - 0.88) / 0.12);
+          return p;
+        }
         if (missile) { const p = from.clone().lerp(top, kk); p.y = fxLerp(from.y, top.y, Math.pow(kk, 2.2)) + Math.sin(kk * Math.PI) * 1.2 * (1 - kk); return p; }
         const p = from.clone().lerp(top, kk); p.y = fxLerp(from.y, top.y + 0.6, kk) - (kk > 0.85 ? (kk - 0.85) / 0.15 * 0.6 : 0) + Math.sin(kk * 20) * 0.025; return p;
       };
@@ -597,7 +611,7 @@ export class WarFX {
       if (ad) ad.used++;
       const meet = 0.78, fireAt = 0.28 + (ad ? (ad.used - 1) * 0.05 : 0);
       let inter = null, gone = false;
-      o.sfx?.whoosh();
+      o.sfx?.whoosh(h.w);
       await this.tween(dur, (kk) => {
         if (gone) return;
         const p = at(kk), next = at(Math.min(1, kk + 0.01));
@@ -606,11 +620,16 @@ export class WarFX {
         if (missile) fly.lookAt(next); else { fly.lookAt(new THREE.Vector3(next.x, p.y, next.z)); rotor.rotation.y += 0.9; }
         if (missile) {
           const aft = p.clone().sub(next).normalize(), sc = fly.scale.x, back = p.clone().addScaledVector(aft, 0.3 * sc);
-          this.emit("flame", back, { size: 0.42 * sc }); this.emit("flame", back.clone().addScaledVector(aft, 0.12 * sc), { size: 0.26 * sc, life: 0.08 });
-          this.emit("flash", back, { size: 0.5 * sc, life: 0.05, color: "#ffd9a0", alpha: 0.9 }); // the motor's glare
-          if ((kk * dur * 3) % 1 < 0.15) this.emit("flash", p.clone().addScaledVector(aft, -0.25 * sc), { size: 0.22 * sc, life: 0.07, color: "#ff2a1a" }); // the red light at its nose
-          if (Math.random() < 0.9) this.emit("trail", back, { size: 0.3 * sc, life: 2.6, color: "#e9e5dd", alpha: 0.8 });
-          if (k === 0) { this.light.position.copy(back); this.light.intensity = 3; this.lightT = 0.12; }
+          const fa = SX?.faint ? 0.45 : 1;
+          this.emit("flame", back, { size: 0.42 * sc * fa, color: SX?.flame }); this.emit("flame", back.clone().addScaledVector(aft, 0.12 * sc), { size: 0.26 * sc * fa, life: 0.08, color: SX?.core });
+          if (!SX?.faint) this.emit("flash", back, { size: 0.5 * sc * (h.w === "hyper" ? 1.6 : 1), life: 0.05, color: h.w === "hyper" ? "#bfeaff" : "#ffd9a0", alpha: 0.9 }); // the motor's glare
+          const nose = SX ? SX.nose : "#ff2a1a";
+          if (nose && (kk * dur * 3) % 1 < 0.15) this.emit("flash", p.clone().addScaledVector(aft, -0.25 * sc), { size: 0.22 * sc, life: 0.07, color: nose }); // the light at its nose (the ghost has none)
+          if (h.w === "hyper") for (let j = 0; j < 3; j++) this.emit("trail", back.clone().addScaledVector(aft, j * 0.15), { size: 0.16 * sc, life: 0.9, color: "#cfefff", alpha: 0.9, v: new THREE.Vector3() }); // a straight white-blue streak
+          else if (SX?.faint) { if (Math.random() < 0.5) this.emit("trail", back, { size: 0.22 * sc, life: 0.8, color: SX.trail, alpha: 0.2 }); if (Math.random() < 0.15) this.emit("flash", p, { size: 0.35 * sc, life: 0.12, color: "#7d8fa3", alpha: 0.35 }); } // a shimmer
+          else if (Math.random() < 0.9) this.emit("trail", back, { size: 0.3 * sc, life: SX?.low ? 1.4 : 2.6, color: SX?.trail || "#e9e5dd", alpha: 0.8 });
+          if (SX?.low && Math.random() < 0.35) this.emit("dust", p.clone().setY(0.15), { size: 0.35, life: 0.9, color: "#cdb68c" }); // it kicks up the sand under it
+          if (k === 0 && !SX?.faint) { this.light.position.copy(back); this.light.intensity = 3; this.lightT = 0.12; }
         } else {
           if (Math.random() < 0.3) this.emit("trail", p, { size: 0.12, alpha: 0.3 });
           if (Math.random() < 0.2) this.emit("flash", p.clone().add(new THREE.Vector3(0, 0.05, 0)), { size: 0.12, life: 0.08, color: kk * 10 % 2 < 1 ? "#ff4d3a" : "#5ad1ff" }); // its navigation lights
@@ -656,7 +675,7 @@ export class WarFX {
       if (gone) return;
       this.flyers.remove(fly); live.delete(fly); st.left--; if (!st.left) rings();
       this.blast(st, missile, h);
-      o.sfx?.boom();
+      o.sfx?.boom(h.w);
       hits++;
       st.onHit?.(h.dmg, k);
     };
@@ -691,6 +710,8 @@ export class WarFX {
       for (let i = 0; i < 16; i++) this.wait(0.3 + i * 0.05).then(() => this.emit("smoke", st.c.clone().setY(1.2 + i * 0.12), { keep: true, size: 1.4 + i * 0.12, life: 7, color: i % 2 ? "#2a241f" : "#4a4038", alpha: 0.9, grow: 2.4, v: new THREE.Vector3((Math.random() - 0.5) * 0.5, 1.2, (Math.random() - 0.5) * 0.5) }));
     }
     this.onFlash?.(missile ? Math.min(1, 0.45 + r * 0.25) : 0.35);
+    if (h?.w === "thunder") for (let i = 0; i < 36; i++) { const an = (i / 36) * Math.PI * 2; this.emit("fire", st.c.clone().setY(0.2), { size: 0.7, life: 1.2, grow: 1.4, v: new THREE.Vector3(Math.cos(an) * (2.6 + r), 0.25, Math.sin(an) * (2.6 + r)) }); } // «الرعد»: a ring of fire rolling out
+    if (h?.w === "hyper") { this.emit("flash", st.c.clone().setY(0.6), { size: 4, life: 0.25, color: "#cfefff" }); for (let i = 0; i < 20; i++) this.emit("spark", st.c.clone().setY(0.4), { color: "#9fe0ff", v: new THREE.Vector3((Math.random() - 0.5) * 6, 2 + Math.random() * 3, (Math.random() - 0.5) * 6) }); } // «البرق»: a blue-white flash and sparks
     this.explode(st.top.clone().setY(0.35), big, false);
     const c = st.c, q = this.w.quality === "low" ? 0.5 : 1;
     // the fireball, rolling up

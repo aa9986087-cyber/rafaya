@@ -8,7 +8,7 @@ import { me, api } from "./ui-online.js";
 import { row, toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
 import { B, ERAS, GREATER_CITY_STAGE, PLOTS } from "./data.js";
-import { MEDALS } from "./war.js";
+import { MEDALS, WEAPONS } from "./war.js";
 import { medalSvg } from "./icons.js";
 import { emblemSvg } from "./jouf.js";
 import {
@@ -42,7 +42,7 @@ export async function sovHub() {
   if (!j) { sheet(`<h2>👑 السيادة</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "jouf-hub"); return; }
   const h = jHome(), a = j.ally, c = j.council || {};
   const card = (tab, icon, title, line, dot, accent = "") => `<button type="button" class="sov-card ${accent}" data-sov="${tab}"><span class="sov-ic">${icon}</span><span class="sov-txt"><b>${title}</b><small>${line}</small></span>${dot ? '<i class="sov-dot"></i>' : ""}<span class="sov-go">‹</span></button>`;
-  const stateLine = j.state ? `${jEsc(j.state.title)} · ${Object.values(SOV).filter((d, i) => h.tiles.some((t) => t.b?.id === SOV_IDS[i])).length} من ١٢ مبنى سيادي` : (h.era || 0) >= GREATER_CITY_STAGE ? "جاهز: أعلن مدينتك دولة" : `تفتح من «${ERAS[GREATER_CITY_STAGE].name}»`;
+  const stateLine = j.state ? `${jEsc(j.state.title)} · ${ar(Object.values(SOV).filter((d, i) => h.tiles.some((t) => t.b?.id === SOV_IDS[i])).length)} من ${ar(SOV_IDS.length)} مبنى سيادي` : (h.era || 0) >= GREATER_CITY_STAGE ? "جاهز: أعلن مدينتك دولة" : `تفتح من «${ERAS[GREATER_CITY_STAGE].name}»`;
   const allyLine = a ? `${a.badge} «${jEsc(a.name)}» مع ${a.members.filter((m) => !m.me).map((m) => `«${jEsc(m.town)}»`).join(" و")}${a.wars.length ? ` · ⚔️ حليفك بحرب` : ""}` : (j.offers.in || []).length ? `🔔 ${ar(j.offers.in.length)} عرض تحالف ينتظرك` : "ما عندك تحالف: اعرضه من خريطة الجوف";
   const councilLine = `${c.open ? `🗳️ ${ar(c.open)} تصويت ينتظر صوتك` : "ما فيه تصويت ينتظرك"}${(c.effects || []).length ? ` · ${ar(c.effects.length)} قرار شغّال` : ""}`;
   sheet(`<h2>👑 السيادة</h2><p class="hint">دولتك، حلفك، وصوتك بالجوف.</p>
@@ -212,7 +212,7 @@ function j_stateTab(j) {
   const h = jHome(), P = JOUF.statePrice;
   if (!j.state) {
     const can = (h.era || 0) >= GREATER_CITY_STAGE;
-    return `<p>«الدولة» أعلى مرحلة بالجوف: علم وهوية، ١٢ مبنى سيادي، منجم دينار، وأراضي الدولة (حلقتين حول المدينة).</p>
+    return `<p>«الدولة» أعلى مرحلة بالجوف: علم وهوية، ${ar(SOV_IDS.length)} مبنى سيادي (منها مصنع صواريخ)، منجم دينار، وأراضي الدولة (حلقتين حول المدينة).</p>
       <div class="rows">${row("الشرط", `مدينتك «${ERAS[GREATER_CITY_STAGE].name}»`, can ? "plus" : "minus")}${row("السعر", jCost(P))}${row("عندك", `${money(h.money)} ريال · ${jDn(j.dinar)}`)}</div>
       <h3>قواعد الحرب للدولة</h3>
       <div class="rows">${row("📉 النزول", "الدولة ما تنزل درجة أبدًا")}${row("⚔️ من تحارب", "الدول والحاضرة الكبرى بس")}${row("🛡️ حق الفزعة", "لو أصغر منك هجم على حليفك: تضربه بنص الضرر (لأي حليف أكبر)")}</div>
@@ -227,6 +227,7 @@ function j_stateTab(j) {
     <h3>🏛️ المباني السيادية</h3>
     <p class="hint">من «البناء ← الدولة». كل مبنى واحد بس، وكل بناء وتطوير بريال + دينار (ينخصم الدينار وقت ما تبني أو تطوّر).</p>
     <div class="rows">${sov}</div>
+    ${j.fac ? `<button type="button" class="sov-card gold arms-fac-card" data-armsfactory><span class="sov-ic">🏭</span><span class="sov-txt"><b>مصنع صواريخ الدولة</b><small>بالمخزن ${ar(j.fac.held)} من ${ar(j.fac.cap)} · ${j.fac.make ? `يصنع ${jEsc(WEAPONS[j.fac.make]?.name || "")}` : ""}${Object.values(j.fac.sell || {}).some(Boolean) ? " · معروض بالسوق" : ""}</small></span></button>` : `<p class="hint">🏭 «مصنع صواريخ الدولة» يصنع صواريخ البرق والشبح والرعد والحرّة، تستخدمها أو تبيعها بالسعر اللي تحدده.</p>`}
     ${built.get("research") ? j_researchHtml(j) : `<p class="hint">🔬 الأبحاث الشاملة تفتح مع «مركز أبحاث الدولة».</p>`}
     <h3>🗺️ أراضي الدولة</h3>
     <div class="rows">${row("اشتريت", `${ar(j.plots.length)} من ${ar(PLOTS.filter((p) => p.state).length)}`)}${j.plots.length < 16 ? row("القطعة الجاية", jCost(statePlotPrice(j.plots.length))) : ""}</div>

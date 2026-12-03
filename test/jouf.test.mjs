@@ -230,3 +230,41 @@ test("the Telegram channel: 2 dinars once, a quarter of an hour after the link i
   assert.equal(W.war.handle("tg", { req: req() }, a).ok, true); W.tick(JOUF.tgWait + MIN); W.war.joufState(a, W.now());
   assert.equal(dinar(), JOUF.tgDinar); // once only
 });
+
+test("the state's missile factory: makes what the ruler picks, sells at a price in range, anyone may buy; never in the shop", () => {
+  const PADS = [[34, 34, "milhq"], [38, 34, "missilepad", 2], [40, 34, "radar", 1], [42, 34, "airdef", 1]];
+  const W = makeWorld(), s = W.addTown(1, "الدولة", { era: 5, mil: [[50, 50, "missilefac", 0], ...PADS] }), b = W.addTown(2, "المشتري", { era: 3, mil: PADS });
+  const sa = W.war.acct(s.plot); sa.state = { flag: {}, title: "أمير" }; W.war.saveAcct(s.plot, sa);
+  W.war.handle("state", {}, s);
+  // not a state missile in the shop
+  assert.match(W.war.handle("buy", { req: req(), kind: "cruise", n: 1 }, b).error, /مصانع الدول/);
+  // the first level makes cruise and thunder, not the hypersonic
+  assert.match(W.war.handle("fac", { req: req(), sub: "set", make: "hyper" }, s).error, /طوّره/);
+  assert.equal(W.war.handle("fac", { req: req(), sub: "set", make: "thunder" }, s).ok, true);
+  assert.match(W.war.handle("fac", { req: req(), sub: "set", price: { thunder: 1 } }, s).error, /بين/);
+  assert.equal(W.war.handle("fac", { req: req(), sub: "set", price: { thunder: 40000 }, sell: { thunder: true } }, s).ok, true);
+  W.tick(9 * HOUR); W.war.handle("state", {}, s);
+  const fac = W.war.handle("state", {}, s).jouf?.fac || W.war.acct(s.plot).fac;
+  assert.equal(W.war.acct(s.plot).fac.store.thunder, 2, "one every 4 hours");
+  // the market shows it, another town buys one at the state's price, the state is paid
+  const m = W.war.handle("market", {}, b).market;
+  assert.equal(m[0].plot, s.plot); assert.equal(m[0].items[0].price, 40000);
+  const r = W.war.handle("mbuy", { req: req(), from: s.plot, w: "thunder", n: 1, price: 40000 }, b);
+  assert.equal(r.ok, true, r.error);
+  assert.equal(W.war.acct(b.plot).arsenal.thunder, 1);
+  assert.equal(W.war.acct(s.plot).fac.store.thunder, 1);
+  assert.equal(W.war.db.list("charge", { k1: "1" }).some((c) => c.amount === -40000), true, "the state is paid");
+  // the state takes the other one for itself
+  assert.equal(W.war.handle("fac", { req: req(), sub: "take", w: "thunder", n: 1 }, s).ok, true);
+  assert.equal(W.war.acct(s.plot).arsenal.thunder, 1);
+  void fac;
+});
+
+test("the state missiles: the hypersonic flies in a quarter of the time; the ghost is not seen coming", async () => {
+  const { flightMs, interceptChance, milProfile } = await import("../js/war.js");
+  assert.equal(Math.round(flightMs(1, 40, "hyper") / flightMs(1, 40, "missile") * 100), 25);
+  const p = { era: 3, hq: null, bases: [], pads: [], radars: [{ lvl: 2, wd: 0 }], airdefs: [{ lvl: 2, wd: 0 }], forts: [] };
+  assert.ok(interceptChance(p, "ghost") < interceptChance(p, "missile2"), "no radar help against the ghost");
+  assert.ok(interceptChance(p, "hyper") < interceptChance(p, "missile2") / 1.5, "the hypersonic is hard to stop");
+  void milProfile;
+});

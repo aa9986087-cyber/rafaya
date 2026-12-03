@@ -599,7 +599,7 @@ export class WarServer {
     if (me.plot == null) return { error: "no town" };
     switch (action) {
       case "state": return this.state(body, me);
-      case "ally": case "jstate": case "spend": case "mine": case "council": case "councilview": case "dinarlog": case "tg": return this.joufHandle(action, body, me);
+      case "ally": case "jstate": case "spend": case "mine": case "council": case "councilview": case "dinarlog": case "tg": case "fac": case "market": case "mbuy": return this.joufHandle(action, body, me);
       case "buy": return this.once(me.plot, body.req, () => this.buy(body, me));
       case "rel": return this.once(me.plot, body.req, () => this.relAct(body, me));
       case "launch": return this.once(me.plot, body.op, () => this.launch(body, me));
@@ -787,6 +787,7 @@ export class WarServer {
       if (!p.airdefs.length && !p.forts.length) return { error: "تحتاج بطارية دفاع جوي أو منظومة الحصن" };
       price = this.cfg.interceptor.price; room = caps.intc - a.arsenal.intc;
     } else {
+      if (WEAPONS[kind]?.state) return { error: "هذا الصاروخ ما ينباع بالمتجر: تشتريه من مصانع الدول (سوق الصواريخ)" };
       const why = weaponBlocker(p, kind);
       if (why) return { error: why };
       price = weaponPrice(kind, p.era);
@@ -1052,7 +1053,8 @@ export class WarServer {
     this.breakShield(me.plot, a, now); this.remindReady(me.plot, a, now);
     const ch = this.charge(me.plot, a, fee, `دفعة على «${them.town}» (${nf(plans.length)} أهداف)`);
     this.saveAcct(me.plot, a);
-    const detected = detects(this.profileOf(them)) || this.sovLevel(to, "intel") > 0; // مركز الاستخبارات sees even without a radar
+    const ghostOnly = plans.every((pl) => Object.keys(pl.load).every((w) => WEAPONS[w].stealth)); // «الشبح»: unseen unless the intelligence centre is at its top
+    const detected = ghostOnly ? this.sovLevel(to, "intel") >= 3 : detects(this.profileOf(them)) || this.sovLevel(to, "intel") > 0; // مركز الاستخبارات sees even without a radar
     const out = plans.map((pl, i) => {
       const op = {
         id: `${id}-${i}`, salvo: id, from: me.plot, to, fromTown: mine.town, toTown: them.town, x: pl.x, y: pl.y, bid: pl.target.id, blvl: pl.target.lvl, bname: pl.target.name,
@@ -1085,7 +1087,8 @@ export class WarServer {
     const ch = this.charge(me.plot, a, fee, `تشغيل عملية على «${them.town}»`);
     this.saveAcct(me.plot, a);
     const theirP = this.profileOf(them);
-    const seen = detects(theirP) || this.sovLevel(to, "intel") > 0; // مركز الاستخبارات sees even without a radar
+    const ghostOnly = Object.keys(load).every((w) => WEAPONS[w].stealth); // «الشبح»: unseen unless the intelligence centre is at its top
+    const seen = ghostOnly ? this.sovLevel(to, "intel") >= 3 : detects(theirP) || this.sovLevel(to, "intel") > 0; // مركز الاستخبارات sees even without a radar
     const op = {
       id, from: me.plot, to, fromTown: mine.town, toTown: them.town, x, y, bid: target.id, blvl: target.lvl, bname: target.name,
       load, launchAt: now, arriveAt: now + flight, status: "flying", fee, value: pl.value, detected: seen,

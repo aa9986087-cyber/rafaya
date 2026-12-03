@@ -404,7 +404,8 @@ function defTab(st) {
       <div><b>${ar(ars.intc)}<small>/${ar(caps.intc)}</small></b><span>🛡️ اعتراضية</span></div><div><b>${ar(Math.round(st.intercept.missile * 100))}٪</b><span>صدّ الصواريخ</span></div></div>
     <div class="wr-types">${WEAPON_IDS.filter((w) => ars[w] > 0).map((w) => `<span>${weaponIcon(w)}<small>${WEAPONS[w].name}</small><b>${ar(ars[w])}</b></span>`).join("") || `<small class="hint">ما عندك صواريخ ولا مسيّرات للحين</small>`}</div>
     <div class="rows">${p.airdefs.length || (p.forts || []).length ? line("intc", WAR.interceptor.name, weaponIcon("intc"), WAR.interceptor.price, "") : row("الدفاع الجوي", "✕ ما فيه: ابنِ بطارية دفاع جوي")}
-      ${WEAPON_IDS.map((w) => line(w, WEAPONS[w].name, weaponIcon(w), weaponPrice(w, home.era), weaponBlocker(p, w))).join("")}</div>`;
+      ${WEAPON_IDS.filter((w) => !WEAPONS[w].state).map((w) => line(w, WEAPONS[w].name, weaponIcon(w), weaponPrice(w, home.era), weaponBlocker(p, w))).join("")}</div>
+    <button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: البرق، الشبح، الرعد، الحرّة</button>`;
   return `${subTabs("def", "mine", DEF_VIEWS)}${guardHtml(st)}
     <div class="sheet-actions keep"><button class="btn go block" type="button" id="wrFillAll">${caps.open ? `⚡ عبّي الاعتراضية (${ar(ars.intc)}/${ar(caps.intc)})` : "⚡ عبّي كل شي مرة وحدة"}</button></div>
     ${shieldCard(st)}
@@ -573,7 +574,7 @@ function bind(st) {
     $("wrFillAll").disabled = true; await warSyncNow();
     const p = st.profile, ars = st.arsenal, caps = st.caps;
     let spent = 0, got = 0;
-    const kinds = [...(p.airdefs.length || (p.forts || []).length ? ["intc"] : []), ...(caps.open ? [] : WEAPON_IDS.filter((w) => !weaponBlocker(p, w)))]; // open war: no store to fill, the interceptors only
+    const kinds = [...(p.airdefs.length || (p.forts || []).length ? ["intc"] : []), ...(caps.open ? [] : WEAPON_IDS.filter((w) => !WEAPONS[w].state && !weaponBlocker(p, w)))]; // open war: no store to fill, the interceptors only
     let drones = kindSum(ars, "drone"), missiles = kindSum(ars, "missile");
     for (const w of kinds) {
       const room = w === "intc" ? caps.intc - ars.intc : WEAPONS[w].kind === "drone" ? caps.drones - drones : caps.missiles - missiles;

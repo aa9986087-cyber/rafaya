@@ -182,12 +182,26 @@ export const warSfx = {
   alarm() { for (let i = 0; i < 3; i++) { wtone(520, 0.42, { type: "sawtooth", vol: 0.035, at: i * 0.5, slide: 380 }); } },
   /** The launcher getting ready: hydraulics and beeps. */
   prep() { noiseHit(1.4, { from: 300, to: 900, vol: 0.05, type: "bandpass", attack: 0.3 }); [0, 0.5, 1].forEach((t) => wtone(1200, 0.08, { type: "square", vol: 0.025, at: t })); },
-  launch() { noiseHit(2.4, { from: 1800, to: 120, vol: 0.28, attack: 0.04 }); wtone(70, 1.6, { type: "sawtooth", vol: 0.06, slide: -30 }); },
+  /** Each state missile has its own voice: ⚡ a rising electric crack, 💥 a deep roar, 👻 a hush, 🎯 a jet whine. */
+  launch(w) {
+    if (w === "hyper") { noiseHit(0.5, { from: 6000, to: 1500, vol: 0.3, type: "highpass", attack: 0.01 }); wtone(300, 0.9, { type: "sawtooth", vol: 0.05, slide: 2400 }); wtone(900, 0.5, { type: "square", vol: 0.02, at: 0.1, slide: 3000 }); noiseHit(1.2, { from: 2500, to: 200, vol: 0.18, at: 0.15 }); return; }
+    if (w === "thunder") { noiseHit(3.2, { from: 1200, to: 60, vol: 0.36, attack: 0.08 }); wtone(42, 2.4, { type: "sawtooth", vol: 0.1, slide: -14 }); wtone(55, 2, { type: "sine", vol: 0.12, slide: -20, at: 0.1 }); return; }
+    if (w === "ghost") { noiseHit(1.6, { from: 900, to: 200, vol: 0.09, type: "lowpass", attack: 0.3 }); wtone(110, 1.4, { type: "sine", vol: 0.03, slide: -40 }); return; }
+    if (w === "cruise") { noiseHit(1.2, { from: 1600, to: 300, vol: 0.18, attack: 0.05 }); wtone(620, 2.2, { type: "triangle", vol: 0.03, slide: 380, at: 0.3 }); wtone(1240, 2, { type: "sine", vol: 0.012, slide: 700, at: 0.4 }); return; }
+    noiseHit(2.4, { from: 1800, to: 120, vol: 0.28, attack: 0.04 }); wtone(70, 1.6, { type: "sawtooth", vol: 0.06, slide: -30 }); },
   drone() { wtone(180, 1.8, { type: "sawtooth", vol: 0.025, slide: 60 }); wtone(185, 1.8, { type: "sawtooth", vol: 0.02, slide: 70 }); },
-  whoosh() { noiseHit(0.9, { from: 3000, to: 500, vol: 0.12, type: "bandpass", attack: 0.3 }); },
+  whoosh(w) {
+    if (w === "hyper") { noiseHit(0.35, { from: 8000, to: 2000, vol: 0.2, type: "highpass", attack: 0.02 }); wtone(2400, 0.3, { type: "sawtooth", vol: 0.02, slide: -1800 }); return; } // a crack: gone before you hear it
+    if (w === "thunder") { noiseHit(1.6, { from: 1400, to: 200, vol: 0.16, type: "bandpass", attack: 0.5 }); wtone(80, 1.6, { type: "sawtooth", vol: 0.04, slide: -30 }); return; }
+    if (w === "ghost") { noiseHit(1.2, { from: 700, to: 300, vol: 0.05, type: "lowpass", attack: 0.6 }); return; } // nearly silent
+    if (w === "cruise") { wtone(880, 2, { type: "triangle", vol: 0.025, slide: -260 }); noiseHit(2, { from: 2200, to: 900, vol: 0.06, type: "bandpass", attack: 0.4 }); return; } // a jet passing low
+    noiseHit(0.9, { from: 3000, to: 500, vol: 0.12, type: "bandpass", attack: 0.3 }); },
   intercept() { noiseHit(0.8, { from: 2500, to: 400, vol: 0.12, attack: 0.02 }); },
   airBurst() { noiseHit(1.2, { from: 1400, to: 90, vol: 0.3 }); wtone(60, 0.7, { type: "sine", vol: 0.12, slide: -25 }); },
-  boom() { noiseHit(1.8, { from: 900, to: 50, vol: 0.42 }); wtone(48, 1.1, { type: "sine", vol: 0.18, slide: -20 }); noiseHit(0.5, { from: 4000, to: 800, vol: 0.06, type: "highpass", at: 0.08 }); },
+  boom(w) {
+    if (w === "thunder") { noiseHit(3, { from: 700, to: 30, vol: 0.5 }); wtone(32, 2.2, { type: "sine", vol: 0.24, slide: -12 }); noiseHit(1.4, { from: 500, to: 40, vol: 0.28, at: 0.35 }); return; } // the thunder: a long deep rumble
+    if (w === "hyper") { noiseHit(0.4, { from: 9000, to: 1500, vol: 0.25, type: "highpass" }); }
+    noiseHit(1.8, { from: 900, to: 50, vol: 0.42 }); wtone(48, 1.1, { type: "sine", vol: 0.18, slide: -20 }); noiseHit(0.5, { from: 4000, to: 800, vol: 0.06, type: "highpass", at: 0.08 }); },
   ok() { [784, 1047].forEach((f, i) => wtone(f, 0.14, { type: "triangle", vol: 0.05, at: i * 0.1 })); }
 };
 

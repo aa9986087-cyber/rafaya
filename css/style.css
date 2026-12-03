@@ -1648,3 +1648,34 @@ body:not(.at-menu) .lux-dust { display: none; }
 /* the glass sheets have no ✕: pull them down (or tap outside) to close (js/ui-lux.js luxPull) */
 .sheet:not(.warroom):not(.castle):not(.wm-full):not(:has(.zero)) .sheet-close { display: none; }
 .sheet:not(.warroom):not(.castle):not(.wm-full):not(:has(.zero)) .sheet-box::before { width: 48px; height: 5px; margin: -8px auto 12px; background: #6b4a2a55; }
+/* ═══ «سوق صواريخ الدول» and «مصنع صواريخ الدولة» (js/ui-arms.js) ═══ */
+.arms-market-btn { margin: 8px 0 10px; background: linear-gradient(180deg, #3a2a18, #22180c) !important; color: #f2d48a !important; border: 1px solid #c9a24e !important; font-weight: 800; box-shadow: 0 8px 18px -10px #000a, inset 0 1px #f2d48a33; }
+.arms-state { margin: 10px 0 14px; display: grid; gap: 8px; }
+.arms-seller { display: flex; align-items: center; gap: 10px; padding: 4px 2px; }
+.arms-seller span { display: grid; } .arms-seller b { font: 700 16px var(--title); } .arms-seller small { font-size: 11px; color: var(--ink-2); }
+.arms-item { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; padding: 10px 12px; border-radius: 18px;
+  background: linear-gradient(180deg, #fffaf0f2, #f6ead0e6); border: 1px solid #fff; box-shadow: 0 6px 16px -12px #3a250fb3; }
+.arms-item.on { border-color: #e9c46a; box-shadow: 0 0 0 2px #e9c46a66, 0 6px 16px -12px #3a250fb3; }
+.arms-pic { width: 72px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 60%, #3a2a18, #1a120a); box-shadow: inset 0 0 0 1px #c9a24e55; }
+.arms-pic .w-ic { width: 60px; height: 24px; filter: drop-shadow(0 2px 4px #000a); }
+.arms-hyper { background: radial-gradient(ellipse at 70% 50%, #1d3a52, #0c1620); } .arms-ghost { background: radial-gradient(ellipse at 50% 50%, #2a3138, #0e1114); }
+.arms-thunder { background: radial-gradient(ellipse at 70% 50%, #5a2010, #1a0c08); } .arms-cruise { background: radial-gradient(ellipse at 50% 60%, #4a3a20, #1c150a); }
+.arms-name { display: grid; gap: 2px; } .arms-name b { font-size: 14.5px; } .arms-name small { font-size: 11px; color: var(--ink-2); }
+.arms-buy, .arms-fac-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.arms-price { font: 800 17px var(--body); color: #7a5212; display: grid; flex: 1; } .arms-price small { font-size: 10.5px; color: var(--ink-2); font-weight: 700; }
+.arms-step { display: inline-flex; align-items: center; gap: 6px; background: #fffaf0; border-radius: 99px; padding: 2px; border: 1px solid #e8dcc0; }
+.arms-step button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: #f3e5c8; font-weight: 800; } .arms-step b { min-width: 18px; text-align: center; }
+.arms-empty { display: grid; gap: 4px; text-align: center; padding: 22px 12px; border-radius: 18px; background: #fffaf0d9; } .arms-empty small { color: var(--ink-2); }
+.arms-gauge { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 8px; margin: 6px 0 10px; }
+.arms-gauge > div { display: grid; justify-items: center; gap: 2px; padding: 10px 6px; border-radius: 16px; background: linear-gradient(180deg, #3a2a18, #22180c); color: #f2d48a; text-align: center; }
+.arms-gauge b { font: 800 20px var(--body); } .arms-gauge b small { font-size: 11px; opacity: .7; } .arms-gauge span { font-size: 10.5px; color: #e8d6b0; }
+.arms-gauge .w-ic { width: 54px; height: 22px; }
+.arms-make, .arms-sell { border: 1px solid #e0cfa6; background: #fffaf0; border-radius: 99px; padding: 6px 12px; font-weight: 800; font-size: 12.5px; }
+.arms-make.on { background: linear-gradient(180deg, #e9c46a, #b8862b); color: #2a1a08; border-color: #d9ad52; }
+.arms-sell.on { background: #2a8a5e; color: #fff; border-color: #2a8a5e; }
+.arms-fac-row small { font-size: 11px; color: var(--ink-2); } .arms-fac-row label { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 12.5px; }
+.arms-fac-row input { width: 110px; padding: 6px 10px; border-radius: 10px; border: 1px solid #e0cfa6; background: #fff; font: inherit; }
+.arms-fac-row .btn { min-height: 34px; padding: 4px 12px; font-size: 12.5px; }
+.arms-locks { display: grid; gap: 6px; margin: 4px 0 10px; } .arms-lock { font-size: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 8px; opacity: .75; }
+.arms-lock .w-ic { width: 40px; height: 16px; filter: grayscale(.6); }
+.arms-fac-card { width: 100%; margin: 10px 0; }

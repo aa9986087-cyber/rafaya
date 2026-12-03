@@ -14,6 +14,7 @@ import { castleCrown } from "./ui-castle.js";
 import { findSheet } from "./ui-find.js";
 import { wheelUp } from "./ui-wheel.js";
 import { luxInk, luxMenu, luxPull, luxWatch } from "./ui-lux.js";
+import { armsUp } from "./ui-arms.js";
 import { medalId, WAR, WEAPONS, WEAPON_IDS, TARGETS, canTarget, milStat, weaponBlocker, damageState, warFactor, repairCostOf, repairMsOf, flightMs, relActions, REL_NAMES, REL_ICONS, THREATS, minutesText, kindSum, rubbleCostOf, rubbleMsOf } from "./war.js";
 import { modelKey, setLandStyle, PLACE_STYLE } from "./models.js";
 import { sfx, ambience, warSfx, warMusic, WAR_MUSIC_ON } from "./sound.js";
@@ -2187,7 +2188,7 @@ window.__tod = (t) => { tod = t; playing = false; };
 
 renderCats();
 wheelUp(); // the side rail and the build bar turn like a wheel (js/ui-wheel.js)
-luxMenu(); luxPull(); // the gold crest and dust on the main menu (js/ui-lux.js)
+armsUp(); luxMenu(); luxPull(); // the state missiles market (js/ui-arms.js); the gold crest and dust on the main menu (js/ui-lux.js)
 refresh();
 showMenu();
 menuBackdrop();
