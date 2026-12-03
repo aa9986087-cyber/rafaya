@@ -1645,3 +1645,6 @@ body:not(.at-menu) .lux-dust { display: none; }
 .lux-bump b { animation: luxBump .5s cubic-bezier(.3,1.6,.5,1); }
 @keyframes luxBump { 40% { transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { .lux-dust, .lux-coin, .lux-float { display: none; } .menu-title, .ins-head img { animation: none; } }
+/* the glass sheets have no ✕: pull them down (or tap outside) to close (js/ui-lux.js luxPull) */
+.sheet:not(.warroom):not(.castle):not(.wm-full):not(:has(.zero)) .sheet-close { display: none; }
+.sheet:not(.warroom):not(.castle):not(.wm-full):not(:has(.zero)) .sheet-box::before { width: 48px; height: 5px; margin: -8px auto 12px; background: #6b4a2a55; }

@@ -73,3 +73,36 @@ export function luxInk(name) {
   let h = 0; for (const ch of String(name || "")) h = (h * 31 + ch.codePointAt(0)) >>> 0;
   return LUX_INKS[h % LUX_INKS.length];
 }
+
+/**
+ * The glass sheets close by pulling them down (the owner: no ✕ on them, like the trial). A pull from the top of the
+ * sheet, when it is not scrolled, follows the finger; far enough or fast enough and it closes through the game's own
+ * close (the sheets that can't be closed, the update and the name fix, have no close and stay).
+ */
+export function luxPull() {
+  const sheet = document.getElementById("sheet"), box = sheet?.querySelector(".sheet-box"), close = document.getElementById("sheetClose");
+  if (!box || box.dataset.pull) return;
+  box.dataset.pull = "1";
+  const glass = () => !sheet.matches(".warroom, .castle, .wm-full") && !sheet.querySelector(".zero");
+  let y0 = null, t0 = 0, dy = 0;
+  box.addEventListener("touchstart", (e) => {
+    y0 = null;
+    if (!glass() || close.hidden || box.scrollTop > 0 || e.touches.length > 1) return;
+    if (e.target.closest("input, textarea, select, .chat-list, [data-nopull]")) return;
+    y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0;
+  }, { passive: true });
+  box.addEventListener("touchmove", (e) => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy < 0 || box.scrollTop > 0) { y0 = null; box.style.transform = ""; return; } // a scroll up: the page's own
+    box.style.transition = "none"; box.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  const end = () => {
+    if (y0 == null) return;
+    y0 = null; const fast = dy / Math.max(1, performance.now() - t0) > 0.6;
+    box.style.transition = "transform .25s cubic-bezier(.2,.9,.3,1)";
+    if (dy > 110 || (fast && dy > 40)) { box.style.transform = "translateY(110%)"; setTimeout(() => close.click(), 170); setTimeout(() => { box.style.transform = ""; box.style.transition = ""; }, 520); }
+    else { box.style.transform = ""; setTimeout(() => (box.style.transition = ""), 260); }
+  };
+  box.addEventListener("touchend", end); box.addEventListener("touchcancel", end);
+}
