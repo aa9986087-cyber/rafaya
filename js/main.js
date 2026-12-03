@@ -209,23 +209,33 @@ restoreTownCamera(S.cam);
 world.sync(S);
 const hud = document.querySelector(".hud"), side = document.querySelector(".side"), dock = document.querySelector(".dock");
 const view = window.visualViewport;
-let layoutFrame = 0, resizeCanvas = false;
+let layoutFrame = 0, canvasResizeTimer = 0;
+let canvasWidth = canvas.clientWidth, canvasHeight = canvas.clientHeight;
 
 export function scheduleLayout() {
   if (layoutFrame) return;
   layoutFrame = requestAnimationFrame(() => {
     layoutFrame = 0;
-    if (resizeCanvas) { resizeCanvas = false; world.resize(); }
-    const visible = view && Math.abs(view.scale - 1) < 0.01;
+    const visible = view && Math.abs(view.scale - 1) < 0.01 && view.height > 0;
     const root = document.documentElement;
     const height = visible ? Math.round(view.height) : innerHeight;
+    const viewTop = visible ? Math.max(0, Math.round(view.offsetTop)) : 0;
+    const viewBottom = visible ? Math.max(0, root.clientHeight - height - viewTop) : 0;
     root.style.setProperty("--view-height", `${height}px`);
-    root.style.setProperty("--view-top", `${visible ? Math.round(view.offsetTop) : 0}px`);
+    root.style.setProperty("--view-top", `${viewTop}px`);
+    root.style.setProperty("--view-bottom", `${viewBottom}px`);
+    const width = canvas.clientWidth, canvasViewHeight = canvas.clientHeight;
+    if (width !== canvasWidth || canvasViewHeight !== canvasHeight) {
+      canvasWidth = width; canvasHeight = canvasViewHeight;
+      // Let Safari finish animating its bars or keyboard before resizing the WebGL buffer.
+      clearTimeout(canvasResizeTimer);
+      canvasResizeTimer = setTimeout(() => world.resize(), 120);
+    }
 
     const visit = $("visitBar"), dockHeight = dock.offsetHeight;
     const stats = hud.querySelector(".stats"), top = hud.offsetTop + stats.offsetTop + stats.offsetHeight + 6; // under the four cards: the time, goal and event banners keep clear of it (--rail-space)
     const toolHeight = $("toolChip").offsetHeight;
-    const bottom = (dockHeight ? dock.offsetTop : visit.offsetHeight ? visit.offsetTop : innerHeight) - (toolHeight ? toolHeight + 12 : 6);
+    const bottom = (dockHeight ? dock.offsetTop : visit.offsetHeight ? visit.offsetTop : viewTop + height) - (toolHeight ? toolHeight + 12 : 6);
     const available = Math.max(0, bottom - top);
     const count = [...side.children].filter((b) => getComputedStyle(b).display !== "none").length; // only those showing (the rest wait under «المزيد»)
     // one column, always all of it: on a short screen (a browser with its bars) the buttons and gaps shrink to fit
@@ -240,7 +250,7 @@ export function scheduleLayout() {
     root.style.setProperty("--hud-bottom", `${Math.round(hud.getBoundingClientRect().bottom) + 8}px`); // the war alert sits under the town's banners, never over them
   });
 }
-addEventListener("resize", () => { resizeCanvas = true; scheduleLayout(); });
+addEventListener("resize", scheduleLayout);
 view?.addEventListener("resize", scheduleLayout);
 view?.addEventListener("scroll", scheduleLayout);
 if (window.ResizeObserver) {

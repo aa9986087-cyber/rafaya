@@ -608,6 +608,7 @@ export class Board extends DurableObject {
   /** Take a town off the map: its land is free again; the player keeps the account and may found a new one. */
   removeTown(plot, why) {
     const t = this.sql.exec("SELECT town FROM plots WHERE plot = ?", plot).toArray()[0];
+    this.war.updateMedalPlot(plot);
     this.war.resetTown(plot);
     this.sql.exec("DELETE FROM plots WHERE plot = ?", plot);
     this.sql.exec("UPDATE players SET plot = NULL WHERE plot = ?", plot);
@@ -761,6 +762,7 @@ export class Board extends DurableObject {
     const chat = exec("SELECT id, town FROM chat WHERE name = ?", name).toArray();
     const labels = new Set([name, ...towns.map((t) => t.town), ...chat.map((r) => r.town)]);
     for (const { plot } of towns) {
+      this.war.updateMedalPlot(plot);
       const key = String(plot);
       const matchOps = "FROM war WHERE tbl = 'op' AND (k1 = ? OR k2 = ?)";
       for (const row of exec(`SELECT DISTINCT CASE WHEN k1 = ? THEN json_extract(data, '$.fromTown') ELSE json_extract(data, '$.toTown') END AS town ${matchOps}`, key, key, key).toArray()) labels.add(row.town);
@@ -1540,6 +1542,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (this.nameTaken(town)) return json({ error: "name taken" }, 422); // every town in al-Jouf has its own name
       const now = vnow();
       const celebration = this.ctx.storage.transactionSync(() => {
+        this.war.updateMedalPlot(plot); // any legacy medal on this vacant plot belonged to its previous town
         this.sql.exec("INSERT INTO plots (plot, owner, town, terrain, pop, happy, money, era, updated, snapshot) VALUES (?, ?, ?, ?, 9, 55, 0, 0, ?, '')", plot, name, town, clean(body.terrain, 12), now);
         this.sql.exec("UPDATE players SET plot = ? WHERE name = ?", plot, name);
         this.news("town", `🏕️ تأسست «${town}» بأرض الجوف. حيّاهم الله`, plot, 0, false);

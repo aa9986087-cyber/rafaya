@@ -102,7 +102,7 @@ function j_dinarTab(j) {
     const top = c.race[m.id] || [], champ = c.champs?.[m.id];
     return `<div class="jf-medal"><span class="medal">${medalSvg(m.id, 30)}</span><span><b>${m.name}</b><small>${m.text} (أقل شي ${ar(m.min)})</small>
       <small>${top.length ? top.map((t, i) => `${["🥇", "🥈", "🥉"][i]} «${jEsc(t.town)}» ${ar(t.n)}`).join(" · ") : "ما أحد بدأ للحين"}</small>
-      ${champ ? `<small class="plus">البطل الحالي: ${champ.plot === me()?.plot ? "مدينتك 🎉" : `«${jEsc(champ.town)}»`}</small>` : ""}</span><b>${ar(c.mine?.[m.id] || 0)}</b></div>`;
+      ${champ ? `<small class="plus">البطل الحالي: «${jEsc(champ.town)}»${champ.plot === me()?.plot ? " · مدينتك 🎉" : ""}</small>` : ""}</span><b>${ar(c.mine?.[m.id] || 0)}</b></div>`;
   }).join("");
   return `<div class="jf-balance"><b>${ar(j.dinar)}</b><span>${DINAR.icon} ${DINAR.name}</span><small>عملة نادرة لعالم الجوف، والسيرفر يحفظها ويحسبها</small></div>
     ${j.mine ? j_mineCard(j.mine) : ""}

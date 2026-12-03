@@ -79,6 +79,21 @@ export const joufMixin = {
     this.medalCache = null;
     return true;
   },
+  /** An awarded medal follows the town when it moves and cannot be inherited on a vacant plot. */
+  updateMedalPlot(from, to = null) {
+    const c = this.db.get("jmeta", "cycle");
+    if (!c) return;
+    const refs = [c, ...(c.past || [])];
+    let changed = false;
+    for (const cycle of refs) for (const [id, medal] of Object.entries(cycle.champs || {})) {
+      if (medal.plot !== from) continue;
+      if (to == null) delete cycle.champs[id];
+      else medal.plot = to;
+      changed = true;
+    }
+    if (changed) this.db.put("jmeta", "cycle", c, { at: this.now() });
+    this.medalCache = null;
+  },
   /** Every town's medals: the champions of the last cycle (the first cycle: as they stood). */
   cycleMedals() {
     const c = this.cycleNow(), map = {};

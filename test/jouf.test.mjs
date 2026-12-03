@@ -22,7 +22,15 @@ function makeWorld() {
     return { name, plot, created: now - 3 * 24 * HOUR };
   };
   const resync = (plot, f) => { const t = towns.get(plot); f?.(t.s); t.snapshot = pack(t.s); t.updated = now; };
-  return { war, addTown, resync, tick: (ms) => { now += ms; }, now: () => now };
+  const moveTown = (from, to) => {
+    const town = towns.get(from);
+    towns.delete(from);
+    town.plot = to;
+    players.get(town.owner).plot = to;
+    towns.set(to, town);
+    war.moveTown(from, to);
+  };
+  return { war, addTown, resync, moveTown, tick: (ms) => { now += ms; }, now: () => now };
 }
 const BASE = [[34, 34, "milhq"], [36, 34, "dronebase"], [38, 34, "missilepad"], [40, 34, "radar"], [42, 34, "airdef"]];
 let reqN = 0;
@@ -57,6 +65,30 @@ test("the medal cycle: three days, a champion a medal gets 3 dinars, then the ra
   assert.equal(W.war.cycleNow().id, 2);
   assert.deepEqual(W.war.raceOf(W.war.cycleNow()).hits, []); // the race is new for everyone
   assert.equal(W.war.medals()[a.plot][0].id, "hits"); // the champions wear the medals
+});
+
+test("an interception medal follows the winning town and is not inherited by the next town on its land", () => {
+  const W = makeWorld(), viewer = W.addTown(1, "مدينة المتابع");
+  const winner = W.addTown(2, "الرافعية");
+  const account = W.war.acct(winner.plot);
+  W.war.stat(account, "intc", 4);
+  W.war.saveAcct(winner.plot, account);
+  W.tick(JOUF.cycleMs + MIN);
+  W.war.settle();
+  const cycle = () => W.war.joufState(viewer, W.now()).cycle;
+  assert.equal(cycle().champs.intc.town, "الرافعية");
+  assert.equal(W.war.medals()[2][0].name, "حامي الجوف");
+
+  W.moveTown(2, 12);
+  W.addTown(2, "مدينة جديدة");
+  assert.equal(cycle().champs.intc.plot, 12);
+  assert.equal(cycle().champs.intc.town, "الرافعية");
+  assert.equal(W.war.medals()[2], undefined);
+  assert.equal(W.war.medals()[12][0].id, "intc");
+
+  W.war.updateMedalPlot(12);
+  assert.equal(cycle().champs.intc, undefined);
+  assert.equal(W.war.medals()[12], undefined);
 });
 
 test("the alliance: offered, paid on acceptance by stage, shares a radar, ends with a day's cooling", () => {

@@ -37,6 +37,14 @@ export function makeWheel(box, { vertical, size, badgeOf, hotOf }) {
   }
   function paint() {
     if (!n) return;
+    if (!vertical) {
+      const nextSize = view() / 3;
+      if (nextSize !== s) {
+        const ratio = nextSize / s;
+        pos *= ratio; target *= ratio; startPos *= ratio; vel *= ratio;
+        s = nextSize;
+      }
+    }
     const half = n * s / 2, c = view() / 2;
     for (let i = 0; i < n; i++) {
       let o = wrap(i * s - pos); if (o > half) o -= n * s; // its distance from the middle, in px
@@ -110,11 +118,11 @@ export function makeWheel(box, { vertical, size, badgeOf, hotOf }) {
     pos = startPos - d; const now = performance.now(); hist.push([now, pos]); while (hist.length > 2 && now - hist[0][0] > 90) hist.shift();
     paint();
   });
-  const up = () => {
+  const up = (event) => {
     if (!down) return; down = false;
     if (!eat) { mode = "rest"; return; } // a tap: the click below decides
     const [t0, p0] = hist[0], [t1, p1] = hist[hist.length - 1];
-    vel = t1 > t0 ? (p1 - p0) / (t1 - t0) * 16.67 : 0;
+    vel = t1 > t0 && event.type !== "pointercancel" && performance.now() - t1 < 100 ? (p1 - p0) / (t1 - t0) * 16.67 : 0;
     const cap = vertical ? 40 : 16; vel = Math.max(-cap, Math.min(cap, vel));
     mode = Math.abs(vel) > 0.6 ? "coast" : "snap"; if (mode === "snap") target = Math.round(pos / s) * s;
     run();
@@ -137,6 +145,15 @@ export function makeWheel(box, { vertical, size, badgeOf, hotOf }) {
     else tabs();
   }).observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
   try { new ResizeObserver(() => paint()).observe(box); } catch { /* old browser */ }
+  if (vertical && window.visualViewport) {
+    let viewportFrame = 0;
+    const updateTabs = () => {
+      if (viewportFrame) return;
+      viewportFrame = requestAnimationFrame(() => { viewportFrame = 0; tabs(); });
+    };
+    window.visualViewport.addEventListener("scroll", updateTabs);
+    window.visualViewport.addEventListener("resize", updateTabs);
+  }
   refresh(false);
   return { refresh, goTo, items: () => items };
 }

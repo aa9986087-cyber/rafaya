@@ -289,6 +289,7 @@ export class WarServer {
    * notes, its relations with every town, its operations' history). Other towns' rows that name it follow too.
    */
   moveTown(from, to) {
+    this.updateMedalPlot(from, to);
     const F = String(from), T = String(to), num = (v) => (v === from || v === F ? (typeof v === "number" ? to : T) : v);
     const fix = (row) => {
       for (const k of ["a", "b", "from", "to", "by", "plot", "other"]) if (k in row) row[k] = num(row[k]);

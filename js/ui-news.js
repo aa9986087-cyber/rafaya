@@ -181,14 +181,16 @@ export function agoText(at) {
 const DIG = (t) => String(t).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
 /** A strike line of the bulletin: { a (attacker), b (hit), hit, dead, hurt } or null for any other news. */
 function strikeOf(x) {
-  const t = DIG(x.text);
+  const t = String(x.text);
   if (x.kind === "intercept") { const m = t.match(/دفاع «(.+?)» صدّ هجوم «(.+?)»/); return m ? { a: m[2], b: m[1], hit: 0 } : null; }
   if (x.kind !== "hit") return null;
   const m = t.match(/«(.+?)» (?:ضربت .+? في|سوّت .+? بالأرض في) «(.+?)»/); if (!m) return null;
-  const n = t.match(/(\d+) وفاة و(\d+) إصابة/);
+  const n = DIG(t).match(/(\d+) وفاة و(\d+) إصابة/);
   return { a: m[1], b: m[2], hit: 1, dead: n ? Number(n[1]) : 0, hurt: n ? Number(n[2]) : 0 };
 }
-const newsRow = (x) => `<div class="row wnews ${x.id > wnewsSeen() ? "new" : ""}"><span>${withFlags(ar(x.text))}</span><small>${agoText(x.at)}</small></div>`;
+// Localize the counts in the bulletin while leaving town names exactly as their owners wrote them.
+const worldNewsText = (text) => String(text).replace(/«[^»]*»|\d+/g, (part) => part.startsWith("«") ? part : ar(part));
+const newsRow = (x) => `<div class="row wnews ${x.id > wnewsSeen() ? "new" : ""}"><span>${withFlags(worldNewsText(x.text))}</span><small>${agoText(x.at)}</small></div>`;
 /** The bulletin's lines, newest first: every war's strikes gathered in one card where its newest strike stands. */
 export function newsRows(items) {
   const pairs = new Map();
