@@ -69,7 +69,7 @@ const CITIZEN5_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة �
 // «الصيانة المجمّدة» (the owner, 1 Dec 2026): while FREEZE is true the world is closed AND its time stands still.
 // Every time the server reads (the world clock, wars, shields, truces, repairs, dinars, timers) is a virtual time
 // that does not run while frozen: on reopening (FREEZE back to false) everyone carries on from where they were.
-const FREEZE = true; // frozen for maintenance (the owner, 1 Dec 2026)
+const FREEZE = false; // reopened 3 Dec 2026 (the owner: «افتح اللعبة وارسل لهم اشعارات»); frozen for maintenance from 1 Dec
 const FROZEN = { at: 0, total: 0 }; // at: when the freeze began (0: running); total: all the frozen time so far
 const vnow = () => (FROZEN.at || Date.now()) - FROZEN.total;
 const WORLD_OPEN = true; // reopened 2026-11-23 with «صراع الجوف» (owner: «ارفعه ثم تفتح عالم الجوف»)
@@ -239,6 +239,7 @@ export class Board extends DurableObject {
     this.clockBan();
     this.clockChat();
     this.calmStart("calm_reopen_v1"); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
+    if (!FREEZE) this.pushAllOnce("reopen_push_v2", "🎮 رجعت الرافعية!", "خلصت الصيانة واللعبة رجعت ✨ شكل جديد فخم، دولاب للقوائم، ومركز القيادة يتصلح على طول. ومعها هدنة عامة ٢٤ ساعة 🕊️ ادخل وشوف الجديد");
     this.outageRefund();
     // the server was down a while (nothing synced): the towns that were playing just before kept running
     // on their phones, and must not be taken for away (or ahead) when they sync again
