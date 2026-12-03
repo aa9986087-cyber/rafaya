@@ -96,7 +96,7 @@ export const WEAPONS = {
   // makes it keeps it). shield: the «منظومة الحصن» upgrade (FORT_UP) a town needs before its fort can even try;
   // intc: interceptors one try takes.
   flood: { name: "صاروخ «الطوفان»", kind: "missile", state: true, heavy: true, price: 3000000, dinar: 10, fee: 150000, power: 100, evade: 0.7, blast: 3.2, speed: 1, intc: 3, shield: 1, needs: ["missilepad", 2], minEra: 4, icon: "🌊", text: "أقوى من الإعصار: يمسح مساحة أكبر ويخليها ركام. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع الطوفان»." },
-  meteor: { name: "صاروخ «النيزك»", kind: "missile", state: true, heavy: true, noSell: true, price: 8000000, dinar: 25, fee: 300000, power: 100, evade: 0.55, blast: 3.7, speed: 1, intc: 4, shield: 2, needs: ["missilepad", 2], minEra: 4, icon: "🌠", text: "أقوى سلاح بالجوف: ينزل من السما مثل النيزك ويمسح ضعف مساحة الإعصار. ما ينباع: الدولة تصنعه لنفسها بس. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع النيزك»." },
+  meteor: { name: "صاروخ «النيزك»", kind: "missile", state: true, heavy: true, noSell: true, price: 8000000, dinar: 25, fee: 300000, power: 100, evade: 0.55, blast: 3.7, speed: 1, intc: 4, shield: 2, stopMax: 0.01, needs: ["missilepad", 2], minEra: 4, icon: "🌠", text: "أقوى سلاح بالجوف: ينزل من السما مثل النيزك ويمسح ضعف مساحة الإعصار. ما ينباع: الدولة تصنعه لنفسها بس. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع النيزك»، وحتى معها فرصة التصدي له ١٪ بس." },
   // the destructive weapons (the owner, 28 Nov 2026): every building they reach (never a mosque) falls to rubble,
   // to be cleared before anything is built there again. Only «منظومة الحصن» can stop them. Off until HEAVY_ON.
   ...(HEAVY_ON ? HEAVY_WEAPONS() : {})
@@ -108,7 +108,7 @@ function HEAVY_WEAPONS() { return {
 /** «منظومة الحصن»'s upgrades against the state's destructive missiles (the owner: priced near the missiles). In order. */
 export const FORT_UP = [
   { name: "درع الطوفان", icon: "🌊", money: 2500000, dinar: 8, text: "منظومة الحصن تقدر تعترض صاروخ «الطوفان»." },
-  { name: "درع النيزك", icon: "🌠", money: 7000000, dinar: 20, text: "منظومة الحصن تقدر تعترض صاروخ «النيزك» (والطوفان)." }
+  { name: "درع النيزك", icon: "🌠", money: 7000000, dinar: 20, text: "منظومة الحصن تقدر تعترض صاروخ «النيزك» بفرصة ١٪ بس (والطوفان بفرصتها العادية)." }
 ];
 /** What a weapon costs a town of this stage (the destructive ones ×3 for a greater city: the owner, 28 Nov 2026). */
 export const stageMult = (wid, era) => (WEAPONS[wid]?.heavy && !WEAPONS[wid].state && (era || 0) >= GREATER_CITY_STAGE ? 3 : 1);
@@ -253,7 +253,7 @@ export function weaponBlocker(p, wid) {
   return "";
 }
 
-/** The chance (0 … 0.85) that the town's air defence stops one weapon. 0 when it has no milWorks battery. */
+/** The chance (0 … 0.85, or the weapon's stopMax) that the town's air defence stops one weapon. 0 when it has no milWorks battery. */
 export function interceptChance(p, wid) {
   const w = WEAPONS[wid], ads = (w?.heavy ? p.forts || [] : p.airdefs).filter(milWorks).sort((a, b) => b.lvl - a.lvl || a.wd - b.wd);
   if (!ads.length || !w) return 0; // a destructive weapon: only «منظومة الحصن» tries
@@ -264,8 +264,10 @@ export function interceptChance(p, wid) {
   const radar = w.stealth ? null : p.radars.filter(milWorks).sort((a, b) => b.lvl - a.lvl)[0]; // «الشبح»: no radar sees it
   c *= radar ? milStat("radar", radar.lvl).detect * (1 - radar.wd * 0.006) * (w.low ? 0.8 : 1) : 0.55; // a cruise flies under it
   if (milWorks(p.hq)) c += milStat("milhq", p.hq.lvl).guard;
-  return warClamp(c * w.evade, 0, 0.85);
+  return warClamp(c * w.evade, 0, stopMax(wid));
 }
+/** The most any defence (with every bonus) can stop this weapon: «النيزك» only 1% (the owner, 3 Dec 2026). */
+export const stopMax = (wid, top = 0.85) => Math.min(top, WEAPONS[wid]?.stopMax ?? top);
 /** Does the town see an attack coming (a milWorks radar)? */
 export const detects = (p) => p.radars.some(milWorks);
 
