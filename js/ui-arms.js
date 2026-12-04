@@ -54,7 +54,7 @@ export async function factorySheet() {
   const r0 = await warApi("fac", { req: warReq() }), f = r0.fac; // always fresh from the server: the store fills while you wait
   if (sheetFor !== "arms-fac") return;
   if (!f) { sheet(`<h2>🏭 مصنع صواريخ الدولة</h2><div class="need">${armsEsc(r0.error || "ابنِ «مصنع صواريخ الدولة» أول (من البناء ← الدولة).")}</div>`, "arms-fac"); return; }
-  const next = f.hurt ? "متضرر: وقف لين تصلحه" : f.full ? "المخزن مليان: بع أو خذ منه" : f.short ? "ينتظر فلوس: تكلفة الصناعة أكثر من ميزانيتك" : `الصاروخ الجاي بعد ${fmtLeft(f.next)}`;
+  const next = f.hurt ? "متضرر: وقف لين تصلحه" : f.full ? "المخزن مليان: بع أو خذ منه" : f.short ? "ينتظر: ما يكفي المال أو الدنانير للصناعة" : `الصاروخ الجاي بعد ${fmtLeft(f.next)}`;
   const lines = f.makes.map((w) => { const r = f.range[w], keep = WEAPONS[w].noSell;
     return `<div class="arms-item ${f.make === w ? "on" : ""} ${WEAPONS[w].heavy ? "arms-heavy" : ""}">${armsHead(w)}
       <div class="arms-fac-row"><button type="button" class="arms-make ${f.make === w ? "on" : ""}" data-armsmake="${w}">${f.make === w ? "⚙️ يتصنع الحين" : "اصنعه"}</button><small>تكلفة الصناعة ${money(f.makeCost[w])}${f.makeDinar?.[w] ? ` و${ar(f.makeDinar[w])} دينار` : ""} · كل ${ar(f.hours?.[w] || 0)} ساعات · بالمخزن <b>${ar(f.store[w] || 0)}</b></small></div>

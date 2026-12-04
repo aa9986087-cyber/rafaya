@@ -111,7 +111,7 @@ export const FACTORY = {
   base: { cruise: 120000, thunder: 250000, ghost: 200000, hyper: 300000, flood: 3000000, meteor: 8000000 }, // the owner (3 Dec 2026): above النفود, under the destructive ones (a state pays ×3 for those: 450 ألف and 1٫2 مليون)
   dinar: { cruise: 1, thunder: 2, ghost: 2, hyper: 3, flood: 10 }, // the dinars a buyer pays with each (to the state)
   makeK: { meteor: 1 }, // «النيزك» costs its whole price to make (× base, instead of make)…
-  makeDinar: { meteor: 25 }, // …and dinars from the state
+  makeDinar: { cruise: 1, thunder: 1, ghost: 1, hyper: 2, flood: 5, meteor: 25 }, // the dinars the state pays to make one (the owner, 4 Dec 2026: «تكلف دنانير بعد على الدولة»), under what a buyer pays
   slow: { flood: 3, meteor: 6 } // these take … times as long to make
 };
 export const factoryMakes = (lvl) => FACTORY.makes[Math.max(0, Math.min(FACTORY.makes.length - 1, lvl))];

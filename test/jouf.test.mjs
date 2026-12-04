@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { newGame, pack, idx, cantBuild, analyze, plotPriceOf, buyPlot } from "../js/sim.js";
 import { WAR } from "../js/war.js";
 import { B, PLOTS } from "../js/data.js";
-import { JOUF, allyFee, statePlotPrice, sovCost, flagSvg, joufMult } from "../js/jouf.js";
+import { JOUF, FACTORY, allyFee, statePlotPrice, sovCost, flagSvg, joufMult } from "../js/jouf.js";
 import { WarServer, memWarDb } from "../js/warserver.js";
 
 const HOUR = 3600000, MIN = 60000;
@@ -283,7 +283,13 @@ test("the state's missile factory: makes what the ruler picks, sells at a price 
   assert.equal(W.war.handle("fac", { req: req(), sub: "set", make: "thunder" }, s).ok, true);
   assert.match(W.war.handle("fac", { req: req(), sub: "set", price: { thunder: 1 } }, s).error, /بين/);
   assert.equal(W.war.handle("fac", { req: req(), sub: "set", price: { thunder: 400000 }, sell: { thunder: true } }, s).ok, true);
-  W.tick(9 * HOUR); W.war.handle("state", {}, s);
+  // making costs dinars too: with none the factory waits
+  W.tick(5 * HOUR); W.war.handle("state", {}, s);
+  assert.equal(W.war.acct(s.plot).fac.store.thunder || 0, 0, "no dinars, no missile");
+  assert.equal(W.war.handle("fac", { req: req() }, s).fac.short, true);
+  W.war.addDinar(s.plot, 10, "test");
+  W.tick(4 * HOUR); W.war.handle("state", {}, s);
+  assert.equal(W.war.dinarOf(s.plot), 10 - 2 * FACTORY.makeDinar.thunder, "each one made costs its dinars");
   const fac = W.war.handle("state", {}, s).jouf?.fac || W.war.acct(s.plot).fac;
   assert.equal(W.war.acct(s.plot).fac.store.thunder, 2, "one every 4 hours");
   // the market shows it, another town buys one at the state's price, the state is paid
@@ -311,7 +317,7 @@ test("the factory sells to everyone, or only to the towns the ruler picks", () =
   const sa = W.war.acct(s.plot); sa.state = { flag: {}, title: "أمير" }; W.war.saveAcct(s.plot, sa);
   W.war.handle("state", {}, s);
   assert.equal(W.war.handle("fac", { req: req(), sub: "set", make: "thunder", price: { thunder: 400000 }, sell: { thunder: true } }, s).ok, true);
-  W.tick(9 * HOUR); W.war.handle("state", {}, s);
+  W.war.addDinar(s.plot, 10, "test"); W.tick(9 * HOUR); W.war.handle("state", {}, s);
   assert.equal(W.war.handle("fac", { req: req() }, s).fac.to.mode, "all", "everyone by default");
   assert.equal(W.war.handle("market", {}, c).market.length, 1);
   // only «المختارة»: the other town no longer sees it nor can buy; the picked one can
