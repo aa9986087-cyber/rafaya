@@ -11,6 +11,9 @@ import { floatAt, row, toast } from "./ui-build.js";
 import { LIVE, api } from "./ui-online.js";
 import { WHATS_NEW } from "./whats-new.js";
 import { sfx } from "./sound.js";
+import { MEDALS } from "./war.js";
+import { medalSvg } from "./icons.js";
+import { warNow, fmtLeft } from "./ui-war.js";
 import { regionSheet } from "./ui-region.js";
 
 export function addPosts(posts) {
@@ -223,6 +226,22 @@ function allyBoard() {
       : `<p class="wa-wait">🥇 المركز الأول ينتظر أول تحالف يدخل الحرب وينتصر.</p>`}
   </div>`;
 }
+/** «سجل الأوسمة» (the owner, 3 Dec 2026): who holds each medal right now (this cycle's race), how long until it closes,
+ * and the champions of the last cycles. When a cycle closes its champions take the medals and a new race starts. */
+function medalBoard() {
+  const b = WNEWS.medals;
+  if (!b) return "";
+  const mine = S.world?.plot, town = (t) => `<button type="button" class="linkish" data-goplot="${t.plot}">«${t.town}»${t.plot === mine ? " (مدينتك)" : ""}</button>`;
+  const now = MEDALS.map((m) => {
+    const list = b.now?.[m.id] || [], top = list[0], ok = top && top.n >= m.min;
+    return `<li class="${ok ? "on" : ""}"><span class="mb-ic">${medalSvg(m.id, 34)}</span><span class="mb-body"><b>${m.name}</b><small>${m.text}</small>
+      <small>${top ? `${ok ? "👑 ماسكه للحين:" : `يتصدّر (يحتاج ${ar(m.min)}):`} ${town(top)} <em>${ar(top.n)}</em>${list.slice(1).map((t, i) => ` · ${["🥈", "🥉"][i]} ${town(t)} ${ar(t.n)}`).join("")}` : "ما أحد ماسكه للحين: الوسام مفتوح للكل"}</small></span></li>`;
+  }).join("");
+  const past = (b.past || []).map((c) => `<details class="mb-past"><summary>🏅 أبطال الدورة ${ar(c.id)}</summary><div>${MEDALS.map((m) => { const ch = c.champs?.[m.id]; return `<small>${medalSvg(m.id, 20)} ${m.name}: ${ch ? `${town(ch)} (${ar(ch.n)})` : "بدون بطل"}</small>`; }).join("")}</div></details>`).join("");
+  return `<div class="wn-board wn-medals"><b class="wa-title">🏅 سجل الأوسمة · الدورة ${ar(b.id)}</b>
+    <p class="mb-left">تخلص بعد <b>${fmtLeft(b.end - warNow())}</b>: اللي ماسك الوسام وقتها يفوز فيه ويطلع اسمه جنب مدينته، وبعدها تبدأ دورة جديدة من الصفر.</p>
+    <ol>${now}</ol>${past ? `<div class="mb-hist"><b>📜 الفائزين بالدورات اللي فاتت</b>${past}</div>` : ""}</div>`;
+}
 export async function worldNewsSheet(refreshed) {
   const top = (WNEWS.map || []).slice();
   const big = top.sort((p, q) => q.pop - p.pop).slice(0, 5), happy = (WNEWS.map || []).filter((t) => t.pop >= 30).sort((p, q) => q.happy - p.happy).slice(0, 3);
@@ -233,6 +252,7 @@ export async function worldNewsSheet(refreshed) {
   sheet(`${newsTabs("world")}<div class="news-head"><h2>🌍 نشرة الجوف</h2><p>اللي يصير بأرض الجوف كلها: الأجواء، والمدن، والحروب.</p></div>
     <div class="wn-weather"><b>🌦️ أجواء الجوف</b><div class="rows">${worldForecast()}</div></div>
     ${allyBoard()}
+    ${medalBoard()}
     ${big.length || happy.length ? `<div class="wn-boards">
       ${big.length ? `<div class="wn-board"><b>🏆 أكبر المدن</b><ol>${mini(big, (t) => `${money(t.pop)}<small>${ERAS[t.era]?.name || ""}</small>`)}</ol></div>` : ""}
       ${happy.length ? `<div class="wn-board"><b>😊 أسعد المدن</b><ol>${mini(happy, (t) => `${ar(t.happy)}٪`)}</ol></div>` : ""}</div>` : ""}
@@ -245,7 +265,7 @@ export async function worldNewsSheet(refreshed) {
   if (WNEWS.items.length) store.set("rafaya-wnews-seen", String(WNEWS.items[0].id));
   showNewsCount();
   if (!refreshed) {
-    await Promise.all([wnewsPoll(true), api("/world/map").then((r) => { WNEWS.map = r.plots || []; WNEWS.allies = r.allies || []; }).catch(() => {})]);
+    await Promise.all([wnewsPoll(true), api("/world/map").then((r) => { WNEWS.map = r.plots || []; WNEWS.allies = r.allies || []; WNEWS.medals = r.medals || null; }).catch(() => {})]);
     if (sheetFor === "wnews") worldNewsSheet(true);
   }
 }

@@ -520,6 +520,13 @@ test("rewards: spoils from economic buildings, medals for the leaders, an offici
   const st = W.war.handle("state", { seq: 0 }, a);
   assert.ok(st.notes.some((n) => n.kind === "victory"));
   assert.ok(W.war.handle("state", {}, b).notes.some((n) => n.kind === "defeat"));
+  { // «بطاقة الحرب»: both end notes carry the war's numbers for both sides
+    const card = st.notes.find((n) => n.kind === "victory").card, mine = card.side[10], theirs = card.side[30];
+    assert.equal(card.winner, 10); assert.equal(card.a.town === "الرافعية" || card.b.town === "الرافعية", true);
+    assert.equal(mine.fired, 3); assert.equal(mine.weapons.missile, 3); assert.equal(mine.landed + mine.stopped, 3);
+    assert.ok(mine.bhit > 0); assert.equal(theirs.fired, 0); assert.ok(theirs.hurtPct > 0); assert.equal(mine.hurtPct, 0);
+    assert.equal(W.war.handle("state", {}, b).notes.find((n) => n.kind === "defeat").card.winner, 10);
+  }
   const prize = -st.charges.find((c) => /جائزة النصر/.test(c.why)).amount;
   assert.equal(prize, 40000, "20% of صفان's 200,000");
   assert.equal(W.war.handle("state", { seq: 0 }, b).charges.find((c) => /خسارة الحرب/.test(c.why)).amount, prize);

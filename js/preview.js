@@ -229,6 +229,27 @@ const PV_SCENARIOS = [
     setTimeout(() => stateGuide(0), 300);
     return { msg: "📖 هذا اللي يشوفه اللاعب أول مرة", room: "none" };
   }],
+  ["jmedals", "🏅 سجل الأوسمة وأبطال الدورة", "تخلص دورة الأوسمة الحين: يطلع لك مين فاز، وبعدها تشوف بالنشرة «سجل الأوسمة»: مين ماسك كل وسام للحين بالدورة الجديدة.", () => {
+    const me = pvMe(), en = pvBot("enemy"), calm = pvBot("calm"), give = (plot, st) => { const a = pvWar.acct(plot); for (const [k, n] of Object.entries(st)) pvWar.stat(a, k, n); pvWar.saveAcct(plot, a); };
+    give(me.plot, { hits: 6, wins: 2 }); give(en.plot, { defHits: 3, hits: 4 }); give(calm.plot, { intc: 5 });
+    const now = Date.now(), c = pvWar.cycleNow(); c.end = now - 1; pvDb.put("jmeta", "cycle", c, { at: now }); pvWar.closeCycle(now);
+    give(en.plot, { hits: 2, intc: 3 }); give(me.plot, { hits: 1, defHits: 2 }); give(calm.plot, { wins: 1 }); pvWar.medalCache = null;
+    try { store.set("rafaya-medal-cycle-seen", "0"); } catch { /* fine */ }
+    return { msg: "🏅 انتهت دورة الأوسمة: شوف الفائزين، وبعدها «📜 سجل الأوسمة»", room: "none" };
+  }],
+  ["jwarcard", "📊 بطاقة الحرب بعد نهاية الحرب", "حرب سريعة مع «هجرة الشعيب»: ضربات من الطرفين، وبعدها تخلص الحرب ويطلع لك النصر و«📊 بطاقة الحرب» تشاركها.", () => {
+    const me = pvMe(), en = pvBot("enemy");
+    pvSetRel(me, en, "war");
+    pvArm(me.plot, { missile: 6, missile2: 4, drone2: 4 });
+    const theirs = snapBuildings(pvState.plots[en.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id)).slice(0, 6);
+    const errs = [];
+    theirs.forEach((b, i) => { const ac = pvWar.acct(me.plot); ac.reload = {}; pvWar.saveAcct(me.plot, ac); const r = pvWar.handle("launch", { op: `wc${Date.now()}${i}`, to: en.plot, x: b.x, y: b.y, load: { [["missile", "missile2", "drone2"][i % 3]]: 1 } }, me); if (r.error) errs.push(r.error); });
+    pvSalvo(en, 2, "drone");
+    pvLandAll();
+    const r = pvWar.rel(me.plot, en.plot); r.warEnd = Date.now() - 1; r.warStart = Math.min(r.warStart, Date.now() - 60000); pvWar.saveRel(me.plot, en.plot, r);
+    pvWar.settle(); pvWar.rel(me.plot, en.plot); // its end is judged now
+    return { msg: errs.length ? `ما زبط: ${errs[0]}` : "⚔️ خلصت الحرب: شوف النتيجة و«📊 بطاقة الحرب»", room: "none" };
+  }],
   ["jdinar", "🪙 دينار الجوف والأوسمة", "يعطيك ٢٥ دينار، ويحط أرقام بسباق الأوسمة، والدورة تخلص بعد دقيقة: تشوف الأبطال ياخذون ٣ دنانير والعداد يتصفر.", () => {
     const me = pvMe(); pvWar.addDinar(me.plot, 25, "تجربة: دنانير للتجربة");
     const c = pvWar.cycleNow(); c.end = Date.now() + 60000; pvDb.put("jmeta", "cycle", c, { at: Date.now() });
@@ -456,7 +477,7 @@ const PV_SCENARIOS = [
   }],
 ];
 /** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
-const PV_NEW = { key: "statemissiles-2", ids: ["jfactory", "jmeteor", "jflood", "j4missiles"], first: "jfactory" };
+const PV_NEW = { key: "medals-card-1", ids: ["jmedals", "jwarcard"], first: "jmedals" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
   const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>
@@ -547,7 +568,7 @@ function pvRoute(p, body) {
     return { items: (day.length >= 60 ? day : pvState.news.slice(-60)).slice().reverse(), now: Date.now() };
   }
   if (post && p[0] === "me") { const pl = pvState.players[body?.name]; return { name: body?.name, started: pl?.created || Date.now() - 3 * 86400000, played: pl?.played ?? 4 * 3600 + 25 * 60, renamed: !!pl?.renamed }; } // the trial: the player's own time
-  if (!post && p[0] === "map") return { plots: Object.values(pvState.plots).map(({ snapshot, ...t }) => t), fronts: pvWar.fronts(), flights: pvWar.flights(), tags: pvWar.mapTags(), allies: pvWar.allyBoard?.() || [] };
+  if (!post && p[0] === "map") return { plots: Object.values(pvState.plots).map(({ snapshot, ...t }) => t), fronts: pvWar.fronts(), flights: pvWar.flights(), tags: pvWar.mapTags(), allies: pvWar.allyBoard?.() || [], medals: pvWar.medalBoard?.() || null };
   if (!post && p[0] === "town") {
     const t = pvState.plots[Number(p[1])];
     if (!t) throw new Error("404");

@@ -1683,3 +1683,39 @@ body:not(.at-menu) .lux-dust { display: none; }
 .arms-locks { display: grid; gap: 6px; margin: 4px 0 10px; } .arms-lock { font-size: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 8px; opacity: .75; }
 .arms-lock .w-ic { width: 40px; height: 16px; filter: grayscale(.6); }
 .arms-fac-card { width: 100%; margin: 10px 0; }
+
+/* «سجل الأوسمة»: the medals as they stand this cycle, and the champions of the last ones */
+.wn-medals { margin-top: 10px; padding: 12px 10px; border: 1.5px solid rgba(212, 169, 74, .55); color: #f6e7c8; background: radial-gradient(120% 60% at 50% 0%, rgba(224, 189, 114, .22), transparent 60%), linear-gradient(180deg, #2c2012, #18110a); text-align: center; }
+.wn-medals .mb-left { margin: 0 0 8px; font-size: 11.5px; line-height: 1.6; color: rgba(246, 231, 200, .85); } .wn-medals .mb-left b { color: #ffd77a; }
+.wn-medals ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wn-medals li { display: flex; gap: 8px; align-items: center; text-align: start; padding: 6px 8px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(224, 189, 114, .15); opacity: .8; }
+.wn-medals li.on { opacity: 1; background: linear-gradient(90deg, rgba(243, 207, 122, .18), rgba(243, 207, 122, .04)); border-color: rgba(243, 207, 122, .45); }
+.mb-ic { flex: none; } .mb-body { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.mb-body b { font-size: 13px; color: #ffe3a3; } .mb-body small { font-size: 10.5px; color: rgba(246, 231, 200, .78); overflow-wrap: anywhere; }
+.mb-body em { font-style: normal; font-weight: 800; color: #ffd77a; } .mb-body .linkish { color: #f6e7c8; font-size: 10.5px; }
+.mb-hist { margin-top: 10px; display: grid; gap: 4px; text-align: start; } .mb-hist > b { font-size: 12px; color: #f3cf7a; }
+.mb-past { padding: 5px 8px; border-radius: 10px; background: rgba(0, 0, 0, .22); } .mb-past summary { cursor: pointer; font-size: 12px; font-weight: 700; }
+.mb-past div { display: grid; gap: 3px; margin-top: 4px; } .mb-past small { display: flex; align-items: center; gap: 5px; font-size: 11px; } .mb-past .linkish { color: #f6e7c8; font-size: 11px; }
+
+/* a medal cycle closed: its champions, shown once */
+.cycle-win { text-align: center; } .cw-crown { font-size: 44px; line-height: 1; filter: drop-shadow(0 3px 10px rgba(255, 200, 90, .6)); }
+.cycle-win h2 { margin: 6px 0 4px; } .cw-list { display: grid; gap: 6px; margin: 10px 0; text-align: start; }
+.cw-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: rgba(184, 145, 63, .1); border: 1px solid rgba(184, 145, 63, .3); }
+.cw-row.me { background: linear-gradient(90deg, rgba(243, 207, 122, .35), rgba(243, 207, 122, .1)); border-color: #d4a94a; }
+.cw-row span { display: grid; } .cw-row small { opacity: .8; }
+
+/* «بطاقة الحرب»: the war's numbers for both sides, to share */
+.wcard { text-align: center; }
+.wc-head { padding: 12px 10px; border-radius: 16px; background: radial-gradient(120% 80% at 50% 0%, rgba(243, 207, 122, .35), transparent 65%), linear-gradient(180deg, #3a2814, #1d140b); color: #f6e7c8; border: 1.5px solid #d4a94a; }
+.wcard.r-loss .wc-head { background: radial-gradient(120% 80% at 50% 0%, rgba(190, 80, 60, .4), transparent 65%), linear-gradient(180deg, #3a1d14, #1d0f0b); }
+.wc-ic { font-size: 40px; line-height: 1; display: block; } .wc-head small { color: #f3cf7a; font-weight: 700; }
+.wc-head h2 { margin: 4px 0 2px; color: #fff3d6; font-size: 20px; overflow-wrap: anywhere; } .wc-head p { margin: 0; font-size: 12px; opacity: .85; }
+.wc-table { margin-top: 10px; display: grid; gap: 2px; border-radius: 14px; overflow: hidden; border: 1px solid rgba(184, 145, 63, .3); }
+.wc-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 6px; padding: 7px 10px; text-align: start; font-size: 13px; }
+.wc-row:nth-child(odd) { background: rgba(184, 145, 63, .08); } .wc-row b { text-align: center; font-variant-numeric: tabular-nums; }
+.wc-row b:nth-of-type(1) { color: #b5761f; } .wc-top b { font-size: 12px; opacity: .8; }
+.wc-used { display: grid; gap: 2px; margin-top: 8px; font-size: 12px; opacity: .85; }
+
+/* the store mode's «شيل الكل» (the finger sweeps; this takes every building at once) */
+.arr-allnow { display: block; margin: 0 auto 6px; padding: 6px 14px; border-radius: 99px; border: 1px solid rgba(184, 145, 63, .5); background: rgba(184, 145, 63, .14); font: inherit; font-size: 12px; font-weight: 700; color: inherit; }
+#arrAll.on { background: rgba(184, 145, 63, .3); box-shadow: 0 0 0 2px #d4a94a inset; }

@@ -86,6 +86,21 @@ export const joufMixin = {
     return map;
   },
 
+  /** «سجل الأوسمة» (the owner, 3 Dec 2026): who holds each medal right now in this cycle, and the champions of the
+   * last cycles. Town names only (the same as the bulletin's boards); hidden towns are left out. */
+  medalBoard(hidden = new Set()) {
+    const c = this.cycleNow(), race = this.raceOf(c), named = (ch) => (ch && !hidden.has(ch.plot) ? { plot: ch.plot, town: this.townName(ch.plot), n: ch.n } : null);
+    const now = Object.fromEntries(MEDALS.map((m) => [m.id, (race[m.id] || []).filter((t) => !hidden.has(t.plot)).slice(0, 3)]));
+    const past = (c.past || []).slice(-4).reverse().map((p) => ({ id: p.id, end: p.end, champs: Object.fromEntries(MEDALS.map((m) => [m.id, named(p.champs?.[m.id])]).filter(([, v]) => v)) }));
+    return { id: c.id, start: c.start, end: c.end, now, past };
+  },
+  /** The last closed cycle's champions (each phone shows them once, when it sees a new one). */
+  lastCycle() {
+    const c = this.cycleNow(), p = (c.past || []).at(-1);
+    if (!p) return null;
+    return { id: p.id, champs: Object.fromEntries(Object.entries(p.champs || {}).map(([k, v]) => [k, { plot: v.plot, town: this.townName(v.plot), n: v.n }])) };
+  },
+
   // ---------- after a war is judged ----------
   /** The winner of a war with real strikes gets 2 dinars (not again from the same town within 3 days); its helper 1. */
   joufWin(w, l, hl, now, war = null) {

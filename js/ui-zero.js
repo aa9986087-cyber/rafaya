@@ -8,6 +8,7 @@ import { JOUF_DAY } from "./war.js";
 import { sfx, warSfx, warMusic } from "./sound.js";
 import { warGuide } from "./ui-warguide.js";
 import { WARX } from "./ui-war.js";
+import { warCardSheet } from "./ui-warcard.js";
 
 export const ZERO = { at: 0, timer: 0, shown: false };
 const INTRO = "rafaya-war-intro-v1", SEEN = "rafaya-war-open-seen-";
@@ -211,9 +212,9 @@ export function playIntro(done) {
 
 // ---------- a war won ----------
 /** The winner's moment: full screen, the banner, the town celebrating (fireworks drawn in CSS, no 3D work). */
-export function victoryScreen(enemy) {
+export function victoryScreen(enemy, card = null) {
   if ($("victoryBox")) return;
-  if (WARX.scene || $("introVid")) { setTimeout(() => victoryScreen(enemy), 4000); return; }
+  if (WARX.scene || $("introVid")) { setTimeout(() => victoryScreen(enemy, card), 4000); return; }
   const el = document.createElement("div");
   el.className = "zero-ann win"; el.id = "victoryBox";
   el.innerHTML = `<div class="za-rays"></div>${Array.from({ length: 10 }, (_, i) => `<i class="fw" style="--x:${8 + (i * 37) % 84}%;--y:${10 + (i * 23) % 40}%;--d:${(i * 0.37) % 2.4}s;--c:${["#f2d48a", "#ff8a7d", "#7fe3b0", "#bfe0ff"][i % 4]}"></i>`).join("")}
@@ -222,11 +223,12 @@ export function victoryScreen(enemy) {
       <p>كسرت مدينتك شوكة «${enemy || "العدو"}» وانتهت الحرب بانتصارها.</p>
       <p>رايتها ترفرف فوق الجوف، والنشرة تعلن نصرها للكل، وأهلها يحتفلون. 🎉</p>
       <p class="za-wish">الرضا +١٠ من الفخر · 🎖️ انتصار جديد بسجل مدينتك</p>
-      <div class="za-acts"><button class="btn go" type="button" id="vOk">الحمدلله 🏆</button></div></div>`;
+      <div class="za-acts"><button class="btn go" type="button" id="vOk">الحمدلله 🏆</button>${card ? `<button class="btn" type="button" id="vCard">📊 بطاقة الحرب</button>` : ""}</div></div>`;
   document.body.append(el); warMusic.play(); // the war's message comes with the war theme (the owner)
   requestAnimationFrame(() => el.classList.add("on"));
   try { sfx.era(); setTimeout(() => sfx.goal(), 900); } catch { /* sound off */ }
   const close = () => { el.classList.remove("on"); setTimeout(() => el.remove(), 400); };
   el.querySelector("#vOk").addEventListener("click", () => { sfx.tap(); close(); });
+  el.querySelector("#vCard")?.addEventListener("click", () => { sfx.tap(); close(); warCardSheet(card); });
   setTimeout(() => el.querySelectorAll(".fw").forEach((f) => f.remove()), 9000); // the fireworks stop (no endless work)
 }

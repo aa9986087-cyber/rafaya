@@ -148,6 +148,24 @@ export class WarServer {
     }
     return n;
   }
+  /** «بطاقة الحرب» (the owner, 4 Dec 2026): the numbers of one war for both sides, kept on its end notes so each
+   * town can share its card: what each side fired, what got through, what its defence stopped, the toll. */
+  warCard(r, now, hurt = this.warHurt(r)) {
+    const from = (r.warStart || 0) - this.cfg.T.warning, side = {};
+    for (const [me, other] of [[r.a, r.b], [r.b, r.a]]) {
+      const s = { fired: 0, landed: 0, stopped: 0, bhit: 0, flat: 0, dead: 0, hurt: 0, weapons: {}, hurtPct: Math.round((hurt[me] || 0) * 1000) / 10 };
+      for (const o of this.db.list("op", { k1: String(me), k2: String(other), limit: 500 })) {
+        if (o.status !== "done" || o.launchAt < from || o.launchAt > now || !o.result) continue;
+        const res = o.result;
+        for (const h of res.hits || []) { s.fired++; s.weapons[h.w] = (s.weapons[h.w] || 0) + 1; if (h.intercepted) s.stopped++; else if (h.dmg > 0) s.landed++; }
+        if (res.dmg > 0) { s.bhit += (res.area || []).length; s.flat += res.flat || 0; s.dead += res.dead || 0; s.hurt += res.hurt || 0; }
+      }
+      side[me] = s;
+    }
+    const town = (p) => ({ plot: p, town: this.townInfo(p)?.town || "مدينة" });
+    return { a: town(r.a), b: town(r.b), start: r.warStart, end: now, side };
+  }
+  cardSafe(r, now, hurt, extra = {}) { try { return { ...this.warCard(r, now, hurt), ...extra }; } catch { return null; } }
   judge(r, now, how = "time") {
     if (!r?.warStart || r.judged === r.warStart) return r;
     const out = { ...r, judged: r.warStart };
@@ -157,7 +175,8 @@ export class WarServer {
     const pct = (v) => `${nf(Math.round(v * 100))}٪`;
     if (Math.abs(ha - hb) < 0.0005) {
       out.hist = [...(r.hist || []), { at: now, by: r.a, kind: "draw", text: "تعادل" }].slice(-30);
-      for (const [p, o] of [[r.a, bn], [r.b, an]]) this.note(p, "draw", `🤝 انتهت الحرب مع «${o}» بالتعادل: ${ha + hb ? "تضررتوا نفس الشي" : "ما أحد ضرب الثاني"}. ما أحد دفع شي.`, { from: p === r.a ? r.b : r.a });
+      const card = this.cardSafe(r, now, hurt);
+      for (const [p, o] of [[r.a, bn], [r.b, an]]) this.note(p, "draw", `🤝 انتهت الحرب مع «${o}» بالتعادل: ${ha + hb ? "تضررتوا نفس الشي" : "ما أحد ضرب الثاني"}. ما أحد دفع شي.`, { from: p === r.a ? r.b : r.a, card });
       this.news("draw", `🤝 انتهت الحرب بين «${an}» و«${bn}» بالتعادل`, r.b);
     } else {
       const [w, l, hw, hl] = ha < hb ? [r.a, r.b, ha, hb] : [r.b, r.a, hb, ha];
@@ -171,8 +190,9 @@ export class WarServer {
       try { this.joufWin(w, l, hl, now, r); } catch { /* the dinar never stops the war */ }
       out.hist = [...(r.hist || []), { at: now, by: w, kind: "victory", text: "انتصار" }].slice(-30);
       out.result = { winner: w, prize, hurt: { [w]: Math.round(hw * 1000) / 1000, [l]: Math.round(hl * 1000) / 1000 } };
-      this.note(w, "victory", `🏆 النصر لمدينتك! «${ln}» تضررت ${pct(hl)} ومدينتك ${pct(hw)}.${prize ? ` 💰 جائزة النصر: ${nf(prize)} ريال وصلت ميزانيتك.` : ""}`, { from: l, enemy: ln, amount: prize });
-      this.note(l, "defeat", `🏳️ خسرت الحرب أمام «${wn}»: مدينتك تضررت ${pct(hl)} و«${wn}» ${pct(hw)}.${prize ? ` 💸 دفعت ${nf(prize)} ريال (${nf(this.cfg.prize * 100)}٪ من ميزانيتك).` : ""}`, { from: w, amount: prize });
+      const card = this.cardSafe(r, now, hurt, { winner: w, prize });
+      this.note(w, "victory", `🏆 النصر لمدينتك! «${ln}» تضررت ${pct(hl)} ومدينتك ${pct(hw)}.${prize ? ` 💰 جائزة النصر: ${nf(prize)} ريال وصلت ميزانيتك.` : ""}`, { from: l, enemy: ln, amount: prize, card });
+      this.note(l, "defeat", `🏳️ خسرت الحرب أمام «${wn}»: مدينتك تضررت ${pct(hl)} و«${wn}» ${pct(hw)}.${prize ? ` 💸 دفعت ${nf(prize)} ريال (${nf(this.cfg.prize * 100)}٪ من ميزانيتك).` : ""}`, { from: w, amount: prize, card });
       const lines = [
         `🏆 نصرٌ مؤزّر لمدينة «${wn}»! أخضعت مدينة «${ln}» ورفعت راية النصر فوق الجوف`,
         `⚔️ مدينة «${wn}» تكسر شوكة مدينة «${ln}» وتخرج من الحرب منتصرة مرفوعة الراس`,
@@ -740,7 +760,7 @@ export class WarServer {
     return {
       now, arsenal: a.arsenal, caps: capacity(p), settings: { ...a.settings, budget: deputyBudget(a.settings, info?.snap.era || info?.era || 0, this.cfg) }, reload: a.reload, seq: a.seq,
       profile: { hq: p.hq, bases: p.bases, pads: p.pads, radars: p.radars, airdefs: p.airdefs, forts: p.forts, armory: p.armory, barracks: p.barracks, era: p.era },
-      openAt: (this.world?.shownOpenAt || this.world?.openAt)?.() || 0, medals: this.medals(), rels, ops, notes, charges, damage: dmg, cleared, shield: info ? this.shieldUntil(info, now) : 0, shieldBuy: this.shieldView(info, a, now),
+      openAt: (this.world?.shownOpenAt || this.world?.openAt)?.() || 0, medals: this.medals(), cycleDone: this.lastCycle?.() || null, rels, ops, notes, charges, damage: dmg, cleared, shield: info ? this.shieldUntil(info, now) : 0, shieldBuy: this.shieldView(info, a, now),
       cityMilestoneSeq: a.cityMilestoneSeq || 0,
       size: info?.snap.n || 0, // the map the server's copy of the town is on: the game places damage only when it is the same
       demote: a.demote || null, ruin: info ? Math.round(this.ruinNow(me.plot).share * 1000) / 1000 : 0, ruinAt: this.cfg.ruin, prizeShare: this.cfg.prize,

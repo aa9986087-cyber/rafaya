@@ -34,6 +34,7 @@ import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay
 import { SOV, joufMult } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
 import { setWarOpen, victoryScreen, zeroEnter } from "./ui-zero.js";
+import { warCardSheet } from "./ui-warcard.js";
 import { warGuide } from "./ui-warguide.js";
 import { MENU, budget, maybeWhatsNew, menuBackdrop, shareGameSheet, showWhatsNewDot, whatsNewSheet } from "./ui-whatsnew.js";
 import { noteNeighbours } from "./ui-region.js";
@@ -455,7 +456,7 @@ function arrDown(e) {
   // laying road from the store, removing, lifting roads: nothing on touch-down. A lone finger's move does it (from where
   // it touched), a tap does it once, and a second finger takes the stroke back, so two fingers always just move the map.
   const h = arrange.held;
-  const mode = arrange.erase ? "erase" : arrange.del ? "del" : h && h.from < 0 && B[h.b.id].cat === "road" ? "paint" : null;
+  const mode = arrange.erase ? "erase" : arrange.del ? "del" : arrange.store ? "store" : h && h.from < 0 && B[h.b.id].cat === "road" ? "paint" : null;
   if (mode && i >= 0) { drag.mode = mode; drag.grab = -1; drag.start = t; drag.heldBefore = arrange.held; }
 }
 $("arrRot").addEventListener("click", () => {
@@ -467,7 +468,7 @@ $("arrErase").addEventListener("click", () => {
   if (!arrange) return;
   sfx.tap();
   if (arrange.held && arrange.held.from < 0) { arrange.tray.push(arrange.held.b); arrange.held = null; }
-  arrange.erase = !arrange.erase; arrange.del = false; arrange.sel = null;
+  arrange.erase = !arrange.erase; arrange.del = false; arrange.store = false; arrange.sel = null;
   arrRender();
 });
 // 🗑️: with a building chosen, it goes (↶ brings it back); with none, the removal mode (tap or drag over what goes)
@@ -476,7 +477,7 @@ $("arrDel").addEventListener("click", () => {
   if (arrange.held) arrDrop(null);
   if (arrange.sel != null && !arrange.del) { arrPush(); arrRemove(arrange.sel); arrange.sel = null; sfx.remove(); arrSync(); arrRender(); return; }
   sfx.tap();
-  arrange.del = !arrange.del; arrange.erase = false; arrange.sel = null;
+  arrange.del = !arrange.del; arrange.erase = false; arrange.store = false; arrange.sel = null;
   arrRender();
 });
 $("arrRedo").addEventListener("click", () => {
@@ -487,11 +488,18 @@ $("arrRedo").addEventListener("click", () => {
 $("arrAll").addEventListener("click", () => {
   if (!arrange) return;
   if (arrange.held) arrDrop(null);
-  arrPush();
   const one = arrange.sel != null && arrMovable(S.tiles[arrange.sel]?.b) ? arrange.sel : null; // one chosen: only it goes to the store
-  if (one != null) { arrange.tray.push(S.tiles[one].b); S.tiles[one].b = null; }
-  else S.tiles.forEach((t) => { if (arrMovable(t.b)) { arrange.tray.push(t.b); t.b = null; } });
-  arrange.sel = null; sfx.remove(); arrSync(); arrRender();
+  if (one != null) { arrPush(); arrange.tray.push(S.tiles[one].b); S.tiles[one].b = null; arrange.sel = null; sfx.remove(); arrSync(); arrRender(); return; }
+  // none chosen: the store mode, the finger sweeps buildings into the store (the owner, 4 Dec 2026)
+  sfx.tap(); arrange.store = !arrange.store; arrange.erase = false; arrange.del = false; arrange.sel = null; arrRender();
+});
+// «شيل الكل»: inside the store mode, every building at once
+$("arrAllNow").addEventListener("click", () => {
+  if (!arrange) return;
+  if (arrange.held) arrDrop(null);
+  arrPush();
+  S.tiles.forEach((t) => { if (arrMovable(t.b)) { arrange.tray.push(t.b); t.b = null; } });
+  arrange.sel = null; arrange.store = false; sfx.remove(); arrSync(); arrRender();
 });
 $("arrUndo").addEventListener("click", () => {
   if (!arrange?.hist.length) return;
@@ -1539,7 +1547,9 @@ export function warApply(st) {
     store.set(warKey("seen"), String(fresh[fresh.length - 1].at));
     for (const n of fresh) if (n.kind === "apology" || n.kind === "gift" || n.kind === "miltrim") apologyBox(n); // our own mistake: said plainly, in the middle of the screen
     const won = fresh.find((n) => n.kind === "victory");
-    if (won) { home.happy = Math.min(100, (home.happy || 0) + 10); if (!visiting) { A = analyze(S); refresh(); save(); } victoryScreen(won.enemy); } // a war won: the town is proud
+    if (won) { home.happy = Math.min(100, (home.happy || 0) + 10); if (!visiting) { A = analyze(S); refresh(); save(); } victoryScreen(won.enemy, won.card); }
+    const ended = fresh.find((n) => (n.kind === "defeat" || n.kind === "draw") && n.card);
+    if (ended && !won) setTimeout(() => { if (!sheetFor && !WARX.scene) warCardSheet(ended.card); }, 2500); // the war's numbers, to share // a war won: the town is proud
     if (!WARX.quietNotes && !WARX.scene) {
       // the strikes on us: one message for each town striking (the owner, 28 Nov 2026), not one for every strike
       const STRIKE = new Set(["incoming", "hit", "intercept"]), byTown = new Map();

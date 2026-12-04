@@ -57,6 +57,14 @@ test("the medal cycle: three days, a champion a medal gets 3 dinars, then the ra
   assert.equal(W.war.cycleNow().id, 2);
   assert.deepEqual(W.war.raceOf(W.war.cycleNow()).hits, []); // the race is new for everyone
   assert.equal(W.war.medals()[a.plot][0].id, "hits"); // the champions wear the medals
+  // «سجل الأوسمة»: the last cycle's champions, and who holds each medal in the new race
+  const ca = W.war.acct(a.plot); W.war.stat(ca, "intc", 1); W.war.saveAcct(a.plot, ca);
+  const board = W.war.medalBoard();
+  assert.equal(board.id, 2); assert.equal(board.past[0].id, 1);
+  assert.equal(board.past[0].champs.hits.town, "أ"); assert.equal(board.past[0].champs.intc.town, "ب");
+  assert.equal(board.now.intc[0].plot, a.plot); assert.deepEqual(board.now.hits, []);
+  assert.equal(W.war.medalBoard(new Set([a.plot])).now.intc.length, 0); // a hidden town is left out
+  assert.equal(W.war.handle("state", {}, a).cycleDone.id, 1); // each phone shows the champions once
 });
 
 test("the alliance: offered, paid on acceptance by stage, shares a radar, ends with a day's cooling", () => {

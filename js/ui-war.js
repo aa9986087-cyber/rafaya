@@ -7,7 +7,11 @@ import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAP
 import { sfx, warSfx } from "./sound.js";
 import { namefixSheet, townRemoved } from "./ui-account.js";
 import { FIX, floatAt, row, toast } from "./ui-build.js";
-import { addPosts } from "./ui-news.js";
+import { addPosts, worldNewsSheet, WNEWS } from "./ui-news.js";
+import { MEDALS } from "./war.js";
+import { medalSvg } from "./icons.js";
+import { JOUF } from "./jouf.js";
+import { warCardSheet } from "./ui-warcard.js";
 import { B, CITY_MILESTONE, ERAS, MAP_SIZE as N, MIL, WORLD, worldXY } from "./data.js";
 import { idx, levelName } from "./sim.js";
 
@@ -103,8 +107,26 @@ export async function warPoll(force) {
   world.fx && (world.fx.clockOffset = WARX.offset);
   WARX.st = st;
   if (!(visiting?.home ?? S).world?.syncConflict) warApply(st);
+  cycleWinners(st.cycleDone);
   if (WARX.again) { WARX.again = false; setTimeout(() => warPoll(true), 50); }
   return st;
+}
+/** A medal cycle has closed (every 3 days): each phone shows its champions once, then the new race is on. */
+function cycleWinners(c) {
+  if (!c?.id || !worldMode || visiting) return;
+  const key = "rafaya-medal-cycle-seen";
+  if (Number(store.get(key) || 0) >= c.id) return;
+  if (sheetFor || WARX.scene || WARX.targeting || document.querySelector(".zero-ann") || $("introVid")) return; // shown at the next poll, when nothing else is on
+  store.set(key, String(c.id));
+  const mine = me()?.plot, won = MEDALS.filter((m) => c.champs?.[m.id]?.plot === mine);
+  const list = MEDALS.map((m) => { const ch = c.champs?.[m.id]; return `<div class="cw-row ${ch?.plot === mine ? "me" : ""}">${medalSvg(m.id, 40)}<span><b>${m.name}</b><small>${ch ? `«${ch.town}»${ch.plot === mine ? " (مدينتك 🎉)" : ""} · ${ar(ch.n)}` : "بدون بطل هالمرة"}</small></span></div>`; }).join("");
+  (won.length ? sfx.era : sfx.event)();
+  sheet(`<div class="cycle-win"><div class="cw-crown">🏅</div><h2>انتهت دورة الأوسمة ${ar(c.id)}</h2>
+    <p>${won.length ? `مبروك! مدينتك فازت بـ${won.length === 1 ? "وسام" : `${ar(won.length)} أوسمة`} وأخذت ${ar(JOUF.medalDinar * won.length)} 🪙 دينار.` : "هذولي الفائزين بالأوسمة لهالدورة. الأوسمة تطلع جنب أسماء مدنهم."}</p>
+    <div class="cw-list">${list}</div>
+    <p class="hint">بدأت دورة جديدة من الصفر: ٣ أيام، واللي يتصدّر فيها ياخذ الوسام.</p>
+    <div class="sheet-actions"><button class="btn go block" type="button" id="cwLog">📜 سجل الأوسمة</button></div></div>`, "cycle-win");
+  $("cwLog")?.addEventListener("click", () => { sfx.tap(); WNEWS.tab = "world"; worldNewsSheet(); });
 }
 /** Results to show: an attack on us that just landed (played here if the mayor is home), our own that just landed. */
 export function warWatch(st) {
@@ -223,7 +245,7 @@ export async function warSheet(tab = "home") {
       : `<p class="hint">ما بينك وبين أحد شي. من خريطة الجوف اضغط أي مدينة وتشوف «⚔️ العلاقات العسكرية».</p>`;
   } else if (tab === "log") {
     const notes = (st.notes || []).slice(0, 40);
-    body = notes.length ? `<div class="rows">${notes.map((n) => `<div class="row ol-com"><span><small>${new Date(n.at - WARX.offset).toLocaleString("ar-SA", { weekday: "short", hour: "numeric", minute: "2-digit" })}</small></span><p>${n.text}</p></div>`).join("")}</div>` : `<p class="hint">السجل فاضي.</p>`;
+    body = notes.length ? `<div class="rows">${notes.map((n) => `<div class="row ol-com"><span><small>${new Date(n.at - WARX.offset).toLocaleString("ar-SA", { weekday: "short", hour: "numeric", minute: "2-digit" })}</small></span><p>${n.text}</p>${n.card ? `<button class="btn" type="button" data-wcard="${n.at}">📊 بطاقة الحرب</button>` : ""}</div>`).join("")}</div>` : `<p class="hint">السجل فاضي.</p>`;
   } else if (tab === "deputy") {
     const o = st.settings;
     body = `<p>وأنت طالع، النائب يتصرف بالدفاع بس: ما يعلن حرب ولا يهاجم ولا يشتري أسلحة هجومية.</p>
@@ -234,6 +256,7 @@ export async function warSheet(tab = "home") {
   }
   sheet(`<h2>⚔️ القيادة العسكرية — عالم الجوف</h2>${tabs}${body}`, "war");
   $("sheetBody").querySelectorAll("[data-wtab]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); warSheet(b.dataset.wtab); }));
+  $("sheetBody").querySelectorAll("[data-wcard]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); const n = (st.notes || []).find((x) => String(x.at) === b.dataset.wcard); if (n?.card) warCardSheet(n.card); }));
   $("sheetBody").querySelectorAll("[data-buy]").forEach((b) => b.addEventListener("click", async () => {
     const kind = b.dataset.buy === "intcfill" ? "intc" : b.dataset.buy, n = b.dataset.buy === "intcfill" ? caps.intc - ars.intc : 1;
     b.disabled = true;
