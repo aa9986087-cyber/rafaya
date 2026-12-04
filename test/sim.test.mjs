@@ -709,3 +709,13 @@ test("a house level reached once can be built straight away, at the price of the
   assert.equal(Math.round(before - s.money), Math.round(p.total));
   assert.equal(p.money, B.house.cost + B.house.levels[1].cost + B.house.levels[2].cost + B.house.levels[3].cost);
 });
+
+test("a big (2×2) building works with a road along any of its sides, not only its corner tile's", async () => {
+  const { newGame, onRoad, idx } = await import("../js/sim.js");
+  const s = newGame(), x = 40, y = 40;
+  const at = (i, j) => s.tiles[idx(i, j)];
+  at(x, y).b = { id: "dinarmine", lvl: 0, span: 2 };
+  assert.equal(onRoad(s, x, y), false);
+  at(x + 2, y + 1).b = { id: "road", lvl: 0 }; // beside its far side, not beside the anchor tile
+  assert.equal(onRoad(s, x, y), true);
+});

@@ -835,7 +835,10 @@ const near4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const isRoad = (t) => t && t.b && ROAD_IDS.includes(t.b.id);
 
 export function onRoad(s, x, y) {
-  return near4.some(([dx, dy]) => inMap(x + dx, y + dy) && isRoad(s.tiles[idx(x + dx, y + dy)]));
+  const n = s.tiles[idx(x, y)]?.b?.span || 1; // a big building (2×2, 3×3): a road along any of its sides
+  if (n === 1) return near4.some(([dx, dy]) => inMap(x + dx, y + dy) && isRoad(s.tiles[idx(x + dx, y + dy)]));
+  for (let k = 0; k < n; k++) for (const [ax, ay] of [[x + k, y - 1], [x + k, y + n], [x - 1, y + k], [x + n, y + k]]) if (inMap(ax, ay) && isRoad(s.tiles[idx(ax, ay)])) return true;
+  return false;
 }
 
 /** Needs a road to work: homes, shops and services. Farms and utilities work on their own. */
