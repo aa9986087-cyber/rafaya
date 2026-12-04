@@ -836,7 +836,7 @@ export const joufMixin = {
   bountyView(plot) {
     const now = this.now(), on = this.bounties(now).find((b) => b.to === plot);
     return {
-      onMe: on ? { pot: on.pot, hunters: Object.keys(on.by).length, until: on.until, ransom: on.pot * BOUNTY.ransom } : null,
+      onMe: on ? { pot: on.pot, hunters: Object.keys(on.by).length, until: on.until, ransom: on.pot * BOUNTY.ransom, held: !!on.held } : null,
       mine: this.bounties(now).filter((b) => b.by[plot]).map((b) => ({ to: b.to, town: this.townName(b.to), n: b.by[plot], pot: b.pot, until: b.until })),
       min: BOUNTY.min, max: BOUNTY.max, ransomK: BOUNTY.ransom, ms: BOUNTY.ms
     };
@@ -913,11 +913,27 @@ export const joufMixin = {
     return pot;
   },
   /** Unclaimed past their time: every dinar back to who put it. */
+  /** A war of a wanted town ended (judge) and it was struck but not beaten: it held, so the pot is its own when the time ends. */
+  bountyHeld(r, winner, hurt) {
+    for (const p of [r.a, r.b]) {
+      if (winner != null && winner !== p) continue; // it lost: bountyClaim took the pot
+      if (!((hurt?.[p] || 0) > 0)) continue; // never struck: a war in name only does not count
+      const b = this.db.get("bounty", String(p));
+      if (!(b?.pot > 0) || b.held) continue;
+      b.held = this.now(); this.db.put("bounty", String(p), b, { k1: String(p), at: b.at });
+      this.note(p, "wanted", `🛡️ صمدت بالحرب وما انهزمت! إذا خلصت مدة المكافأة وأنت ما انصدت، الـ${jNf(b.pot)} ${DINAR.name} اللي على راسك تصير لك.`);
+    }
+  },
   settleBounties(now) {
     for (const b of this.db.list("bounty", {})) {
       if (b.until > now || (b.pot > 0 && this.bountyAtWar(b.to, now))) continue; // a war of it still running: the bounty waits for its end
       const town = this.townName(b.to);
-      if (b.pot > 0) {
+      if (b.pot > 0 && b.held) { // it held a war and was never beaten: the pot is its own, the haters lose it
+        this.bountyEnd(b, (p) => this.note(p, "wanted", `💸 «${town}» صمد ونجا: المكافأة اللي حطيتها عليه راحت له`), "held");
+        this.addDinar(b.to, b.pot, "صمدت ونجيت: المكافأة اللي على راسك صارت لك", null, false);
+        this.note(b.to, "wanted", `🏆 صمدت ونجيت! المكافأة اللي على راسك صارت لك: ${jNf(b.pot)} ${DINAR.name}`);
+        this.news("wanted", `🏆 «${town}» صمد بالحرب ونجا: قبض المكافأة اللي حطوها على راسه ${jNf(b.pot)} ${DINAR.name}… والحاقدين خسروها`, b.to);
+      } else if (b.pot > 0) {
         this.bountyEnd(b, (p, n) => this.addDinar(p, n, `محد صاد «${town}»: رجعت لك مكافأتك`), "expired");
         this.note(b.to, "wanted", `😮‍💨 نجيت! خلصت المكافأة اللي على راسك وما أحد قدر يصيدك.`);
         this.news("wanted", `😮‍💨 «${town}» نجا: خلصت المكافأة اللي على راسه وما أحد صاده`, b.to);

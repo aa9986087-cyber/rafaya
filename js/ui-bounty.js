@@ -29,6 +29,7 @@ export function wantedBoardHtml(list, mine) {
 export function onMeHtml(b) {
   const o = b?.onMe; if (!o) return "";
   return `<div class="bn-onme"><b>🎯 على راسك ${bntDn(o.pot)}</b><small>${o.hunters === 1 ? "حاقد واحد عليك، واسمه سر." : `${bntHunters(o.hunters)} عليك، وأسماءهم سر.`} اللي يهزمك بحرب يقبضها. باقي ${fmtLeft(o.until - Date.now())}</small>
+    <p class="bn-held ${o.held ? "ok" : ""}">${o.held ? "🛡️ صمدت بحرب وما انهزمت: إذا خلصت المدة وأنت ما انصدت، المكافأة كلها لك." : "🛡️ اصمد بحرب وحدة وما تنهزم: إذا خلصت المدة وأنت ما انصدت، المكافأة كلها تصير لك."}</p>
     <button type="button" class="btn danger block" data-bountyransom>${BNT.sure ? `متأكد؟ تدفع ${bntDn(o.ransom)}` : `💸 ادفع فديتك: ${bntDn(o.ransom)}`}</button></div>`;
 }
 /** The buttons of the board and of the ransom, wherever they are drawn; `redraw` after a change. */
@@ -79,7 +80,7 @@ export async function bountySheet(plot, town, back = null) {
       <div class="bn-scale"><small>${ar(b.min)}</small><small>عندك ${bntDn(have)}</small></div>
       <button type="button" class="btn go block bn-put" id="bnPut" ${have < b.min ? "disabled" : ""}>${have < b.min ? `تحتاج ${bntDn(b.min)} على الأقل` : "🎯 حط المكافأة على راسه"}</button>
       <ul class="bn-rules"><li>🔒 اسمك سر: ما يطلع له ولا لأحد أبد.</li><li>💀 اللي يهزمه بحرب يقبض المكافأة كلها فوق جائزة الحرب، إلا هو وحلفاه واللي حطوها.</li>
-        <li>⏳ إذا محد صاده خلال ${fmtLeft(b.ms || 0)} ترجع لك دنانيرك.</li><li>💸 يقدر يفتدي نفسه بضعف المكافأة وهو مو بحرب، وترجع لك دنانيرك. وإذا عليه حرب، المكافأة تنتظر لين تخلص.</li></ul>
+        <li>⏳ إذا خلصت ${fmtLeft(b.ms || 0)} وما انصاد: لو انضرب بحرب وصمد، المكافأة تصير له وتخسرها. ولو محد حاربه، ترجع لك دنانيرك.</li><li>💸 يقدر يفتدي نفسه بضعف المكافأة وهو مو بحرب، وترجع لك دنانيرك. وإذا عليه حرب، المكافأة تنتظر لين تخلص.</li></ul>
     </div>`, "bounty");
   $("bnRange")?.addEventListener("input", (e) => { BNT.n = Number(e.target.value); $("bnAmt").textContent = ar(BNT.n); });
   $("bnPut")?.addEventListener("click", async () => {

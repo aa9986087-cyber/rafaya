@@ -449,3 +449,24 @@ test("«صيد الرؤوس»: the owner's panel names who put each bounty, live
   assert.equal(v.live.length, 0); assert.equal(v.past[0].how, "claim"); assert.equal(v.past[0].hunter, "أ"); assert.equal(v.past[0].by[0].town, "الحاقد");
   assert.doesNotMatch(JSON.stringify([W.war.wantedBoard(), W.war.bountyView(b.plot), W.war.bountyView(a.plot), W.war.mapTags()]), /الحاقد/);
 });
+
+test("«صيد الرؤوس»: a wanted town struck in a war and not beaten takes its own bounty at the end; never struck, it goes back", async () => {
+  const { BOUNTY } = await import("../js/jouf.js");
+  const W = makeWorld(), a = W.addTown(1, "أ", { mil: BASE }), b = W.addTown(2, "ب", { mil: BASE }), c = W.addTown(3, "الحاقد"), d = W.addTown(4, "د");
+  W.war.addDinar(c.plot, 100, "test");
+  assert.equal(W.war.handle("bounty", { req: req(), sub: "put", to: b.plot, n: 60 }, c).ok, true);
+  assert.equal(W.war.handle("bounty", { req: req(), sub: "put", to: d.plot, n: 20 }, c).ok, true);
+  assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true);
+  // «أ» strikes «ب» but takes more harm itself: «ب» wins the war, so it held
+  W.war.db.put("op", "oh1", { id: "oh1", from: 1, to: 2, status: "done", launchAt: W.now(), result: { dmg: 10, area: [{ x: 36, y: 34, id: "dronebase", lvl: 0, dmg: 10 }] } }, { k1: "1", k2: "2", at: W.now() });
+  W.war.db.put("op", "oh2", { id: "oh2", from: 2, to: 1, status: "done", launchAt: W.now(), result: { dmg: 90, area: [{ x: 36, y: 34, id: "dronebase", lvl: 0, dmg: 90 }] } }, { k1: "2", k2: "1", at: W.now() });
+  W.tick(WAR.T.war + MIN); W.war.settle(); W.war.joufSettle(W.now());
+  assert.equal(W.war.bountyView(b.plot).onMe.held, true);
+  const before = W.war.dinarOf(b.plot);
+  W.tick(BOUNTY.ms); W.war.settle(); W.war.joufSettle(W.now());
+  assert.ok(W.war.dinarOf(b.plot) >= before + 60); // its bounty (and any other dinars of those days)
+  assert.ok(W.war.acct(b.plot).dlog.some((l) => l.n === 60 && /صمدت ونجيت/.test(l.why)));
+  const back = W.war.acct(c.plot).dlog.filter((l) => /رجعت لك/.test(l.why)).map((l) => l.n);
+  assert.deepEqual(back, [20]); // «ب»'s 60 lost, «د»'s 20 back (never fought)
+  assert.equal(W.war.adminView().bounties.past.find((x) => x.town === "ب").how, "held");
+});

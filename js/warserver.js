@@ -202,6 +202,7 @@ export class WarServer {
       ];
       this.news("victory", lines[(r.a * 7 + r.b * 13 + Math.floor(r.warStart / 1000)) % lines.length], l);
     }
+    try { this.bountyHeld?.(r, out.result?.winner ?? null, hurt); } catch { /* the bounty never stops the war */ }
     // half a town or more out of action at the war's end: it drops a stage (wars declared under the new rules)
     if (r.rules >= WAR_RULES) for (const p of [r.a, r.b]) this.demoteIfRuined(p, now, p === r.a ? bn : an);
     return out;

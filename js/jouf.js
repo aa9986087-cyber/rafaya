@@ -114,7 +114,8 @@ export const FACTORY = {
  * «صيد الرؤوس» (the owner, 4 Dec 2026): anyone puts dinars on a town's head, in secret (the name never shows to
  * anyone). Others can add to it. Whoever WINS A WAR against it takes it all, on top of the war's prize (the owner,
  * 4 Dec 2026), except the ones who put it, the town itself and its allies. Unclaimed after `ms` (and no war of it
- * still running): every dinar goes back. The wanted town can buy itself free, out of war only: `ransom` × the pot
+ * still running): if the town held a war (struck, not beaten) the pot is its own (the owner, 4 Dec 2026), else
+ * every dinar goes back. The wanted town can buy itself free, out of war only: `ransom` × the pot
  * (the stakes go back to their owners, the rest is gone).
  */
 export const BOUNTY = { min: 5, max: 500, ms: 3 * 24 * 3600 * 1000, ransom: 2, board: 10 };
