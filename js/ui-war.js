@@ -7,7 +7,7 @@ import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAP
 import { sfx, warSfx } from "./sound.js";
 import { namefixSheet, townRemoved } from "./ui-account.js";
 import { FIX, floatAt, row, toast } from "./ui-build.js";
-import { addPosts, worldNewsSheet, WNEWS } from "./ui-news.js";
+import { addPosts, recordsSheet, WNEWS } from "./ui-news.js";
 import { MEDALS } from "./war.js";
 import { medalSvg } from "./icons.js";
 import { JOUF } from "./jouf.js";
@@ -125,7 +125,7 @@ function cycleWinners(c) {
     <div class="cw-list">${list}</div>
     <p class="hint">بدأت دورة جديدة الحين: ٣ أيام.</p>
     <div class="sheet-actions"><button class="btn go block" type="button" id="cwLog">📜 سجل الأوسمة</button></div></div>`, "cycle-win");
-  $("cwLog")?.addEventListener("click", () => { sfx.tap(); WNEWS.tab = "world"; worldNewsSheet(); });
+  $("cwLog")?.addEventListener("click", () => { sfx.tap(); WNEWS.tab = "records"; recordsSheet(); });
 }
 /** Results to show: an attack on us that just landed (played here if the mayor is home), our own that just landed. */
 export function warWatch(st) {

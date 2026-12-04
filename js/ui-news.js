@@ -110,6 +110,7 @@ export function promisesHtml() {
 export function newsSheet() {
   if (WNEWS.tab === "updates") { updatesNewsSheet(); return; }
   if (worldMode && WNEWS.tab === "world") { worldNewsSheet(); return; }
+  if (worldMode && WNEWS.tab === "records") { recordsSheet(); return; }
   S.newsUnread = 0; showNewsCount();
   const posts = S.news || [];
   const trust = Math.round(moodOf(S, null));
@@ -142,7 +143,7 @@ export function newsTabs(on) {
   const mode = worldMode ? "world" : "solo", n = worldMode ? wnewsUnread() : 0, up = wnUnseen(mode).length;
   const tabs = [
     ["town", "📰", worldMode ? "مدينتي" : "القرية", S.newsUnread],
-    ...(worldMode ? [["world", "🌍", "الجوف", n]] : []),
+    ...(worldMode ? [["world", "🌍", "الجوف", n], ["records", "🏆", "السجلات", 0]] : []),
     ["updates", "✨", "التحديثات", up],
   ];
   return `<div class="wn-tabs" style="--news-tabs:${tabs.length}">${tabs.map(([key, icon, name, unread]) =>
@@ -246,32 +247,40 @@ function medalBoard() {
     <p class="mb-left">كل ٣ أيام: اللي ماسك الوسام بالنهاية ياخذه، وبعدها تبدأ دورة جديدة.</p>
     <div class="mb-grid">${cards}</div>${past ? `<div class="mb-hist"><b>🏆 فازوا قبل</b>${past}</div>` : ""}</div>`;
 }
+/** The map's tables (towns, alliances, medals) for the records tab: fetched with the news. */
+const loadWorldMap = () => api("/world/map").then((r) => { WNEWS.map = r.plots || []; WNEWS.allies = r.allies || []; WNEWS.medals = r.medals || null; }).catch(() => {});
+const goPlotLinks = () => { const mine = S.world?.plot; $("sheetBody").querySelectorAll("[data-goplot]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); const p = Number(b.dataset.goplot); if (p === mine) closeSheet(); else visitTown(p); })); };
+/** The Jouf tab: the weather, then the news (the records moved to their own tab: the owner, 4 Dec 2026, the list got too long). */
 export async function worldNewsSheet(refreshed) {
-  const top = (WNEWS.map || []).slice();
-  const big = top.sort((p, q) => q.pop - p.pop).slice(0, 5), happy = (WNEWS.map || []).filter((t) => t.pop >= 30).sort((p, q) => q.happy - p.happy).slice(0, 3);
-  const mine = S.world?.plot;
-  const town = (t) => `<button type="button" class="linkish" data-goplot="${t.plot}">«${t.town}»${t.plot === mine ? " (مدينتك)" : ""}</button>`;
-  // ordered (the owner, 28 Nov 2026): the weather and the two tables in short cards side by side, then the news
-  const mini = (list, val) => list.map((t, i) => `<li><span>${list.length > 1 ? `${ar(i + 1)}. ` : ""}${town(t)}</span><b>${val(t)}</b></li>`).join("");
   sheet(`${newsTabs("world")}<div class="news-head"><h2>🌍 نشرة الجوف</h2><p>اللي يصير بأرض الجوف كلها: الأجواء، والمدن، والحروب.</p></div>
     <div class="wn-weather"><b>🌦️ أجواء الجوف</b><div class="rows">${worldForecast()}</div></div>
-    ${allyBoard()}
-    ${medalBoard()}
-    ${big.length || happy.length ? `<div class="wn-boards">
-      ${big.length ? `<div class="wn-board"><b>🏆 أكبر المدن</b><ol>${mini(big, (t) => `${money(t.pop)}<small>${ERAS[t.era]?.name || ""}</small>`)}</ol></div>` : ""}
-      ${happy.length ? `<div class="wn-board"><b>😊 أسعد المدن</b><ol>${mini(happy, (t) => `${ar(t.happy)}٪`)}</ol></div>` : ""}</div>` : ""}
     <h3>📰 الأخبار</h3>
     <div class="rows">${WNEWS.items.length ? newsRows(WNEWS.items.slice(0, WNEWS.show || 80)) : `<p class="hint">${refreshed ? "للحين ما صار شي بالجوف." : "نحمّل…"}</p>`}</div>
     ${WNEWS.items.length > (WNEWS.show || 80) ? `<button type="button" class="btn block" id="wnMore">📰 أخبار أقدم (${ar(WNEWS.items.length - (WNEWS.show || 80))})</button>` : ""}`, "wnews");
   $("wnMore")?.addEventListener("click", () => { sfx.tap(); WNEWS.show = (WNEWS.show || 80) + 80; worldNewsSheet(true); }); // the newest 80 first: the whole day at once was heavy on phones
-  bindNewsTabs();
-  $("sheetBody").querySelectorAll("[data-goplot]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); const p = Number(b.dataset.goplot); if (p === mine) closeSheet(); else visitTown(p); }));
+  bindNewsTabs(); goPlotLinks();
   if (WNEWS.items.length) store.set("rafaya-wnews-seen", String(WNEWS.items[0].id));
   showNewsCount();
   if (!refreshed) {
-    await Promise.all([wnewsPoll(true), api("/world/map").then((r) => { WNEWS.map = r.plots || []; WNEWS.allies = r.allies || []; WNEWS.medals = r.medals || null; }).catch(() => {})]);
+    await Promise.all([wnewsPoll(true), loadWorldMap()]);
     if (sheetFor === "wnews") worldNewsSheet(true);
   }
+}
+/** The records tab: the strongest alliances, the medal record, the biggest and happiest towns. */
+export async function recordsSheet(refreshed) {
+  const top = (WNEWS.map || []).slice();
+  const big = top.sort((p, q) => q.pop - p.pop).slice(0, 5), happy = (WNEWS.map || []).filter((t) => t.pop >= 30).sort((p, q) => q.happy - p.happy).slice(0, 3);
+  const mine = S.world?.plot;
+  const town = (t) => `<button type="button" class="linkish" data-goplot="${t.plot}">«${t.town}»${t.plot === mine ? " (مدينتك)" : ""}</button>`;
+  const mini = (list, val) => list.map((t, i) => `<li><span>${list.length > 1 ? `${ar(i + 1)}. ` : ""}${town(t)}</span><b>${val(t)}</b></li>`).join("");
+  const boards = `${allyBoard()}${medalBoard()}
+    ${big.length || happy.length ? `<div class="wn-boards">
+      ${big.length ? `<div class="wn-board"><b>🏆 أكبر المدن</b><ol>${mini(big, (t) => `${money(t.pop)}<small>${ERAS[t.era]?.name || ""}</small>`)}</ol></div>` : ""}
+      ${happy.length ? `<div class="wn-board"><b>😊 أسعد المدن</b><ol>${mini(happy, (t) => `${ar(t.happy)}٪`)}</ol></div>` : ""}</div>` : ""}`;
+  sheet(`${newsTabs("records")}<div class="news-head"><h2>🏆 السجلات</h2><p>أقوى التحالفات، وسجل الأوسمة، وأكبر المدن وأسعدها.</p></div>
+    ${boards.trim() ? boards : `<p class="hint">${refreshed ? "للحين ما فيه سجلات." : "نحمّل…"}</p>`}`, "wrecords");
+  bindNewsTabs(); goPlotLinks();
+  if (!refreshed) { await loadWorldMap(); if (sheetFor === "wrecords") recordsSheet(true); }
 }
 /** The mayor answers a post with one of the offered replies. */
 export function answer(id, kind) {
