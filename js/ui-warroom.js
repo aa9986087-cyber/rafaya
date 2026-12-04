@@ -16,6 +16,8 @@ import { HEAVY_ON, medalId, WAR, WEAPONS, WEAPON_IDS, weaponBlocker, relActions,
 import { medalSvg } from "./icons.js";
 import { warGuide } from "./ui-warguide.js";
 import { withFlags, joufSheet, allyOfferSheet } from "./ui-jouf.js";
+import { bountySheet, onMeHtml, bindBounty } from "./ui-bounty.js";
+import { WNEWS } from "./ui-news.js";
 
 export const ROOM = { tab: "attack", enemy: null, talk: null, sel: null, form: "", pick: {}, towns: new Map(), tick: null, back: false };
 // four tabs (the owner, 28 Nov 2026: clear and short); «الترتيب» lives in الجوف, «سجل الجوف» in السجل
@@ -252,7 +254,7 @@ async function attackTab(st) {
 /** al-Jouf's towns and fronts (the public map), kept a short while. */
 async function worldMap(force) {
   if (!force && ROOM.map && Date.now() - ROOM.map.at < (ROOM.map.flights?.length ? 8000 : 20000)) return ROOM.map;
-  try { const d = await api("/world/map"); ROOM.map = { at: Date.now(), plots: d.plots || [], fronts: d.fronts || [], flights: d.flights || [] }; } catch { /* the last one, or none */ }
+  try { const d = await api("/world/map"); ROOM.map = { at: Date.now(), plots: d.plots || [], fronts: d.fronts || [], flights: d.flights || [] }; WNEWS.wanted = d.wanted || WNEWS.wanted || []; } catch { /* the last one, or none */ }
   return ROOM.map;
 }
 /** Why a relation action is closed for this town (the same rules the server checks). */
@@ -319,7 +321,7 @@ function diploPanel(st, map, t) {
   if (t.plot === mine) {
     const sb = st.shieldBuy || {};
     return `<div class="dp-card"><div class="dp-top"><b>📍 مدينتك «${t.town}»</b><small>${ERAS[t.era || 0].name}</small></div>
-      ${sb.until > now ? `<p class="dp-shield">🛡️ درعك شغال · باقي ${fmtLeft(sb.until - now)}</p>` : `<p class="hint">ما عليك درع. ترفعه من «🛡️ الدفاع والدرع».</p>`}</div>${frontsList(map, t.plot)}`;
+      ${onMeHtml(st.jouf?.bounty)}${sb.until > now ? `<p class="dp-shield">🛡️ درعك شغال · باقي ${fmtLeft(sb.until - now)}</p>` : `<p class="hint">ما عليك درع. ترفعه من «🛡️ الدفاع والدرع».</p>`}</div>${frontsList(map, t.plot)}`;
   }
   const r = st.rels.find((x) => x.other === t.plot) || { state: "peace", hist: [], chat: [] };
   const block = relBlock(r, t.era);
@@ -365,6 +367,7 @@ function diploPanel(st, map, t) {
       <div class="dp-acts">${big("tribute", "🪙", "طالب بجزية", most >= WAR.tribute.min ? `لين ${money(most)} ريال` : "ميزانيتهم ما تكفي")}${big("war", "⚔️", "أعلن الحرب", WAR.T.warning > 0 ? `تبدأ بعد ${fmtLeft(WAR.T.warning)}` : `تبدأ على طول · ${fmtLeft(WAR.T.war)}`, "danger")}
         ${big("say", "💬", "محادثة", r.chatOpen ? `${ar((r.chat || []).length)} رسالة` : "تهديد أو شروط بكلامك")}${["warning", "war"].includes(r.state) ? big("truce", "🏳️", "اعرض هدنة", "توقف الضربات فترة") : ""}${r.state !== "peace" ? big("peace", "🤝", "اقترح صلح", "تنتهي الحرب") : ""}</div>
       ${st.jouf?.ally?.others?.includes(t.plot) ? `<div class="dp-wait">🤝 حليفك: تحالف «${escapeHtml(st.jouf.ally.name)}»</div>` : !st.jouf?.ally?.full && !["warning", "war", "hostile"].includes(r.state) ? `<button class="btn block" type="button" id="dpAlly" data-town="${escapeHtml(t.town)}">${st.jouf?.ally ? `🤝 ادعُ «${escapeHtml(t.town)}» للتحالف` : `🤝 اعرض تحالف على «${escapeHtml(t.town)}»`}</button>` : ""}
+      <button class="btn block bn-room" type="button" id="dpBounty" data-town="${escapeHtml(t.town)}">🎯 حطه مطلوب<small>${(WNEWS.wanted || []).find((w) => w.plot === t.plot) ? `على راسه ${ar((WNEWS.wanted || []).find((w) => w.plot === t.plot).pot)} دينار` : "مكافأة سرية على راسه"}</small></button>
       ${form}${watchable ? `<button class="btn block" type="button" id="dpFollow">${WARX.follow?.plot === t.plot ? "👁️ أوقف المتابعة" : "👁️ تابع حربها: تشوف كل ضربة تنزل عليها"}</button>` : ""}</div>${frontsList(map, t.plot)}`;
 }
 /**
@@ -541,6 +544,8 @@ function bind(st) {
     }
     relDo(act);
   }));
+  $("dpBounty")?.addEventListener("click", (e) => { sfx.tap(); bountySheet(ROOM.sel, e.currentTarget.dataset.town, () => warRoom("world")); });
+  bindBounty($("sheetBody"), () => warRoom("world"));
   $("dpFollow")?.addEventListener("click", () => { const t = ROOM.map?.plots.find((x) => x.plot === ROOM.sel); if (t) { followTown(t.plot, t.town); warRoom("world"); } });
   $("dpRange")?.addEventListener("input", (e) => { ROOM.amount = Number(e.target.value); $("dpAmt").textContent = money(ROOM.amount); });
   q("[data-dpdo]").forEach((b) => b.addEventListener("click", () => {

@@ -1745,3 +1745,40 @@ body:not(.at-menu) .lux-dust { display: none; }
 .arms-picklist { display: flex; flex-wrap: wrap; gap: 6px; max-height: 190px; overflow-y: auto; padding: 2px; }
 .arms-picklist button { border: 1px solid #e0cfa6; background: #fff; border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 700; color: inherit; }
 .arms-picklist button[hidden] { display: none; }
+
+/* «صيد الرؤوس»: the secret bounty poster, the board of «المطلوبين», the bounty on my head */
+.bn-poster { position: relative; display: grid; justify-items: center; gap: 6px; margin: 6px 0 4px; padding: 22px 16px 16px; border-radius: 22px; text-align: center;
+  background: radial-gradient(120% 80% at 50% 0%, #f8e7bf 0%, #ecd29a 55%, #d9b46e 100%); color: #3a2410;
+  border: 2px solid #8a5a22; box-shadow: inset 0 0 0 5px #f6e2b4, inset 0 0 0 7px #8a5a2255, inset 0 0 50px #8a5a2244, 0 16px 34px -18px #2a160699; }
+.bn-pin { position: absolute; top: -9px; width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8a73, #a3271a 60%, #5e110a); box-shadow: 0 3px 6px #0006; }
+.bn-kicker { font-size: 11px; letter-spacing: .5px; color: #8a2a1e; font-weight: 800; border: 1px solid #8a2a1e66; border-radius: 99px; padding: 1px 10px; }
+.bn-title { margin: 0 !important; font: 700 54px/1 var(--title) !important; color: #6b1d12; text-shadow: 0 2px 0 #f8e7bf, 0 3px 6px #6b1d1255; letter-spacing: 1px; }
+.bn-face { width: 74px; height: 74px; display: grid; place-items: center; border-radius: 50%; font-size: 38px; color: #a3271a; background: #fff4dc; border: 3px double #8a5a22; }
+.bn-face svg.ic { width: 42px; height: 42px; }
+.bn-town { font: 700 24px/1.3 var(--title); }
+.bn-now { display: grid; gap: 1px; padding: 8px 18px; border-radius: 14px; background: #3a2410; color: #f6e2b4; min-width: 70%; }
+.bn-now span { font-size: 11.5px; opacity: .8; } .bn-now b { font: 800 24px/1.2 var(--body, inherit); color: #ffd36e; } .bn-now small { font-size: 11px; opacity: .75; }
+.bn-mine { margin: 0; font-size: 12px; color: #6b1d12; font-weight: 800; }
+.bn-amount { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; } .bn-amount output { font: 800 40px/1 var(--title); color: #6b1d12; } .bn-amount small { font-weight: 800; }
+.bn-poster input[type=range] { width: 100%; accent-color: #a3271a; }
+.bn-scale { width: 100%; display: flex; justify-content: space-between; font-size: 11px; color: #6b4a22; }
+.bn-put { background: linear-gradient(180deg, #c0392b, #7d1a10) !important; color: #fff !important; border-color: #5e110a !important; box-shadow: 0 8px 18px -10px #7d1a10; }
+.bn-rules { margin: 6px 0 0; padding: 10px 12px; list-style: none; display: grid; gap: 4px; text-align: start; font-size: 12px; font-weight: 400; border-radius: 12px; background: #fff4dc99; border: 1px dashed #8a5a2288; }
+.bn-board { background: linear-gradient(180deg, #2a1208, #170a05) !important; color: #f6e2b4; border-color: #8a2a1e !important; }
+.bn-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .bn-head .wa-title { color: #ffb4a3; }
+.bn-new { min-height: 32px; padding: 4px 12px; font-size: 12.5px; background: linear-gradient(180deg, #c0392b, #7d1a10) !important; color: #fff !important; border-color: #5e110a !important; }
+.bn-line { margin: 0; font-size: 12px; opacity: .8; font-weight: 400; } .bn-empty { margin: 4px 0; font-size: 12.5px; opacity: .7; text-align: center; }
+.bn-row { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; background: #ffffff0d; border: 1px solid #ffffff14; }
+.bn-row.me { border-color: #e0574a; background: #c0392b26; }
+.bn-rank { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: #6b1d12; color: #ffd36e; font-weight: 800; font-size: 13px; }
+.bn-who { display: grid; min-width: 0; } .bn-who .linkish { color: #fff1d6; font-weight: 800; text-align: start; } .bn-who small { font-size: 11px; opacity: .7; }
+.bn-pot { color: #ffd36e; white-space: nowrap; }
+.bn-add { min-height: 30px; padding: 2px 14px; font-size: 12.5px; background: linear-gradient(180deg, #ffd98a, #d9a440) !important; color: #3a2410 !important; border-color: #8a5a22 !important; }
+.bn-tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #c0392b; color: #fff; }
+.bn-onme { display: grid; gap: 4px; margin: 0 0 10px; padding: 12px 14px; border-radius: 16px; background: linear-gradient(180deg, #7d1a10, #4a0d07); color: #ffe9e2; border: 1px solid #e0574a; box-shadow: 0 0 0 3px #c0392b33; animation: bn-pulse 2.4s ease-in-out infinite; }
+.bn-onme b { font: 700 19px/1.3 var(--title); } .bn-onme small { font-size: 12px; opacity: .85; } .bn-onme .btn { margin-top: 4px; }
+@keyframes bn-pulse { 50% { box-shadow: 0 0 0 7px #c0392b22; } }
+@media (prefers-reduced-motion: reduce) { .bn-onme { animation: none; } }
+.bn-room { border-color: #c0392b88 !important; color: #8a1d12; display: grid; gap: 2px; } .bn-room small { font-size: 11px; color: var(--ink-2); }
+.bn-q { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid #e0cfa6; font: inherit; margin-bottom: 8px; }
+.bn-pick { display: flex; flex-wrap: wrap; gap: 6px; max-height: 50vh; overflow: auto; } .bn-pick button { border: 1px solid #e0cfa6; background: #fff; border-radius: 99px; padding: 7px 13px; font: inherit; font-size: 13px; }

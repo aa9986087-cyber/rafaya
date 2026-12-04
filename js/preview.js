@@ -229,6 +229,18 @@ const PV_SCENARIOS = [
     setTimeout(() => stateGuide(0), 300);
     return { msg: "📖 هذا اللي يشوفه اللاعب أول مرة", room: "none" };
   }],
+  ["jbounty", "🎯 صيد الرؤوس: المطلوبين", "«هجرة الشعيب» حطت على راسك مكافأة سرية، و«النبك» مطلوب عليه مكافأة كبيرة وأنت بحرب معه: اضربه واقبضها، أو حط أنت مكافأة على أحد، أو ادفع فديتك.", () => {
+    const me = pvMe(), en = pvBot("enemy"), calm = pvBot("calm"), loud = pvBot("loud");
+    for (const p of [me, en, calm, loud]) pvWar.addDinar(p.plot, 300, "تجربة", null, false);
+    for (const b of pvDb.list("bounty", {})) pvDb.del("bounty", String(b.to));
+    pvWar.handle("bounty", { req: `pb${Date.now()}a`, sub: "put", to: me.plot, n: 45 }, en);
+    pvWar.handle("bounty", { req: `pb${Date.now()}b`, sub: "put", to: calm.plot, n: 90 }, loud);
+    pvWar.handle("bounty", { req: `pb${Date.now()}c`, sub: "put", to: calm.plot, n: 60 }, en);
+    pvSetRel(me, calm, "war");
+    pvArm(me.plot, { missile: 6, missile2: 3 });
+    setTimeout(() => { WNEWS.tab = "records"; recordsSheet(); }, 400);
+    return { msg: "🎯 على راسك مكافأة! و«" + calm.town + "» مطلوب بـ١٥٠ دينار: اضربه واقبضها", room: "none" };
+  }],
   ["jmedals", "🏅 سجل الأوسمة وأبطال الدورة", "تخلص دورة الأوسمة الحين: يطلع لك مين فاز، وبعدها تشوف بالنشرة «سجل الأوسمة»: مين ماسك كل وسام للحين بالدورة الجديدة.", () => {
     const me = pvMe(), en = pvBot("enemy"), calm = pvBot("calm"), give = (plot, st) => { const a = pvWar.acct(plot); for (const [k, n] of Object.entries(st)) pvWar.stat(a, k, n); pvWar.saveAcct(plot, a); };
     give(me.plot, { hits: 6, wins: 2 }); give(en.plot, { defHits: 3, hits: 4 }); give(calm.plot, { intc: 5 });
@@ -477,7 +489,7 @@ const PV_SCENARIOS = [
   }],
 ];
 /** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
-const PV_NEW = { key: "medals-card-1", ids: ["jmedals", "jwarcard"], first: "jmedals" };
+const PV_NEW = { key: "bounty-1", ids: ["jbounty"], first: "jbounty" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
   const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>
@@ -568,7 +580,7 @@ function pvRoute(p, body) {
     return { items: (day.length >= 60 ? day : pvState.news.slice(-60)).slice().reverse(), now: Date.now() };
   }
   if (post && p[0] === "me") { const pl = pvState.players[body?.name]; return { name: body?.name, started: pl?.created || Date.now() - 3 * 86400000, played: pl?.played ?? 4 * 3600 + 25 * 60, renamed: !!pl?.renamed }; } // the trial: the player's own time
-  if (!post && p[0] === "map") return { plots: Object.values(pvState.plots).map(({ snapshot, ...t }) => t), fronts: pvWar.fronts(), flights: pvWar.flights(), tags: pvWar.mapTags(), allies: pvWar.allyBoard?.() || [], medals: pvWar.medalBoard?.() || null };
+  if (!post && p[0] === "map") return { plots: Object.values(pvState.plots).map(({ snapshot, ...t }) => t), fronts: pvWar.fronts(), flights: pvWar.flights(), tags: pvWar.mapTags(), allies: pvWar.allyBoard?.() || [], medals: pvWar.medalBoard?.() || null, wanted: pvWar.wantedBoard?.() || [] };
   if (!post && p[0] === "town") {
     const t = pvState.plots[Number(p[1])];
     if (!t) throw new Error("404");

@@ -13,8 +13,9 @@ import { WHATS_NEW } from "./whats-new.js";
 import { sfx } from "./sound.js";
 import { MEDALS } from "./war.js";
 import { medalSvg } from "./icons.js";
-import { warNow, fmtLeft } from "./ui-war.js";
+import { warNow, fmtLeft, WARX, warPoll } from "./ui-war.js";
 import { regionSheet } from "./ui-region.js";
+import { wantedBoardHtml, onMeHtml, bindBounty } from "./ui-bounty.js";
 
 export function addPosts(posts) {
   if (!posts.length) return;
@@ -248,7 +249,7 @@ function medalBoard() {
     <div class="mb-grid">${cards}</div>${past ? `<div class="mb-hist"><b>🏆 فازوا قبل</b>${past}</div>` : ""}</div>`;
 }
 /** The map's tables (towns, alliances, medals) for the records tab: fetched with the news. */
-const loadWorldMap = () => api("/world/map").then((r) => { WNEWS.map = r.plots || []; WNEWS.allies = r.allies || []; WNEWS.medals = r.medals || null; }).catch(() => {});
+const loadWorldMap = () => api("/world/map").then((r) => { WNEWS.map = r.plots || []; WNEWS.allies = r.allies || []; WNEWS.medals = r.medals || null; WNEWS.wanted = r.wanted || []; }).catch(() => {});
 const goPlotLinks = () => { const mine = S.world?.plot; $("sheetBody").querySelectorAll("[data-goplot]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); const p = Number(b.dataset.goplot); if (p === mine) closeSheet(); else visitTown(p); })); };
 /** The Jouf tab: the weather, then the news (the records moved to their own tab: the owner, 4 Dec 2026, the list got too long). */
 export async function worldNewsSheet(refreshed) {
@@ -273,14 +274,14 @@ export async function recordsSheet(refreshed) {
   const mine = S.world?.plot;
   const town = (t) => `<button type="button" class="linkish" data-goplot="${t.plot}">«${t.town}»${t.plot === mine ? " (مدينتك)" : ""}</button>`;
   const mini = (list, val) => list.map((t, i) => `<li><span>${list.length > 1 ? `${ar(i + 1)}. ` : ""}${town(t)}</span><b>${val(t)}</b></li>`).join("");
-  const boards = `${allyBoard()}${medalBoard()}
+  const boards = `${onMeHtml(WARX.st?.jouf?.bounty)}${wantedBoardHtml(WNEWS.wanted, mine)}${allyBoard()}${medalBoard()}
     ${big.length || happy.length ? `<div class="wn-boards">
       ${big.length ? `<div class="wn-board"><b>🏆 أكبر المدن</b><ol>${mini(big, (t) => `${money(t.pop)}<small>${ERAS[t.era]?.name || ""}</small>`)}</ol></div>` : ""}
       ${happy.length ? `<div class="wn-board"><b>😊 أسعد المدن</b><ol>${mini(happy, (t) => `${ar(t.happy)}٪`)}</ol></div>` : ""}</div>` : ""}`;
-  sheet(`${newsTabs("records")}<div class="news-head"><h2>🏆 السجلات</h2><p>أقوى التحالفات، وسجل الأوسمة، وأكبر المدن وأسعدها.</p></div>
-    ${boards.trim() ? boards : `<p class="hint">${refreshed ? "للحين ما فيه سجلات." : "نحمّل…"}</p>`}`, "wrecords");
-  bindNewsTabs(); goPlotLinks();
-  if (!refreshed) { await loadWorldMap(); if (sheetFor === "wrecords") recordsSheet(true); }
+  sheet(`${newsTabs("records")}<div class="news-head"><h2>🏆 السجلات</h2><p>المطلوبين، وأقوى التحالفات، وسجل الأوسمة، وأكبر المدن وأسعدها.</p></div>
+    ${boards}`, "wrecords");
+  bindNewsTabs(); goPlotLinks(); bindBounty($("sheetBody"), () => recordsSheet(true));
+  if (!refreshed) { await Promise.all([loadWorldMap(), warPoll(true).catch(() => {})]); if (sheetFor === "wrecords") recordsSheet(true); }
 }
 /** The mayor answers a post with one of the offered replies. */
 export function answer(id, kind) {

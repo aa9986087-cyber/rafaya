@@ -293,3 +293,10 @@ export function medalSvg(id, size = 40) {
     <ellipse cx="25.5" cy="34.5" rx="7" ry="3.2" transform="rotate(-30 25.5 34.5)" fill="#fff" opacity=".22"/>
   </svg>`;
 }
+// «صيد الرؤوس» (4 Dec 2026): the skull of a claimed head, the ransom's money, the sigh of the one who survived
+Object.assign(ICON_PATHS, {
+  "💀": "<path d=\"m12.5 17-.5-1-.5 1h1z\" /><path d=\"M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z\" /><circle cx=\"15\" cy=\"12\" r=\"1\" /><circle cx=\"9\" cy=\"12\" r=\"1\" />",
+  "💸": "<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\" /><circle cx=\"12\" cy=\"12\" r=\"2\" /><path d=\"M6 12h.01M18 12h.01\" />",
+  "😮‍💨": "<path d=\"M12.8 19.6A2 2 0 1 0 14 16H2\" /><path d=\"M17.5 8a2.5 2.5 0 1 1 2 4H2\" /><path d=\"M9.8 4.4A2 2 0 1 1 11 8H2\" />"
+});
+Object.assign(ICON_COLORS, { "💀": "#a3271a", "💸": "#2a8a5e" });

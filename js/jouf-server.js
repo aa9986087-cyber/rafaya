@@ -9,7 +9,7 @@ import { B, ERAS, GREATER_CITY_STAGE, PLOTS } from "./data.js";
 import { MEDALS, relNow, conflictBlocker, eraGap, minutesText, capacity, milProfile, WEAPONS, weaponBlocker, kindSum, FORT_UP, weaponPrice, priceRange, dinarRange } from "./war.js";
 import {
   JOUF, DINAR, allyFee, ALLY_MIN_ERA, ALLY_COLORS, ALLY_BADGES, cleanFlag, RULER_TITLES, SOV, sovCost, sovMax, MINE, RESEARCH,
-  statePlotPrice, COUNCIL_DECISIONS, canVoteEra, allyIntcDay, FACTORY, factoryMakes
+  statePlotPrice, COUNCIL_DECISIONS, canVoteEra, allyIntcDay, FACTORY, factoryMakes, BOUNTY
 } from "./jouf.js";
 
 const jPair = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
@@ -17,7 +17,7 @@ const jNf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, 
 const jClean = (v, n) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
 const jDay = (now) => Math.floor(now / JOUF.dayMs);
 
-export const JOUF_ACTIONS = new Set(["ally", "jstate", "spend", "mine", "council", "councilview", "dinarlog", "fac", "market", "mbuy", "fortup"]);
+export const JOUF_ACTIONS = new Set(["bounty", "ally", "jstate", "spend", "mine", "council", "councilview", "dinarlog", "fac", "market", "mbuy", "fortup"]);
 
 export const joufMixin = {
   // ---------- the dinar ----------
@@ -824,6 +824,98 @@ export const joufMixin = {
   },
 
   // ---------- what a town sees ----------
+  // ---------- «صيد الرؤوس»: secret bounties on a town's head ----------
+  /** The live bounties (one row a wanted town; who put what stays on the server, never sent to anyone else). */
+  bounties(now = this.now()) { return this.db.list("bounty", {}).filter((b) => b.pot > 0 && b.until > now); },
+  /** The board of «المطلوبين» for everyone: the town, the pot, how many want it, until when. Never who. */
+  wantedBoard(hidden = new Set()) {
+    return this.bounties().filter((b) => !hidden.has(b.to)).sort((x, y) => y.pot - x.pot || x.at - y.at).slice(0, BOUNTY.board)
+      .map((b) => ({ plot: b.to, town: this.townName(b.to), pot: b.pot, hunters: Object.keys(b.by).length, until: b.until, at: b.at }));
+  },
+  /** What one town sees: the bounty on its own head (no names) and the ones it put (its own stakes only). */
+  bountyView(plot) {
+    const now = this.now(), on = this.bounties(now).find((b) => b.to === plot);
+    return {
+      onMe: on ? { pot: on.pot, hunters: Object.keys(on.by).length, until: on.until, ransom: on.pot * BOUNTY.ransom } : null,
+      mine: this.bounties(now).filter((b) => b.by[plot]).map((b) => ({ to: b.to, town: this.townName(b.to), n: b.by[plot], pot: b.pot, until: b.until })),
+      min: BOUNTY.min, max: BOUNTY.max, ransomK: BOUNTY.ransom, ms: BOUNTY.ms
+    };
+  },
+  /** Why a town can not be put on the board by me (null: it can). */
+  bountyBlock(me, to) {
+    const t = this.townRow(to);
+    if (!t || to === me) return to === me ? "ما تقدر تحط مكافأة على راسك" : "ما لقيت المدينة";
+    if ((t.era || 0) < 1) return "القرى محمية: ما ينحط عليها مكافأة";
+    if (this.allyOf(me)?.members.includes(to)) return "هذا حليفك";
+    return null;
+  },
+  bountyAct(body, me) {
+    const now = this.now(), sub = body.sub;
+    if (sub === "put") {
+      const to = Math.round(Number(body.to)), n = Math.round(Number(body.n));
+      const no = this.bountyBlock(me.plot, to); if (no) return { error: no };
+      if (!(n >= BOUNTY.min && n <= BOUNTY.max)) return { error: `المكافأة من ${jNf(BOUNTY.min)} إلى ${jNf(BOUNTY.max)} ${DINAR.name}` };
+      const a = this.acct(me.plot);
+      if ((a.dinar || 0) < n) return { error: `دنانيرك ما تكفي (عندك ${jNf(a.dinar || 0)})` };
+      let b = this.db.get("bounty", String(to));
+      if (!(b?.pot > 0 && b.until > now)) b = { to, pot: 0, by: {}, at: now, until: now + BOUNTY.ms };
+      const fresh = !b.pot;
+      this.addDinar(me.plot, -n, `مكافأة سرية على راس «${this.townName(to)}»`, a); this.saveAcct(me.plot, a);
+      b.by[me.plot] = (b.by[me.plot] || 0) + n; b.pot += n;
+      this.db.put("bounty", String(to), b, { k1: String(to), at: b.at });
+      const town = this.townName(to);
+      this.note(to, "wanted", fresh
+        ? `🎯 أحد حاقد عليك وحط على راسك ${jNf(b.pot)} ${DINAR.name}. من هو؟ سر… والجوف كله يشوفك الحين. دافع عن نفسك، ولا ادفع فديتك.`
+        : `🎯 المكافأة على راسك زادت وصارت ${jNf(b.pot)} ${DINAR.name}. ${Object.keys(b.by).length > 1 ? `فيه ${jNf(Object.keys(b.by).length)} حاقدين عليك الحين.` : "نفس الحاقد رجع وزاد."}`);
+      this.news("wanted", fresh ? `🎯 مطلوب: على راس «${town}» ${jNf(b.pot)} ${DINAR.name}. اللي حطها؟ سر. أول من يصيبه يقبضها`
+        : `🎯 المكافأة على راس «${town}» صارت ${jNf(b.pot)} ${DINAR.name}`, to);
+      return { ok: true, pot: b.pot };
+    }
+    if (sub === "ransom") {
+      const b = this.db.get("bounty", String(me.plot));
+      if (!(b?.pot > 0 && b.until > now)) return { error: "ما على راسك شي" };
+      const cost = b.pot * BOUNTY.ransom, a = this.acct(me.plot);
+      if ((a.dinar || 0) < cost) return { error: `الفدية ${jNf(cost)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` };
+      this.addDinar(me.plot, -cost, "فدية: شلت المكافأة عن راسك", a); this.saveAcct(me.plot, a);
+      const town = this.townName(me.plot);
+      this.bountyEnd(b, (p, n) => this.addDinar(p, n, `«${town}» دفع فديته: رجعت لك مكافأتك`));
+      this.news("wanted", `💸 «${town}» دفع فديته ${jNf(cost)} ${DINAR.name} وشال المكافأة عن راسه`, me.plot);
+      return { ok: true, cost };
+    }
+    return { error: "طلب غير معروف" };
+  },
+  /** Close a bounty: each stake to `pay(plot, n)` (or nobody), the row gone. */
+  bountyEnd(b, pay = null) {
+    if (pay) for (const [p, n] of Object.entries(b.by)) { try { pay(Number(p), n); } catch { /* one stake never stops the rest */ } }
+    this.db.del("bounty", String(b.to));
+  },
+  /** A strike landed (called from resolve): the first one that may claims the whole pot. */
+  bountyClaim(op, now) {
+    const b = this.db.get("bounty", String(op.to));
+    if (!(b?.pot > 0 && b.until > now)) return null;
+    const hunter = op.from;
+    if (hunter === op.to || b.by[hunter] || this.allyOf(op.to)?.members.includes(hunter)) return null;
+    const pot = b.pot, town = this.townName(op.to), who = this.townName(hunter);
+    this.bountyEnd(b);
+    this.addDinar(hunter, pot, `صدت راس «${town}»`, null, false);
+    this.note(hunter, "bounty", `💰 صدت راس «${town}» وقبضت المكافأة: ${jNf(pot)} ${DINAR.name}!`);
+    this.note(op.to, "wanted", `💀 «${who}» صاد راسك وقبض ${jNf(pot)} ${DINAR.name}.`);
+    for (const p of Object.keys(b.by)) this.note(Number(p), "bounty", `🎯 انصاد «${town}» اللي حطيت على راسه: «${who}» قبض المكافأة. ومحد يدري إنك أنت.`);
+    this.news("bounty", `💀 «${who}» صاد راس «${town}» وقبض ${jNf(pot)} ${DINAR.name}`, op.to);
+    return pot;
+  },
+  /** Unclaimed past their time: every dinar back to who put it. */
+  settleBounties(now) {
+    for (const b of this.db.list("bounty", {})) {
+      if (b.until > now) continue;
+      const town = this.townName(b.to);
+      if (b.pot > 0) {
+        this.bountyEnd(b, (p, n) => this.addDinar(p, n, `محد صاد «${town}»: رجعت لك مكافأتك`));
+        this.note(b.to, "wanted", `😮‍💨 نجيت! خلصت المكافأة اللي على راسك وما أحد قدر يصيدك.`);
+        this.news("wanted", `😮‍💨 «${town}» نجا: خلصت المكافأة اللي على راسه وما أحد صاده`, b.to);
+      } else this.db.del("bounty", String(b.to));
+    }
+  },
   joufState(me, now) {
     const a = this.acct(me.plot), c = this.cycleNow(now), al = this.allyOf(me.plot);
     const mine = this.mineTick(me.plot, a, now);
@@ -861,7 +953,7 @@ export const joufMixin = {
       state: a.state || null, perm: a.perm || {}, plots: a.plots || [], research: a.research || {}, mine, fac, fortUp: a.fortUp || 0,
       fm: this.sovLevel(me.plot, "foreignmin"),
       council: { effects, sanctioned: effects.some((e) => e.kind === "sanction" && e.target === me.plot), open: this.db.list("cprop", {}).filter((p) => p.status === "open" && !p.yes.includes(me.plot) && !p.no.includes(me.plot)).length, president: pr.president != null && pr.termEnd > now ? pr.president : null },
-      canVote: this.canVote(me.plot),
+      canVote: this.canVote(me.plot), bounty: this.bountyView(me.plot),
       tags: this.mapTags() // every state's flag and alliance's badge (the chat shows them by the names)
     };
   },
@@ -873,11 +965,13 @@ export const joufMixin = {
     for (const r of this.db.list("ally", {})) if (r.members) for (const p of r.members) out[p] = { ...(out[p] || {}), ally: { with: r.members.find((x) => x !== p), withAll: r.members.filter((x) => x !== p), name: r.name, color: r.color, badge: r.badge } };
     const pr = this.db.get("jmeta", "pres");
     if (pr?.president != null && pr.termEnd > this.now()) out[pr.president] = { ...(out[pr.president] || {}), pres: true };
+    for (const b of this.bounties()) out[b.to] = { ...(out[b.to] || {}), wanted: b.pot };
     return out;
   },
   joufSettle(now) {
     try { this.closeCycle(now); } catch (e) { /* the next request settles it */ }
     try { this.settleCouncil(now); } catch (e) { /* the next request settles it */ }
+    try { this.settleBounties(now); } catch (e) { /* the next request settles it */ }
   },
   /** The owner's panel: every state (flag, title, dinars), every alliance, the council and who holds the most dinars. */
   /** The owner only: every alliance's chat, the live ones and the ended ones, newest talk first. */
@@ -930,6 +1024,7 @@ export const joufMixin = {
       case "market": return this.market(me);
       case "mbuy": return this.once(me.plot, body.req, () => this.mbuy(body, me));
       case "fortup": return this.once(me.plot, body.req, () => this.fortUp(body, me));
+      case "bounty": return body.sub === "view" ? { bounty: this.bountyView(me.plot) } : this.once(me.plot, body.req, () => this.bountyAct(body, me));
       case "dinarlog": return { dlog: (this.acct(me.plot).dlog || []).slice().reverse() };
       case "tg": { // the Telegram channel was opened: the reward is due in a quarter of an hour (once a town)
         const a = this.acct(me.plot), now = this.now();

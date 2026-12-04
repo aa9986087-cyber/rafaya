@@ -372,3 +372,42 @@ test("the state missiles: the hypersonic flies in a quarter of the time; the gho
   assert.ok(interceptChance(p, "hyper") < interceptChance(p, "missile2") / 1.5, "the hypersonic is hard to stop");
   void milProfile;
 });
+
+test("«صيد الرؤوس»: secret, added to, never claimed by its owners, the town or its allies; refunded or ransomed", async () => {
+  const { BOUNTY } = await import("../js/jouf.js");
+  const W = makeWorld(), a = W.addTown(1, "أ"), b = W.addTown(2, "ب"), c = W.addTown(3, "ج"), d = W.addTown(4, "د"), v = W.addTown(5, "قرية", { era: 0 });
+  for (const t of [a, b, c, d]) W.war.addDinar(t.plot, 400, "test");
+  const put = (who, to, n) => W.war.handle("bounty", { req: req(), sub: "put", to, n }, who);
+  assert.match(put(a, a.plot, 10).error, /راسك/);
+  assert.match(put(a, v.plot, 10).error, /القرى/);
+  assert.match(put(a, b.plot, BOUNTY.min - 1).error, /المكافأة/);
+  assert.match(put(a, b.plot, 401).error, /المكافأة|دنانيرك/);
+  assert.equal(put(a, b.plot, 30).ok, true);
+  assert.equal(put(c, b.plot, 20).ok, true);
+  const board = W.war.wantedBoard();
+  assert.equal(board.length, 1); assert.equal(board[0].pot, 50); assert.equal(board[0].hunters, 2);
+  // secret: neither the board nor the wanted town's view names who put it
+  const seen = JSON.stringify([board, W.war.bountyView(b.plot), W.war.mapTags()]);
+  assert.ok(!seen.includes('"أ"') && !seen.includes('"ج"'));
+  assert.equal(W.war.bountyView(b.plot).onMe.pot, 50);
+  assert.deepEqual(W.war.bountyView(a.plot).mine.map((x) => [x.to, x.n, x.pot]), [[b.plot, 30, 50]]);
+  // never claimed by who put it, the town itself, or its ally
+  W.war.allyCreate([b.plot, d.plot], "حلف");
+  for (const from of [a.plot, c.plot, b.plot, d.plot]) assert.equal(W.war.bountyClaim({ from, to: b.plot }, W.now()), null);
+  // after its time: every stake back
+  W.tick(BOUNTY.ms + 1000); W.war.joufSettle(W.now());
+  assert.equal(W.war.dinarOf(a.plot), 400); assert.equal(W.war.dinarOf(c.plot), 400);
+  assert.equal(W.war.wantedBoard().length, 0);
+  // the ransom: twice the pot, the stakes back to their owners
+  assert.equal(put(a, c.plot, 40).ok, true);
+  assert.match(W.war.handle("bounty", { req: req(), sub: "ransom" }, a).error, /راسك/);
+  assert.equal(W.war.handle("bounty", { req: req(), sub: "ransom" }, c).ok, true);
+  assert.equal(W.war.dinarOf(c.plot), 400 - 80);
+  assert.equal(W.war.dinarOf(a.plot), 400);
+  // a stranger claims: the whole pot
+  assert.equal(put(a, b.plot, 60).ok, true);
+  W.war.allyCreate([c.plot, a.plot], "x"); // a's own ally may claim (only the wanted town's allies may not)
+  assert.equal(W.war.bountyClaim({ from: c.plot, to: b.plot }, W.now()), 60);
+  assert.equal(W.war.dinarOf(c.plot), 400 - 80 + 60);
+  assert.equal(W.war.bountyClaim({ from: c.plot, to: b.plot }, W.now()), null); // once
+});

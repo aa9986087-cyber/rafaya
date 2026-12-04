@@ -301,6 +301,7 @@ export class WarServer {
    */
   resetTown(plot) {
     const k = String(plot);
+    try { const b = this.db.get("bounty", k); if (b?.pot > 0) this.bountyEnd?.(b, (p, n) => p !== plot && this.addDinar?.(p, n, "المدينة اللي حطيت عليها مكافأة راحت: رجعت لك")); } catch { /* fine */ }
     for (const tbl of ["acct", "charge", "dmg", "hit", "note"]) this.db.delK1(tbl, k);
   }
   /** Is anything of this town in the air (its own attack, or one coming at it)? A town does not move then. */
@@ -327,6 +328,7 @@ export class WarServer {
       this.db.put(r.tbl, id, row, { k1: r.k1 === F ? T : r.k1, k2: r.k2 === F ? T : r.k2, at: r.at });
     }
     for (const r of this.db.rowsNaming(from)) this.db.put(r.tbl, r.id, fix(r.row), { k1: r.k1, k2: r.k2, at: r.at }); // other towns' damage and hits that it made
+    for (const b of this.db.list("bounty", {})) if (b.by?.[from]) { b.by[to] = (b.by[to] || 0) + b.by[from]; delete b.by[from]; this.db.put("bounty", String(b.to), b, { k1: String(b.to), at: b.at }); } // its secret stakes
     const c = this.db.get("castle", "main"); if (c && c.holder === from) { c.holder = to; this.saveCastle(c); } // the castle's holder moved
     { const m = this.db.get("allym", T), al = m && this.db.get("ally", m.aid); if (al?.members) { al.members = al.members.map((p) => (p === from ? to : p)); this.db.put("ally", al.id, al, { at: al.since }); } } // its alliance names it
   }
@@ -621,7 +623,7 @@ export class WarServer {
     if (me.plot == null) return { error: "no town" };
     switch (action) {
       case "state": return this.state(body, me);
-      case "ally": case "jstate": case "spend": case "mine": case "council": case "councilview": case "dinarlog": case "tg": case "fac": case "market": case "mbuy": case "fortup": return this.joufHandle(action, body, me);
+      case "ally": case "jstate": case "spend": case "mine": case "council": case "councilview": case "dinarlog": case "tg": case "fac": case "market": case "mbuy": case "fortup": case "bounty": return this.joufHandle(action, body, me);
       case "buy": return this.once(me.plot, body.req, () => this.buy(body, me));
       case "rel": return this.once(me.plot, body.req, () => this.relAct(body, me));
       case "launch": return this.once(me.plot, body.op, () => this.launch(body, me));
@@ -1242,6 +1244,7 @@ export class WarServer {
       this.note(op.from, "result", `🛡️ دفاع «${op.toTown}» اعترض عمليتك.`, { op: op.id });
       this.news("intercept", `🛡️ دفاع «${op.toTown}» صدّ هجوم «${op.fromTown}»`, op.to);
     }
+    if (!res.blocked && dmg > 0) { try { res.bounty = this.bountyClaim?.(op, now) || 0; if (res.bounty) this.db.put("op", op.id, op, { k1: String(op.from), k2: String(op.to), at: op.launchAt }); } catch { /* the bounty never stops the war */ } }
     try { this.tellAlly(op, res); } catch { /* the alliance never stops the war */ }
     // the deputy: repairs and interceptors within the owner's daily budget
     if (them) this.deputy(them, da, now);
