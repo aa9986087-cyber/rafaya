@@ -858,6 +858,7 @@ export class WarServer {
     if (["war", "tribute"].includes(act)) { const sh = this.shieldUntil(them, now); if (sh) return { error: `«${them.town}» عليها درع حماية: تقدر بعد ${minutesText(sh - now)}` }; }
     if (allowed[act]) return { error: allowed[act] };
     { const jb = this.joufWarBlock(me.plot, other, act, now); if (jb) return { error: jb }; }
+    if (act === "war" || act === "tribute") { const bt = this.bountyTried?.(me.plot, other, now); if (bt) return { error: bt }; } // «صيد الرؤوس»: one try per head
     const myName = mine.town, theirName = them.town;
     const log = (kind, text) => { r.hist.push({ at: now, by: me.plot, kind, text }); r.hist = r.hist.slice(-30); };
     const declare = (why) => {

@@ -915,6 +915,10 @@ export const joufMixin = {
   /** Unclaimed past their time: every dinar back to who put it. */
   /** A war of a wanted town ended (judge) and it was struck but not beaten: it held, so the pot is its own when the time ends. */
   bountyHeld(r, winner, hurt) {
+    for (const p of [r.a, r.b]) { // the town that fought a wanted town and did not win it (lost or a draw) never tries that head again
+      const o = p === r.a ? r.b : r.a, b = this.db.get("bounty", String(p));
+      if (b?.pot > 0 && winner !== o && !b.tried?.[o]) { b.tried = { ...(b.tried || {}), [o]: this.now() }; this.db.put("bounty", String(p), b, { k1: String(p), at: b.at }); }
+    }
     for (const p of [r.a, r.b]) {
       if (winner != null && winner !== p) continue; // it lost: bountyClaim took the pot
       if (!((hurt?.[p] || 0) > 0)) continue; // never struck: a war in name only does not count
@@ -923,6 +927,12 @@ export const joufMixin = {
       b.held = this.now(); this.db.put("bounty", String(p), b, { k1: String(p), at: b.at });
       this.note(p, "wanted", `🛡️ صمدت بالحرب وما انهزمت! إذا خلصت مدة المكافأة وأنت ما انصدت، الـ${jNf(b.pot)} ${DINAR.name} اللي على راسك تصير لك.`);
     }
+  },
+  /** «صيد الرؤوس»: I fought this wanted town and did not win: no new war on it while this bounty stands. */
+  bountyTried(me, other, now) {
+    const b = this.db.get("bounty", String(other));
+    if (!(b?.pot > 0) || !b.tried?.[me]) return null;
+    return `جربت حظك مع «${this.townName(other)}» وما صدته… المكافأة هذي مو لك. تقدر تعلن عليه بعد ما تخلص المكافأة اللي على راسه`;
   },
   settleBounties(now) {
     for (const b of this.db.list("bounty", {})) {

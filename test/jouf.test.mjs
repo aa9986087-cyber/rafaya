@@ -470,3 +470,16 @@ test("«صيد الرؤوس»: a wanted town struck in a war and not beaten take
   assert.deepEqual(back, [20]); // «ب»'s 60 lost, «د»'s 20 back (never fought)
   assert.equal(W.war.adminView().bounties.past.find((x) => x.town === "ب").how, "held");
 });
+
+test("«صيد الرؤوس»: one try per head: a town that fought the wanted town and did not win can not declare on it again while the bounty stands", async () => {
+  const { BOUNTY } = await import("../js/jouf.js");
+  const W = makeWorld(), a = W.addTown(1, "أ", { mil: BASE }), b = W.addTown(2, "ب", { mil: BASE }), c = W.addTown(3, "الحاقد");
+  W.war.addDinar(c.plot, 100, "test");
+  assert.equal(W.war.handle("bounty", { req: req(), sub: "put", to: b.plot, n: 30 }, c).ok, true);
+  assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true);
+  W.tick(WAR.T.war + MIN); W.war.settle(); // a draw: nobody struck
+  W.tick(25 * HOUR);
+  assert.match(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).error || "", /جربت حظك/);
+  W.tick(BOUNTY.ms); W.war.settle(); W.war.joufSettle(W.now()); W.tick(WAR.T.hostileToWar + MIN);
+  assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true); // the bounty is over: free again
+});
