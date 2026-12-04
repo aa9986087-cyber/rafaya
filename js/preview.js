@@ -243,7 +243,7 @@ const PV_SCENARIOS = [
     pvArm(me.plot, { missile: 6, missile2: 4, drone2: 4 });
     const theirs = snapBuildings(pvState.plots[en.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id)).slice(0, 6);
     const errs = [];
-    theirs.forEach((b, i) => { const ac = pvWar.acct(me.plot); ac.reload = {}; pvWar.saveAcct(me.plot, ac); const r = pvWar.handle("launch", { op: `wc${Date.now()}${i}`, to: en.plot, x: b.x, y: b.y, load: { [["missile", "missile2", "drone2"][i % 3]]: 1 } }, me); if (r.error) errs.push(r.error); });
+    theirs.forEach((b, i) => { const ac = pvWar.acct(me.plot); ac.reload = {}; pvWar.saveAcct(me.plot, ac); const r = pvWar.handle("launch", { op: `wc${Date.now()}${i}`, to: en.plot, x: b.x, y: b.y, load: { [["missile", "missile2", "drone2"][i % 3]]: 1 } }, me); if (r.error) errs.push(r.error); pvLandAll(); });
     pvSalvo(en, 2, "drone");
     pvLandAll();
     const r = pvWar.rel(me.plot, en.plot); r.warEnd = Date.now() - 1; r.warStart = Math.min(r.warStart, Date.now() - 60000); pvWar.saveRel(me.plot, en.plot, r);

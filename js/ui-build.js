@@ -110,7 +110,8 @@ export const NAME_KEEP = new Set(["wnews", "tg", "pause", "news-up", "whatsnew",
 export function here(text) {
   const n = S?.name;
   // a landmark keeps its place's name (بوابة الرافعية is the gate of the place on al-Jouf's map, not of the town)
-  return n && n !== "الرافعية" && typeof text === "string" ? text.replace(/(?<!(?:بوابة|برج|أبراج|مطار|مهرجان|جامعة) )الرافعية/g, n) : text;
+  // a town's name in «» is a name (a town called «واحة الرافعية» is not «واحة <your town>»): only the words outside them
+  return n && n !== "الرافعية" && typeof text === "string" ? text.split(/(«[^«»]*»)/).map((part, k) => (k % 2 ? part : part.replace(/(?<!(?:بوابة|برج|أبراج|مطار|مهرجان|جامعة) )الرافعية/g, n))).join("") : text;
 }
 /**
  * The landmarks carry the name of the place the town stands by on al-Jouf's map: a town by Sakaka builds

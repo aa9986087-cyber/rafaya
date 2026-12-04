@@ -1709,7 +1709,7 @@ body:not(.at-menu) .lux-dust { display: none; }
 .wc-head { padding: 12px 10px; border-radius: 16px; background: radial-gradient(120% 80% at 50% 0%, rgba(243, 207, 122, .35), transparent 65%), linear-gradient(180deg, #3a2814, #1d140b); color: #f6e7c8; border: 1.5px solid #d4a94a; }
 .wcard.r-loss .wc-head { background: radial-gradient(120% 80% at 50% 0%, rgba(190, 80, 60, .4), transparent 65%), linear-gradient(180deg, #3a1d14, #1d0f0b); }
 .wc-ic { font-size: 40px; line-height: 1; display: block; } .wc-head small { color: #f3cf7a; font-weight: 700; }
-.wc-head h2 { margin: 4px 0 2px; color: #fff3d6; font-size: 20px; overflow-wrap: anywhere; } .wc-head p { margin: 0; font-size: 12px; opacity: .85; }
+.wc-head h2 { margin: 4px 0 2px; color: #fff3d6; font-size: 20px; overflow-wrap: anywhere; } .wc-head p { margin: 0; font-size: 12px; color: rgba(246, 231, 200, .88); }
 .wc-table { margin-top: 10px; display: grid; gap: 2px; border-radius: 14px; overflow: hidden; border: 1px solid rgba(184, 145, 63, .3); }
 .wc-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 6px; padding: 7px 10px; text-align: start; font-size: 13px; }
 .wc-row:nth-child(odd) { background: rgba(184, 145, 63, .08); } .wc-row b { text-align: center; font-variant-numeric: tabular-nums; }
@@ -1717,5 +1717,5 @@ body:not(.at-menu) .lux-dust { display: none; }
 .wc-used { display: grid; gap: 2px; margin-top: 8px; font-size: 12px; opacity: .85; }
 
 /* the store mode's «شيل الكل» (the finger sweeps; this takes every building at once) */
-.arr-allnow { display: block; margin: 0 auto 6px; padding: 6px 14px; border-radius: 99px; border: 1px solid rgba(184, 145, 63, .5); background: rgba(184, 145, 63, .14); font: inherit; font-size: 12px; font-weight: 700; color: inherit; }
+.arr-allnow { display: block; margin: 0 auto 6px; padding: 6px 14px; border-radius: 99px; border: 1px solid rgba(243, 207, 122, .85); background: linear-gradient(180deg, #e9c36a, #b8913f); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); font: inherit; font-size: 13px; font-weight: 800; color: #2a1c0b; }
 #arrAll.on { background: rgba(184, 145, 63, .3); box-shadow: 0 0 0 2px #d4a94a inset; }

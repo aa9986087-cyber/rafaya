@@ -26,7 +26,7 @@ function cardRows(v) {
     ["🧱 صارت ركام", ar(v.my.flat), ar(v.their.flat)],
     ["⚰️ وفيات سببتها", ar(v.my.dead), ar(v.their.dead)],
     ["🤕 إصابات سببتها", ar(v.my.hurt), ar(v.their.hurt)],
-    ["📉 ضرر المدينة", pct(v.my.hurtPct), pct(v.their.hurtPct)]
+    ["📉 نسبة ضررها", pct(v.my.hurtPct), pct(v.their.hurtPct)]
   ];
 }
 const usedText = (w) => WEAPON_IDS.filter((k) => w?.[k]).map((k) => `${WEAPONS[k].icon} ${ar(w[k])}`).join("  ") || "—";
@@ -54,14 +54,15 @@ async function drawWarCard(card) {
   const glow = g.createRadialGradient(W / 2, 120, 10, W / 2, 120, 700); glow.addColorStop(0, v.result === "loss" ? "rgba(190,80,60,.35)" : "rgba(243,207,122,.38)"); glow.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = glow; g.fillRect(0, 0, W, H);
   g.strokeStyle = "rgba(212,169,74,.7)"; g.lineWidth = 6; g.strokeRect(28, 28, W - 56, H - 56); g.lineWidth = 2; g.strokeRect(44, 44, W - 88, H - 88);
   g.direction = "rtl"; g.textAlign = "center"; g.textBaseline = "middle";
-  const text = (t, x, y, font, color) => { g.font = font; g.fillStyle = color; g.fillText(t, x, y); };
-  const fit = (t, x, y, size, max, color, fam = '"El Messiri", serif', weight = 700) => { let s = size; do { g.font = `${weight} ${s}px ${fam}`; s -= 2; } while (g.measureText(t).width > max && s > 20); g.fillStyle = color; g.fillText(t, x, y); };
+  const RL = (t) => `\u200F${t}\u200F`; // the quotes and numbers stay in Arabic order
+  const text = (t, x, y, font, color) => { g.font = font; g.fillStyle = color; g.fillText(RL(t), x, y); };
+  const fit = (t, x, y, size, max, color, fam = '"El Messiri", serif', weight = 700) => { let s = size; do { g.font = `${weight} ${s}px ${fam}`; s -= 2; } while (g.measureText(t).width > max && s > 20); g.fillStyle = color; g.fillText(RL(t), x, y); };
   text(icon, W / 2, 150, "110px serif", ink);
   text(`بطاقة الحرب · ${word}`, W / 2, 262, '700 38px "Almarai", sans-serif', gold);
-  fit(`«${v.mine.town}» ضد «${v.them.town}»`, W / 2, 345, 64, W - 160, ink);
-  fit(`${line} · ${ar(v.hours)} ساعة حرب${v.prize ? ` · 💰 ${money(v.prize)} ريال` : ""}`, W / 2, 420, 34, W - 160, dim, '"Almarai", sans-serif');
+  fit(`${v.mine.town}  ⚔️  ${v.them.town}`, W / 2, 345, 64, W - 160, ink);
+  fit(`${line} · مدة الحرب ${ar(v.hours)} ساعة${v.prize ? ` · 💰 الجائزة ${money(v.prize)} ريال` : ""}`, W / 2, 420, 34, W - 160, dim, '"Almarai", sans-serif');
   // the table: the label on the right, then my number, then theirs
-  const top = 490, rh = 78, colMine = 360, colThem = 170;
+  const top = 490, rh = 72, colMine = 360, colThem = 170;
   g.fillStyle = "rgba(255,255,255,.06)"; g.fillRect(80, top - 46, W - 160, 70);
   text("مدينتك", colMine, top - 10, '800 34px "Almarai", sans-serif', gold); text("الخصم", colThem, top - 10, '800 34px "Almarai", sans-serif', gold);
   cardRows(v).forEach(([l, a, b], i) => {
@@ -70,11 +71,11 @@ async function drawWarCard(card) {
     g.textAlign = "right"; text(l, W - 110, y, '700 36px "Almarai", sans-serif', ink);
     g.textAlign = "center"; text(a, colMine, y, '800 44px "Almarai", sans-serif', "#ffd77a"); text(b, colThem, y, '800 44px "Almarai", sans-serif', ink);
   });
-  const yU = top + 70 + 8 * rh + 30;
+  const yU = top + 70 + 7 * rh + rh / 2 + 40;
   fit(`أسلحتك: ${usedText(v.my.weapons)}`, W / 2, yU, 32, W - 160, dim, '"Almarai", sans-serif');
-  fit(`أسلحة الخصم: ${usedText(v.their.weapons)}`, W / 2, yU + 54, 32, W - 160, dim, '"Almarai", sans-serif');
-  text("عالم الجوف · الرافعية", W / 2, H - 92, '700 40px "El Messiri", serif', gold);
-  text(location.host || "rafaya", W / 2, H - 46, '400 24px "Almarai", sans-serif', dim);
+  fit(`أسلحة الخصم: ${usedText(v.their.weapons)}`, W / 2, yU + 46, 32, W - 160, dim, '"Almarai", sans-serif');
+  text("عالم الجوف · الرافعية", W / 2, H - 100, '700 40px "El Messiri", serif', gold);
+  text(location.host || "rafaya", W / 2, H - 62, '400 24px "Almarai", sans-serif', dim);
   return new Promise((res) => c.toBlob(res, "image/png"));
 }
 
