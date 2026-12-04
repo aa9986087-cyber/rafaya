@@ -1903,11 +1903,11 @@ export class World {
     this.night = 1 - day;
     this.waterWeather.day.value = day;
     this.sun.position.set(Math.cos(sunAngle) * 0.86, Math.max(0.22, elev * 0.8 + 0.23), 0.61).normalize().multiplyScalar(40);
-    this.sun.intensity = .45 + day * 1.78; // night: enough moonlight to read the town (players found it too dark); the day as before
+    this.sun.intensity = .54 + day * 1.69; // night: enough moonlight to read the town (players found it too dark); the day as before
     this.sun.color.set(day < 0.3 ? "#92b5ee" : golden > 0.2 ? "#ffc17c" : "#fff2db");
-    this.hemi.intensity = .62 + day * .28;
-    this.hemi.groundColor.copy(this.nightGround ||= new THREE.Color("#7f91ad")).lerp(this.dayGround ||= new THREE.Color("#c4b394"), day);
-    const sky = (this.skyColor ||= new THREE.Color()).set("#1b2c43").lerp(this.daySky ||= new THREE.Color("#ecd2ad"), day);
+    this.hemi.intensity = .86 + day * .04; // night: bright enough to read the town on a phone (iPhone players found it far too dark); the day as before
+    this.hemi.groundColor.copy(this.nightGround ||= new THREE.Color("#9aa8c0")).lerp(this.dayGround ||= new THREE.Color("#c4b394"), day);
+    const sky = (this.skyColor ||= new THREE.Color()).set("#263a55").lerp(this.daySky ||= new THREE.Color("#ecd2ad"), day);
     if (golden > 0.2) sky.lerp(new THREE.Color("#f3b77a"), golden * 0.5);
     const storm = this.waterWeather.rain.value;
     if (storm > 0.01) {
@@ -1920,10 +1920,10 @@ export class World {
     }
     // a dust storm: the sky goes ochre and the light dims
     if (this.dusty) { sky.lerp(new THREE.Color("#c9a46a"), 0.55); this.sun.intensity *= 0.6; this.sun.color.lerp(new THREE.Color("#e0b070"), 0.6); }
-    this.renderer.toneMappingExposure = 1.02 + 0.2 * this.night; // a little brighter by night
+    this.renderer.toneMappingExposure = 1.02 + 0.3 * this.night; // a little brighter by night
     this.scene.background = sky;
     this.scene.fog.color.copy(sky);
-    this.hemi.color.set(day > 0.5 ? (golden > 0.2 ? "#f2d9bd" : "#d6e4f2") : "#8fa0d8");
+    this.hemi.color.set(day > 0.5 ? (golden > 0.2 ? "#f2d9bd" : "#d6e4f2") : "#a9b8e4");
     const lights = THREE.MathUtils.smoothstep(this.night, .28, .94);
     this.mats.lights.opacity = lights * .93;
     this.mats.lights.visible = lights > .003;
