@@ -119,12 +119,12 @@ function cycleWinners(c) {
   if (sheetFor || WARX.scene || WARX.targeting || document.querySelector(".zero-ann") || $("introVid")) return; // shown at the next poll, when nothing else is on
   store.set(key, String(c.id));
   const mine = me()?.plot, won = MEDALS.filter((m) => c.champs?.[m.id]?.plot === mine);
-  const list = MEDALS.map((m) => { const ch = c.champs?.[m.id]; return `<div class="cw-row ${ch?.plot === mine ? "me" : ""}">${medalSvg(m.id, 40)}<span><b>${m.name}</b><small>${ch ? `«${ch.town}»${ch.plot === mine ? " (مدينتك 🎉)" : ""} · ${ar(ch.n)}` : "بدون بطل هالمرة"}</small></span></div>`; }).join("");
+  const list = MEDALS.map((m) => { const ch = c.champs?.[m.id]; return `<div class="cw-row ${ch?.plot === mine ? "me" : ""}">${medalSvg(m.id, 40)}<span><small>${m.name}</small><b>${ch ? ch.town : "ما أحد أخذه"}</b></span>${ch?.plot === mine ? `<i class="mb-tag">مدينتك</i>` : ""}</div>`; }).join("");
   (won.length ? sfx.era : sfx.event)();
-  sheet(`<div class="cycle-win"><div class="cw-crown">🏅</div><h2>انتهت دورة الأوسمة ${ar(c.id)}</h2>
-    <p>${won.length ? `مبروك! مدينتك فازت بـ${won.length === 1 ? "وسام" : `${ar(won.length)} أوسمة`} وأخذت ${ar(JOUF.medalDinar * won.length)} 🪙 دينار.` : "هذولي الفائزين بالأوسمة لهالدورة. الأوسمة تطلع جنب أسماء مدنهم."}</p>
+  sheet(`<div class="cycle-win"><div class="cw-crown">${medalSvg("wins", 64)}</div><h2>فايزين الأوسمة</h2>
+    <p>${won.length ? `مبروك! مدينتك أخذت ${won.length === 1 ? "وسام" : `${ar(won.length)} أوسمة`} و${ar(JOUF.medalDinar * won.length)} 🪙 دينار.` : "انتهت الدورة، وهذولي اللي أخذوا الأوسمة."}</p>
     <div class="cw-list">${list}</div>
-    <p class="hint">بدأت دورة جديدة من الصفر: ٣ أيام، واللي يتصدّر فيها ياخذ الوسام.</p>
+    <p class="hint">بدأت دورة جديدة الحين: ٣ أيام.</p>
     <div class="sheet-actions"><button class="btn go block" type="button" id="cwLog">📜 سجل الأوسمة</button></div></div>`, "cycle-win");
   $("cwLog")?.addEventListener("click", () => { sfx.tap(); WNEWS.tab = "world"; worldNewsSheet(); });
 }

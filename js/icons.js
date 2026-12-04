@@ -181,9 +181,21 @@ Object.assign(ICON_PATHS, {
 "🟢": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <circle cx=\"12\" cy=\"12\" r=\"1\" />"
 });
 ICON_PATHS["🚩"] = ICON_PATHS["🏳"]; // report
+// the medal record, the war card and the editor (the owner, 4 Dec 2026: «ما أبي فيسات، أبي أيقونات»)
+Object.assign(ICON_PATHS, {
+  "🏅": "<path d=\"M7.21 15 2.66 7.14a2 2 0 0 1 .13-2.2L4.4 2.8A2 2 0 0 1 6 2h12a2 2 0 0 1 1.6.8l1.6 2.14a2 2 0 0 1 .14 2.2L16.79 15\" /> <path d=\"M11 12 5.12 2.2\" /> <path d=\"m13 12 5.88-9.8\" /> <path d=\"M8 7h8\" /> <circle cx=\"12\" cy=\"17\" r=\"5\" /> <path d=\"M12 18v-2h-.5\" />",
+  "📤": "<path d=\"M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8\" /> <polyline points=\"16 6 12 2 8 6\" /> <line x1=\"12\" x2=\"12\" y1=\"2\" y2=\"15\" />",
+  "📥": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /> <polyline points=\"7 10 12 15 17 10\" /> <line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\" />",
+  "👻": "<path d=\"M9 10h.01\" /> <path d=\"M15 10h.01\" /> <path d=\"M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z\" />",
+  "🌠": "<path d=\"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z\" /> <path d=\"M20 3v4\" /> <path d=\"M22 5h-4\" /> <path d=\"M4 17v2\" /> <path d=\"M5 18H3\" />",
+  "🌋": "<path d=\"m8 3 4 8 5-5 5 15H2L8 3z\" /> <path d=\"M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19\" />",
+  "🕒": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <polyline points=\"12 6 12 12 16 14\" />",
+  "🏡": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" /> <path d=\"M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />",
+  "🏢": "<path d=\"M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z\" /> <path d=\"M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2\" /> <path d=\"M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2\" /> <path d=\"M10 6h4\" /> <path d=\"M10 10h4\" /> <path d=\"M10 14h4\" /> <path d=\"M10 18h4\" />"
+});
 const ICON_COLORS = {"🔥": "#e8590c", "💥": "#d9480f", "🚨": "#e03131", "⚠": "#e67700", "✅": "#2f9e44", "❌": "#e03131", "🏆": "#d4a53a", "🛡": "#1c7ed6", "💡": "#e0a800", "🎉": "#d4a53a", "😠": "#e03131", "🕊": "#2f9e44", "🏳": "#868e96", "🚀": "#c92a2a", "💧": "#1c7ed6", "⚡": "#e0a800"};
 ICON_COLORS["🚩"] = "#e03131";
-Object.assign(ICON_COLORS, { "🔴": "#e03131", "🟢": "#2f9e44", "😊": "#e64980", "🎁": "#d4a53a", "👑": "#d4a53a", "🪙": "#d4a53a", "💰": "#2f9e44", "🚫": "#e03131", "⛔": "#e03131" });
+Object.assign(ICON_COLORS, { "🏅": "#d4a53a", "🔴": "#e03131", "🟢": "#2f9e44", "😊": "#e64980", "🎁": "#d4a53a", "👑": "#d4a53a", "🪙": "#d4a53a", "💰": "#2f9e44", "🚫": "#e03131", "⛔": "#e03131" });
 const EMOJI_RE = /(\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)/gu; // a skin tone goes with its emoji
 const iconKey = (e) => e.replace(/[\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, "");
 /** The icon for one emoji, as markup (or null when there is none). */

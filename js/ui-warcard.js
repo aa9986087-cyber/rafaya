@@ -5,6 +5,10 @@ import { me } from "./ui-online.js";
 import { toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
 import { WEAPONS, WEAPON_IDS } from "./war.js";
+import { iconImage } from "./icons.js";
+
+/** An icon ready to draw on the picture (no emoji in it: the owner, 4 Dec 2026). */
+const loadIcon = (e, color) => new Promise((res) => { const img = iconImage(e, color); if (img.complete && img.naturalWidth) { res(img); return; } img.onload = () => res(img); img.onerror = () => res(null); setTimeout(() => res(img.naturalWidth ? img : null), 1500); });
 
 /** The card from my side: { mine, them, my, their, result: "win" | "loss" | "draw", prize, hours }. */
 function cardView(card) {
@@ -57,23 +61,43 @@ async function drawWarCard(card) {
   const RL = (t) => `\u200F${t}\u200F`; // the quotes and numbers stay in Arabic order
   const text = (t, x, y, font, color) => { g.font = font; g.fillStyle = color; g.fillText(RL(t), x, y); };
   const fit = (t, x, y, size, max, color, fam = '"El Messiri", serif', weight = 700) => { let s = size; do { g.font = `${weight} ${s}px ${fam}`; s -= 2; } while (g.measureText(t).width > max && s > 20); g.fillStyle = color; g.fillText(RL(t), x, y); };
-  text(icon, W / 2, 150, "110px serif", ink);
+  const want = new Set([icon, "⚔️", ...cardRows(v).map(([l]) => l.split(" ")[0]), ...WEAPON_IDS.map((k) => WEAPONS[k].icon)]), pics = {};
+  await Promise.all([...want].map(async (e) => { pics[e] = await loadIcon(e, e === icon || e === "⚔️" ? gold : "#f3cf7a"); }));
+  const pic = (e, x, y, s) => { if (pics[e]) g.drawImage(pics[e], x - s / 2, y - s / 2, s, s); };
+  pic(icon, W / 2, 150, 120);
   text(`بطاقة الحرب · ${word}`, W / 2, 262, '700 38px "Almarai", sans-serif', gold);
-  fit(`${v.mine.town}  ⚔️  ${v.them.town}`, W / 2, 345, 64, W - 160, ink);
-  fit(`${line} · مدة الحرب ${ar(v.hours)} ساعة${v.prize ? ` · 💰 الجائزة ${money(v.prize)} ريال` : ""}`, W / 2, 420, 34, W - 160, dim, '"Almarai", sans-serif');
+  { // the two towns with crossed swords between them (mine on the right)
+    let s = 64; const sw = 56; do { g.font = `700 ${s}px "El Messiri", serif`; s -= 2; } while (g.measureText(v.mine.town).width + g.measureText(v.them.town).width + sw + 60 > W - 160 && s > 26);
+    const a = g.measureText(v.mine.town).width, b = g.measureText(v.them.town).width, x0 = W / 2 + (a + b + sw + 60) / 2;
+    g.fillStyle = ink; g.textAlign = "right"; g.fillText(RL(v.mine.town), x0, 345); pic("⚔️", x0 - a - 30 - sw / 2, 345, sw); g.fillText(RL(v.them.town), x0 - a - sw - 60, 345); g.textAlign = "center";
+  }
+  fit(`${line} · مدة الحرب ${ar(v.hours)} ساعة${v.prize ? ` · الجائزة ${money(v.prize)} ريال` : ""}`, W / 2, 420, 34, W - 160, dim, '"Almarai", sans-serif');
   // the table: the label on the right, then my number, then theirs
   const top = 490, rh = 72, colMine = 360, colThem = 170;
   g.fillStyle = "rgba(255,255,255,.06)"; g.fillRect(80, top - 46, W - 160, 70);
   text("مدينتك", colMine, top - 10, '800 34px "Almarai", sans-serif', gold); text("الخصم", colThem, top - 10, '800 34px "Almarai", sans-serif', gold);
   cardRows(v).forEach(([l, a, b], i) => {
-    const y = top + 70 + i * rh;
+    const y = top + 70 + i * rh, [e, ...words] = l.split(" ");
     if (i % 2 === 0) { g.fillStyle = "rgba(255,255,255,.035)"; g.fillRect(80, y - rh / 2, W - 160, rh); }
-    g.textAlign = "right"; text(l, W - 110, y, '700 36px "Almarai", sans-serif', ink);
+    pic(e, W - 130, y, 40);
+    g.textAlign = "right"; text(words.join(" "), W - 170, y, '700 36px "Almarai", sans-serif', ink);
     g.textAlign = "center"; text(a, colMine, y, '800 44px "Almarai", sans-serif', "#ffd77a"); text(b, colThem, y, '800 44px "Almarai", sans-serif', ink);
   });
+  // the weapons each side used: an icon and how many, in one line
+  const used = (label, w, y) => {
+    const list = WEAPON_IDS.filter((k) => w?.[k]), s = 34, font = '700 32px "Almarai", sans-serif'; g.font = font;
+    const parts = [[`${label}:`, null], ...(list.length ? list.map((k) => [ar(w[k]), WEAPONS[k].icon]) : [["—", null]])];
+    const width = parts.reduce((n, [t, e]) => n + g.measureText(t).width + (e ? s + 8 : 0) + 22, -22);
+    let x = W / 2 + width / 2; g.textAlign = "right";
+    for (const [t, e] of parts) {
+      if (e) { pic(e, x - s / 2, y, s); x -= s + 8; }
+      text(t, x, y, font, dim); x -= g.measureText(t).width + 22;
+    }
+    g.textAlign = "center";
+  };
   const yU = top + 70 + 7 * rh + rh / 2 + 40;
-  fit(`أسلحتك: ${usedText(v.my.weapons)}`, W / 2, yU, 32, W - 160, dim, '"Almarai", sans-serif');
-  fit(`أسلحة الخصم: ${usedText(v.their.weapons)}`, W / 2, yU + 46, 32, W - 160, dim, '"Almarai", sans-serif');
+  used("أسلحتك", v.my.weapons, yU);
+  used("أسلحة الخصم", v.their.weapons, yU + 50);
   text("عالم الجوف · الرافعية", W / 2, H - 100, '700 40px "El Messiri", serif', gold);
   text(location.host || "rafaya", W / 2, H - 62, '400 24px "Almarai", sans-serif', dim);
   return new Promise((res) => c.toBlob(res, "image/png"));

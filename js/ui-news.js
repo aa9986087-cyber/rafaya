@@ -229,18 +229,19 @@ function allyBoard() {
 /** «سجل الأوسمة» (the owner, 3 Dec 2026): who holds each medal right now (this cycle's race), how long until it closes,
  * and the champions of the last cycles. When a cycle closes its champions take the medals and a new race starts. */
 function medalBoard() {
+  // simple (the owner, 4 Dec 2026: «حسيته معقد»): who holds each medal now, the time left, and who won before
   const b = WNEWS.medals;
   if (!b) return "";
-  const mine = S.world?.plot, town = (t) => `<button type="button" class="linkish" data-goplot="${t.plot}">«${t.town}»${t.plot === mine ? " (مدينتك)" : ""}</button>`;
-  const now = MEDALS.map((m) => {
-    const list = b.now?.[m.id] || [], top = list[0], ok = top && top.n >= m.min;
-    return `<li class="${ok ? "on" : ""}"><span class="mb-ic">${medalSvg(m.id, 34)}</span><span class="mb-body"><b>${m.name}</b><small>${m.text}</small>
-      <small>${top ? `${ok ? "👑 ماسكه للحين:" : `يتصدّر (يحتاج ${ar(m.min)}):`} ${town(top)} <em>${ar(top.n)}</em>${list.slice(1).map((t, i) => ` · ${["🥈", "🥉"][i]} ${town(t)} ${ar(t.n)}`).join("")}` : "ما أحد ماسكه للحين: الوسام مفتوح للكل"}</small></span></li>`;
+  const mine = S.world?.plot, town = (t) => `<button type="button" class="linkish" data-goplot="${t.plot}">${t.town}</button>`;
+  const cards = MEDALS.map((m) => {
+    const top = (b.now?.[m.id] || [])[0], ok = top && top.n >= m.min, me = ok && top.plot === mine;
+    return `<div class="mb-card ${ok ? "on" : ""} ${me ? "me" : ""}">${me ? `<i class="mb-tag">مدينتك</i>` : ""}${medalSvg(m.id, 46)}<b>${m.name}</b><small>${m.text}</small>
+      ${ok ? `<span class="mb-who">${town(top)}</span><em>${ar(top.n)}</em>` : `<span class="mb-who off">مفتوح</span><em class="off">يحتاج ${ar(m.min)}</em>`}</div>`;
   }).join("");
-  const past = (b.past || []).map((c) => `<details class="mb-past"><summary>🏅 أبطال الدورة ${ar(c.id)}</summary><div>${MEDALS.map((m) => { const ch = c.champs?.[m.id]; return `<small>${medalSvg(m.id, 20)} ${m.name}: ${ch ? `${town(ch)} (${ar(ch.n)})` : "بدون بطل"}</small>`; }).join("")}</div></details>`).join("");
-  return `<div class="wn-board wn-medals"><b class="wa-title">🏅 سجل الأوسمة · الدورة ${ar(b.id)}</b>
-    <p class="mb-left">تخلص بعد <b>${fmtLeft(b.end - warNow())}</b>: اللي ماسك الوسام وقتها يفوز فيه ويطلع اسمه جنب مدينته، وبعدها تبدأ دورة جديدة من الصفر.</p>
-    <ol>${now}</ol>${past ? `<div class="mb-hist"><b>📜 الفائزين بالدورات اللي فاتت</b>${past}</div>` : ""}</div>`;
+  const past = (b.past || []).slice(0, 3).map((c) => `<div class="mb-prow"><span class="mb-cyc">الدورة ${ar(c.id)}</span><div>${MEDALS.map((m) => { const ch = c.champs?.[m.id]; return `<span class="mb-pc">${medalSvg(m.id, 22)}${ch ? town(ch) : "<i>—</i>"}</span>`; }).join("")}</div></div>`).join("");
+  return `<div class="wn-board wn-medals"><div class="mb-top"><b class="wa-title">🏅 سجل الأوسمة</b><span class="mb-clock">🕒 باقي ${fmtLeft(b.end - warNow())}</span></div>
+    <p class="mb-left">كل ٣ أيام: اللي ماسك الوسام بالنهاية ياخذه، وبعدها تبدأ دورة جديدة.</p>
+    <div class="mb-grid">${cards}</div>${past ? `<div class="mb-hist"><b>🏆 فازوا قبل</b>${past}</div>` : ""}</div>`;
 }
 export async function worldNewsSheet(refreshed) {
   const top = (WNEWS.map || []).slice();

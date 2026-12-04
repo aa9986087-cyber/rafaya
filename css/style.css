@@ -1685,24 +1685,32 @@ body:not(.at-menu) .lux-dust { display: none; }
 .arms-fac-card { width: 100%; margin: 10px 0; }
 
 /* «سجل الأوسمة»: the medals as they stand this cycle, and the champions of the last ones */
-.wn-medals { margin-top: 10px; padding: 12px 10px; border: 1.5px solid rgba(212, 169, 74, .55); color: #f6e7c8; background: radial-gradient(120% 60% at 50% 0%, rgba(224, 189, 114, .22), transparent 60%), linear-gradient(180deg, #2c2012, #18110a); text-align: center; }
-.wn-medals .mb-left { margin: 0 0 8px; font-size: 11.5px; line-height: 1.6; color: rgba(246, 231, 200, .85); } .wn-medals .mb-left b { color: #ffd77a; }
-.wn-medals ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.wn-medals li { display: flex; gap: 8px; align-items: center; text-align: start; padding: 6px 8px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(224, 189, 114, .15); opacity: .8; }
-.wn-medals li.on { opacity: 1; background: linear-gradient(90deg, rgba(243, 207, 122, .18), rgba(243, 207, 122, .04)); border-color: rgba(243, 207, 122, .45); }
-.mb-ic { flex: none; } .mb-body { display: grid; gap: 1px; min-width: 0; flex: 1; }
-.mb-body b { font-size: 13px; color: #ffe3a3; } .mb-body small { font-size: 10.5px; color: rgba(246, 231, 200, .78); overflow-wrap: anywhere; }
-.mb-body em { font-style: normal; font-weight: 800; color: #ffd77a; } .mb-body .linkish { color: #f6e7c8; font-size: 10.5px; }
-.mb-hist { margin-top: 10px; display: grid; gap: 4px; text-align: start; } .mb-hist > b { font-size: 12px; color: #f3cf7a; }
-.mb-past { padding: 5px 8px; border-radius: 10px; background: rgba(0, 0, 0, .22); } .mb-past summary { cursor: pointer; font-size: 12px; font-weight: 700; }
-.mb-past div { display: grid; gap: 3px; margin-top: 4px; } .mb-past small { display: flex; align-items: center; gap: 5px; font-size: 11px; } .mb-past .linkish { color: #f6e7c8; font-size: 11px; }
+.wn-medals { margin-top: 10px; padding: 12px 10px; border: 1.5px solid rgba(212, 169, 74, .55); color: #f6e7c8; background: radial-gradient(120% 60% at 50% 0%, rgba(224, 189, 114, .22), transparent 60%), linear-gradient(180deg, #2c2012, #18110a); }
+.mb-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .mb-top .wa-title { color: #ffe3a3; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+.mb-clock { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 99px; background: rgba(243, 207, 122, .14); border: 1px solid rgba(243, 207, 122, .4); color: #ffd77a; font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+.mb-clock .ic, .mb-top .ic { width: 15px; height: 15px; }
+.wn-medals .mb-left { margin: 6px 0 10px; font-size: 11.5px; color: rgba(246, 231, 200, .8); }
+.mb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mb-card { position: relative; display: grid; justify-items: center; gap: 1px; padding: 10px 6px 9px; border-radius: 16px; text-align: center; background: rgba(255, 255, 255, .04); border: 1px solid rgba(224, 189, 114, .18); }
+.mb-card.on { background: linear-gradient(180deg, rgba(243, 207, 122, .2), rgba(243, 207, 122, .04)); border-color: rgba(243, 207, 122, .5); }
+.mb-card.me { border-color: #f3cf7a; box-shadow: 0 0 0 1.5px rgba(243, 207, 122, .55), 0 6px 18px rgba(0, 0, 0, .3); }
+.mb-card > b { margin-top: 2px; font-size: 13px; color: #ffe3a3; } .mb-card > small { font-size: 10px; color: rgba(246, 231, 200, .65); line-height: 1.35; }
+.mb-who { margin-top: 5px; font-size: 14px; font-weight: 800; color: #fff3d6; overflow-wrap: anywhere; } .mb-who .linkish { color: inherit; font-size: inherit; font-weight: inherit; }
+.mb-who.off { color: rgba(246, 231, 200, .5); }
+.mb-card em { font-style: normal; font-weight: 800; font-size: 18px; line-height: 1.1; color: #ffd77a; } .mb-card em.off { font-size: 11px; color: rgba(246, 231, 200, .55); }
+.mb-tag { position: absolute; top: 6px; inset-inline-start: 6px; padding: 1px 7px; border-radius: 99px; background: #f3cf7a; color: #2a1c0b; font-style: normal; font-size: 10px; font-weight: 800; }
+.mb-hist { margin-top: 12px; display: grid; gap: 6px; } .mb-hist > b { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: #f3cf7a; } .mb-hist > b .ic { width: 15px; height: 15px; }
+.mb-prow { display: grid; gap: 4px; padding: 7px 8px; border-radius: 12px; background: rgba(0, 0, 0, .22); }
+.mb-cyc { font-size: 11px; font-weight: 800; color: rgba(246, 231, 200, .7); }
+.mb-prow > div { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; }
+.mb-pc { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11.5px; } .mb-pc .linkish { color: #f6e7c8; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mb-pc i { font-style: normal; opacity: .45; }
 
 /* a medal cycle closed: its champions, shown once */
-.cycle-win { text-align: center; } .cw-crown { font-size: 44px; line-height: 1; filter: drop-shadow(0 3px 10px rgba(255, 200, 90, .6)); }
+.cycle-win { text-align: center; } .cw-crown { line-height: 1; filter: drop-shadow(0 4px 12px rgba(255, 200, 90, .55)); }
 .cycle-win h2 { margin: 6px 0 4px; } .cw-list { display: grid; gap: 6px; margin: 10px 0; text-align: start; }
-.cw-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: rgba(184, 145, 63, .1); border: 1px solid rgba(184, 145, 63, .3); }
+.cw-row { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: rgba(184, 145, 63, .1); border: 1px solid rgba(184, 145, 63, .3); }
 .cw-row.me { background: linear-gradient(90deg, rgba(243, 207, 122, .35), rgba(243, 207, 122, .1)); border-color: #d4a94a; }
-.cw-row span { display: grid; } .cw-row small { opacity: .8; }
+.cw-row span { display: grid; } .cw-row small { opacity: .7; font-size: 11.5px; } .cw-row b { font-size: 15px; } .cw-row .mb-tag { top: 50%; transform: translateY(-50%); inset-inline-start: auto; inset-inline-end: 10px; }
 
 /* «بطاقة الحرب»: the war's numbers for both sides, to share */
 .wcard { text-align: center; }
