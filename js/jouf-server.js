@@ -879,14 +879,19 @@ export const joufMixin = {
       if ((a.dinar || 0) < cost) return { error: `الفدية ${jNf(cost)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` };
       this.addDinar(me.plot, -cost, "فدية: شلت المكافأة عن راسك", a); this.saveAcct(me.plot, a);
       const town = this.townName(me.plot);
-      this.bountyEnd(b, (p, n) => this.addDinar(p, n, `«${town}» دفع فديته: رجعت لك مكافأتك`));
+      this.bountyEnd(b, (p, n) => this.addDinar(p, n, `«${town}» دفع فديته: رجعت لك مكافأتك`), "ransom");
       this.news("wanted", `💸 «${town}» دفع فديته ${jNf(cost)} ${DINAR.name} وشال المكافأة عن راسه`, me.plot);
       return { ok: true, cost };
     }
     return { error: "طلب غير معروف" };
   },
   /** Close a bounty: each stake to `pay(plot, n)` (or nobody), the row gone. */
-  bountyEnd(b, pay = null) {
+  bountyEnd(b, pay = null, how = "gone", hunter = null) {
+    try { // the owner's panel only: the last bounties, with who put them (never sent to players)
+      const log = this.db.get("jmeta", "bountylog") || { list: [] };
+      log.list.unshift({ to: b.to, town: this.townName(b.to), pot: b.pot, by: b.by, at: b.at, end: this.now(), how, hunter });
+      log.list = log.list.slice(0, 60); this.db.put("jmeta", "bountylog", log);
+    } catch { /* the log never stops the bounty */ }
     if (pay) for (const [p, n] of Object.entries(b.by)) { try { pay(Number(p), n); } catch { /* one stake never stops the rest */ } }
     this.db.del("bounty", String(b.to));
   },
@@ -899,7 +904,7 @@ export const joufMixin = {
     const hunter = op.from;
     if (hunter === op.to || b.by[hunter] || this.allyOf(op.to)?.members.includes(hunter)) return null;
     const pot = b.pot, town = this.townName(op.to), who = this.townName(hunter);
-    this.bountyEnd(b);
+    this.bountyEnd(b, null, "claim", hunter);
     this.addDinar(hunter, pot, `صدت راس «${town}»`, null, false);
     this.note(hunter, "bounty", `💰 انتصرت على «${town}» وصدت راسه: قبضت المكافأة اللي عليه ${jNf(pot)} ${DINAR.name} فوق جائزة الحرب!`);
     this.note(op.to, "wanted", `💀 «${who}» هزمك بالحرب وصاد راسك: قبض ${jNf(pot)} ${DINAR.name} اللي كانت عليك.`);
@@ -913,7 +918,7 @@ export const joufMixin = {
       if (b.until > now || (b.pot > 0 && this.bountyAtWar(b.to, now))) continue; // a war of it still running: the bounty waits for its end
       const town = this.townName(b.to);
       if (b.pot > 0) {
-        this.bountyEnd(b, (p, n) => this.addDinar(p, n, `محد صاد «${town}»: رجعت لك مكافأتك`));
+        this.bountyEnd(b, (p, n) => this.addDinar(p, n, `محد صاد «${town}»: رجعت لك مكافأتك`), "expired");
         this.note(b.to, "wanted", `😮‍💨 نجيت! خلصت المكافأة اللي على راسك وما أحد قدر يصيدك.`);
         this.news("wanted", `😮‍💨 «${town}» نجا: خلصت المكافأة اللي على راسه وما أحد صاده`, b.to);
       } else this.db.del("bounty", String(b.to));
@@ -1007,7 +1012,10 @@ export const joufMixin = {
     const pr = this.db.get("jmeta", "pres");
     const dinars = accts.filter((a) => a.dinar || a.dlog?.length).sort((x, y) => (y.dinar || 0) - (x.dinar || 0)).map((a) => ({ plot: a.plot, town: this.townName(a.plot), dinar: a.dinar || 0, log: (a.dlog || []).slice().reverse() })); // the owner: everyone with dinars, the whole log
     const c = this.db.get("jmeta", "cycle");
-    return { states, allies, props, pres: pr ? { president: pr.president != null && pr.termEnd > now ? this.townName(pr.president) : "", cands: pr.cands.map((x) => this.townName(x)) } : null, dinars, cycle: c ? { id: c.id, end: c.end } : null };
+    const who = (by) => Object.entries(by || {}).map(([p, n]) => ({ town: this.townName(Number(p)), owner: this.townRow(Number(p))?.owner || "", n }));
+    const bounties = { live: this.bounties(now).map((b) => ({ town: this.townName(b.to), owner: this.townRow(b.to)?.owner || "", pot: b.pot, at: b.at, until: b.until, by: who(b.by) })),
+      past: (this.db.get("jmeta", "bountylog")?.list || []).map((x) => ({ town: x.town, pot: x.pot, at: x.at, end: x.end, how: x.how, hunter: x.hunter != null ? this.townName(x.hunter) : "", by: who(x.by) })) };
+    return { states, allies, props, bounties, pres: pr ? { president: pr.president != null && pr.termEnd > now ? this.townName(pr.president) : "", cands: pr.cands.map((x) => this.townName(x)) } : null, dinars, cycle: c ? { id: c.id, end: c.end } : null };
   },
   /** The owner's panel: give or take dinars (logged). */
   adminDinar(plot, n, why) {

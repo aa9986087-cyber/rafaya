@@ -434,3 +434,18 @@ test("«صيد الرؤوس»: only winning the war takes the bounty, on top of 
   assert.equal(W.war.dinarOf(c.plot), 30); // spent, not refunded
   assert.equal(W.war.wantedBoard().length, 0);
 });
+
+test("«صيد الرؤوس»: the owner's panel names who put each bounty, live and past; players never see it", async () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { mil: BASE }), b = W.addTown(2, "ب", { mil: BASE }), c = W.addTown(3, "الحاقد");
+  W.war.addDinar(c.plot, 100, "test"); W.war.addDinar(b.plot, 500, "test");
+  assert.equal(W.war.handle("bounty", { req: req(), sub: "put", to: b.plot, n: 40 }, c).ok, true);
+  let v = W.war.adminView().bounties;
+  assert.equal(v.live[0].town, "ب"); assert.deepEqual(v.live[0].by.map((x) => [x.town, x.n]), [["الحاقد", 40]]);
+  assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true);
+  W.war.db.put("dmg", `2:36:34`, { x: 36, y: 34, bid: "dronebase", wd: 40, by: 1, at: W.now() }, { k1: "2", at: W.now() });
+  W.war.db.put("op", "ob2", { id: "ob2", from: 1, to: 2, status: "done", launchAt: W.now(), result: { dmg: 40, area: [{ x: 36, y: 34, id: "dronebase", lvl: 0, dmg: 40 }] } }, { k1: "1", k2: "2", at: W.now() });
+  W.tick(WAR.T.war + MIN); W.war.settle();
+  v = W.war.adminView().bounties;
+  assert.equal(v.live.length, 0); assert.equal(v.past[0].how, "claim"); assert.equal(v.past[0].hunter, "أ"); assert.equal(v.past[0].by[0].town, "الحاقد");
+  assert.doesNotMatch(JSON.stringify([W.war.wantedBoard(), W.war.bountyView(b.plot), W.war.bountyView(a.plot), W.war.mapTags()]), /الحاقد/);
+});
