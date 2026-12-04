@@ -31,7 +31,7 @@ button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button, summary, a, input, textarea, select { touch-action: manipulation; }
 input { -webkit-user-select: text; user-select: text; }
-#map { position: fixed; inset: var(--view-top) 0 auto; width: 100%; height: var(--view-height); display: block; touch-action: none; }
+#map { position: fixed; top: 0; left: 0; width: 100%; height: 100%; height: max(100%, 100lvh, calc(var(--view-top) + var(--view-height))); display: block; touch-action: none; } /* the city under every bar (iOS Safari's floating toolbar too): never a bare strip under it */
 
 .panel { background: rgba(251, 243, 226, .94); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 22px -12px rgba(60, 40, 20, .5); }
 
@@ -1302,6 +1302,12 @@ details.ins-fold > summary { cursor: pointer; font-weight: 800; padding: 8px 0; 
 .jf-ally-tag { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 9px; font-size: 11.5px; color: #fff; background: var(--ally, #2f7d5a); margin-inline-end: 4px; }
 .wm-map .wm-ally { fill: none; stroke-width: .9; stroke-dasharray: .8 .6; opacity: .9; pointer-events: none; }
 .wm-map .wm-state { fill: none; stroke-width: .7; pointer-events: none; filter: drop-shadow(0 0 .6px #d9a540); }
+.wm-map .wm-wanted { fill: rgba(226, 48, 34, .22); stroke: #e23022; stroke-width: .8; pointer-events: none; filter: drop-shadow(0 0 .8px #ff4a3a); }
+.wm-map .wm-wanted-pulse { fill: none; stroke: #ff4a3a; stroke-width: .6; pointer-events: none; transform-box: fill-box; transform-origin: center; animation: wm-wanted 1.6s ease-out infinite; }
+@keyframes wm-wanted { from { transform: scale(1); opacity: .9; } to { transform: scale(2.1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wm-map .wm-wanted-pulse { animation: none; opacity: 0; } }
+.wm-wanted-row { display: grid; gap: 2px; margin: 6px 0; padding: 9px 12px; border-radius: 12px; background: linear-gradient(180deg, #7d1a10, #4a0d07); color: #ffe9e2; border: 1px solid #e0574a; font-weight: 800; }
+.wm-wanted-row small { font-weight: 700; opacity: .85; }
 .jf-celebrate { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: radial-gradient(circle, rgba(255, 220, 120, .55), rgba(20, 14, 6, .75)); color: #fff; text-align: center; animation: jfIn .5s ease; pointer-events: none; }
 .jf-celebrate h2 { font-family: var(--title, inherit); font-size: 30px; margin: 12px 0 4px; text-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
 .jf-celebrate .flag { animation: jfWave 1.4s ease-in-out infinite alternate; box-shadow: 0 12px 30px rgba(0, 0, 0, .5); }
