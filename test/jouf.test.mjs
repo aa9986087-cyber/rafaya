@@ -483,3 +483,29 @@ test("«صيد الرؤوس»: one try per head: a town that fought the wanted t
   W.tick(BOUNTY.ms); W.war.settle(); W.war.joufSettle(W.now()); W.tick(WAR.T.hostileToWar + MIN);
   assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true); // the bounty is over: free again
 });
+
+test("«صيد الرؤوس»: wars ending together against the wanted town: the biggest harm takes the bounty, not the fastest; equal harm shares it", async () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { mil: BASE }), b = W.addTown(2, "وليد", { mil: BASE }), c = W.addTown(3, "الحاقد"), d = W.addTown(4, "د", { mil: BASE });
+  W.war.addDinar(c.plot, 100, "test");
+  assert.equal(W.war.handle("bounty", { req: req(), sub: "put", to: b.plot, n: 41 }, c).ok, true);
+  assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true);
+  W.tick(HOUR);
+  assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, d).ok, true);
+  const hit = (id, from, to, dmg) => W.war.db.put("op", id, { id, from, to, status: "done", launchAt: W.now(), result: { dmg, area: [{ x: 36, y: 34, id: "dronebase", lvl: 0, dmg }] } }, { k1: String(from), k2: String(to), at: W.now() });
+  hit("w1", 1, 2, 30); hit("w2", 4, 2, 80); // «د» harms «وليد» more, «أ» declared first
+  const dinar = (t) => W.war.acct(t.plot).dlog?.filter((l) => /صدت راس/.test(l.why)).reduce((n, l) => n + l.n, 0) || 0;
+  W.tick(WAR.T.war - HOUR + MIN); W.war.settle(); W.war.joufSettle(W.now()); // «أ»'s war ends first: it waits for «د»'s
+  assert.equal(dinar(a), 0); assert.equal(W.war.wantedBoard().length, 1);
+  assert.match(W.war.handle("bounty", { req: req(), sub: "ransom" }, b).error, /انصاد/);
+  W.tick(HOUR); W.war.settle(); W.war.joufSettle(W.now());
+  assert.equal(dinar(d), 41); assert.equal(dinar(a), 0);
+  // equal harm: shared
+  const W2 = makeWorld(), x = W2.addTown(1, "س", { mil: BASE }), y = W2.addTown(2, "ص", { mil: BASE }), z = W2.addTown(3, "ح"), q = W2.addTown(4, "ق", { mil: BASE });
+  W2.war.addDinar(z.plot, 100, "test");
+  W2.war.handle("bounty", { req: req(), sub: "put", to: y.plot, n: 41 }, z);
+  W2.war.handle("rel", { req: req(), other: y.plot, act: "war" }, x); W2.war.handle("rel", { req: req(), other: y.plot, act: "war" }, q);
+  for (const [id, f] of [["e1", 1], ["e2", 4]]) W2.war.db.put("op", id, { id, from: f, to: 2, status: "done", launchAt: W2.now(), result: { dmg: 50, area: [{ x: 36, y: 34, id: "dronebase", lvl: 0, dmg: 50 }] } }, { k1: String(f), k2: "2", at: W2.now() });
+  W2.tick(WAR.T.war + MIN); W2.war.settle(); W2.war.joufSettle(W2.now());
+  const got = (t) => W2.war.acct(t.plot).dlog?.filter((l) => /صدت راس/.test(l.why)).reduce((n, l) => n + l.n, 0) || 0;
+  assert.equal(got(x) + got(q), 41); assert.ok(Math.abs(got(x) - got(q)) <= 1);
+});

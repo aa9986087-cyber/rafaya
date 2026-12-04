@@ -79,7 +79,7 @@ export async function bountySheet(plot, town, back = null) {
       <input type="range" id="bnRange" min="${b.min}" max="${top}" step="1" value="${BNT.n}" ${have < b.min ? "disabled" : ""}>
       <div class="bn-scale"><small>${ar(b.min)}</small><small>عندك ${bntDn(have)}</small></div>
       <button type="button" class="btn go block bn-put" id="bnPut" ${have < b.min ? "disabled" : ""}>${have < b.min ? `تحتاج ${bntDn(b.min)} على الأقل` : "🎯 حط المكافأة على راسه"}</button>
-      <ul class="bn-rules"><li>🔒 اسمك سر: ما يطلع له ولا لأحد أبد.</li><li>💀 اللي يهزمه بحرب يقبض المكافأة كلها فوق جائزة الحرب، إلا هو وحلفاه واللي حطوها.</li><li>🎲 لك فرصة وحدة: إذا حاربته وما فزت (خسرت أو تعادلتوا) ما تقدر تعلن عليه مرة ثانية لين تخلص مكافأته.</li>
+      <ul class="bn-rules"><li>🔒 اسمك سر: ما يطلع له ولا لأحد أبد.</li><li>💀 اللي يهزمه بحرب يقبض المكافأة كلها فوق جائزة الحرب، إلا هو وحلفاه واللي حطوها. ولو هزمه أكثر من واحد بحروب شغالة سوا، ياخذها صاحب أكبر ضرر عليه، مو الأسرع.</li><li>🎲 لك فرصة وحدة: إذا حاربته وما فزت (خسرت أو تعادلتوا) ما تقدر تعلن عليه مرة ثانية لين تخلص مكافأته.</li>
         <li>⏳ إذا خلصت ${fmtLeft(b.ms || 0)} وما انصاد: لو انضرب بحرب وصمد، المكافأة تصير له وتخسرها. ولو محد حاربه، ترجع لك دنانيرك.</li><li>💸 يقدر يفتدي نفسه بضعف المكافأة وهو مو بحرب، وترجع لك دنانيرك. وإذا عليه حرب، المكافأة تنتظر لين تخلص.</li></ul>
     </div>`, "bounty");
   $("bnRange")?.addEventListener("input", (e) => { BNT.n = Number(e.target.value); $("bnAmt").textContent = ar(BNT.n); });

@@ -858,6 +858,7 @@ export const joufMixin = {
       const a = this.acct(me.plot);
       if ((a.dinar || 0) < n) return { error: `دنانيرك ما تكفي (عندك ${jNf(a.dinar || 0)})` };
       let b = this.db.get("bounty", String(to));
+      if (b?.wins) return { error: "هذا انهزم بحرب وراسه انصاد: المكافأة تنتظر تخلص حروبه" };
       if (!(b?.pot > 0 && b.until > now)) b = { to, pot: 0, by: {}, at: now, until: now + BOUNTY.ms };
       const fresh = !b.pot;
       this.addDinar(me.plot, -n, `مكافأة سرية على راس «${this.townName(to)}»`, a); this.saveAcct(me.plot, a);
@@ -874,6 +875,7 @@ export const joufMixin = {
     if (sub === "ransom") {
       const b = this.db.get("bounty", String(me.plot));
       if (!(b?.pot > 0 && b.until > now)) return { error: "ما على راسك شي" };
+      if (b.wins) return { error: "انهزمت بالحرب وانصاد راسك: المكافأة تنتظر تخلص حروبك وتروح لصاحب أكبر ضرر" };
       if (this.bountyAtWar(me.plot, now)) return { error: "وأنت بحرب ما تقدر تفتدي نفسك: اصمد لين تخلص الحرب" };
       const cost = b.pot * BOUNTY.ransom, a = this.acct(me.plot);
       if ((a.dinar || 0) < cost) return { error: `الفدية ${jNf(cost)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` };
@@ -898,18 +900,49 @@ export const joufMixin = {
   /** Is the town in a war (or its warning) right now? Its bounty waits for the war's end. */
   bountyAtWar(plot, now) { return this.db.list("rel", { either: String(plot) }).some((r) => ["war", "warning"].includes(relNow(r, now, this.cfg).state)); },
   /** A war was won against the wanted town (called from judge): the winner takes the whole pot. */
+  /** The towns in a war with this one right now, or whose war with it ended and is not judged yet. */
+  bountyFoes(plot, now) {
+    return this.db.list("rel", { either: String(plot) }).filter((r) => ["war", "warning"].includes(relNow(r, now, this.cfg).state) || (r.warStart && r.warStart <= now && r.judged !== r.warStart))
+      .map((r) => (r.a === plot ? r.b : r.a));
+  },
+  /** A war was won against the wanted town (called from judge, `op.dmg` the harm the winner did it). The head goes to
+   *  the winner who harmed it the most (the owner, 4 Dec 2026), not the fastest: the first win closes the hunt to the
+   *  wars running at that moment, and once they all end the biggest harm takes the pot (equal harm: shared). */
   bountyClaim(op, now) {
     const b = this.db.get("bounty", String(op.to));
-    if (!(b?.pot > 0)) return null; // past its time but still here: a war of it was running, so it is still on its head
+    if (!(b?.pot > 0)) return null;
     const hunter = op.from;
     if (hunter === op.to || b.by[hunter] || this.allyOf(op.to)?.members.includes(hunter)) return null;
-    const pot = b.pot, town = this.townName(op.to), who = this.townName(hunter);
-    this.bountyEnd(b, null, "claim", hunter);
-    this.addDinar(hunter, pot, `صدت راس «${town}»`, null, false);
-    this.note(hunter, "bounty", `💰 انتصرت على «${town}» وصدت راسه: قبضت المكافأة اللي عليه ${jNf(pot)} ${DINAR.name} فوق جائزة الحرب!`);
-    this.note(op.to, "wanted", `💀 «${who}» هزمك بالحرب وصاد راسك: قبض ${jNf(pot)} ${DINAR.name} اللي كانت عليك.`);
-    for (const p of Object.keys(b.by)) this.note(Number(p), "bounty", `🎯 انصاد «${town}» اللي حطيت على راسه: «${who}» هزمه بالحرب وقبض المكافأة. ومحد يدري إنك أنت.`);
-    this.news("bounty", `💀 «${who}» هزم «${town}» بالحرب وصاد راسه: قبض ${jNf(pot)} ${DINAR.name} مكافأة فوق جائزة الحرب`, op.to);
+    if (b.wins && !b.wait?.includes(hunter)) return null; // the hunt closed before this war: too late for this head
+    if (!b.wins) { b.wins = {}; b.wait = this.bountyFoes(op.to, now).filter((p) => p !== hunter); }
+    b.wins[hunter] = Math.max(b.wins[hunter] || 0, Math.round((op.dmg || 0) * 1e6) / 1e6);
+    b.wait = (b.wait || []).filter((p) => p !== hunter);
+    this.db.put("bounty", String(op.to), b, { k1: String(op.to), at: b.at });
+    if (b.wait.length) {
+      const town = this.townName(op.to);
+      this.note(hunter, "bounty", `🎯 هزمت «${town}» بالحرب! بس فيه حروب ثانية عليه للحين: لما تخلص، اللي ضرره أكبر ياخذ المكافأة ${jNf(b.pot)} ${DINAR.name}.`);
+    }
+    return this.bountyAward(b, now);
+  },
+  /** The hunt is over when none of the wars it waits for is still running: the biggest harm takes the pot. */
+  bountyAward(b, now) {
+    if (!b?.wins) return null;
+    const left = (b.wait || []).filter((p) => this.bountyFoes(b.to, now).includes(p));
+    if (left.length) return null;
+    const ws = Object.entries(b.wins).map(([p, d]) => [Number(p), d]);
+    if (!ws.length) { delete b.wins; delete b.wait; this.db.put("bounty", String(b.to), b, { k1: String(b.to), at: b.at }); return null; }
+    const top = Math.max(...ws.map(([, d]) => d)), best = ws.filter(([, d]) => top - d < 1e-6).map(([p]) => p);
+    const pot = b.pot, town = this.townName(b.to), share = Math.floor(pot / best.length), names = best.map((p) => `«${this.townName(p)}»`).join(" و");
+    this.bountyEnd(b, null, "claim", best[0]);
+    best.forEach((p, k) => {
+      const n = share + (k === 0 ? pot - share * best.length : 0);
+      this.addDinar(p, n, `صدت راس «${town}»`, null, false);
+      this.note(p, "bounty", best.length > 1 ? `💰 صدت راس «${town}» مع ${names}: ضرركم متساوي، فتقاسمتوا المكافأة. نصيبك ${jNf(n)} ${DINAR.name} فوق جائزة الحرب!` : `💰 صدت راس «${town}»: ضربك عليه كان الأكبر، وقبضت المكافأة كلها ${jNf(n)} ${DINAR.name} فوق جائزة الحرب!`);
+    });
+    for (const [p] of ws) if (!best.includes(p)) this.note(p, "bounty", `🎯 فزت على «${town}» بس غيرك ضرره كان أكبر: راحت المكافأة لـ${names}.`);
+    this.note(b.to, "wanted", `💀 انصاد راسك: ${names} ${best.length > 1 ? "قبضوا" : "قبض"} ${jNf(pot)} ${DINAR.name} اللي كانت عليك.`);
+    for (const p of Object.keys(b.by)) this.note(Number(p), "bounty", `🎯 انصاد «${town}» اللي حطيت على راسه: ${names} ${best.length > 1 ? "هزموه وتقاسموا" : "هزمه وقبض"} المكافأة. ومحد يدري إنك أنت.`);
+    this.news("bounty", best.length > 1 ? `💀 ${names} هزموا «${town}» بنفس الضرر وتقاسموا المكافأة ${jNf(pot)} ${DINAR.name}` : `💀 ${names} صاد راس «${town}»: أكبر ضرر عليه بالحرب، وقبض ${jNf(pot)} ${DINAR.name} مكافأة فوق جائزة الحرب`, b.to);
     return pot;
   },
   /** Unclaimed past their time: every dinar back to who put it. */
@@ -923,7 +956,7 @@ export const joufMixin = {
       if (winner != null && winner !== p) continue; // it lost: bountyClaim took the pot
       if (!((hurt?.[p] || 0) > 0)) continue; // never struck: a war in name only does not count
       const b = this.db.get("bounty", String(p));
-      if (!(b?.pot > 0) || b.held) continue;
+      if (!(b?.pot > 0) || b.held || b.wins) continue; // beaten in another war: no holding
       b.held = this.now(); this.db.put("bounty", String(p), b, { k1: String(p), at: b.at });
       this.note(p, "wanted", `🛡️ صمدت بالحرب وما انهزمت! إذا خلصت مدة المكافأة وأنت ما انصدت، الـ${jNf(b.pot)} ${DINAR.name} اللي على راسك تصير لك.`);
     }
@@ -936,6 +969,7 @@ export const joufMixin = {
   },
   settleBounties(now) {
     for (const b of this.db.list("bounty", {})) {
+      if (b.wins) { this.bountyAward(b, now); continue; } // it lost a war: the hunt ends with its wars, never by its time
       if (b.until > now || (b.pot > 0 && this.bountyAtWar(b.to, now))) continue; // a war of it still running: the bounty waits for its end
       const town = this.townName(b.to);
       if (b.pot > 0 && b.held) { // it held a war and was never beaten: the pot is its own, the haters lose it
