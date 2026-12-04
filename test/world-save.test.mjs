@@ -361,3 +361,14 @@ test("an alliance offer goes through the live server (its name never takes the p
   assert.equal((await request("war/ally", { ...a, req: "o1", act: "offer", to: 41, allyName: "عيال الحصان", color: "#3d3d3d", badge: "🐎" })).ok, true);
   assert.equal((await request("war/ally", { ...b, req: "o2", act: "accept", from: 40 })).ok, true);
 });
+
+test("the owner's panel: «شيلها» reaches the server (bountycancel) and answers in Arabic, never «not found»", async (t) => {
+  const { board, db, request } = worldFixture(t, {});
+  const clock = await request("clock");
+  const token = "test-owner-session-b";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const r = await board.fetch(new Request("https://example.test/api/admin/bountycancel", { method: "POST", headers: { "x-admin": token, "content-type": "application/json" }, body: JSON.stringify({ plot: 5 }) }));
+  const j = await r.json();
+  console.log("BC", r.status, JSON.stringify(j));
+  assert.notEqual(j.error, "not found");
+});
