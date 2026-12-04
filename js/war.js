@@ -96,7 +96,7 @@ export const WEAPONS = {
   // makes it keeps it). shield: the «منظومة الحصن» upgrade (FORT_UP) a town needs before its fort can even try;
   // intc: interceptors one try takes.
   flood: { name: "صاروخ «الطوفان»", kind: "missile", state: true, heavy: true, price: 3000000, dinar: 10, fee: 150000, power: 100, evade: 0.7, blast: 3.2, speed: 1, intc: 3, shield: 1, needs: ["missilepad", 2], minEra: 4, icon: "🌊", text: "أقوى من الإعصار: يمسح مساحة أكبر ويخليها ركام. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع الطوفان»." },
-  meteor: { name: "صاروخ «النيزك»", kind: "missile", state: true, heavy: true, noSell: true, price: 8000000, dinar: 25, fee: 300000, power: 100, evade: 0.55, blast: 3.7, speed: 1, intc: 4, shield: 2, stopMax: 0.01, needs: ["missilepad", 2], minEra: 4, icon: "🌠", text: "أقوى سلاح بالجوف: ينزل من السما مثل النيزك ويمسح ضعف مساحة الإعصار. ما ينباع: الدولة تصنعه لنفسها بس. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع النيزك»، وحتى معها فرصة التصدي له ١٪ بس." },
+  meteor: { name: "صاروخ «النيزك»", kind: "missile", state: true, heavy: true, noSell: true, price: 8000000, dinar: 25, fee: 300000, power: 100, evade: 0.55, blast: 3.7, speed: 1, intc: 4, shield: 2, stopMax: 0.01, needs: ["missilepad", 2], minEra: 4, icon: "🌠", text: "أقوى سلاح بالجوف: ينزل من السما مثل النيزك ويمسح ضعف مساحة الإعصار. ما ينباع: للدولة بس تشتريه لحروبها. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع النيزك»، وحتى معها فرصة التصدي له ١٪ بس." },
   // the destructive weapons (the owner, 28 Nov 2026): every building they reach (never a mosque) falls to rubble,
   // to be cleared before anything is built there again. Only «منظومة الحصن» can stop them. Off until HEAVY_ON.
   ...(HEAVY_ON ? HEAVY_WEAPONS() : {})
