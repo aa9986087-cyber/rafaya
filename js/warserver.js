@@ -190,6 +190,7 @@ export class WarServer {
       try { this.joufWin(w, l, hl, now, r); } catch { /* the dinar never stops the war */ }
       out.hist = [...(r.hist || []), { at: now, by: w, kind: "victory", text: "انتصار" }].slice(-30);
       out.result = { winner: w, prize, hurt: { [w]: Math.round(hw * 1000) / 1000, [l]: Math.round(hl * 1000) / 1000 } };
+      try { const bn = this.bountyClaim?.({ from: w, to: l }, now); if (bn) out.result.bounty = bn; } catch { /* the bounty never stops the war */ } // «صيد الرؤوس»: the winner of the war takes the head's price
       const card = this.cardSafe(r, now, hurt, { winner: w, prize });
       this.note(w, "victory", `🏆 النصر لمدينتك! «${ln}» تضررت ${pct(hl)} ومدينتك ${pct(hw)}.${prize ? ` 💰 جائزة النصر: ${nf(prize)} ريال وصلت ميزانيتك.` : ""}`, { from: l, enemy: ln, amount: prize, card });
       this.note(l, "defeat", `🏳️ خسرت الحرب أمام «${wn}»: مدينتك تضررت ${pct(hl)} و«${wn}» ${pct(hw)}.${prize ? ` 💸 دفعت ${nf(prize)} ريال (${nf(this.cfg.prize * 100)}٪ من ميزانيتك).` : ""}`, { from: w, amount: prize, card });
@@ -1244,7 +1245,6 @@ export class WarServer {
       this.note(op.from, "result", `🛡️ دفاع «${op.toTown}» اعترض عمليتك.`, { op: op.id });
       this.news("intercept", `🛡️ دفاع «${op.toTown}» صدّ هجوم «${op.fromTown}»`, op.to);
     }
-    if (!res.blocked && dmg > 0) { try { res.bounty = this.bountyClaim?.(op, now) || 0; if (res.bounty) this.db.put("op", op.id, op, { k1: String(op.from), k2: String(op.to), at: op.launchAt }); } catch { /* the bounty never stops the war */ } }
     try { this.tellAlly(op, res); } catch { /* the alliance never stops the war */ }
     // the deputy: repairs and interceptors within the owner's daily budget
     if (them) this.deputy(them, da, now);

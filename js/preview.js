@@ -229,7 +229,7 @@ const PV_SCENARIOS = [
     setTimeout(() => stateGuide(0), 300);
     return { msg: "📖 هذا اللي يشوفه اللاعب أول مرة", room: "none" };
   }],
-  ["jbounty", "🎯 صيد الرؤوس: المطلوبين", "«هجرة الشعيب» حطت على راسك مكافأة سرية، و«النبك» مطلوب عليه مكافأة كبيرة وأنت بحرب معه: اضربه واقبضها، أو حط أنت مكافأة على أحد، أو ادفع فديتك.", () => {
+  ["jbounty", "🎯 صيد الرؤوس: المطلوبين", "«هجرة الشعيب» حطت على راسك مكافأة سرية، و«النبك» مطلوب عليه مكافأة كبيرة وأنت بحرب معه: اهزمه بالحرب واقبضها فوق جائزة الحرب، أو حط أنت مكافأة على أحد، أو ادفع فديتك.", () => {
     const me = pvMe(), en = pvBot("enemy"), calm = pvBot("calm"), loud = pvBot("loud");
     for (const p of [me, en, calm, loud]) pvWar.addDinar(p.plot, 300, "تجربة", null, false);
     for (const b of pvDb.list("bounty", {})) pvDb.del("bounty", String(b.to));
@@ -239,7 +239,7 @@ const PV_SCENARIOS = [
     pvSetRel(me, calm, "war");
     pvArm(me.plot, { missile: 6, missile2: 3 });
     setTimeout(() => { WNEWS.tab = "records"; recordsSheet(); }, 400);
-    return { msg: "🎯 على راسك مكافأة! و«" + calm.town + "» مطلوب بـ١٥٠ دينار: اضربه واقبضها", room: "none" };
+    return { msg: "🎯 على راسك مكافأة! و«" + calm.town + "» مطلوب بـ١٥٠ دينار: اهزمه بالحرب واقبضها", room: "none" };
   }],
   ["jmedals", "🏅 سجل الأوسمة وأبطال الدورة", "تخلص دورة الأوسمة الحين: يطلع لك مين فاز، وبعدها تشوف بالنشرة «سجل الأوسمة»: مين ماسك كل وسام للحين بالدورة الجديدة.", () => {
     const me = pvMe(), en = pvBot("enemy"), calm = pvBot("calm"), give = (plot, st) => { const a = pvWar.acct(plot); for (const [k, n] of Object.entries(st)) pvWar.stat(a, k, n); pvWar.saveAcct(plot, a); };

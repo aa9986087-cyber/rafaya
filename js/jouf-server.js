@@ -865,15 +865,16 @@ export const joufMixin = {
       this.db.put("bounty", String(to), b, { k1: String(to), at: b.at });
       const town = this.townName(to);
       this.note(to, "wanted", fresh
-        ? `🎯 أحد حاقد عليك وحط على راسك ${jNf(b.pot)} ${DINAR.name}. من هو؟ سر… والجوف كله يشوفك الحين. دافع عن نفسك، ولا ادفع فديتك.`
+        ? `🎯 أحد حاقد عليك وحط على راسك ${jNf(b.pot)} ${DINAR.name}. من هو؟ سر… والجوف كله يشوفك الحين: اللي يهزمك بحرب يقبضها. اصمد، ولا ادفع فديتك.`
         : `🎯 المكافأة على راسك زادت وصارت ${jNf(b.pot)} ${DINAR.name}. ${Object.keys(b.by).length > 1 ? `فيه ${jNf(Object.keys(b.by).length)} حاقدين عليك الحين.` : "نفس الحاقد رجع وزاد."}`);
-      this.news("wanted", fresh ? `🎯 مطلوب: على راس «${town}» ${jNf(b.pot)} ${DINAR.name}. اللي حطها؟ سر. أول من يصيبه يقبضها`
+      this.news("wanted", fresh ? `🎯 مطلوب: على راس «${town}» ${jNf(b.pot)} ${DINAR.name}. اللي حطها؟ سر. اللي يهزمه بحرب يقبضها`
         : `🎯 المكافأة على راس «${town}» صارت ${jNf(b.pot)} ${DINAR.name}`, to);
       return { ok: true, pot: b.pot };
     }
     if (sub === "ransom") {
       const b = this.db.get("bounty", String(me.plot));
       if (!(b?.pot > 0 && b.until > now)) return { error: "ما على راسك شي" };
+      if (this.bountyAtWar(me.plot, now)) return { error: "وأنت بحرب ما تقدر تفتدي نفسك: اصمد لين تخلص الحرب" };
       const cost = b.pot * BOUNTY.ransom, a = this.acct(me.plot);
       if ((a.dinar || 0) < cost) return { error: `الفدية ${jNf(cost)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` };
       this.addDinar(me.plot, -cost, "فدية: شلت المكافأة عن راسك", a); this.saveAcct(me.plot, a);
@@ -889,25 +890,27 @@ export const joufMixin = {
     if (pay) for (const [p, n] of Object.entries(b.by)) { try { pay(Number(p), n); } catch { /* one stake never stops the rest */ } }
     this.db.del("bounty", String(b.to));
   },
-  /** A strike landed (called from resolve): the first one that may claims the whole pot. */
+  /** Is the town in a war (or its warning) right now? Its bounty waits for the war's end. */
+  bountyAtWar(plot, now) { return this.db.list("rel", { either: String(plot) }).some((r) => ["war", "warning"].includes(relNow(r, now, this.cfg).state)); },
+  /** A war was won against the wanted town (called from judge): the winner takes the whole pot. */
   bountyClaim(op, now) {
     const b = this.db.get("bounty", String(op.to));
-    if (!(b?.pot > 0 && b.until > now)) return null;
+    if (!(b?.pot > 0)) return null; // past its time but still here: a war of it was running, so it is still on its head
     const hunter = op.from;
     if (hunter === op.to || b.by[hunter] || this.allyOf(op.to)?.members.includes(hunter)) return null;
     const pot = b.pot, town = this.townName(op.to), who = this.townName(hunter);
     this.bountyEnd(b);
     this.addDinar(hunter, pot, `صدت راس «${town}»`, null, false);
-    this.note(hunter, "bounty", `💰 صدت راس «${town}» وقبضت المكافأة: ${jNf(pot)} ${DINAR.name}!`);
-    this.note(op.to, "wanted", `💀 «${who}» صاد راسك وقبض ${jNf(pot)} ${DINAR.name}.`);
-    for (const p of Object.keys(b.by)) this.note(Number(p), "bounty", `🎯 انصاد «${town}» اللي حطيت على راسه: «${who}» قبض المكافأة. ومحد يدري إنك أنت.`);
-    this.news("bounty", `💀 «${who}» صاد راس «${town}» وقبض ${jNf(pot)} ${DINAR.name}`, op.to);
+    this.note(hunter, "bounty", `💰 انتصرت على «${town}» وصدت راسه: قبضت المكافأة اللي عليه ${jNf(pot)} ${DINAR.name} فوق جائزة الحرب!`);
+    this.note(op.to, "wanted", `💀 «${who}» هزمك بالحرب وصاد راسك: قبض ${jNf(pot)} ${DINAR.name} اللي كانت عليك.`);
+    for (const p of Object.keys(b.by)) this.note(Number(p), "bounty", `🎯 انصاد «${town}» اللي حطيت على راسه: «${who}» هزمه بالحرب وقبض المكافأة. ومحد يدري إنك أنت.`);
+    this.news("bounty", `💀 «${who}» هزم «${town}» بالحرب وصاد راسه: قبض ${jNf(pot)} ${DINAR.name} مكافأة فوق جائزة الحرب`, op.to);
     return pot;
   },
   /** Unclaimed past their time: every dinar back to who put it. */
   settleBounties(now) {
     for (const b of this.db.list("bounty", {})) {
-      if (b.until > now) continue;
+      if (b.until > now || (b.pot > 0 && this.bountyAtWar(b.to, now))) continue; // a war of it still running: the bounty waits for its end
       const town = this.townName(b.to);
       if (b.pot > 0) {
         this.bountyEnd(b, (p, n) => this.addDinar(p, n, `محد صاد «${town}»: رجعت لك مكافأتك`));

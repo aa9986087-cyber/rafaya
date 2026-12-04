@@ -1,5 +1,5 @@
-// «صيد الرؤوس» (the owner, 4 Dec 2026): put dinars on a town's head in secret; the first successful strike on it
-// takes them all. Every rule and number is the server's (js/jouf-server.js: bountyAct, bountyClaim, wantedBoard);
+// «صيد الرؤوس» (the owner, 4 Dec 2026): put dinars on a town's head in secret; whoever wins a war against it
+// takes them all, on top of the war's prize. Every rule and number is the server's (js/jouf-server.js: bountyAct, bountyClaim, wantedBoard);
 // the game only shows and asks. Who put a bounty is never sent to anyone but themselves.
 import { $, ar, sheet, sheetFor, worldMode } from "./main.js";
 import { api, me } from "./ui-online.js";
@@ -22,13 +22,13 @@ export function wantedBoardHtml(list, mine) {
       ${w.plot === mine ? `<span class="bn-tag">راسك</span>` : `<button type="button" class="btn bn-add" data-bounty="${w.plot}" data-town="${bntEsc(w.town)}">زِد</button>`}
     </div>`).join("");
   return `<div class="wn-board bn-board"><div class="bn-head"><b class="wa-title">🎯 المطلوبين</b><button type="button" class="btn go bn-new" data-bountynew>🎯 حط مكافأة</button></div>
-    <p class="bn-line">حط دنانير على راس أي مدينة، واسمك سر. أول من يصيبها يقبضها كلها.</p>
+    <p class="bn-line">حط دنانير على راس أي مدينة، واسمك سر. اللي يهزمها بحرب يقبضها كلها فوق جائزة الحرب.</p>
     ${rows || `<p class="bn-empty">ما على أحد مكافأة الحين… كن أول حاقد.</p>`}</div>`;
 }
 /** The bounty on my own head (the records tab and the war room): how much, how many, and the ransom. */
 export function onMeHtml(b) {
   const o = b?.onMe; if (!o) return "";
-  return `<div class="bn-onme"><b>🎯 على راسك ${bntDn(o.pot)}</b><small>${o.hunters === 1 ? "حاقد واحد عليك، واسمه سر." : `${bntHunters(o.hunters)} عليك، وأسماءهم سر.`} أول من يصيبك يقبضها. باقي ${fmtLeft(o.until - Date.now())}</small>
+  return `<div class="bn-onme"><b>🎯 على راسك ${bntDn(o.pot)}</b><small>${o.hunters === 1 ? "حاقد واحد عليك، واسمه سر." : `${bntHunters(o.hunters)} عليك، وأسماءهم سر.`} اللي يهزمك بحرب يقبضها. باقي ${fmtLeft(o.until - Date.now())}</small>
     <button type="button" class="btn danger block" data-bountyransom>${BNT.sure ? `متأكد؟ تدفع ${bntDn(o.ransom)}` : `💸 ادفع فديتك: ${bntDn(o.ransom)}`}</button></div>`;
 }
 /** The buttons of the board and of the ransom, wherever they are drawn; `redraw` after a change. */
@@ -78,8 +78,8 @@ export async function bountySheet(plot, town, back = null) {
       <input type="range" id="bnRange" min="${b.min}" max="${top}" step="1" value="${BNT.n}" ${have < b.min ? "disabled" : ""}>
       <div class="bn-scale"><small>${ar(b.min)}</small><small>عندك ${bntDn(have)}</small></div>
       <button type="button" class="btn go block bn-put" id="bnPut" ${have < b.min ? "disabled" : ""}>${have < b.min ? `تحتاج ${bntDn(b.min)} على الأقل` : "🎯 حط المكافأة على راسه"}</button>
-      <ul class="bn-rules"><li>🔒 اسمك سر: ما يطلع له ولا لأحد أبد.</li><li>💀 أول ضربة تصيبه (مو تنصد) تقبض المكافأة كلها، إلا هو وحلفاه واللي حطوها.</li>
-        <li>⏳ إذا محد صاده خلال ${fmtLeft(b.ms || 0)} ترجع لك دنانيرك.</li><li>💸 يقدر يفتدي نفسه بضعف المكافأة، وترجع لك دنانيرك.</li></ul>
+      <ul class="bn-rules"><li>🔒 اسمك سر: ما يطلع له ولا لأحد أبد.</li><li>💀 اللي يهزمه بحرب يقبض المكافأة كلها فوق جائزة الحرب، إلا هو وحلفاه واللي حطوها.</li>
+        <li>⏳ إذا محد صاده خلال ${fmtLeft(b.ms || 0)} ترجع لك دنانيرك.</li><li>💸 يقدر يفتدي نفسه بضعف المكافأة وهو مو بحرب، وترجع لك دنانيرك. وإذا عليه حرب، المكافأة تنتظر لين تخلص.</li></ul>
     </div>`, "bounty");
   $("bnRange")?.addEventListener("input", (e) => { BNT.n = Number(e.target.value); $("bnAmt").textContent = ar(BNT.n); });
   $("bnPut")?.addEventListener("click", async () => {

@@ -395,7 +395,7 @@ test("«صيد الرؤوس»: secret, added to, never claimed by its owners, th
   W.war.allyCreate([b.plot, d.plot], "حلف");
   for (const from of [a.plot, c.plot, b.plot, d.plot]) assert.equal(W.war.bountyClaim({ from, to: b.plot }, W.now()), null);
   // after its time: every stake back
-  W.tick(BOUNTY.ms + 1000); W.war.joufSettle(W.now());
+  W.tick(BOUNTY.ms + 1000); W.war.settle(); W.war.joufSettle(W.now());
   assert.equal(W.war.dinarOf(a.plot), 400); assert.equal(W.war.dinarOf(c.plot), 400);
   assert.equal(W.war.wantedBoard().length, 0);
   // the ransom: twice the pot, the stakes back to their owners
@@ -410,4 +410,27 @@ test("«صيد الرؤوس»: secret, added to, never claimed by its owners, th
   assert.equal(W.war.bountyClaim({ from: c.plot, to: b.plot }, W.now()), 60);
   assert.equal(W.war.dinarOf(c.plot), 400 - 80 + 60);
   assert.equal(W.war.bountyClaim({ from: c.plot, to: b.plot }, W.now()), null); // once
+});
+
+test("«صيد الرؤوس»: only winning the war takes the bounty, on top of the war's prize; no ransom mid-war; it waits for the war", async () => {
+  const { BOUNTY } = await import("../js/jouf.js");
+  const W = makeWorld(), a = W.addTown(1, "أ", { mil: BASE }), b = W.addTown(2, "ب", { mil: BASE }), c = W.addTown(3, "الحاقد");
+  W.war.addDinar(c.plot, 100, "test"); W.war.addDinar(b.plot, 500, "test");
+  assert.equal(W.war.handle("bounty", { req: req(), sub: "put", to: b.plot, n: 70 }, c).ok, true);
+  W.tick(BOUNTY.ms - 3600e3); // the war starts an hour before the bounty's time ends
+  assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true);
+  // a strike that lands is not enough
+  W.war.db.put("dmg", `2:36:34`, { x: 36, y: 34, bid: "dronebase", wd: 40, by: 1, at: W.now() }, { k1: "2", at: W.now() });
+  W.war.db.put("op", "ob1", { id: "ob1", from: 1, to: 2, status: "done", launchAt: W.now(), result: { dmg: 40, area: [{ x: 36, y: 34, id: "dronebase", lvl: 0, dmg: 40 }] } }, { k1: "1", k2: "2", at: W.now() });
+  assert.equal(W.war.dinarOf(a.plot), 0);
+  // mid-war: no ransom
+  assert.match(W.war.handle("bounty", { req: req(), sub: "ransom" }, b).error, /بحرب/);
+  // the bounty's time passes while the war runs: it waits
+  W.tick(2 * 3600e3); W.war.settle(); W.war.joufSettle(W.now());
+  assert.equal(W.war.dinarOf(c.plot), 30);
+  // the war ends, «أ» wins: the war's dinars and the bounty
+  W.tick(WAR.T.war); W.war.settle(); W.war.joufSettle(W.now());
+  assert.equal(W.war.dinarOf(a.plot), JOUF.winDinar + 70);
+  assert.equal(W.war.dinarOf(c.plot), 30); // spent, not refunded
+  assert.equal(W.war.wantedBoard().length, 0);
 });

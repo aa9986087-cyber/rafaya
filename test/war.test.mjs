@@ -881,22 +881,3 @@ test("the military HQ: fixed at once for money, priced by its level and the town
   assert.equal(W.war.handle("state", {}, b).damage.some((d) => d.x === 20 && d.y === 20), false);
 });
 
-test("«صيد الرؤوس»: a successful strike on a wanted town takes the whole secret bounty", () => {
-  const W = makeWorld({ rolls: [] });
-  const a = W.addTown(10, "الرافعية", { mil: BASE }), b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [30, 30, "generator"], [31, 30, "house", 2]] }), c = W.addTown(40, "الحاقد", { era: 2 });
-  W.war.addDinar(c.plot, 50, "test");
-  assert.equal(W.war.handle("bounty", { req: "q1", sub: "put", to: 30, n: 40 }, c).ok, true);
-  assert.equal(W.war.dinarOf(c.plot), 10);
-  W.war.handle("buy", { req: "b1", kind: "missile", n: 1 }, a);
-  atWar(W, a, b);
-  const r = W.war.handle("launch", { op: "o1", to: 30, x: 30, y: 30, load: { missile: 1 } }, a);
-  assert.equal(r.ok, true);
-  W.tick(r.op.arriveAt - W.now() + 1);
-  const done = W.war.handle("op", { op: "o1" }, a).op;
-  assert.ok(done.result.dmg > 0);
-  assert.equal(W.war.dinarOf(a.plot), 40);
-  assert.equal(W.war.wantedBoard().length, 0);
-  assert.ok(W.war.handle("state", {}, b).notes.some((n) => n.kind === "wanted" && /صاد راسك/.test(n.text)));
-  // the town hit never learns who put it
-  assert.ok(!JSON.stringify(W.war.handle("state", {}, b)).includes("الحاقد"));
-});
