@@ -91,7 +91,7 @@ export const SOV = {
   intel: { tier: 2, icon: "📡", span: 2, name: "مركز الاستخبارات والاتصالات", levels: ["مركز الاستخبارات", "مركز الاستخبارات المتقدم", "قيادة الاستخبارات والاتصالات"], text: "يوسّع كشف تحركات الجوف ويعطي إنذارًا أبكر وأوضح وقت الهجوم.", detect: [0.04, 0.06, 0.08], warn: [0.15, 0.25, 0.35] },
   grandmosque: { tier: 3, icon: "🕌", span: 3, name: "الجامع الكبير للدولة", levels: ["الجامع الكبير", "الجامع الكبير بساحاته", "جامع الدولة الكبير"], text: "مدى ديني ضخم يغطي أحياء واسعة ويرفع الرضا بقوة. محمي تمامًا من الضربات مثل باقي المساجد.", happy: [18, 22, 26], radius: 16 },
   research: { tier: 2, icon: "🔬", span: 2, name: "مركز أبحاث الدولة", levels: ["مركز أبحاث الدولة", "مركز الأبحاث المتقدم", "مدينة الأبحاث"], text: "يفتح ٥ أبحاث شاملة ترفع كفاءة المباني العادية دفعة وحدة." },
-  missilefac: { tier: 2, icon: "🏭", span: 2, name: "مصنع صواريخ الدولة", levels: ["مصنع الصواريخ", "مصنع الصواريخ المتقدم", "مجمّع الصناعات الصاروخية"], text: "يصنع صواريخ ما تنباع إلا عند الدول: كروز «الحرّة» و«الرعد»، ومع التطوير «الشبح» و«البرق» الفرط صوتي. تستخدمها أو تبيعها لكل الجوف بالسعر اللي تحدده." },
+  missilefac: { tier: 2, icon: "🏭", span: 2, name: "مصنع صواريخ الدولة", levels: ["مصنع الصواريخ", "مصنع الصواريخ المتقدم", "مجمّع الصناعات الصاروخية"], text: "يفتح لك صواريخ الدول بالتسليح: كروز «الحرّة» و«الرعد»، ومع التطوير «الشبح» و«البرق» و«الطوفان» و«النيزك». تشتريها بسعرها وتجيك على طول، وتبيعها لكل الجوف بالسعر اللي تحدده." },
   dinarmine: { tier: 0, icon: "⛏️", span: 2, name: "منجم دينار الجوف", levels: MINE.map((m) => m.name), text: "ينتج دينار الجوف على وقت السيرفر. يوقف لما يمتلي مخزنه لين تجمعه، ويوقف إذا تضرر بالحرب." }
 };
 export const SOV_IDS = Object.keys(SOV);
@@ -102,20 +102,15 @@ export const SOV_IDS = Object.keys(SOV);
  * at a price it sets between a floor and a ceiling (× the base price).
  */
 export const FACTORY = {
+  // the owner (4 Dec 2026): the factory opens the state missiles in the arms shop at their price (money and dinars,
+  // ready at once); its level opens stronger ones; the ruler sells from its sale store at a price of its own, in limits
   makes: [["cruise", "thunder"], ["cruise", "thunder", "ghost"], ["cruise", "thunder", "ghost", "hyper", "flood", "meteor"]], // by level
-  hours: [4, 3, 2], // one missile every … hours
-  store: [8, 14, 22], // the factory's store holds …
-  pickMax: 20, // a private sale: at most this many towns picked (the owner, 4 Dec 2026)
-  make: 0.35, // the making cost: × the base price, paid by the state when a missile is done
-  price: { min: 0.7, max: 2.5 }, // the selling price a ruler may set: × the base price
-  base: { cruise: 120000, thunder: 250000, ghost: 200000, hyper: 300000, flood: 3000000, meteor: 8000000 }, // the owner (3 Dec 2026): above النفود, under the destructive ones (a state pays ×3 for those: 450 ألف and 1٫2 مليون)
-  dinar: { cruise: 1, thunder: 2, ghost: 2, hyper: 3, flood: 10 }, // the dinars a buyer pays with each (to the state)
-  makeK: { meteor: 1 }, // «النيزك» costs its whole price to make (× base, instead of make)…
-  makeDinar: { cruise: 1, thunder: 1, ghost: 1, hyper: 2, flood: 5, meteor: 25 }, // the dinars the state pays to make one (the owner, 4 Dec 2026: «تكلف دنانير بعد على الدولة»), under what a buyer pays
-  slow: { flood: 3, meteor: 6 } // these take … times as long to make
+  store: [8, 14, 22], // the sale store holds …
+  pickMax: 20, // a private sale: at most this many towns picked
+  price: { min: 0.7, max: 2.5 }, // the selling price a ruler may set: × the missile's price
+  dinar: { min: 1, max: 2 } // the dinars a buyer pays the state: one at least, twice the missile's own at most
 };
 export const factoryMakes = (lvl) => FACTORY.makes[Math.max(0, Math.min(FACTORY.makes.length - 1, lvl))];
-export const priceRange = (w) => ({ min: Math.round(FACTORY.base[w] * FACTORY.price.min), max: Math.round(FACTORY.base[w] * FACTORY.price.max) });
 export const sovMax = (id) => (id === "dinarmine" ? MINE.length : 3);
 /** What building (lvl 0) or reaching level lvl of a sovereign building costs: { money, dinar }. */
 export function sovCost(id, lvl) {

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { newGame, pack, idx, cantBuild, analyze, plotPriceOf, buyPlot } from "../js/sim.js";
-import { WAR } from "../js/war.js";
+import { WAR, WEAPONS } from "../js/war.js";
 import { B, PLOTS } from "../js/data.js";
 import { JOUF, FACTORY, allyFee, statePlotPrice, sovCost, flagSvg, joufMult } from "../js/jouf.js";
 import { WarServer, memWarDb } from "../js/warserver.js";
@@ -271,43 +271,44 @@ test("the Telegram channel: 2 dinars once, a quarter of an hour after the link i
   assert.equal(dinar(), JOUF.tgDinar); // once only
 });
 
-test("the state's missile factory: makes what the ruler picks, sells at a price in range, anyone may buy; never in the shop", () => {
+test("the state's missile factory: opens the new missiles in the shop at their price, ready at once; sells in limits", () => {
   const PADS = [[34, 34, "milhq"], [38, 34, "missilepad", 2], [40, 34, "radar", 1], [42, 34, "airdef", 1]];
   const W = makeWorld(), s = W.addTown(1, "الدولة", { era: 5, mil: [[50, 50, "missilefac", 0], ...PADS] }), b = W.addTown(2, "المشتري", { era: 3, mil: PADS });
+  const dinar = (t) => W.war.dinarOf(t.plot);
+  // not a state: not in the shop
+  W.war.addDinar(b.plot, 20, "test");
+  assert.match(W.war.handle("buy", { req: req(), kind: "cruise", n: 1 }, b).error, /للدول/);
   const sa = W.war.acct(s.plot); sa.state = { flag: {}, title: "أمير" }; W.war.saveAcct(s.plot, sa);
-  W.war.handle("state", {}, s);
-  // not a state missile in the shop
-  assert.match(W.war.handle("buy", { req: req(), kind: "cruise", n: 1 }, b).error, /مصانع الدول/);
-  // the first level makes cruise and thunder, not the hypersonic
-  assert.match(W.war.handle("fac", { req: req(), sub: "set", make: "hyper" }, s).error, /طوّره/);
-  assert.equal(W.war.handle("fac", { req: req(), sub: "set", make: "thunder" }, s).ok, true);
+  W.war.handle("state", {}, s); W.war.addDinar(s.plot, 20, "test");
+  // a state with its factory: in the shop at its price and dinars, ready at once; the level opens the stronger ones
+  const r0 = W.war.handle("buy", { req: req(), kind: "cruise", n: 1 }, s);
+  assert.equal(r0.ok, true, r0.error); assert.equal(W.war.acct(s.plot).arsenal.cruise, 1); assert.equal(dinar(s), 20 - WEAPONS.cruise.dinar);
+  assert.match(W.war.handle("buy", { req: req(), kind: "hyper", n: 1 }, s).error, /طوّر/);
+  // the sale store: filled the same way, nothing made over time
+  assert.equal(W.war.handle("fac", { req: req(), sub: "stock", w: "thunder", n: 2 }, s).ok, true);
+  assert.equal(W.war.acct(s.plot).fac.store.thunder, 2); assert.equal(dinar(s), 20 - WEAPONS.cruise.dinar - 2 * WEAPONS.thunder.dinar);
+  W.tick(24 * HOUR); W.war.handle("state", {}, s); assert.equal(W.war.acct(s.plot).fac.store.thunder, 2, "no making over time");
+  // the price and the dinars: within limits, one dinar at least
   assert.match(W.war.handle("fac", { req: req(), sub: "set", price: { thunder: 1 } }, s).error, /بين/);
-  assert.equal(W.war.handle("fac", { req: req(), sub: "set", price: { thunder: 400000 }, sell: { thunder: true } }, s).ok, true);
-  // making costs dinars too: with none the factory waits
-  W.tick(5 * HOUR); W.war.handle("state", {}, s);
-  assert.equal(W.war.acct(s.plot).fac.store.thunder || 0, 0, "no dinars, no missile");
-  assert.equal(W.war.handle("fac", { req: req() }, s).fac.short, true);
-  W.war.addDinar(s.plot, 10, "test");
-  W.tick(4 * HOUR); W.war.handle("state", {}, s);
-  assert.equal(W.war.dinarOf(s.plot), 10 - 2 * FACTORY.makeDinar.thunder, "each one made costs its dinars");
-  const fac = W.war.handle("state", {}, s).jouf?.fac || W.war.acct(s.plot).fac;
-  assert.equal(W.war.acct(s.plot).fac.store.thunder, 2, "one every 4 hours");
-  // the market shows it, another town buys one at the state's price, the state is paid
+  assert.match(W.war.handle("fac", { req: req(), sub: "set", dprice: { thunder: 0 } }, s).error, /بين/);
+  assert.match(W.war.handle("fac", { req: req(), sub: "set", dprice: { thunder: 99 } }, s).error, /بين/);
+  assert.equal(W.war.handle("fac", { req: req(), sub: "set", price: { thunder: 400000 }, dprice: { thunder: 1 }, sell: { thunder: true } }, s).ok, true);
+  // anyone buys at the state's price and dinars; the state is paid
   const m = W.war.handle("market", {}, b).market;
-  assert.equal(m[0].plot, s.plot); assert.equal(m[0].items[0].price, 400000); assert.equal(m[0].items[0].dinar, 2);
-  // it costs dinars too: none, no sale; with them, they go to the state
-  assert.match(W.war.handle("mbuy", { req: req(), from: s.plot, w: "thunder", n: 1, price: 400000 }, b).error, /دينار/);
-  W.war.addDinar(b.plot, 5, "test");
-  const r = W.war.handle("mbuy", { req: req(), from: s.plot, w: "thunder", n: 1, price: 400000 }, b);
+  assert.equal(m[0].plot, s.plot); assert.equal(m[0].items[0].price, 400000); assert.equal(m[0].items[0].dinar, 1);
+  const sd = dinar(s), r = W.war.handle("mbuy", { req: req(), from: s.plot, w: "thunder", n: 1, price: 400000 }, b);
   assert.equal(r.ok, true, r.error);
-  assert.equal(W.war.dinarOf(b.plot), 3); assert.equal(W.war.dinarOf(s.plot) >= 2, true, "the dinars go to the state");
-  assert.equal(W.war.acct(b.plot).arsenal.thunder, 1);
-  assert.equal(W.war.acct(s.plot).fac.store.thunder, 1);
+  assert.equal(dinar(b), 19); assert.equal(dinar(s), sd + 1, "the dinars go to the state");
+  assert.equal(W.war.acct(b.plot).arsenal.thunder, 1); assert.equal(W.war.acct(s.plot).fac.store.thunder, 1);
   assert.equal(W.war.db.list("charge", { k1: "1" }).some((c) => c.amount === -400000), true, "the state is paid");
-  // the state takes the other one for itself
+  // no cheating: the seller can't buy its own; what a buyer holds never goes back on sale
+  assert.match(W.war.handle("mbuy", { req: req(), from: s.plot, w: "thunder", n: 1, price: 400000 }, s).error, /مصنعك/);
+  const ba = W.war.acct(b.plot); ba.state = { flag: {}, title: "أمير" }; W.war.saveAcct(b.plot, ba);
+  assert.equal(W.war.handle("market", {}, s).market.some((x) => x.plot === b.plot), false);
+  assert.ok(W.war.handle("fac", { req: req(), sub: "take", w: "thunder", n: 1 }, b).error, "a buyer has no sale store");
+  // the state takes the other one for itself (one way)
   assert.equal(W.war.handle("fac", { req: req(), sub: "take", w: "thunder", n: 1 }, s).ok, true);
-  assert.equal(W.war.acct(s.plot).arsenal.thunder, 1);
-  void fac;
+  assert.equal(W.war.acct(s.plot).arsenal.thunder, 1); assert.equal(W.war.acct(s.plot).fac.store.thunder, 0);
 });
 
 test("the factory sells to everyone, or only to the towns the ruler picks", () => {
@@ -316,8 +317,9 @@ test("the factory sells to everyone, or only to the towns the ruler picks", () =
   const b = W.addTown(2, "المختارة", { era: 3, mil: PADS }), c = W.addTown(3, "الثانية", { era: 3, mil: PADS });
   const sa = W.war.acct(s.plot); sa.state = { flag: {}, title: "أمير" }; W.war.saveAcct(s.plot, sa);
   W.war.handle("state", {}, s);
-  assert.equal(W.war.handle("fac", { req: req(), sub: "set", make: "thunder", price: { thunder: 400000 }, sell: { thunder: true } }, s).ok, true);
-  W.war.addDinar(s.plot, 10, "test"); W.tick(9 * HOUR); W.war.handle("state", {}, s);
+  W.war.addDinar(s.plot, 10, "test");
+  assert.equal(W.war.handle("fac", { req: req(), sub: "stock", w: "thunder", n: 2 }, s).ok, true);
+  assert.equal(W.war.handle("fac", { req: req(), sub: "set", price: { thunder: 400000 }, sell: { thunder: true } }, s).ok, true);
   assert.equal(W.war.handle("fac", { req: req() }, s).fac.to.mode, "all", "everyone by default");
   assert.equal(W.war.handle("market", {}, c).market.length, 1);
   // only «المختارة»: the other town no longer sees it nor can buy; the picked one can
@@ -342,8 +344,9 @@ test("«الطوفان» and «النيزك»: the strongest is never sold; the 
   const sa = W.war.acct(s.plot); sa.state = { flag: {}, title: "أمير" }; W.war.saveAcct(s.plot, sa);
   W.war.handle("state", {}, s);
   // «النيزك» can't be put up for sale
-  assert.equal(W.war.handle("fac", { req: req(), sub: "set", make: "meteor", sell: { meteor: true } }, s).ok, true);
+  assert.equal(W.war.handle("fac", { req: req(), sub: "set", sell: { meteor: true } }, s).ok, true);
   assert.equal(W.war.acct(s.plot).fac.sell.meteor, false);
+  assert.match(W.war.handle("fac", { req: req(), sub: "stock", w: "meteor", n: 1 }, s).error, /ما ينباع/);
   // the fort: nothing against them until upgraded, then something; the upgrades cost money and dinars, in order
   const p = W.war.profileOf(W.war.townInfo(b.plot));
   assert.equal(interceptChance(p, "flood"), 0); assert.equal(interceptChance(p, "meteor"), 0); assert.ok(interceptChance(p, "storm") > 0);

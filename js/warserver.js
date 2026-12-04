@@ -809,7 +809,7 @@ export class WarServer {
       if (!p.airdefs.length && !p.forts.length) return { error: "تحتاج بطارية دفاع جوي أو منظومة الحصن" };
       price = this.cfg.interceptor.price; room = caps.intc - a.arsenal.intc;
     } else {
-      if (WEAPONS[kind]?.state) return { error: "هذا الصاروخ ما ينباع بالمتجر: تشتريه من مصانع الدول (سوق الصواريخ)" };
+      if (WEAPONS[kind]?.state) { const no = this.stateShopBlocker(me.plot, a, kind); if (no) return { error: no }; } // a state with its factory (the owner, 4 Dec 2026)
       const why = weaponBlocker(p, kind);
       if (why) return { error: why };
       price = weaponPrice(kind, p.era);
@@ -817,10 +817,12 @@ export class WarServer {
       room = WEAPONS[kind].kind === "drone" ? caps.drones - drones : caps.missiles - missiles;
     }
     if (room < n) return { error: room > 0 ? `المكان يكفي ${nf(room)} بس` : kind !== "intc" && caps.open ? `وصلت الحد: ${nf(WEAPONS[kind].kind === "drone" ? caps.drones : caps.missiles)} ${WEAPONS[kind].kind === "drone" ? "مسيّرة" : "صاروخ"}` : "المخزن مليان: طوّر أو ابنِ مستودع ذخائر" };
-    const cost = price * n;
+    const cost = price * n, dn = kind !== "intc" && WEAPONS[kind].state ? (WEAPONS[kind].dinar || 0) * n : 0;
     if (this.available(info, a) < cost) return { error: "ما يكفي المال" };
-    a.arsenal[kind] += n;
+    if ((a.dinar || 0) < dn) return { error: `تحتاج ${nf(dn)} دينار (عندك ${nf(a.dinar || 0)})` };
+    a.arsenal[kind] = (a.arsenal[kind] || 0) + n;
     const c = this.charge(me.plot, a, cost, `شراء ${nf(n)} ${kind === "intc" ? this.cfg.interceptor.name : WEAPONS[kind].name}`);
+    if (dn) this.addDinar(me.plot, -dn, `شراء ${nf(n)} ${WEAPONS[kind].name}`, a, false);
     this.saveAcct(me.plot, a);
     return { ok: true, arsenal: a.arsenal, charge: c };
   }

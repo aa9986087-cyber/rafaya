@@ -1,4 +1,4 @@
-import { SOV } from "./jouf.js";
+import { SOV, FACTORY } from "./jouf.js";
 // «صراع الجوف»: the rules of war in the world of al-Jouf. Pure functions and numbers only, so the
 // same rules run on the server (src/worker.js through js/warserver.js, which decides every result)
 // and in the game (to show prices, reasons and what an attack could do before asking the server).
@@ -112,6 +112,9 @@ export const FORT_UP = [
 ];
 /** What a weapon costs a town of this stage (the destructive ones ×3 for a greater city: the owner, 28 Nov 2026). */
 export const stageMult = (wid, era) => (WEAPONS[wid]?.heavy && !WEAPONS[wid].state && (era || 0) >= GREATER_CITY_STAGE ? 3 : 1);
+/** What a state may ask for one of its factory missiles: money (× its price) and dinars (one at least). */
+export const priceRange = (w) => ({ min: Math.round(WEAPONS[w].price * FACTORY.price.min), max: Math.round(WEAPONS[w].price * FACTORY.price.max) });
+export const dinarRange = (w) => ({ min: FACTORY.dinar.min, max: Math.max(FACTORY.dinar.min, Math.round((WEAPONS[w].dinar || 1) * FACTORY.dinar.max)) });
 export const weaponPrice = (wid, era) => WEAPONS[wid].price * stageMult(wid, era);
 export const weaponFee = (wid, era) => WEAPONS[wid].fee * stageMult(wid, era);
 /** A destructive weapon: what it reaches falls to rubble. */

@@ -227,7 +227,7 @@ function j_stateTab(j) {
     <h3>🏛️ المباني السيادية</h3>
     <p class="hint">من «البناء ← الدولة». كل مبنى واحد بس، وكل بناء وتطوير بريال + دينار (ينخصم الدينار وقت ما تبني أو تطوّر).</p>
     <div class="rows">${sov}</div>
-    ${j.fac ? `<button type="button" class="sov-card gold arms-fac-card" data-armsfactory><span class="sov-ic">🏭</span><span class="sov-txt"><b>مصنع صواريخ الدولة</b><small>بالمخزن ${ar(j.fac.held)} من ${ar(j.fac.cap)} · ${j.fac.make ? `يصنع ${jEsc(WEAPONS[j.fac.make]?.name || "")}` : ""}${Object.values(j.fac.sell || {}).some(Boolean) ? " · معروض بالسوق" : ""}</small></span></button>` : `<p class="hint">🏭 «مصنع صواريخ الدولة» يصنع صواريخ البرق والشبح والرعد والحرّة، تستخدمها أو تبيعها بالسعر اللي تحدده.</p>`}
+    ${j.fac ? `<button type="button" class="sov-card gold arms-fac-card" data-armsfactory><span class="sov-ic">🏭</span><span class="sov-txt"><b>مصنع صواريخ الدولة</b><small>بمخزن البيع ${ar(j.fac.held)} من ${ar(j.fac.cap)}${Object.values(j.fac.sell || {}).some(Boolean) ? " · معروض بالسوق" : ""}</small></span></button>` : `<p class="hint">🏭 «مصنع صواريخ الدولة» يفتح لك صواريخ الحرّة والرعد والشبح والبرق والطوفان والنيزك بالتسليح، وتبيعها بالسعر اللي تحدده.</p>`}
     ${built.get("research") ? j_researchHtml(j) : `<p class="hint">🔬 الأبحاث الشاملة تفتح مع «مركز أبحاث الدولة».</p>`}
     <h3>🗺️ أراضي الدولة</h3>
     <div class="rows">${row("اشتريت", `${ar(j.plots.length)} من ${ar(PLOTS.filter((p) => p.state).length)}`)}${j.plots.length < 16 ? row("القطعة الجاية", jCost(statePlotPrice(j.plots.length))) : ""}</div>

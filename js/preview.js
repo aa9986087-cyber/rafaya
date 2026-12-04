@@ -282,7 +282,7 @@ const PV_SCENARIOS = [
     const me = pvMe(), now = Date.now(), bot = pvBot("calm");
     const mine = pvWar.acct(me.plot);
     mine.state ||= { flag: { c1: "#0f5e3c", c2: "#d4a017", pat: "frame", em: "palm" }, title: "ملك", motto: "الجوف أولًا", at: now };
-    mine.fac = { at: now, prog: 0, make: "meteor", store: { cruise: 3, thunder: 2, ghost: 2, hyper: 1, flood: 1, meteor: 1 }, price: {}, sell: { cruise: true, flood: true } };
+    mine.fac = { store: { cruise: 3, thunder: 2, ghost: 2, hyper: 1, flood: 1 }, price: {}, sell: { cruise: true, flood: true } };
     Object.assign(mine.arsenal, { cruise: 1, thunder: 1, ghost: 1, hyper: 1, flood: 1, meteor: 1 }); mine.reload = {};
     pvWar.saveAcct(me.plot, mine);
     S.era = Math.max(S.era, 5); S.money = Math.max(S.money, 3000000);
@@ -297,7 +297,7 @@ const PV_SCENARIOS = [
     refresh(); save(); setTimeout(() => worldSync(true), 50);
     // «النبك»: a state whose factory sells now
     const a = pvWar.acct(bot.plot); a.state ||= { flag: { c1: "#1c3f94", c2: "#d4a017", pat: "frame", em: "falcon" }, title: "أمير", motto: "بالعز نبني", at: now };
-    a.fac = { at: now, prog: 0, make: "flood", store: { cruise: 6, thunder: 4, ghost: 3, flood: 2 }, price: { cruise: 140000, thunder: 290000, ghost: 230000, flood: 3400000 }, sell: { cruise: true, thunder: true, ghost: true, flood: true } };
+    a.fac = { store: { cruise: 6, thunder: 4, ghost: 3, flood: 2 }, price: { cruise: 140000, thunder: 290000, ghost: 230000, flood: 3400000 }, sell: { cruise: true, thunder: true, ghost: true, flood: true } };
     pvWar.saveAcct(bot.plot, a);
     const t = pvState.plots[bot.plot];
     try { const o = JSON.parse(t.snapshot); if (!o.tiles.some((x) => String(x).split(":")[1] === "missilefac")) { const i = o.tiles.findIndex((x) => !String(x).split(":")[1]); if (i >= 0) o.tiles[i] = `sand:missilefac:2:0:0`; } t.snapshot = JSON.stringify(o); } catch { /* as it is */ }
