@@ -1730,3 +1730,18 @@ body:not(.at-menu) .lux-dust { display: none; }
 /* the store mode's «شيل الكل» (the finger sweeps; this takes every building at once) */
 .arr-allnow { display: block; margin: 0 auto 6px; padding: 6px 14px; border-radius: 99px; border: 1px solid rgba(243, 207, 122, .85); background: linear-gradient(180deg, #e9c36a, #b8913f); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); font: inherit; font-size: 13px; font-weight: 800; color: #2a1c0b; }
 #arrAll.on { background: rgba(184, 145, 63, .3); box-shadow: 0 0 0 2px #d4a94a inset; }
+
+/* the factory: who may buy (the owner, 4 Dec 2026) */
+.arms-to { display: grid; gap: 8px; margin: 12px 0 10px; padding: 12px; border-radius: 16px; background: #fffaf0; border: 1px solid #e0cfa6; }
+.arms-to > b { display: flex; align-items: center; gap: 6px; font-size: 14px; } .arms-to > small { font-size: 11.5px; color: var(--ink-2); }
+.arms-to-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 99px; background: rgba(184, 145, 63, .12); }
+.arms-to-mode button { border: 0; border-radius: 99px; padding: 8px 6px; background: none; font: inherit; font-weight: 800; font-size: 13px; color: inherit; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.arms-to-mode button.on { background: linear-gradient(180deg, #e9c36a, #b8913f); color: #2a1c0b; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+.arms-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.arms-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px 4px 10px; border-radius: 99px; background: #f3e4bf; border: 1px solid #d9bf7f; font-size: 12.5px; font-weight: 800; }
+.arms-chip button { border: 0; width: 22px; height: 22px; border-radius: 50%; background: rgba(58, 40, 20, .12); font-size: 15px; line-height: 1; color: inherit; }
+.arms-chip.add { padding: 4px 12px; background: #fff; border-style: dashed; font: inherit; font-size: 12.5px; font-weight: 800; color: inherit; }
+.arms-pickbox { display: grid; gap: 6px; } .arms-pickbox input { width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid #d9bf7f; font: inherit; font-size: 14px; background: #fff; }
+.arms-picklist { display: flex; flex-wrap: wrap; gap: 6px; max-height: 190px; overflow-y: auto; padding: 2px; }
+.arms-picklist button { border: 1px solid #e0cfa6; background: #fff; border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 700; color: inherit; }
+.arms-picklist button[hidden] { display: none; }

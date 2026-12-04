@@ -105,6 +105,7 @@ export const FACTORY = {
   makes: [["cruise", "thunder"], ["cruise", "thunder", "ghost"], ["cruise", "thunder", "ghost", "hyper", "flood", "meteor"]], // by level
   hours: [4, 3, 2], // one missile every … hours
   store: [8, 14, 22], // the factory's store holds …
+  pickMax: 20, // a private sale: at most this many towns picked (the owner, 4 Dec 2026)
   make: 0.35, // the making cost: × the base price, paid by the state when a missile is done
   price: { min: 0.7, max: 2.5 }, // the selling price a ruler may set: × the base price
   base: { cruise: 120000, thunder: 250000, ghost: 200000, hyper: 300000, flood: 3000000, meteor: 8000000 }, // the owner (3 Dec 2026): above النفود, under the destructive ones (a state pays ×3 for those: 450 ألف and 1٫2 مليون)

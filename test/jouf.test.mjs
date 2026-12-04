@@ -304,6 +304,31 @@ test("the state's missile factory: makes what the ruler picks, sells at a price 
   void fac;
 });
 
+test("the factory sells to everyone, or only to the towns the ruler picks", () => {
+  const PADS = [[34, 34, "milhq"], [38, 34, "missilepad", 2], [40, 34, "radar", 1], [42, 34, "airdef", 1]];
+  const W = makeWorld(), s = W.addTown(1, "الدولة", { era: 5, mil: [[50, 50, "missilefac", 0], ...PADS] });
+  const b = W.addTown(2, "المختارة", { era: 3, mil: PADS }), c = W.addTown(3, "الثانية", { era: 3, mil: PADS });
+  const sa = W.war.acct(s.plot); sa.state = { flag: {}, title: "أمير" }; W.war.saveAcct(s.plot, sa);
+  W.war.handle("state", {}, s);
+  assert.equal(W.war.handle("fac", { req: req(), sub: "set", make: "thunder", price: { thunder: 400000 }, sell: { thunder: true } }, s).ok, true);
+  W.tick(9 * HOUR); W.war.handle("state", {}, s);
+  assert.equal(W.war.handle("fac", { req: req() }, s).fac.to.mode, "all", "everyone by default");
+  assert.equal(W.war.handle("market", {}, c).market.length, 1);
+  // only «المختارة»: the other town no longer sees it nor can buy; the picked one can
+  const r = W.war.handle("fac", { req: req(), sub: "set", to: { mode: "pick", plots: [b.plot, s.plot, b.plot] } }, s);
+  assert.equal(r.ok, true, r.error); assert.deepEqual(r.fac.to, { mode: "pick", plots: [{ plot: b.plot, town: "المختارة" }] });
+  assert.match(W.war.handle("fac", { req: req(), sub: "set", to: { mode: "pick", plots: [99] } }, s).error, /موجودة/);
+  assert.equal(W.war.handle("market", {}, c).market.length, 0);
+  assert.equal(W.war.handle("market", {}, b).market[0].only, true);
+  assert.equal(W.war.handle("market", {}, s).market.length, 1, "the ruler still sees its own");
+  W.war.addDinar(b.plot, 5, "test"); W.war.addDinar(c.plot, 5, "test");
+  assert.match(W.war.handle("mbuy", { req: req(), from: s.plot, w: "thunder", n: 1, price: 400000 }, c).error, /معينة/);
+  assert.equal(W.war.handle("mbuy", { req: req(), from: s.plot, w: "thunder", n: 1, price: 400000 }, b).ok, true);
+  // back to everyone
+  W.war.handle("fac", { req: req(), sub: "set", to: { mode: "all" } }, s);
+  assert.equal(W.war.handle("market", {}, c).market.length, 1);
+});
+
 test("«الطوفان» and «النيزك»: the strongest is never sold; the fort can't touch them without its upgrade", async () => {
   const { interceptChance, milProfile, FORT_UP } = await import("../js/war.js");
   const PADS = [[34, 34, "milhq"], [38, 34, "missilepad", 2], [40, 34, "radar", 2], [42, 34, "fortdef", 2]];

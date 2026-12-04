@@ -527,7 +527,7 @@ export const joufMixin = {
   facTick(plot, a, now) {
     const info = this.townInfo(plot), b = a.state && info?.snap.list.find((x) => x.id === "missilefac" && !(x.build > 0));
     a.fac ||= { at: now, prog: 0, store: {}, make: "cruise", price: {}, sell: {} };
-    const f = a.fac; f.store ||= {}; f.price ||= {}; f.sell ||= {};
+    const f = a.fac; f.store ||= {}; f.price ||= {}; f.sell ||= {}; f.to ||= { mode: "all", plots: [] };
     if (!b) { f.at = now; f.prog = 0; return null; }
     const lvl = Math.min(FACTORY.makes.length - 1, b.lvl || 0), makes = factoryMakes(lvl), cap = FACTORY.store[lvl];
     if (!makes.includes(f.make)) f.make = makes[0];
@@ -549,7 +549,8 @@ export const joufMixin = {
     }
     return { lvl, makes, make: f.make, store: { ...f.store }, held: held(), cap, per, hours: Object.fromEntries(makes.map((w) => [w, FACTORY.hours[lvl] * (FACTORY.slow[w] || 1)])), makeDinar: Object.fromEntries(makes.map((w) => [w, FACTORY.makeDinar[w] || 0])), noSell: makes.filter((w) => WEAPONS[w].noSell), next: hurt || held() >= cap || short ? 0 : Math.max(0, per - f.prog), hurt, short, full: held() >= cap,
       price: Object.fromEntries(makes.map((w) => [w, this.facPrice(f, w)])), sell: Object.fromEntries(makes.map((w) => [w, !!f.sell[w]])),
-      range: Object.fromEntries(makes.map((w) => [w, priceRange(w)])), makeCost: Object.fromEntries(makes.map((w) => [w, this.facCost(w)])) };
+      range: Object.fromEntries(makes.map((w) => [w, priceRange(w)])), makeCost: Object.fromEntries(makes.map((w) => [w, this.facCost(w)])),
+      to: { mode: f.to.mode, plots: f.to.plots.map((p) => ({ plot: p, town: this.townName(p) })) } };
   },
   facCost(w) { return Math.round(FACTORY.base[w] * (FACTORY.makeK[w] ?? FACTORY.make)); },
   facPrice(f, w) { const r = priceRange(w); return Math.max(r.min, Math.min(r.max, Math.round(f.price?.[w] || FACTORY.base[w]))); },
@@ -565,6 +566,17 @@ export const joufMixin = {
       for (const w of v.makes) {
         if (body.price?.[w] != null) { const r = priceRange(w), p = Math.round(Number(body.price[w]) || 0); if (p < r.min || p > r.max) return { error: `سعر ${WEAPONS[w].name} لازم يكون بين ${jNf(r.min)} و${jNf(r.max)}` }; f.price[w] = p; }
         if (body.sell?.[w] != null) f.sell[w] = !!body.sell[w] && !WEAPONS[w].noSell; // «النيزك» is never sold
+      }
+      if (body.to != null) { // who may buy (the owner, 4 Dec 2026): everyone, or only the towns the ruler picks
+        const mode = body.to.mode === "pick" ? "pick" : "all", plots = [];
+        for (const x of Array.isArray(body.to.plots) ? body.to.plots : []) {
+          const p = Math.round(Number(x));
+          if (!Number.isFinite(p) || p === me.plot || plots.includes(p)) continue;
+          if (!this.townRow(p)) return { error: "هالمدينة مو موجودة" };
+          plots.push(p);
+        }
+        if (plots.length > FACTORY.pickMax) return { error: `أكثر شي ${jNf(FACTORY.pickMax)} مدينة` };
+        f.to = { mode, plots };
       }
       this.saveAcct(me.plot, a);
       return { ok: true, fac: this.facTick(me.plot, a, now) };
@@ -600,7 +612,9 @@ export const joufMixin = {
       this.saveAcct(row.plot, a);
       if (!v) continue;
       const items = v.makes.filter((w) => v.sell[w] && !WEAPONS[w].noSell && (v.store[w] || 0) > 0).map((w) => ({ w, n: v.store[w], price: v.price[w], dinar: FACTORY.dinar[w] || 0 }));
-      if (items.length) out.push({ plot: row.plot, town: this.townName(row.plot), flag: a.state.flag, title: a.state.title, items, me: row.plot === me.plot });
+      const only = a.fac.to?.mode === "pick", mine = row.plot === me.plot;
+      if (only && !mine && !a.fac.to.plots.includes(me.plot)) continue; // a private sale: only the towns it picked see it
+      if (items.length) out.push({ plot: row.plot, town: this.townName(row.plot), flag: a.state.flag, title: a.state.title, items, me: mine, only });
     }
     return { market: out.sort((x, y) => Math.min(...x.items.map((i) => i.price)) - Math.min(...y.items.map((i) => i.price))) };
   },
@@ -613,6 +627,7 @@ export const joufMixin = {
     if (!sa.state) return { error: "هذي مو دولة" };
     const v = this.facTick(from, sa, now);
     if (!v || !v.sell[w] || WEAPONS[w].noSell) { this.saveAcct(from, sa); return { error: "الدولة ما تبيع هالصاروخ" }; }
+    if (sa.fac.to?.mode === "pick" && !sa.fac.to.plots.includes(me.plot)) { this.saveAcct(from, sa); return { error: "هالدولة تبيع لمدن معينة بس" }; }
     if ((v.store[w] || 0) < n) { this.saveAcct(from, sa); return { error: v.store[w] ? `باقي عندهم ${jNf(v.store[w])} بس` : "خلص من مخزنهم" }; }
     const price = v.price[w], cost = price * n;
     if (body.price != null && Math.round(Number(body.price)) !== price) { this.saveAcct(from, sa); return { error: `تغيّر السعر: صار ${jNf(price)} للصاروخ`, price }; }
