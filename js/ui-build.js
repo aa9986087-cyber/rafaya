@@ -106,12 +106,11 @@ export function toast(text, kind = "") {
 }
 /** The town's own name in place of «الرافعية» (the default town's name) in what its people and council say. */
 // sheets that show what players wrote (al-Jouf's map, the chat, war screens): «الرافعية» there is a real name, never your town's
-export const NAME_KEEP = new Set(["wnews", "tg", "pause", "news-up", "whatsnew", "share-game", "settings", "settings-menu", "how", "region", "budget", "world", "chat", "developer-note", "war", "warroom", "war-rel", "war-strike", "war-report", "war-back", "online", "namefix", "removed"]);
+export const NAME_KEEP = new Set(["wnews", "jouf", "jouf-hub", "jouf-offer", "jouf-prop", "tg", "pause", "news-up", "whatsnew", "share-game", "settings", "settings-menu", "how", "region", "budget", "world", "chat", "developer-note", "war", "warroom", "war-rel", "war-strike", "war-report", "war-back", "online", "namefix", "removed"]);
 export function here(text) {
   const n = S?.name;
   // a landmark keeps its place's name (بوابة الرافعية is the gate of the place on al-Jouf's map, not of the town)
-  // a town's name in «» is a name (a town called «واحة الرافعية» is not «واحة <your town>»): only the words outside them
-  return n && n !== "الرافعية" && typeof text === "string" ? text.split(/(«[^«»]*»)/).map((part, k) => (k % 2 ? part : part.replace(/(?<!(?:بوابة|برج|أبراج|مطار|مهرجان|جامعة) )الرافعية/g, n))).join("") : text;
+  return n && n !== "الرافعية" && typeof text === "string" ? text.replace(/«[^»]*»|(?<!(?:بوابة|برج|أبراج|مطار|مهرجان|جامعة) )الرافعية/g, (match) => match === "الرافعية" ? n : match) : text;
 }
 /**
  * The landmarks carry the name of the place the town stands by on al-Jouf's map: a town by Sakaka builds

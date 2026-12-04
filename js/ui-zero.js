@@ -2,7 +2,7 @@
 // countdown (days of al-Jouf, and the real clock to the second) shows in the town; at zero a grand official
 // announcement opens the war. The first time a player enters the world after this release, the war trailer
 // plays first (once, with a skip button), then the countdown.
-import { $, ar, sheetFor, store, worldClock, worldMode } from "./main.js";
+import { $, ar, sheetFor, store, worldMode, worldNow, worldDate } from "./main.js";
 import { whatsNewSheet, wnSeen } from "./ui-whatsnew.js";
 import { JOUF_DAY } from "./war.js";
 import { sfx, warSfx, warMusic } from "./sound.js";
@@ -12,7 +12,6 @@ import { warCardSheet } from "./ui-warcard.js";
 
 export const ZERO = { at: 0, timer: 0, shown: false };
 const INTRO = "rafaya-war-intro-v1", SEEN = "rafaya-war-open-seen-";
-const nowS = () => Date.now() + (worldClock.offset || 0);
 const pad2 = (n) => String(n).padStart(2, "0");
 /** The time left, split for the display: days of al-Jouf, and the real hours, minutes and seconds. */
 function left(ms) {
@@ -31,7 +30,7 @@ export function setWarOpen(at) {
 /** Right after entering one's town: the trailer (first time only), then the countdown or the announcement. */
 export function zeroEnter() {
   if (!worldMode) return;
-  const next = () => clockNotice(() => warNotice(() => milNotice(() => { if (ZERO.at > nowS()) zeroSheet(); else { maybeAnnounce(); updatesOnEnter(); } })));
+  const next = () => clockNotice(() => warNotice(() => milNotice(() => { if (ZERO.at > worldNow()) zeroSheet(); else { maybeAnnounce(); updatesOnEnter(); } })));
   if (!store.get(INTRO)) { store.set(INTRO, "1"); playIntro(next); } else next();
 }
 
@@ -114,7 +113,7 @@ function milNotice(done) {
 // ---------- the chip in the town: always ticking ----------
 function zeroChip() {
   let el = $("zeroChip");
-  if (!(ZERO.at > nowS())) { el?.remove(); clearInterval(ZERO.timer); if (ZERO.at && worldMode) maybeAnnounce(); return; }
+  if (!(ZERO.at > worldNow())) { el?.remove(); clearInterval(ZERO.timer); if (ZERO.at && worldMode) maybeAnnounce(); return; }
   if (!el) {
     el = document.createElement("button"); el.id = "zeroChip"; el.type = "button"; el.className = "zero-chip";
     el.addEventListener("click", () => { sfx.tap(); zeroSheet(); });
@@ -123,7 +122,7 @@ function zeroChip() {
     if (goal) goal.after(el); else document.body.append(el); warMusic.play(); // the war's message comes with the war theme (the owner)
   }
   const draw = () => {
-    const ms = ZERO.at - nowS();
+    const ms = ZERO.at - worldNow();
     if (ms <= 0) { zeroChip(); return; }
     el.hidden = !worldMode;
     const l = left(ms);
@@ -137,7 +136,7 @@ function zeroChip() {
 
 // ---------- the countdown, big ----------
 export function zeroSheet() {
-  const ms = ZERO.at - nowS();
+  const ms = ZERO.at - worldNow();
   if (ms <= 0) { maybeAnnounce(true); return; }
   const l = left(ms);
   $("zeroFull")?.remove();
@@ -148,7 +147,7 @@ export function zeroSheet() {
       <h2>صراع الجوف</h2><p class="zero-sub">العد التنازلي لساعة الصفر</p>
       <div class="zero-days"><b data-z="d">${ar(l.jouf)}</b><span>يوم بالجوف</span></div>
       <div class="zero-clock">${[["h", "ساعة", l.h], ["m", "دقيقة", l.m], ["s", "ثانية", l.s]].map(([k, t, v]) => `<div><b data-z="${k}">${ar(pad2(v))}</b><small>${t}</small></div>`).join("<i>:</i>")}</div>
-      <p class="zero-when">الحرب تفتح للكل بنفس اللحظة: ${new Date(ZERO.at - (worldClock.offset || 0)).toLocaleString("ar-SA", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}</p>
+      <p class="zero-when">الحرب تفتح للكل بنفس اللحظة: ${worldDate(ZERO.at).toLocaleString("ar-SA", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}</p>
       <div class="zero-now"><b>وش تسوي الحين؟</b><ul><li>🏗️ ابنِ مركز القيادة والمباني الحربية</li><li>🚀 اشترِ سلاحك وعبّ دفاعك</li><li>📖 اقرأ قوانين الحرب وخطط لأهدافك</li></ul><small>قبل ساعة الصفر: ما فيه إعلان حرب ولا جزية ولا ضربات.</small></div>
       <div class="sheet-actions keep"><button class="btn go block" type="button" id="zGuide">📖 دليل الحرب وقوانينها</button><button class="btn block" type="button" id="zIntro">🎬 شوف إعلان الحرب</button></div>
     </div>`;
@@ -163,7 +162,7 @@ export function zeroSheet() {
 // ---------- the official announcement, at zero ----------
 function maybeAnnounce(force) {
   if (!ZERO.at || ZERO.shown) return;
-  const late = nowS() - ZERO.at;
+  const late = worldNow() - ZERO.at;
   if (!force && (store.get(SEEN + ZERO.at) || late > 3 * JOUF_DAY)) return; // once; and not days later
   if (WARX.scene || $("introVid")) { setTimeout(() => maybeAnnounce(force), 4000); return; }
   ZERO.shown = true; store.set(SEEN + ZERO.at, "1");

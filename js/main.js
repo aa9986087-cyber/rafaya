@@ -5,7 +5,7 @@ import { WHATS_NEW } from "./whats-new.js";
 import { pendingSaveMatches, rememberPendingSave, townSaveWriter } from "./save-version.js";
 import { GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
 import { B, MIL, CATS, TECH, GOALS, ERAS, EVENTS, DECISIONS, ACHIEVEMENTS, MAP_SIZE as N, HOURS, SEASON_DAYS, SEASONS, PRAYERS, PLOTS, LOANS, SUBSIDY, BIZ_LEVELS, bizLevel, VAULT, DISTRICT_NAMES, ELECTION_GRANT, PROVINCE_FEES, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TERRAINS, SITES, REGION, WORLD, worldTerrain, worldPlace, worldXY, worldPlot, townNameKey } from "./data.js";
-import { newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy } from "./sim.js";
+import { newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy, worldWallTime } from "./sim.js";
 import { World, thumbnail, ZOOM_MIN } from "./world3d.js";
 import { advise, ADVISOR_FEE, ADVISOR_HOURS } from "./advisor.js";
 import { WarFX } from "./warfx.js";
@@ -192,7 +192,7 @@ canvas.addEventListener("webglcontextrestored", () => {
 export const world = (() => { try { return new World(canvas, { quality: RENDER.world, ultra: !!RENDER.ultra }); } catch (e) { drawFailed(false); throw e; } })();
 // ?debug: the renderer's numbers for measuring (draw calls, triangles, memory, frame time); nothing changes in the game
 if (new URLSearchParams(location.search).has("debug")) globalThis.RAFAYA_DEBUG = { world, get perf() { return { ...perf, fpsBusy }; }, info: () => ({ ...world.renderer.info.render, ...world.renderer.info.memory, programs: world.renderer.info.programs?.length, dpr: world.renderer.getPixelRatio(), size: [world.w, world.h] }) };
-world.fx = new WarFX(world); // «صراع الجوف»: moving military parts, war damage and the war scenes
+world.fx = new WarFX(world, () => worldNow()); // «صراع الجوف»: moving military parts, war damage and the war scenes
 watchIcons(document.body); // every emoji in the page's text shows as its icon (js/icons.js)
 world.dayCycle = settings.daynight;
 // Only trust a saved 3D camera (saves from the old 2D map used other numbers).
@@ -211,23 +211,33 @@ restoreTownCamera(S.cam);
 world.sync(S);
 const hud = document.querySelector(".hud"), side = document.querySelector(".side"), dock = document.querySelector(".dock");
 const view = window.visualViewport;
-let layoutFrame = 0, resizeCanvas = false;
+let layoutFrame = 0, canvasResizeTimer = 0;
+let canvasWidth = canvas.clientWidth, canvasHeight = canvas.clientHeight;
 
 export function scheduleLayout() {
   if (layoutFrame) return;
   layoutFrame = requestAnimationFrame(() => {
     layoutFrame = 0;
-    if (resizeCanvas) { resizeCanvas = false; world.resize(); }
-    const visible = view && Math.abs(view.scale - 1) < 0.01;
+    const visible = view && Math.abs(view.scale - 1) < 0.01 && view.height > 0;
     const root = document.documentElement;
     const height = visible ? Math.round(view.height) : innerHeight;
+    const viewTop = visible ? Math.max(0, Math.round(view.offsetTop)) : 0;
+    const viewBottom = visible ? Math.max(0, root.clientHeight - height - viewTop) : 0;
     root.style.setProperty("--view-height", `${height}px`);
-    root.style.setProperty("--view-top", `${visible ? Math.round(view.offsetTop) : 0}px`);
+    root.style.setProperty("--view-top", `${viewTop}px`);
+    root.style.setProperty("--view-bottom", `${viewBottom}px`);
+    const width = canvas.clientWidth, canvasViewHeight = canvas.clientHeight;
+    if (width !== canvasWidth || canvasViewHeight !== canvasHeight) {
+      canvasWidth = width; canvasHeight = canvasViewHeight;
+      // Let Safari finish animating its bars or keyboard before resizing the WebGL buffer.
+      clearTimeout(canvasResizeTimer);
+      canvasResizeTimer = setTimeout(() => world.resize(), 120);
+    }
 
     const visit = $("visitBar"), dockHeight = dock.offsetHeight;
     const stats = hud.querySelector(".stats"), top = hud.offsetTop + stats.offsetTop + stats.offsetHeight + 6; // under the four cards: the time, goal and event banners keep clear of it (--rail-space)
     const toolHeight = $("toolChip").offsetHeight;
-    const bottom = (dockHeight ? dock.offsetTop : visit.offsetHeight ? visit.offsetTop : innerHeight) - (toolHeight ? toolHeight + 12 : 6);
+    const bottom = (dockHeight ? dock.offsetTop : visit.offsetHeight ? visit.offsetTop : viewTop + height) - (toolHeight ? toolHeight + 12 : 6);
     const available = Math.max(0, bottom - top);
     const count = [...side.children].filter((b) => getComputedStyle(b).display !== "none").length; // only those showing (the rest wait under «المزيد»)
     // one column, always all of it: on a short screen (a browser with its bars) the buttons and gaps shrink to fit
@@ -242,7 +252,7 @@ export function scheduleLayout() {
     root.style.setProperty("--hud-bottom", `${Math.round(hud.getBoundingClientRect().bottom) + 8}px`); // the war alert sits under the town's banners, never over them
   });
 }
-addEventListener("resize", () => { resizeCanvas = true; scheduleLayout(); });
+addEventListener("resize", scheduleLayout);
 view?.addEventListener("resize", scheduleLayout);
 view?.addEventListener("scroll", scheduleLayout);
 if (window.ResizeObserver) {
@@ -1008,7 +1018,7 @@ $("visitComments").addEventListener("click", () => { sfx.tap(); visitComments();
 const CLOCK_KEY = "rafaya-clock-v1";
 /** The world's clock as last read from the server (kept on the phone): with the server down, the game still counts hours at the world's real speed, never ahead of it. */
 const keptClock = (() => { try { const c = JSON.parse(store.get(CLOCK_KEY) || "null"); return c && Number.isFinite(c.epoch) && Number.isFinite(c.slowAt) && Number.isFinite(c.fastAt) ? c : null; } catch { return null; } })();
-export let worldClock = { epoch: Date.UTC(2026, 10, 1), offset: 0, slowAt: Date.UTC(2026, 10, 1), fastAt: Date.UTC(2026, 10, 1), ...(keptClock || {}), serverAt: 0, perfAt: 0 }, lastSync = 0, soloS = null;
+export let worldClock = { epoch: Date.UTC(2026, 10, 1), offset: 0, pauses: [], slowAt: Date.UTC(2026, 10, 1), fastAt: Date.UTC(2026, 10, 1), ...(keptClock || {}), serverAt: 0, perfAt: 0 }, lastSync = 0, soloS = null;
 /**
  * The world's time now: the server's clock when we last asked, plus the time that has really passed since,
  * measured by the browser's steady timer. Changing the phone's clock moves nothing (it used to give away
@@ -1016,10 +1026,22 @@ export let worldClock = { epoch: Date.UTC(2026, 10, 1), offset: 0, slowAt: Date.
  * stop while the phone sleeps).
  */
 export const worldNow = () => (worldClock.serverAt ? worldClock.serverAt + Math.max(0, performance.now() - worldClock.perfAt) : Date.now() + worldClock.offset);
+export function syncWorldTime(now) {
+  if (!Number.isFinite(now) || now <= 0) return;
+  worldClock.serverAt = now;
+  worldClock.perfAt = performance.now();
+  worldClock.offset = now - Date.now();
+}
+export const worldDate = (at) => new Date(worldWallTime(at, worldClock.pauses));
 export async function loadClock() {
   try {
-    const c = await api("/world/clock"); worldClock = { epoch: c.epoch, offset: c.now - Date.now(), slowAt: c.slowAt ?? c.epoch, fastAt: c.fastAt ?? c.slowAt ?? c.epoch, serverAt: c.now, perfAt: performance.now() };
-    try { store.set(CLOCK_KEY, JSON.stringify({ epoch: worldClock.epoch, offset: worldClock.offset, slowAt: worldClock.slowAt, fastAt: worldClock.fastAt })); } catch { /* fine */ }
+    const c = await api("/world/clock");
+    worldClock.epoch = c.epoch;
+    worldClock.slowAt = c.slowAt ?? c.epoch;
+    worldClock.fastAt = c.fastAt ?? c.slowAt ?? c.epoch;
+    worldClock.pauses = Array.isArray(c.pauses) ? c.pauses : [];
+    syncWorldTime(c.now);
+    try { store.set(CLOCK_KEY, JSON.stringify({ epoch: worldClock.epoch, offset: worldClock.offset, slowAt: worldClock.slowAt, fastAt: worldClock.fastAt, pauses: worldClock.pauses })); } catch { /* fine */ }
     setWarOpen(c.warOpenAt); // ساعة الصفر: the same moment for everyone
     // the world was wiped (a new generation): forget the old name and world town on this phone
     if (c.gen && String(c.gen) !== store.get(WORLD_GEN_KEY)) {
@@ -1309,7 +1331,7 @@ export async function worldMapSheet(pick) {
   if (sel != null) {
     const terr = TERRAINS[worldTerrain(sel)];
     if (t) {
-      const mine = id?.plot === sel, ago = Math.max(0, Math.round((Date.now() - t.updated) / 60000));
+      const mine = id?.plot === sel, ago = Math.max(0, Math.round((worldNow() - t.updated) / 60000));
       const tg = tags[sel];
       detail = `<div class="rg-card"><div class="rg-top"><b>${townTagHtml(tg)}${t.town}</b><small>${tg?.flag ? `دولة${tg.title ? ` · ${tg.title} ${t.owner}` : ""}` : ERAS[t.era || 0].name} · قرب ${worldPlace(sel)} · أرض ${terr.name}</small></div>
         ${!mine && fronts.some((f) => (f.a === sel || f.b === sel) && f.state !== "truce") && !fronts.some((f) => (f.a === sel || f.b === sel) && (f.a === id?.plot || f.b === id?.plot)) ? `<button class="btn ${WARX.follow?.plot === sel ? "" : "go"} block wm-follow" id="wmFollow" type="button">${WARX.follow?.plot === sel ? "👁️ أوقف المتابعة" : "👁️ تابع حربها: تشوف كل ضربة تنزل عليها"}</button>` : ""}
@@ -1586,7 +1608,8 @@ export function warApply(st) {
 // ---------- the public chat of al-Jouf (world only; it never shows who is online) ----------
 /** The messages of the chat, as HTML (the list only). */
 function chatListHtml(id) {
-  const when = (at) => { const d = new Date(at), today = new Date().toDateString() === d.toDateString(); return d.toLocaleString("ar-SA", today ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }); };
+  const today = worldDate(worldNow()).toDateString();
+  const when = (at) => { const d = worldDate(at); return d.toLocaleString("ar-SA", today === d.toDateString() ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }); };
   return CHAT.msgs.length ? CHAT.msgs.map((m) => `<div class="chat-msg ${m.name === id?.name ? "mine" : ""}" style="--c:${luxInk(m.name)}">
         <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.name}${castleCrown(m.plot)}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
         <p>${m.text}</p></div>`).join("") : `<p class="hint">ما أحد كتب للحين. ابدأ السالفة!</p>`;

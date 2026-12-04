@@ -70,7 +70,7 @@ const CITIZEN5_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة �
 // Every time the server reads (the world clock, wars, shields, truces, repairs, dinars, timers) is a virtual time
 // that does not run while frozen: on reopening (FREEZE back to false) everyone carries on from where they were.
 const FREEZE = false; // reopened 3 Dec 2026 (the owner: «افتح اللعبة وارسل لهم اشعارات»); frozen for maintenance from 1 Dec
-const FROZEN = { at: 0, total: 0 }; // at: when the freeze began (0: running); total: all the frozen time so far
+const FROZEN = { at: 0, total: 0, pauses: [] }; // at: when the freeze began (0: running); total: all the frozen time so far
 const vnow = () => (FROZEN.at || Date.now()) - FROZEN.total;
 const WORLD_OPEN = true; // reopened 2026-11-23 with «صراع الجوف» (owner: «ارفعه ثم تفتح عالم الجوف»)
 // The world's generation. Raising it wipes the whole world once (every town, player name, world
@@ -124,9 +124,25 @@ export class Board extends DurableObject {
       const get = (k) => Number(this.sql.exec("SELECT value FROM meta WHERE key = ?", k).toArray()[0]?.value || 0);
       const set = (k, v) => this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", k, String(v));
       let at = get("frozen_at"), total = get("frozen_total");
+      let pauses = [];
+      try { pauses = JSON.parse(this.sql.exec("SELECT value FROM meta WHERE key = 'world_pauses'").toArray()[0]?.value || "[]"); } catch { /* old world */ }
+      // The first reopening saved the virtual start of the 24-hour truce in the same startup.
+      const firstReopen = get("calm_reopen_v1");
+      if (!pauses.length && total && firstReopen) pauses.push([firstReopen - 86400000, total]);
       if (FREEZE && !at) { at = Date.now(); set("frozen_at", at); }
-      if (!FREEZE && at) { total += Date.now() - at; at = 0; set("frozen_total", total); this.sql.exec("DELETE FROM meta WHERE key = 'frozen_at'"); }
-      FROZEN.at = at; FROZEN.total = total;
+      if (!FREEZE && at) {
+        const resumedAt = Date.now();
+        const boundary = at - total;
+        total += resumedAt - at;
+        pauses.push([boundary, total]);
+        this.ctx.storage.transactionSync(() => {
+          set("frozen_total", total);
+          this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('world_pauses', ?)", JSON.stringify(pauses));
+          this.sql.exec("DELETE FROM meta WHERE key = 'frozen_at'");
+        });
+        at = 0;
+      }
+      FROZEN.at = at; FROZEN.total = total; FROZEN.pauses = pauses;
     }
     const configuredModeration = this.sql.exec("SELECT value FROM meta WHERE key = 'private_moderation'").toArray()[0]?.value;
     this.moderationConfig = configuredModeration ? JSON.parse(configuredModeration) : {};
@@ -381,7 +397,7 @@ export class Board extends DurableObject {
   }
   async wake(sub, message, keys, ttl) {
     try {
-      const v = await this.vapid(), now = Math.floor(vnow() / 1000);
+      const v = await this.vapid(), now = Math.floor(Date.now() / 1000); // push providers validate against real UTC
       const head = b64url(new TextEncoder().encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
       const body = b64url(new TextEncoder().encode(JSON.stringify({ aud: new URL(sub.endpoint).origin, exp: now + 12 * 3600, sub: "https://rafaya.vamosx.workers.dev" })));
       const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, v.key, new TextEncoder().encode(`${head}.${body}`));
@@ -592,6 +608,7 @@ export class Board extends DurableObject {
   /** Take a town off the map: its land is free again; the player keeps the account and may found a new one. */
   removeTown(plot, why) {
     const t = this.sql.exec("SELECT town FROM plots WHERE plot = ?", plot).toArray()[0];
+    this.war.updateMedalPlot(plot);
     this.war.resetTown(plot);
     this.sql.exec("DELETE FROM plots WHERE plot = ?", plot);
     this.sql.exec("UPDATE players SET plot = NULL WHERE plot = ?", plot);
@@ -745,6 +762,7 @@ export class Board extends DurableObject {
     const chat = exec("SELECT id, town FROM chat WHERE name = ?", name).toArray();
     const labels = new Set([name, ...towns.map((t) => t.town), ...chat.map((r) => r.town)]);
     for (const { plot } of towns) {
+      this.war.updateMedalPlot(plot);
       const key = String(plot);
       const matchOps = "FROM war WHERE tbl = 'op' AND (k1 = ? OR k2 = ?)";
       for (const row of exec(`SELECT DISTINCT CASE WHEN k1 = ? THEN json_extract(data, '$.fromTown') ELSE json_extract(data, '$.toTown') END AS town ${matchOps}`, key, key, key).toArray()) labels.add(row.town);
@@ -802,7 +820,17 @@ export class Board extends DurableObject {
     const parts = url.pathname.split("/").filter(Boolean); // ["api", ...]
     if (parts[1] === "world" && parts[2] === "live" && ((WORLD_OPEN && !FREEZE) || this.env?.WAR_TEST === "1")) return this.liveSocket(request);
     if (parts[1] === "move") { try { return await this.move(request, parts[2]); } catch (e) { return json({ error: String(e.message || e) }, 500); } }
-    if (parts[1] === "admin") { try { const res = await this.admin(request, parts.slice(2)); await this.flush(); return res; } catch (e) { return json({ error: String(e.message || e) }, 500); } }
+    if (parts[1] === "admin") {
+      try {
+        const res = await this.admin(request, parts.slice(2));
+        if (res.ok) {
+          res.headers.set("x-rafaya-world-now", String(vnow()));
+          res.headers.set("x-rafaya-world-pauses", JSON.stringify(FROZEN.pauses));
+        }
+        await this.flush();
+        return res;
+      } catch (e) { return json({ error: String(e.message || e) }, 500); }
+    }
     try {
       if (parts[1] === "world") { const res = await this.world(request, parts.slice(2)); await this.flush(); if (request.method === "POST") await this.armWar(); return res; }
       return json({ error: "not found" }, 404);
@@ -1014,11 +1042,11 @@ export class Board extends DurableObject {
   // ---------- the owner's control panel ----------
   async admin(request, p) {
     const post = request.method === "POST", body = post ? await request.json().catch(() => ({})) : {};
-    const now = vnow();
+    const now = vnow(), authNow = Date.now();
     if (post && p[0] === "login") {
-      this.adminFails = this.adminFails.filter((t) => now - t < 600000);
+      this.adminFails = this.adminFails.filter((t) => authNow - t < 600000);
       if (this.adminFails.length >= 10) return json({ error: "محاولات كثير، جرّب بعد ١٠ دقايق" }, 429);
-      if ((await hash(String(body.code || "").trim().toUpperCase())) !== ADMIN_CODE_HASH) { this.adminFails.push(now); return json({ error: "الرمز غلط" }, 403); }
+      if ((await hash(String(body.code || "").trim().toUpperCase())) !== ADMIN_CODE_HASH) { this.adminFails.push(authNow); return json({ error: "الرمز غلط" }, 403); }
       const token = makeSecret() + makeSecret();
       this.sql.exec("INSERT INTO admintokens (token, at) VALUES (?, ?)", await hash(token), now);
       return json({ token });
@@ -1034,16 +1062,16 @@ export class Board extends DurableObject {
       // «🔑 رمز للمساعد»: a key the owner makes in the panel (read only, revoked there), or the admin code itself
       const helper = one("SELECT value FROM meta WHERE key = 'helper_token'"), isHelper = !!helper && (await hash(bearer)) === helper.value;
       if (!isHelper) {
-        this.adminFails = this.adminFails.filter((t) => now - t < 600000);
+        this.adminFails = this.adminFails.filter((t) => authNow - t < 600000);
         if (this.adminFails.length >= 10) return json({ error: "محاولات كثير، جرّب بعد ١٠ دقايق" }, 429);
-        if ((await hash(bearer.toUpperCase())) !== ADMIN_CODE_HASH) { this.adminFails.push(now); return json({ error: "الرمز غلط" }, 401); }
+        if ((await hash(bearer.toUpperCase())) !== ADMIN_CODE_HASH) { this.adminFails.push(authNow); return json({ error: "الرمز غلط" }, 401); }
         if (one("SELECT 1 FROM meta WHERE key = 'review_access_disabled'")) return json({ error: "وصول المراجعة مقفل من لوحة الإدارة" }, 401);
       }
       if (request.method !== "GET" || p.length !== 1 || !(REVIEW_ROUTES.has(p[0]) || p[0] === "jouf" || p[0] === "arms")) return json({ error: "وصول المساعد للقراءة فقط" }, 403);
     } else if (!owner) {
       if (!request.headers.has("x-rafaya-review-proof")) return json({ error: "سجّل دخول" }, 401);
       if (request.method !== "GET" || p.length !== 1 || !REVIEW_ROUTES.has(p[0])) return json({ error: "وصول المراجعة للقراءة فقط" }, 403);
-      const verified = await verifyReview(request, reviewKey, vnow());
+      const verified = await verifyReview(request, reviewKey, authNow);
       if (!verified || one("SELECT 1 FROM meta WHERE key = 'review_access_disabled'")) return json({ error: "وصول المراجعة غير متاح" }, 401);
     }
     if (p.length === 1 && p[0] === "helper") { // «🔑 رمز للمساعد»: one read-only key at a time, shown once when made
@@ -1311,7 +1339,7 @@ export class Board extends DurableObject {
       }
       const citizenSupport = this.sql.exec("SELECT day, due, paid_at, recipients FROM citizen_support ORDER BY day")
         .toArray().map(({ day, due, paid_at, recipients }) => ({ day, due, paidAt: paid_at, credited: recipients > 0 }));
-      return json({ ...clock, now, gen: WORLD_GEN, citizenSupport, worldVersion: VERSION, warOpenAt: this.warOpenAt() });
+      return json({ ...clock, now, pauses: FROZEN.pauses, gen: WORLD_GEN, citizenSupport, worldVersion: VERSION, warOpenAt: this.warOpenAt() });
     }
     if (!post && p[0] === "chat") {
       const after = int(new URL(request.url).searchParams.get("after"));
@@ -1514,6 +1542,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (this.nameTaken(town)) return json({ error: "name taken" }, 422); // every town in al-Jouf has its own name
       const now = vnow();
       const celebration = this.ctx.storage.transactionSync(() => {
+        this.war.updateMedalPlot(plot); // any legacy medal on this vacant plot belonged to its previous town
         this.sql.exec("INSERT INTO plots (plot, owner, town, terrain, pop, happy, money, era, updated, snapshot) VALUES (?, ?, ?, ?, 9, 55, 0, 0, ?, '')", plot, name, town, clean(body.terrain, 12), now);
         this.sql.exec("UPDATE players SET plot = ? WHERE name = ?", plot, name);
         this.news("town", `🏕️ تأسست «${town}» بأرض الجوف. حيّاهم الله`, plot, 0, false);

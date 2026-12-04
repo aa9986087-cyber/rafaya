@@ -81,7 +81,7 @@ STATE_FX.flood = { mesh: "wFlood", flame: "#7fe0ff", core: "#e8fbff", trail: "#c
 STATE_FX.meteor = { mesh: "wMeteor", flame: "#ff8a2a", core: "#fff1b8", trail: "#ffb46a", nose: "#ff5a1a", dur: 1.1, fall: true }; // comes down from high like a burning stone
 const HEAVY_FX = new Set(["quake", "storm", "thunder", "flood", "meteor"]); // the destructive weapons (js/war.js): bigger missile, bigger blast
 export class WarFX {
-  constructor(world) {
+  constructor(world, now = Date.now) {
     this.w = world;
     this.root = new THREE.Group(); world.scene.add(this.root);       // moving parts of buildings
     this.marks = new THREE.Group(); world.scene.add(this.marks);     // damage decals, target markers, repair signs
@@ -107,7 +107,7 @@ export class WarFX {
     this.debris.count = 0; this.debris.frustumCulled = false; this.debris.castShadow = world.quality !== "low"; world.scene.add(this.debris);
     this.chunks = [];
     this.rings = [];
-    this.clockOffset = 0;     // server time − this device's time
+    this.now = now;
   }
 
   /** A small model as meshes (matte, shiny, lights) in a group. */
@@ -811,7 +811,7 @@ export class WarFX {
 
   // ---------- every frame ----------
   step(dt) {
-    const now = Date.now() + this.clockOffset;
+    const now = this.now();
     // tweens
     if (this.tasks.length) {
       const done = [];

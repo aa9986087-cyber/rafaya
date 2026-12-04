@@ -2,7 +2,7 @@
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge } from "./ui-warroom.js";
 import { LIVE, api, me, worldSync } from "./ui-online.js";
-import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, setTool, sheet, sheetFor, store, visitTown, visiting, warApply, world, worldMode } from "./main.js";
+import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, setTool, sheet, sheetFor, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
 import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee } from "./war.js";
 import { sfx, warSfx } from "./sound.js";
 import { namefixSheet, townRemoved } from "./ui-account.js";
@@ -28,7 +28,7 @@ export const warSeen = () => Number(store.get(warKey("seen")) || 0);
 export const warPlayed = () => new Set(JSON.parse(store.get(warKey("played")) || "[]"));
 export const markPlayed = (id) => { const s = warPlayed(); s.add(id); store.set(warKey("played"), JSON.stringify([...s].slice(-80))); };
 export const warReq = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e8).toString(36)}`;
-export const warNow = () => Date.now() + (WARX.offset || 0);
+export const warNow = () => worldNow();
 export const fmtLeft = (ms) => minutesText(Math.max(1000, ms));
 export const secLeft = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 90 ? minutesText(s * 1000) : `${ar(s)} ث`; };
 /** A war request to the server (always as you, with your secret). Returns the answer ({ error } when refused). */
@@ -99,12 +99,11 @@ export async function warPoll(force) {
   if (force) await warSyncNow(false);
   const st = await warApi("state", { since: warSeen(), seq: (visiting ? visiting.home : S).war?.seq || 0 });
   WARX.busy = false;
+  syncWorldTime(st.now);
   if (st.noTown && worldMode) { townRemoved(st.namefix); return WARX.st; }
   if (st.namefix) namefixSheet(st.namefix);
   else if (FIX.ask && !st.error) { FIX.ask = null; if (sheetFor === "namefix") closeSheet(); } // the owner took the request back
   if (st.error) return WARX.st;
-  WARX.offset = st.now - Date.now();
-  world.fx && (world.fx.clockOffset = WARX.offset);
   WARX.st = st;
   if (!(visiting?.home ?? S).world?.syncConflict) warApply(st);
   cycleWinners(st.cycleDone);
@@ -134,10 +133,10 @@ export function warWatch(st) {
   for (const o of st.ops || []) {
     if (o.status !== "done" || played.has(o.id) || WARX.watched.has(o.id)) continue;
     if (o.salvo && (st.ops || []).some((x) => x.salvo === o.salvo && x.status === "flying")) continue; // a salvo plays once all of it has landed
-    if (Date.now() - (o.doneAt - WARX.offset) > 15 * 60000) { markPlayed(o.id); continue; } // old news: in the log only
+    if (warNow() - o.doneAt > 15 * 60000) { markPlayed(o.id); continue; } // old news: in the log only
     if (WARX.scene || sheetFor === "war-report") continue; // a scene or its report is on: this one plays after (next poll)
     // another attack on us lands within half a minute: wait for it, so they play together (but never more than 45 s)
-    if (o.side === "in" && Date.now() - (o.doneAt - WARX.offset) < 45000 && (st.ops || []).some((x) => x.side === "in" && x.status === "flying" && x.arriveAt - warNow() < 30000)) { clearTimeout(WARX.gatherT); WARX.gatherT = setTimeout(() => warPoll(true), 4000); continue; }
+    if (o.side === "in" && warNow() - o.doneAt < 45000 && (st.ops || []).some((x) => x.side === "in" && x.status === "flying" && x.arriveAt - warNow() < 30000)) { clearTimeout(WARX.gatherT); WARX.gatherT = setTimeout(() => warPoll(true), 4000); continue; }
     // it plays at once, wherever the mayor is (the report then has the way back to the war room); only choosing targets,
     // a decision to answer or another scene make it wait (it plays right after them)
     if (WARX.targeting || WARX.scene || sheetFor === "decision") continue;
@@ -236,7 +235,7 @@ export async function warSheet(tab = "home") {
       <p class="hint">كل محاولة اعتراض تستهلك صاروخ اعتراضي. الرادار يرفع الدقة ويعطيك إنذار قبل الوصول، وبدونه الدفاع شبه أعمى. والضرر على الرادار أو البطارية يضعف الحماية.</p>`;
   } else if (tab === "ops") {
     body = st.ops.length ? `<div class="rows">${st.ops.map((o) => {
-      const r = o.result, out = o.side === "out", when = new Date(o.launchAt - WARX.offset).toLocaleTimeString("ar-SA", { hour: "numeric", minute: "2-digit" });
+      const r = o.result, out = o.side === "out", when = worldDate(o.launchAt).toLocaleTimeString("ar-SA", { hour: "numeric", minute: "2-digit" });
       const what = o.status === "flying" ? `بالجو · يوصل بعد ${secLeft(o.arriveAt - warNow())}` : r.blocked ? "ما أصابت" : r.dmg ? `إصابة ${ar(r.dmg)}٪` : "انعترضت";
       return `<button class="row link" type="button" data-op="${o.id}"><span><b>${out ? "➡️ على" : "⬅️ من"} «${out ? o.toTown : o.fromTown}»</b><small>${o.bname} · ${weaponsText(o.load)} · ${when}</small></span><b class="${o.status === "flying" ? "" : r.dmg ? (out ? "plus" : "minus") : out ? "minus" : "plus"}">${what}</b></button>`;
     }).join("")}</div>` : `<p class="hint">ما فيه عمليات للحين.</p>`;
@@ -245,7 +244,7 @@ export async function warSheet(tab = "home") {
       : `<p class="hint">ما بينك وبين أحد شي. من خريطة الجوف اضغط أي مدينة وتشوف «⚔️ العلاقات العسكرية».</p>`;
   } else if (tab === "log") {
     const notes = (st.notes || []).slice(0, 40);
-    body = notes.length ? `<div class="rows">${notes.map((n) => `<div class="row ol-com"><span><small>${new Date(n.at - WARX.offset).toLocaleString("ar-SA", { weekday: "short", hour: "numeric", minute: "2-digit" })}</small></span><p>${n.text}</p>${n.card ? `<button class="btn" type="button" data-wcard="${n.at}">📊 بطاقة الحرب</button>` : ""}</div>`).join("")}</div>` : `<p class="hint">السجل فاضي.</p>`;
+    body = notes.length ? `<div class="rows">${notes.map((n) => `<div class="row ol-com"><span><small>${worldDate(n.at).toLocaleString("ar-SA", { weekday: "short", hour: "numeric", minute: "2-digit" })}</small></span><p>${n.text}</p>${n.card ? `<button class="btn" type="button" data-wcard="${n.at}">📊 بطاقة الحرب</button>` : ""}</div>`).join("")}</div>` : `<p class="hint">السجل فاضي.</p>`;
   } else if (tab === "deputy") {
     const o = st.settings;
     body = `<p>وأنت طالع، النائب يتصرف بالدفاع بس: ما يعلن حرب ولا يهاجم ولا يشتري أسلحة هجومية.</p>
@@ -301,7 +300,7 @@ export async function relSheet(plot) {
       ${r.state === "war" ? `<button class="btn go block" type="button" id="relTarget">🎯 استهداف المدينة</button>` : ""}
     </div>
     <h3>تاريخ النزاع</h3>
-    ${r.hist?.length ? `<div class="rows">${r.hist.slice().reverse().map((h) => `<div class="row"><span>${h.by === mine ? "أنت" : `«${info.town}»`}: ${h.text}</span><b><small>${new Date(h.at - (WARX.offset || 0)).toLocaleDateString("ar-SA", { month: "short", day: "numeric" })}</small></b></div>`).join("")}</div>` : `<p class="hint">ما بينكم شي للحين.</p>`}
+    ${r.hist?.length ? `<div class="rows">${r.hist.slice().reverse().map((h) => `<div class="row"><span>${h.by === mine ? "أنت" : `«${info.town}»`}: ${h.text}</span><b><small>${worldDate(h.at).toLocaleDateString("ar-SA", { month: "short", day: "numeric" })}</small></b></div>`).join("")}</div>` : `<p class="hint">ما بينكم شي للحين.</p>`}
     <p class="hint">${WAR.T.warning > 0 ? `بعد إعلان الحرب فيه إنذار ${minutesText(WAR.T.warning)}، و` : "بعد إعلان الحرب الضربات تبدأ على طول، و"}الحرب تدوم ${minutesText(WAR.T.war)}. للجزية والمحادثة ابنِ مركز القيادة العسكرية.</p>`, "war-rel");
   $("relTarget")?.addEventListener("click", () => startTargeting(plot));
   $("sheetBody").querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", async () => {
@@ -764,8 +763,8 @@ async function followPoll() {
   if (!f.seen) f.seen = new Set(done.map((o) => o.id)); // what landed before you started following is not played again
   const fresh = done.filter((o) => !f.seen.has(o.id) && !(o.salvo && flying.some((x) => x.salvo === o.salvo)));
   // the countdown runs every second on the phone's own clock (the server is asked only every 20 s)
-  f.arrive = flying.length ? Date.now() + (flying[0].arriveAt - r.now) : 0; f.n = flying.length; f.war = r.war;
-  const show = () => { if (WARX.follow !== f) return; const left = f.arrive - Date.now(); followPill(f.arrive ? (left > 500 ? `${f.n > 1 ? `${ar(f.n)} ضربات` : "ضربة"} توصلها بعد ${secLeft(left)}` : "💥 توصل الحين") : f.war ? "بانتظار الضربة الجاية" : ""); };
+  f.arrive = flying.length ? performance.now() + (flying[0].arriveAt - r.now) : 0; f.n = flying.length; f.war = r.war;
+  const show = () => { if (WARX.follow !== f) return; const left = f.arrive - performance.now(); followPill(f.arrive ? (left > 500 ? `${f.n > 1 ? `${ar(f.n)} ضربات` : "ضربة"} توصلها بعد ${secLeft(left)}` : "💥 توصل الحين") : f.war ? "بانتظار الضربة الجاية" : ""); };
   show();
   clearInterval(f.tick); f.tick = f.arrive ? setInterval(show, 1000) : 0;
   if (fresh.length && !WARX.scene && !WARX.targeting && sheetFor !== "decision") { fresh.forEach((o) => f.seen.add(o.id)); spectateScene(fresh); }
@@ -874,7 +873,7 @@ function watchReport(ops) {
   const o = ops[0], dead = ops.reduce((n, x) => n + (x.result?.dead || 0), 0), hurt = ops.reduce((n, x) => n + (x.result?.hurt || 0), 0);
   const stopped = ops.reduce((n, x) => n + (x.result?.hits || []).filter((h) => h.intercepted).length, 0), sent = ops.reduce((n, x) => n + (x.result?.hits || []).length, 0);
   const flat = ops.reduce((n, x) => n + (x.result?.flat || 0), 0), area = ops.reduce((n, x) => n + (x.result?.area?.length || 0), 0);
-  const when = new Date(o.launchAt - (WARX.offset || 0)).toLocaleString("ar-SA", { weekday: "long", hour: "numeric", minute: "2-digit" });
+  const when = worldDate(o.launchAt).toLocaleString("ar-SA", { weekday: "long", hour: "numeric", minute: "2-digit" });
   sheet(`<h2>🎬 «${o.fromTown}» ← «${o.toTown}»</h2>
     <div class="war-grid"><div><b>${ar(ops.length)}</b><span>📍 أماكن</span></div><div><b>${ar(area)}</b><span>🏚️ مباني تضررت</span></div><div><b>${ar(stopped)}<small>/${ar(sent)}</small></b><span>🛡️ انعترض</span></div><div><b>${ar(flat)}</b><span>🧱 ركام</span></div></div>
     ${dead || hurt ? `<div class="war-toll"><span>⚰️ <b>${ar(dead)}</b> وفاة</span><span>🤕 <b>${ar(hurt)}</b> إصابة</span></div>` : ""}
@@ -887,7 +886,7 @@ function watchReport(ops) {
 export function opReport(op, fresh) {
   WARX.lastReport = op;
   const r = op.result, out = op.side === "out" || op.from === me()?.plot;
-  const when = new Date(op.launchAt - (WARX.offset || 0)).toLocaleString("ar-SA", { weekday: "long", hour: "numeric", minute: "2-digit" });
+  const when = worldDate(op.launchAt).toLocaleString("ar-SA", { weekday: "long", hour: "numeric", minute: "2-digit" });
   const verdict = !r ? `بالجو · يوصل بعد ${secLeft(op.arriveAt - warNow())}` : r.blocked ? "ما أصابت" : r.dmg ? "إصابة ناجحة" : "انعترضت";
   sheet(`<h2>📋 تقرير العملية العسكرية</h2>
     <div class="rows">${row("المدينة المهاجمة", `«${op.fromTown}»`)}${row("المدينة المستهدفة", `«${op.toTown}»`)}${row("السلاح", weaponsText(op.load))}${row("الهدف", op.bname)}

@@ -1,7 +1,7 @@
 // Settings, saving and the main menu.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { ACHIEVEMENTS, B, ERAS, MAP_SIZE as N } from "./data.js";
-import { $, S, ar, closeSheet, leaveVisit, leaveWorld, money, save, settingsSheet, sheet, sheetFor, showMenu, tool, visiting, world, worldMapSheet, worldMode } from "./main.js";
+import { $, S, ar, closeSheet, leaveVisit, leaveWorld, money, save, settingsSheet, sheet, sheetFor, showMenu, tool, visiting, world, worldMapSheet, worldMode, worldDate } from "./main.js";
 import { api, me } from "./ui-online.js";
 import { idx, levelName } from "./sim.js";
 import { reachHomes } from "./ui-tools.js";
@@ -116,7 +116,7 @@ export async function playersSheet() {
   try { r = id ? await api("/world/me", { name: id.name, secret: id.secret }) : null; } catch { r = null; }
   if (sheetFor !== "players") return;
   if (!r || r.error) { sheet(`<h2>⏱️ وقتك في اللعبة</h2><div class="need">ما قدرنا نجيب وقتك، جرّب بعد شوي.</div>`, "players"); return; }
-  const when = (t) => new Date(t).toLocaleString("ar-SA-u-ca-gregory", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" });
+  const when = (t) => worldDate(t).toLocaleString("ar-SA-u-ca-gregory", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" });
   const time = (sec) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return h ? `${ar(h)} ساعة${m ? ` و${ar(m)} دقيقة` : ""}` : m ? `${ar(m)} دقيقة` : "أقل من دقيقة"; };
   const days = r.started ? Math.max(0, Math.floor((Date.now() - r.started) / 86400000)) : 0;
   sheet(`<h2>⏱️ وقتك في اللعبة</h2>

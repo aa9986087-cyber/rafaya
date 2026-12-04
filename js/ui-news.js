@@ -1,6 +1,6 @@
 // نشرة الرافعية (solo) and نشرة الجوف (the world bulletin).
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
-import { $, A, HOUR_MS, S, ar, arrange, closeSheet, inspect, money, quartersSheet, refresh, save, sheet, sheetFor, store, tool, visitTown, world, worldMapSheet, worldMode } from "./main.js";
+import { $, A, HOUR_MS, S, ar, arrange, closeSheet, inspect, money, quartersSheet, refresh, save, sheet, sheetFor, store, tool, visitTown, world, worldMapSheet, worldMode, worldNow } from "./main.js";
 import { showWhatsNewDot, wnMarkAll, wnUnseen } from "./ui-whatsnew.js";
 import { statePlotPay, withFlags, stateGuide } from "./ui-jouf.js";
 import { statePlotPrice } from "./jouf.js";
@@ -175,7 +175,8 @@ export function worldForecast() {
     ${soon.length ? soon.map((e) => row(`${icon(e.id)} ${e.name}`, `بعد ${ar(e.in)} ساعة`)).join("") : `<p class="hint">ما فيه شي متوقع بالـ٤٨ ساعة الجاية.</p>`}`;
 }
 export function agoText(at) {
-  const m = Math.max(0, Math.round((Date.now() - at) / 60000));
+  // World bulletin timestamps use the server's clock, which pauses during maintenance.
+  const m = Math.max(0, Math.round((worldNow() - at) / 60000));
   return m < 1 ? "الحين" : m < 60 ? `قبل ${ar(m)} دقيقة` : m < 1440 ? `قبل ${ar(Math.round(m / 60))} ساعة` : `قبل ${ar(Math.round(m / 1440))} يوم`;
 }
 // ---------- the strikes of one war in one card (the owner, 28 Nov 2026): no line lost, the list kept short ----------
@@ -183,14 +184,16 @@ export function agoText(at) {
 const DIG = (t) => String(t).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
 /** A strike line of the bulletin: { a (attacker), b (hit), hit, dead, hurt } or null for any other news. */
 function strikeOf(x) {
-  const t = DIG(x.text);
+  const t = String(x.text);
   if (x.kind === "intercept") { const m = t.match(/دفاع «(.+?)» صدّ هجوم «(.+?)»/); return m ? { a: m[2], b: m[1], hit: 0 } : null; }
   if (x.kind !== "hit") return null;
   const m = t.match(/«(.+?)» (?:ضربت .+? في|سوّت .+? بالأرض في) «(.+?)»/); if (!m) return null;
-  const n = t.match(/(\d+) وفاة و(\d+) إصابة/);
+  const n = DIG(t).match(/(\d+) وفاة و(\d+) إصابة/);
   return { a: m[1], b: m[2], hit: 1, dead: n ? Number(n[1]) : 0, hurt: n ? Number(n[2]) : 0 };
 }
-const newsRow = (x) => `<div class="row wnews ${x.id > wnewsSeen() ? "new" : ""}"><span>${withFlags(ar(x.text))}</span><small>${agoText(x.at)}</small></div>`;
+// Localize the counts in the bulletin while leaving town names exactly as their owners wrote them.
+const worldNewsText = (text) => String(text).replace(/«[^»]*»|\d+/g, (part) => part.startsWith("«") ? part : ar(part));
+const newsRow = (x) => `<div class="row wnews ${x.id > wnewsSeen() ? "new" : ""}"><span>${withFlags(worldNewsText(x.text))}</span><small>${agoText(x.at)}</small></div>`;
 /** The bulletin's lines, newest first: every war's strikes gathered in one card where its newest strike stands. */
 export function newsRows(items) {
   const pairs = new Map();
