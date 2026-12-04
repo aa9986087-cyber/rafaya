@@ -62,7 +62,7 @@ async function pickSheet(redraw) {
 export async function bountySheet(plot, town, back = null) {
   if (!worldMode) return;
   BNT.back = back;
-  const st = await warPoll(true) || WARX.st, b = st?.jouf?.bounty || { min: 5, max: 500, ms: 0, mine: [] };
+  const st = await warPoll(true) || WARX.st, b = st?.jouf?.bounty || { min: 1, max: 500, ms: 0, mine: [] };
   const w = (WNEWS.wanted || []).find((x) => x.plot === plot), have = st?.jouf?.dinar || 0;
   const mineN = b.mine?.find((x) => x.to === plot)?.n || 0;
   const top = Math.max(b.min, Math.min(b.max, have));
