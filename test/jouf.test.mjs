@@ -520,3 +520,15 @@ test("a state buys its state land (the plot ids are names like «n4a»)", async 
   assert.deepEqual(W.war.acct(a.plot).plots, [sp.id]);
   assert.match(W.war.handle("spend", { req: req(), kind: "plot", id: plain.id }, a).error, /مو من أراضي الدولة/);
 });
+
+test("«صيد الرؤوس»: one dinar is enough; the owner can take a bounty off and every stake goes back", async () => {
+  const W = makeWorld(), a = W.addTown(1, "أ"), b = W.addTown(2, "الساطي"), c = W.addTown(3, "ج");
+  W.war.addDinar(a.plot, 3, "test"); W.war.addDinar(c.plot, 10, "test");
+  assert.equal(W.war.handle("bounty", { req: req(), sub: "put", to: b.plot, n: 1 }, a).ok, true);
+  assert.equal(W.war.handle("bounty", { req: req(), sub: "put", to: b.plot, n: 4 }, c).ok, true);
+  assert.equal(W.war.adminBountyCancel(b.plot).ok, true);
+  assert.equal(W.war.dinarOf(a.plot), 3); assert.equal(W.war.dinarOf(c.plot), 10);
+  assert.equal(W.war.wantedBoard().length, 0);
+  assert.equal(W.war.adminView().bounties.past[0].how, "admin");
+  assert.match(W.war.adminBountyCancel(b.plot).error, /ما على راسه/);
+});

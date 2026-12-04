@@ -1073,9 +1073,19 @@ export const joufMixin = {
     const dinars = accts.filter((a) => a.dinar || a.dlog?.length).sort((x, y) => (y.dinar || 0) - (x.dinar || 0)).map((a) => ({ plot: a.plot, town: this.townName(a.plot), dinar: a.dinar || 0, log: (a.dlog || []).slice().reverse() })); // the owner: everyone with dinars, the whole log
     const c = this.db.get("jmeta", "cycle");
     const who = (by) => Object.entries(by || {}).map(([p, n]) => ({ town: this.townName(Number(p)), owner: this.townRow(Number(p))?.owner || "", n }));
-    const bounties = { live: this.bounties(now).map((b) => ({ town: this.townName(b.to), owner: this.townRow(b.to)?.owner || "", pot: b.pot, at: b.at, until: b.until, by: who(b.by) })),
+    const bounties = { live: this.bounties(now).map((b) => ({ plot: b.to, town: this.townName(b.to), owner: this.townRow(b.to)?.owner || "", pot: b.pot, at: b.at, until: b.until, by: who(b.by) })),
       past: (this.db.get("jmeta", "bountylog")?.list || []).map((x) => ({ town: x.town, pot: x.pot, at: x.at, end: x.end, how: x.how, hunter: x.hunter != null ? this.townName(x.hunter) : "", by: who(x.by) })) };
     return { states, allies, props, bounties, pres: pr ? { president: pr.president != null && pr.termEnd > now ? this.townName(pr.president) : "", cands: pr.cands.map((x) => this.townName(x)) } : null, dinars, cycle: c ? { id: c.id, end: c.end } : null };
+  },
+  /** The owner's panel: take a bounty off a town's head, every stake back to who put it (no names to anyone). */
+  adminBountyCancel(plot) {
+    const b = this.db.get("bounty", String(plot));
+    if (!(b?.pot > 0)) return { error: "ما على راسه مكافأة" };
+    const town = this.townName(plot);
+    this.bountyEnd(b, (p, n) => { this.addDinar(p, n, `الإدارة شالت المكافأة عن راس «${town}»: رجعت لك مكافأتك`); }, "admin");
+    this.note(plot, "wanted", `🛡️ الإدارة شالت المكافأة اللي كانت على راسك. ما عاد أحد يصيدك عليها.`);
+    this.news("wanted", `🛡️ الإدارة شالت المكافأة عن راس «${town}»، ورجعت الدنانير لأصحابها`, plot);
+    return { ok: true, pot: b.pot };
   },
   /** The owner's panel: give or take dinars (logged). */
   adminDinar(plot, n, why) {

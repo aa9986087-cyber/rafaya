@@ -118,7 +118,7 @@ export const FACTORY = {
  * every dinar goes back. The wanted town can buy itself free, out of war only: `ransom` × the pot
  * (the stakes go back to their owners, the rest is gone).
  */
-export const BOUNTY = { min: 5, max: 500, ms: 3 * 24 * 3600 * 1000, ransom: 2, board: 10 };
+export const BOUNTY = { min: 1, max: 500, ms: 3 * 24 * 3600 * 1000, ransom: 2, board: 10 };
 export const factoryMakes = (lvl) => FACTORY.makes[Math.max(0, Math.min(FACTORY.makes.length - 1, lvl))];
 export const sovMax = (id) => (id === "dinarmine" ? MINE.length : 3);
 /** What building (lvl 0) or reaching level lvl of a sovereign building costs: { money, dinar }. */
