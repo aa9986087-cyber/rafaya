@@ -469,7 +469,7 @@ export const joufMixin = {
       return { ok: true, paid: c.dinar };
     }
     if (kind === "plot") {
-      const id = Math.round(Number(body.id)), p = PLOTS.find((x) => x.id === id);
+      const id = String(body.id ?? ""), p = PLOTS.find((x) => x.id === id); // the ids are names like «n4a» (a number never matched one: no state could buy land)
       if (!p?.state) return { error: "هالأرض مو من أراضي الدولة" };
       a.plots ||= [];
       if (a.plots.includes(id)) return { ok: true, paid: 0 };

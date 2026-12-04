@@ -509,3 +509,14 @@ test("«صيد الرؤوس»: wars ending together against the wanted town: the
   const got = (t) => W2.war.acct(t.plot).dlog?.filter((l) => /صدت راس/.test(l.why)).reduce((n, l) => n + l.n, 0) || 0;
   assert.equal(got(x) + got(q), 41); assert.ok(Math.abs(got(x) - got(q)) <= 1);
 });
+
+test("a state buys its state land (the plot ids are names like «n4a»)", async () => {
+  const { PLOTS } = await import("../js/data.js");
+  const W = makeWorld(), a = W.addTown(1, "الماوي");
+  const aa = W.war.acct(a.plot); aa.state = { flag: {}, title: "أمير" }; aa.dinar = 50; W.war.saveAcct(a.plot, aa);
+  const sp = PLOTS.find((p) => p.state), plain = PLOTS.find((p) => !p.state);
+  const r = W.war.handle("spend", { req: req(), kind: "plot", id: sp.id }, a);
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(W.war.acct(a.plot).plots, [sp.id]);
+  assert.match(W.war.handle("spend", { req: req(), kind: "plot", id: plain.id }, a).error, /مو من أراضي الدولة/);
+});
