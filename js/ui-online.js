@@ -23,7 +23,10 @@ export function deviceId() {
 export async function api(path, body) {
   if (globalThis.RAFAYA_PREVIEW) return globalThis.RAFAYA_PREVIEW(path, body); // the trial copy answers by itself (js/preview.js)
   if (body && typeof body === "object" && path.startsWith("/world/")) body = { ...body, device: deviceId() }; // so a ban from the owner keeps this phone out
-  const r = await fetch(API + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+  // a war action never hangs on a stalled phone network (the repair button «علّق»: the owner, 5 Dec 2026): 20 s, then an error
+  const stop = path.startsWith("/world/war/") && typeof AbortController === "function" ? new AbortController() : null, stopT = stop && setTimeout(() => stop.abort(), 20000);
+  let r;
+  try { r = await fetch(API + path, { ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}), ...(stop ? { signal: stop.signal } : {}) }); } finally { clearTimeout(stopT); }
   if (r.status === 403 && (await r.clone().json().catch(() => null))?.error === "banned" && !api.bannedSaid) { api.bannedSaid = true; toast("⛔ حسابك بعالم الجوف موقوف من الإدارة", "bad"); }
   if (!r.ok) throw new Error(r.status === 503 ? "maintenance" : String(r.status));
   return r.json();

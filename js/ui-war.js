@@ -928,17 +928,26 @@ export function warRubbleHtml(b) {
     <p class="hint">ياخذ ${fmtLeft(ms)}، وبعدها الأرض فاضية.</p>`;
   return html;
 }
+/** A sheet's button while its request is on the way: it can not be pressed twice and says so; back as it was after. */
+function warBusy(id, text) {
+  const b = document.getElementById(id); if (!b) return () => {};
+  if (b.dataset.busy) return null;
+  const was = b.innerHTML; b.dataset.busy = "1"; b.disabled = true; b.textContent = text;
+  return () => { delete b.dataset.busy; b.disabled = false; b.innerHTML = was; };
+}
 export async function warClearAt(x, y) {
+  const done = warBusy("warClear", "⏳ نشيل الركام…"); if (!done) return { error: "busy" };
   const r = await warApi("clear", { req: warReq(), x, y });
-  if (r.error) { toast(r.error, "bad"); sfx.deny(); return r; }
+  if (r.error) { done(); toast(r.error, "bad"); sfx.deny(); return r; }
   sfx.build(); toast(`🧹 بدأ شيل الركام (${money(r.charge?.amount || 0)} ريال)`, "goal");
   await warPoll(true);
   inspect(x, y);
   return r;
 }
 export async function warRepairAt(x, y, quiet = false) {
+  const done = quiet ? () => {} : warBusy("warRepair", "⏳ نبدأ الإصلاح…"); if (!done) return { error: "busy" };
   const r = await warApi("repair", { req: warReq(), x, y });
-  if (r.error) { toast(r.error, "bad"); sfx.deny(); return r; }
+  if (r.error) { done(); toast(r.error, "bad"); sfx.deny(); return r; }
   sfx.build(); toast(`🔧 بدأ الإصلاح (${money(r.charge?.amount || 0)} ريال)`, "goal");
   await warPoll(true);
   if (!quiet) inspect(x, y); // from the war room the row changes in place instead (no other screen opens)

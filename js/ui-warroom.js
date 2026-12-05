@@ -12,7 +12,7 @@ import { castleCard, castleSheet } from "./ui-castle.js";
 import { CASTLE, CASTLE_ON } from "./castle.js";
 import { unpack } from "./sim.js";
 import { B, ERAS, WORLD, worldXY } from "./data.js";
-import { HEAVY_ON, medalId, WAR, WEAPONS, WEAPON_IDS, weaponBlocker, relActions, REL_NAMES, REL_ICONS, canTarget, TARGETS, flightMs, damageState, tributeMax, eraGap, kindSum, weaponPrice, repairCostOf, rubbleCostOf } from "./war.js";
+import { SURRENDER_AT, HEAVY_ON, medalId, WAR, WEAPONS, WEAPON_IDS, weaponBlocker, relActions, REL_NAMES, REL_ICONS, canTarget, TARGETS, flightMs, damageState, tributeMax, eraGap, kindSum, weaponPrice, repairCostOf, rubbleCostOf } from "./war.js";
 import { medalSvg } from "./icons.js";
 import { warGuide } from "./ui-warguide.js";
 import { withFlags, joufSheet, allyOfferSheet } from "./ui-jouf.js";
@@ -364,6 +364,7 @@ function diploPanel(st, map, t) {
       <div class="dp-state ${r.state}">${REL_NAMES[r.state]}${relTimer(r)}</div>
       ${warScore(st, r, t.town)}${ask}${offer}
       ${r.state === "war" ? `<button class="btn go block dp-go" type="button" data-dpdo="attack">🎯 هاجم «${t.town}» الحين</button>` : ""}
+      ${r.state === "war" && (r.hurt?.me || 0) >= SURRENDER_AT ? `<button class="btn danger block dp-surrender" type="button" data-dpdo="surrender">🏳️ استسلم وأنهِ الحرب<small>مدينتك تضررت ${ar(Math.round(r.hurt.me * 100))}٪: الحرب تخلص الحين بفوز «${t.town}»، تدفع جائزة الحرب وتسلم من باقي الضربات</small></button>` : ""}
       <div class="dp-acts">${big("tribute", "🪙", "طالب بجزية", most >= WAR.tribute.min ? `لين ${money(most)} ريال` : "ميزانيتهم ما تكفي")}${big("war", "⚔️", "أعلن الحرب", WAR.T.warning > 0 ? `تبدأ بعد ${fmtLeft(WAR.T.warning)}` : `تبدأ على طول · ${fmtLeft(WAR.T.war)}`, "danger")}
         ${big("say", "💬", "محادثة", r.chatOpen ? `${ar((r.chat || []).length)} رسالة` : "تهديد أو شروط بكلامك")}${["warning", "war"].includes(r.state) ? big("truce", "🏳️", "اعرض هدنة", "توقف الضربات فترة") : ""}${r.state !== "peace" ? big("peace", "🤝", "اقترح صلح", "تنتهي الحرب") : ""}</div>
       ${st.jouf?.ally?.others?.includes(t.plot) ? `<div class="dp-wait">🤝 حليفك: تحالف «${escapeHtml(st.jouf.ally.name)}»</div>` : !st.jouf?.ally?.full && !["warning", "war", "hostile"].includes(r.state) ? `<button class="btn block" type="button" id="dpAlly" data-town="${escapeHtml(t.town)}">${st.jouf?.ally ? `🤝 ادعُ «${escapeHtml(t.town)}» للتحالف` : `🤝 اعرض تحالف على «${escapeHtml(t.town)}»`}</button>` : ""}
@@ -551,7 +552,7 @@ function bind(st) {
   q("[data-dpdo]").forEach((b) => b.addEventListener("click", () => {
     const act = b.dataset.dpdo;
     if (act === "attack") { closeSheet(); startTargeting(ROOM.sel); return; }
-    if (["refuse", "endchat"].includes(act) && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = act === "refuse" ? "متأكد؟ الرفض = حرب" : "متأكد؟ اضغط مرة ثانية"; return; }
+    if (["refuse", "endchat", "surrender"].includes(act) && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = act === "refuse" ? "متأكد؟ الرفض = حرب" : act === "surrender" ? "متأكد؟ خصمك يفوز وياخذ جائزة الحرب" : "متأكد؟ اضغط مرة ثانية"; return; }
     if (act === "say") { const text = $("wrSay").value.trim(); if (!text) return; relDo("say", { text }); return; }
     if (act === "tribute") { relDo("tribute", { amount: ROOM.amount || Number($("dpRange").value) }); return; }
     relDo(act);
@@ -814,7 +815,7 @@ async function relDo(act, extra = {}) {
   const res = await warApi("rel", { req: warReq(), other, act, ...extra });
   if (res.error) { toast(res.error, "bad"); sfx.deny(); return; }
   if (act === "say") { const say = $("wrSay"); if (say) say.value = ""; }
-  else { ROOM.form = ""; toast({ tribute: "🪙 وصلهم طلب الجزية", pay: "🪙 دفعت الجزية: سلام شهر", refuse: "✋ رفضت: بدأت الحرب", war: "⚔️ أعلنت الحرب", endchat: "⚔️ انتهت المحادثة", truce: "🏳️ أرسلت عرض الهدنة", peace: "🤝 أرسلت عرض الصلح", accept: "✓ قبلت", reject: "رفضت العرض" }[act] || "✓", ["war", "refuse", "endchat"].includes(act) ? "bad" : "goal"); }
+  else { ROOM.form = ""; toast({ surrender: "🏳️ استسلمت: انتهت الحرب", tribute: "🪙 وصلهم طلب الجزية", pay: "🪙 دفعت الجزية: سلام شهر", refuse: "✋ رفضت: بدأت الحرب", war: "⚔️ أعلنت الحرب", endchat: "⚔️ انتهت المحادثة", truce: "🏳️ أرسلت عرض الهدنة", peace: "🤝 أرسلت عرض الصلح", accept: "✓ قبلت", reject: "رفضت العرض" }[act] || "✓", ["war", "refuse", "endchat"].includes(act) ? "bad" : "goal"); }
   (["war", "refuse", "endchat"].includes(act) ? sfx.deny : sfx.goal)();
   await warPoll(true);
   if (act === "say") ROOM.form = "chat";

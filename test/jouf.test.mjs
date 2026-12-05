@@ -532,3 +532,24 @@ test("«صيد الرؤوس»: one dinar is enough; the owner can take a bounty 
   assert.equal(W.war.adminView().bounties.past[0].how, "admin");
   assert.match(W.war.adminBountyCancel(b.plot).error, /ما على راسه/);
 });
+
+test("«🏳️ استسلم»: open from 30% harm only; the war ends now with the enemy's win (prize, bounty), no more strikes", async () => {
+  const { SURRENDER_AT } = await import("../js/war.js");
+  const W = makeWorld(), a = W.addTown(1, "أ", { mil: BASE }), b = W.addTown(2, "ب", { mil: BASE }), c = W.addTown(3, "ح");
+  W.war.addDinar(c.plot, 10, "test");
+  assert.equal(W.war.handle("bounty", { req: req(), sub: "put", to: b.plot, n: 7 }, c).ok, true);
+  assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true);
+  const hit = (id, from, to, dmg) => W.war.db.put("op", id, { id, from, to, status: "done", launchAt: W.now(), result: { dmg, area: [{ x: 36, y: 34, id: "dronebase", lvl: 0, dmg }] } }, { k1: String(from), k2: String(to), at: W.now() });
+  hit("s1", 1, 2, 5);
+  const hurtB = () => W.war.warHurt(W.war.rel(1, 2))[2] || 0;
+  if (hurtB() < SURRENDER_AT) assert.match(W.war.handle("rel", { req: req(), other: a.plot, act: "surrender" }, b).error, /الاستسلام ينفتح/);
+  for (let k = 0; k < 40 && hurtB() < SURRENDER_AT; k++) hit(`s${k + 2}`, 1, 2, 100);
+  assert.ok(hurtB() >= SURRENDER_AT, "the test town can be hurt past 30%");
+  assert.match(W.war.handle("rel", { req: req(), other: b.plot, act: "surrender" }, a).error || "", /الاستسلام ينفتح/); // the winner side is not hurt
+  assert.equal(W.war.handle("rel", { req: req(), other: a.plot, act: "surrender" }, b).ok, true);
+  const r = W.war.rel(1, 2);
+  assert.equal(r.result.winner, 1);
+  assert.notEqual(relNowState(W, r), "war");
+  assert.ok(W.war.acct(a.plot).dlog.some((l) => /صدت راس/.test(l.why) && l.n === 7));
+});
+function relNowState(W, r) { return W.war.relView?.(r)?.state ?? (W.now() < r.warEnd ? "war" : "over"); }

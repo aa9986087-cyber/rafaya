@@ -14,7 +14,7 @@ import { B, ERAS } from "./data.js";
 import {
   WAR, WEAPONS, WEAPON_IDS, TARGETS, canTarget, milProfile, capacity, weaponBlocker, interceptChance, stopMax, detects, flightMs,
   hitDamage, repairCostOf, repairMsOf, isHeavy, kindSum, weaponPrice, weaponFee, rubbleCostOf, rubbleMsOf, relNow, relActions, conflictBlocker, minutesText, snapBuildings, milStat, THREATS, REL_NAMES, damageState,
-  MOSQUES, blastArea, shieldPrice, tributeMax, casualties, economic, SPOILS, MEDALS, worthOf, ruinOf, warPrize, demotedEra, deputyBudget
+  MOSQUES, blastArea, shieldPrice, tributeMax, casualties, economic, SPOILS, MEDALS, worthOf, ruinOf, warPrize, demotedEra, deputyBudget, SURRENDER_AT
 } from "./war.js";
 import { joufMixin, JOUF_ACTIONS } from "./jouf-server.js";
 import { SOV, JOUF } from "./jouf.js";
@@ -173,13 +173,14 @@ export class WarServer {
     const hurt = this.warHurt(r), ha = hurt[r.a] || 0, hb = hurt[r.b] || 0;
     const an = this.townInfo(r.a)?.town || "مدينة", bn = this.townInfo(r.b)?.town || "مدينة";
     const pct = (v) => `${nf(Math.round(v * 100))}٪`;
-    if (Math.abs(ha - hb) < 0.0005) {
+    const gaveUp = r.surrender?.warStart === r.warStart ? r.surrender.by : null; // «🏳️ استسلم»: its enemy wins, whatever the harm
+    if (gaveUp == null && Math.abs(ha - hb) < 0.0005) {
       out.hist = [...(r.hist || []), { at: now, by: r.a, kind: "draw", text: "تعادل" }].slice(-30);
       const card = this.cardSafe(r, now, hurt);
       for (const [p, o] of [[r.a, bn], [r.b, an]]) this.note(p, "draw", `🤝 انتهت الحرب مع «${o}» بالتعادل: ${ha + hb ? "تضررتوا نفس الشي" : "ما أحد ضرب الثاني"}. ما أحد دفع شي.`, { from: p === r.a ? r.b : r.a, card });
       this.news("draw", `🤝 انتهت الحرب بين «${an}» و«${bn}» بالتعادل`, r.b);
     } else {
-      const [w, l, hw, hl] = ha < hb ? [r.a, r.b, ha, hb] : [r.b, r.a, hb, ha];
+      const [w, l, hw, hl] = gaveUp != null ? (gaveUp === r.a ? [r.b, r.a, hb, ha] : [r.a, r.b, ha, hb]) : ha < hb ? [r.a, r.b, ha, hb] : [r.b, r.a, hb, ha];
       const wn = w === r.a ? an : bn, ln = l === r.a ? an : bn, li = this.townInfo(l), la = this.acct(l);
       const prize = li && r.rules >= WAR_RULES ? warPrize(this.available(li, la), this.cfg) : 0; // a war from before the new rules: no prize
       if (prize > 0) {
@@ -200,7 +201,7 @@ export class WarServer {
         `🦅 الجوف تشهد: مدينة «${wn}» تنتصر على مدينة «${ln}» بعد حرب طاحنة`,
         `🏰 سقطت دفاعات مدينة «${ln}» وانتهت الحرب بنصر مدينة «${wn}»`
       ];
-      this.news("victory", lines[(r.a * 7 + r.b * 13 + Math.floor(r.warStart / 1000)) % lines.length], l);
+      this.news("victory", gaveUp != null ? `🏳️ «${ln}» رفعت الراية البيضاء واستسلمت لـ«${wn}»: انتهت الحرب بنصر «${wn}»` : lines[(r.a * 7 + r.b * 13 + Math.floor(r.warStart / 1000)) % lines.length], l);
     }
     try { this.bountyHeld?.(r, out.result?.winner ?? null, hurt); } catch { /* the bounty never stops the war */ }
     // half a town or more out of action at the war's end: it drops a stage (wars declared under the new rules)
@@ -232,6 +233,18 @@ export class WarServer {
     this.news("restore", `📈 «${info.town}» صلّحت خراب الحرب ورجعت ${ERAS[d.from].name}`, plot);
     void now;
     return true;
+  }
+  /** «🏳️ استسلم»: a town hurt SURRENDER_AT or more in a running war gives it up: the war ends now, its enemy wins
+   *  (the prize, the bounty, the medals, as a war won), and no more strikes land. */
+  surrender(stored, plot, other, now) {
+    const r = stored && relNow(stored, now, this.cfg);
+    if (!r || r.state !== "war" || !r.warStart || r.judged === r.warStart) return { error: "ما فيه حرب شغالة بينكم" };
+    const hurt = this.warHurt(stored)[plot] || 0;
+    if (hurt < SURRENDER_AT) return { error: `الاستسلام ينفتح إذا تضررت مدينتك ${nf(Math.round(SURRENDER_AT * 100))}٪ (الحين ${nf(Math.round(hurt * 100))}٪)` };
+    const ended = { ...stored, warEnd: now, surrender: { by: plot, warStart: stored.warStart, at: now } };
+    const out = this.judge(ended, now);
+    this.saveRel(stored.a, stored.b, out);
+    return { ok: true };
   }
   /** A stored war whose time ran out since: judge it now (once). */
   judgeEnded(r, now) {
@@ -849,6 +862,7 @@ export class WarServer {
     const block = conflictBlocker(mineEra, themEra, now, this.cfg, stored ? relNow(stored, now, this.cfg) : null);
     const r = { a: Math.min(me.plot, other), b: Math.max(me.plot, other), hist: [], lastThreat: {}, ...relNow(stored, now, this.cfg) };
     r.hist ||= []; r.lastThreat ||= {};
+    if (act === "surrender") return this.surrender(stored, me.plot, other, now);
     const allowed = relActions(stored ? r : null, me.plot, now, block, this.cfg);
     if (!(act in allowed)) return { error: "طلب غير معروف" };
     // before zero hour nothing that leads to a war: no declaration, no tribute, no threats or talk, no hostility

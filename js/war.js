@@ -11,6 +11,7 @@ export const JOUF_DAY = 24 * 50000;
 const warClamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Balance: every timing is in real milliseconds (the world runs on real time for everyone). */
+export const SURRENDER_AT = 0.3; // «🏳️ استسلم» (the owner, 5 Dec 2026): a town hurt this much in a war may give it up to its enemy
 export const WAR = {
   minEra: 1,                 // a village (قرية) can neither attack nor be attacked
   newPlayer: 24 * WAR_HOUR,      // a new player is protected this long after joining
