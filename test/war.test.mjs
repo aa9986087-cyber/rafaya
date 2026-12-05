@@ -351,6 +351,23 @@ test("a town that moves to other land takes its war with it", () => {
   assert.equal(war.inFlight(20), true);
 });
 
+test("a late alarm counts impacts due before the war deadline before awarding victory", () => {
+  const W = makeWorld(), a = W.addTown(10, "أ", { mil: BASE }), b = W.addTown(30, "ب", { mil: BASE });
+  atWar(W, a, b);
+  const relation = W.war.rel(a.plot, b.plot);
+  const flight = (id, at) => {
+    W.db.put("op", id, { id, from: a.plot, to: b.plot, x: 22, y: 20, bname: "قاعدة", load: { drone: 1 }, status: "flying", launchAt: W.now(), arriveAt: at }, { k1: "10", k2: "30", at: W.now() });
+    W.db.put("fly", id, { id, at }, { at });
+  };
+  flight("before", relation.warEnd - 1000);
+  flight("after", relation.warEnd + 1000);
+  W.tick(relation.warEnd + MIN - W.now());
+  W.war.settle();
+  assert.ok(W.db.get("op", "before").result.dmg > 0);
+  assert.equal(W.db.get("op", "after").result.blocked, "truce");
+  assert.equal(W.war.rel(a.plot, b.plot).result.winner, a.plot);
+});
+
 test("near size only: two stages apart, neither starts a war; a war already going on (a town grew) is fought to its end", () => {
   const W = makeWorld();
   const big = W.addTown(1, "الكبيرة", { era: 4, mil: BASE }), small = W.addTown(2, "الصغيرة", { era: 2, mil: BASE });

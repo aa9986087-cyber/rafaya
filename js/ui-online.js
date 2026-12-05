@@ -8,7 +8,7 @@ import { joufHours, newGame, pack } from "./sim.js";
 import { DECISIONS, worldTerrain } from "./data.js";
 import { WARX, warKey, warPoll, warSyncNow } from "./ui-war.js";
 import { REQUIRED, VERSION } from "./version.js";
-import { CHAT, chatCount, chatPoll } from "./ui-chat.js";
+import { chatCount, chatPoll, mergeChat, removeChat } from "./ui-chat.js";
 import { wnewsPoll, worldNewsSheet } from "./ui-news.js";
 import { pendingSaveMatches } from "./save-version.js";
 
@@ -20,16 +20,23 @@ export function deviceId() {
   if (!d || d.length < 16) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""); store.set("rafaya-device", d); }
   return d;
 }
-export async function api(path, body) {
+export async function api(path, body, { readError = false } = {}) {
   if (globalThis.RAFAYA_PREVIEW) return globalThis.RAFAYA_PREVIEW(path, body); // the trial copy answers by itself (js/preview.js)
   if (body && typeof body === "object" && path.startsWith("/world/")) body = { ...body, device: deviceId() }; // so a ban from the owner keeps this phone out
-  // a war action never hangs on a stalled phone network (the repair button «علّق»: the owner, 5 Dec 2026): 20 s, then an error
-  const stop = path.startsWith("/world/war/") && typeof AbortController === "function" ? new AbortController() : null, stopT = stop && setTimeout(() => stop.abort(), 20000);
-  let r;
-  try { r = await fetch(API + path, { ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}), ...(stop ? { signal: stop.signal } : {}) }); } finally { clearTimeout(stopT); }
-  if (r.status === 403 && (await r.clone().json().catch(() => null))?.error === "banned" && !api.bannedSaid) { api.bannedSaid = true; toast("⛔ حسابك بعالم الجوف موقوف من الإدارة", "bad"); }
-  if (!r.ok) throw new Error(r.status === 503 ? "maintenance" : String(r.status));
-  return r.json();
+  const options = body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {};
+  const stop = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = stop && setTimeout(() => stop.abort(), 20000);
+  try {
+    const r = await fetch(API + path, { ...options, signal: stop?.signal });
+    if (r.status === 403) {
+      const denied = await r.json().catch(() => null);
+      if (denied?.error === "banned" && !api.bannedSaid) { api.bannedSaid = true; toast("⛔ حسابك بعالم الجوف موقوف من الإدارة", "bad"); }
+      if (readError && denied) return denied;
+    } else if (r.ok || readError) return await r.json();
+    throw new Error(r.status === 503 ? "maintenance" : String(r.status));
+  } finally {
+    clearTimeout(timer);
+  }
 }
 /**
  * Looking round someone else's town is look-only: anything in a sheet that would change it
@@ -377,12 +384,11 @@ export function liveHint(m) {
   }
   if (!worldMode) return;
   if (m.t === "chat" && m.message) {
-    if (!CHAT.msgs.some((x) => x.id === m.message.id)) { CHAT.msgs = [...CHAT.msgs, m.message].slice(-120); CHAT.last = Math.max(CHAT.last || 0, m.message.id); }
+    mergeChat([m.message]);
     if (sheetFor === "chat") chatSheet(true);
     chatCount();
   } else if (m.t === "chatdel") {
-    const ids = new Set(Array.isArray(m.ids) ? m.ids : [m.id]);
-    CHAT.msgs = CHAT.msgs.filter((x) => !ids.has(x.id));
+    removeChat(Array.isArray(m.ids) ? m.ids : [m.id]);
     if (sheetFor === "chat") chatSheet(true);
     chatCount();
   } else if (m.t === "banned" && m.purged) {
@@ -399,7 +405,10 @@ export function liveHint(m) {
     if (m.plot === me()?.plot) return;
     // the open map follows the changes at most every 30 s (every town that saves says so: with many playing, the
     // map was drawn again every few seconds, jumping under the finger and reading the whole map from the server each time)
-    if (sheetFor === "world" && !liveHint.map) liveHint.map = setTimeout(() => { liveHint.map = 0; if (sheetFor === "world") { liveHint.mapAt = Date.now(); worldMapSheet(); } }, Math.max(800, 30000 - (Date.now() - (liveHint.mapAt || 0))));
+    if ($("wmMap") && !$("wmTown") && !liveHint.map) liveHint.map = setTimeout(() => {
+      liveHint.map = 0;
+      if (sheetFor === "world" && $("wmMap") && !$("wmTown")) { liveHint.mapAt = Date.now(); worldMapSheet(); }
+    }, Math.max(800, 30000 - (Date.now() - (liveHint.mapAt || 0))));
     if (visiting?.world && Number(visiting.code) === m.plot) {
       clearTimeout(liveHint.visit);
       if (m.removed) { leaveVisit(); toast("المدينة انشالت من عالم الجوف", "bad"); }

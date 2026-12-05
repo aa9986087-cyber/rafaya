@@ -2,7 +2,7 @@
 // countdown (days of al-Jouf, and the real clock to the second) shows in the town; at zero a grand official
 // announcement opens the war. The first time a player enters the world after this release, the war trailer
 // plays first (once, with a skip button), then the countdown.
-import { $, ar, sheetFor, store, worldMode, worldNow, worldDate } from "./main.js";
+import { $, ar, arrange, sheetFor, store, worldMode, worldNow, worldDate } from "./main.js";
 import { whatsNewSheet, wnSeen } from "./ui-whatsnew.js";
 import { JOUF_DAY } from "./war.js";
 import { sfx, warSfx, warMusic } from "./sound.js";
@@ -40,7 +40,7 @@ export function zeroEnter() {
  */
 function updatesOnEnter(tries = 0) {
   if (!worldMode || wnSeen("world") || tries > 20) return;
-  if (document.querySelector(".zero-ann") || $("introVid") || WARX.scene || (sheetFor && !["warroom", "war", "inspect"].includes(sheetFor))) { setTimeout(() => updatesOnEnter(tries + 1), 1500); return; }
+  if (arrange || document.querySelector(".zero-ann") || $("introVid") || WARX.scene || (sheetFor && !["warroom", "war", "inspect"].includes(sheetFor))) { setTimeout(() => updatesOnEnter(tries + 1), 1500); return; }
   whatsNewSheet();
 }
 

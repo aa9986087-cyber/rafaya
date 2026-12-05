@@ -67,13 +67,12 @@ export function worldClosedSheet() {
     <p class="hint">إذا رجع العالم، يمسك نائب العمدة مدينتك عن الأيام اللي فاتت مثل العادة.</p>`, "world");
 }
 export async function worldIsClosed() {
-  try { await api("/world/clock"); return false; } catch (e) { return e.message === "maintenance"; }
+  return (await loadClock()) === "maintenance";
 }
 export async function openWorld() {
   if (!onlineOk()) { toast("عالم الجوف يشتغل من رابط اللعبة: rafaya.vamosx.workers.dev", "bad"); return; }
   if (me()) sheet(`<h2>🌍 عالم الجوف</h2><p class="hint">نحمّل الخريطة…</p>`, "world"); // something on screen at once, while the server answers
   if (await worldIsClosed()) { worldClosedSheet(); return; }
-  await loadClock();
   if (!me()) { worldJoinSheet(); return; }
   try { // a name the owner asked to change comes first; a town taken off the map is forgotten on this phone
     const id = me(), st = await api("/world/war/state", { name: id.name, secret: id.secret, since: 0, seq: 0 });

@@ -826,18 +826,22 @@ export const joufMixin = {
   // ---------- what a town sees ----------
   // ---------- «صيد الرؤوس»: secret bounties on a town's head ----------
   /** The live bounties (one row a wanted town; who put what stays on the server, never sent to anyone else). */
-  bounties(now = this.now()) { return this.db.list("bounty", {}).filter((b) => b.pot > 0 && b.until > now); },
+  bounties(now = this.now()) {
+    return this.db.list("bounty", {}).filter((b) => b.pot > 0 && (b.until > now || b.wins || this.bountyAtWar(b.to, now)));
+  },
   /** The board of «المطلوبين» for everyone: the town, the pot, how many want it, until when. Never who. */
   wantedBoard(hidden = new Set()) {
-    return this.bounties().filter((b) => !hidden.has(b.to)).sort((x, y) => y.pot - x.pot || x.at - y.at).slice(0, BOUNTY.board)
-      .map((b) => ({ plot: b.to, town: this.townName(b.to), pot: b.pot, hunters: Object.keys(b.by).length, until: b.until, at: b.at }));
+    const now = this.now();
+    return this.bounties(now).filter((b) => !hidden.has(b.to)).sort((x, y) => y.pot - x.pot || x.at - y.at).slice(0, BOUNTY.board)
+      .map((b) => ({ plot: b.to, town: this.townName(b.to), pot: b.pot, hunters: Object.keys(b.by).length, until: b.until, at: b.at, waiting: !!b.wins || b.until <= now }));
   },
   /** What one town sees: the bounty on its own head (no names) and the ones it put (its own stakes only). */
   bountyView(plot) {
-    const now = this.now(), on = this.bounties(now).find((b) => b.to === plot);
+    const now = this.now(), active = this.bounties(now), on = active.find((b) => b.to === plot);
     return {
-      onMe: on ? { pot: on.pot, hunters: Object.keys(on.by).length, until: on.until, ransom: on.pot * BOUNTY.ransom, held: !!on.held } : null,
-      mine: this.bounties(now).filter((b) => b.by[plot]).map((b) => ({ to: b.to, town: this.townName(b.to), n: b.by[plot], pot: b.pot, until: b.until })),
+      onMe: on ? { pot: on.pot, hunters: Object.keys(on.by).length, until: on.until, ransom: on.pot * BOUNTY.ransom,
+        held: !!on.held, waiting: !!on.wins || on.until <= now, ransomOpen: !on.wins && on.until > now && !this.bountyAtWar(plot, now) } : null,
+      mine: active.filter((b) => b.by[plot]).map((b) => ({ to: b.to, town: this.townName(b.to), n: b.by[plot], pot: b.pot, until: b.until })),
       min: BOUNTY.min, max: BOUNTY.max, ransomK: BOUNTY.ransom, ms: BOUNTY.ms
     };
   },
@@ -859,6 +863,7 @@ export const joufMixin = {
       if ((a.dinar || 0) < n) return { error: `دنانيرك ما تكفي (عندك ${jNf(a.dinar || 0)})` };
       let b = this.db.get("bounty", String(to));
       if (b?.wins) return { error: "هذا انهزم بحرب وراسه انصاد: المكافأة تنتظر تخلص حروبه" };
+      if (b?.pot > 0 && b.until <= now && this.bountyAtWar(to, now)) return { error: "مدة المكافأة خلصت وهي تنتظر نهاية الحرب" };
       if (!(b?.pot > 0 && b.until > now)) b = { to, pot: 0, by: {}, at: now, until: now + BOUNTY.ms };
       const fresh = !b.pot;
       this.addDinar(me.plot, -n, `مكافأة سرية على راس «${this.townName(to)}»`, a); this.saveAcct(me.plot, a);
@@ -874,9 +879,10 @@ export const joufMixin = {
     }
     if (sub === "ransom") {
       const b = this.db.get("bounty", String(me.plot));
-      if (!(b?.pot > 0 && b.until > now)) return { error: "ما على راسك شي" };
+      if (!(b?.pot > 0)) return { error: "ما على راسك شي" };
       if (b.wins) return { error: "انهزمت بالحرب وانصاد راسك: المكافأة تنتظر تخلص حروبك وتروح لصاحب أكبر ضرر" };
       if (this.bountyAtWar(me.plot, now)) return { error: "وأنت بحرب ما تقدر تفتدي نفسك: اصمد لين تخلص الحرب" };
+      if (b.until <= now) return { error: "انتهت مدة المكافأة" };
       const cost = b.pot * BOUNTY.ransom, a = this.acct(me.plot);
       if ((a.dinar || 0) < cost) return { error: `الفدية ${jNf(cost)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` };
       this.addDinar(me.plot, -cost, "فدية: شلت المكافأة عن راسك", a); this.saveAcct(me.plot, a);
@@ -927,8 +933,8 @@ export const joufMixin = {
   /** The hunt is over when none of the wars it waits for is still running: the biggest harm takes the pot. */
   bountyAward(b, now) {
     if (!b?.wins) return null;
-    const left = (b.wait || []).filter((p) => this.bountyFoes(b.to, now).includes(p));
-    if (left.length) return null;
+    const waiting = b.wait || [];
+    if (waiting.length && this.bountyFoes(b.to, now).some((p) => waiting.includes(p))) return null;
     const ws = Object.entries(b.wins).map(([p, d]) => [Number(p), d]);
     if (!ws.length) { delete b.wins; delete b.wait; this.db.put("bounty", String(b.to), b, { k1: String(b.to), at: b.at }); return null; }
     const top = Math.max(...ws.map(([, d]) => d)), best = ws.filter(([, d]) => top - d < 1e-6).map(([p]) => p);

@@ -427,11 +427,35 @@ test("«صيد الرؤوس»: only winning the war takes the bounty, on top of 
   assert.match(W.war.handle("bounty", { req: req(), sub: "ransom" }, b).error, /بحرب/);
   // the bounty's time passes while the war runs: it waits
   W.tick(2 * 3600e3); W.war.settle(); W.war.joufSettle(W.now());
+  assert.equal(W.war.wantedBoard()[0].waiting, true);
+  assert.equal(W.war.bountyView(b.plot).onMe.ransomOpen, false);
+  assert.match(W.war.handle("bounty", { req: req(), sub: "put", to: b.plot, n: 10 }, c).error, /تنتظر نهاية الحرب/);
+  assert.equal(W.war.bountyView(c.plot).mine[0].n, 70);
   assert.equal(W.war.dinarOf(c.plot), 30);
   // the war ends, «أ» wins: the war's dinars and the bounty
   W.tick(WAR.T.war); W.war.settle(); W.war.joufSettle(W.now());
   assert.equal(W.war.dinarOf(a.plot), JOUF.winDinar + 70);
   assert.equal(W.war.dinarOf(c.plot), 30); // spent, not refunded
+  assert.equal(W.war.wantedBoard().length, 0);
+});
+
+test("moving land preserves bounty stakes, waiting wars and the rightful winner", () => {
+  const W = makeWorld(), hunter = W.addTown(1, "أ"), wanted = W.addTown(2, "ب"), sponsor = W.addTown(3, "ج"), rival = W.addTown(4, "د");
+  const start = W.now(), end = start + HOUR;
+  W.war.addDinar(sponsor.plot, 50, "test");
+  assert.ok(W.war.handle("bounty", { req: req(), sub: "put", to: wanted.plot, n: 20 }, sponsor).ok);
+  W.war.saveRel(2, 4, { a: 2, b: 4, state: "war", warStart: start, warEnd: end });
+  assert.equal(W.war.bountyClaim({ from: hunter.plot, to: wanted.plot, dmg: 0.5 }, start), null);
+  W.moveTown(1, 11); W.moveTown(3, 13); W.moveTown(4, 14); W.moveTown(2, 12);
+  const bounty = W.war.db.get("bounty", "12");
+  assert.deepEqual(bounty.by, { 13: 20 });
+  assert.deepEqual(bounty.wins, { 11: 0.5 });
+  assert.deepEqual(bounty.wait, [14]);
+  assert.equal(W.war.db.get("due", "end:12:14")?.at, end);
+  W.tick(HOUR + 1);
+  W.war.settle();
+  assert.equal(W.war.dinarOf(11), 20);
+  assert.equal(W.war.dinarOf(1), 0);
   assert.equal(W.war.wantedBoard().length, 0);
 });
 

@@ -7,20 +7,32 @@ import { sfx } from "./sound.js";
 import { WARX, fmtLeft, relTimer, warNow } from "./ui-war.js";
 import { REL_ICONS, REL_NAMES } from "./war.js";
 
-export const CHAT = { msgs: [], last: 0, polled: 0, busy: false };
+export const CHAT = { msgs: [], last: 0, polled: 0, busy: false, deletedDuringPoll: new Set() };
 export const chatSeen = () => Number(store.get("rafaya-chat-seen") || 0);
+export function mergeChat(messages) {
+  const byId = new Map(CHAT.msgs.map((m) => [m.id, m]));
+  for (const m of messages) {
+    CHAT.last = Math.max(CHAT.last, m.id);
+    if (!CHAT.deletedDuringPoll.has(m.id)) byId.set(m.id, m);
+  }
+  CHAT.msgs = [...byId.values()].sort((a, b) => a.id - b.id).slice(-120);
+}
+export function removeChat(ids) {
+  const removed = new Set(ids);
+  if (CHAT.busy) for (const id of ids) CHAT.deletedDuringPoll.add(id);
+  CHAT.msgs = CHAT.msgs.filter((m) => !removed.has(m.id));
+}
 export async function chatPoll(force) {
   if (!worldMode || CHAT.busy || (!force && Date.now() - CHAT.polled < (LIVE.ok ? 300000 : sheetFor === "chat" ? 4000 : 20000))) return; // live: messages arrive by themselves
   CHAT.busy = true; CHAT.polled = Date.now();
   try {
     const r = await api(`/world/chat${CHAT.last ? `?after=${CHAT.last}` : ""}`);
     if (r.messages?.length) {
-      CHAT.msgs = [...CHAT.msgs, ...r.messages].slice(-120);
-      CHAT.last = CHAT.msgs[CHAT.msgs.length - 1].id;
+      mergeChat(r.messages);
       if (sheetFor === "chat") chatSheet(true);
     }
   } catch { /* the next time */ }
-  CHAT.busy = false;
+  finally { CHAT.busy = false; CHAT.deletedDuringPoll.clear(); }
   chatCount();
 }
 export function chatCount() {
