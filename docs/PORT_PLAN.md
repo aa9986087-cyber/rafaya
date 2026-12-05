@@ -45,7 +45,7 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 
 ## Fish and spoilage
 - Fish are NOT sold (owner, 2026-12-05: players have plenty of money). Fish only build ships, upgrade
-  ships and upgrade the port.
+  ships and upgrade the port. Once the fleet and port are fully built, fish have no other use (owner: «ومايكون له شي»).
 - A ship that finished and waits at sea more than 1 hour loses 10% of its load each hour, at most half.
   Fish in the warehouse never spoil.
 
@@ -67,7 +67,7 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 - A ship can be robbed only once per trip.
 - Small/big = stage. A small player whose robbery of a bigger one SUCCEEDED cannot be attacked for it.
   If the bigger one CAUGHT him, for 1 hour the bigger one picks ONE: a single attack on him, destroy the
-  ship he robbed with (he must rebuild it), or demand compensation = twice the fish he tried to steal
+  ship he robbed with (PERMANENT: the ship and its upgrades are gone; he must build it again from the yard), or demand compensation = twice the fish he tried to steal
   (paid in fish) within 15 minutes; unpaid → the bigger one picks: declare war on him, or forgive him.
 - Reward for catching scales with the stage. Everything is decided on the server.
 
