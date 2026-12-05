@@ -215,7 +215,7 @@ function j_stateTab(j) {
     return `<p>«الدولة» أعلى مرحلة بالجوف: علم وهوية، ${ar(SOV_IDS.length)} مبنى سيادي (منها مصنع صواريخ)، منجم دينار، وأراضي الدولة (حلقتين حول المدينة).</p>
       <div class="rows">${row("الشرط", `مدينتك «${ERAS[GREATER_CITY_STAGE].name}»`, can ? "plus" : "minus")}${row("السعر", jCost(P))}${row("عندك", `${money(h.money)} ريال · ${jDn(j.dinar)}`)}</div>
       <h3>قواعد الحرب للدولة</h3>
-      <div class="rows">${row("📉 النزول", "الدولة ما تنزل درجة أبدًا")}${row("⚔️ من تحارب", "الدول والحاضرة الكبرى بس")}${row("🛡️ حق الفزعة", "لو أصغر منك هجم على حليفك: تضربه بنص الضرر (لأي حليف أكبر)")}</div>
+      <div class="rows">${row("📉 النزول", "الدولة ما تنزل درجة أبدًا")}${row("⚔️ من تحارب", "الدول والحاضرة الكبرى والحاضرة بس")}${row("🛡️ حق الفزعة", "لو أصغر منك هجم على حليفك: تضربه بنص الضرر (لأي حليف أكبر)")}</div>
       ${can ? `<h3>🚩 صمّم علمك</h3>${j_flagForm(null)}<button class="btn go block" type="button" id="jfDeclare" ${h.money >= P.money && j.dinar >= P.dinar ? "" : "disabled"}>👑 أعلن الدولة (${jCost(P)})</button>` : `<div class="need">كبّر مدينتك لين «${ERAS[GREATER_CITY_STAGE].name}» وبعدها تقدر تعلنها دولة.</div>`}`;
   }
   const st = j.state, built = new Map(h.tiles.filter((t) => t.b && SOV[t.b.id]).map((t) => [t.b.id, t.b]));

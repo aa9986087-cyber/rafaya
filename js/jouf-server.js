@@ -398,14 +398,14 @@ export const joufMixin = {
     if (this.councilOn("truce", now)) return "🕊️ هدنة الجوف العامة: ما فيه إعلان حروب جديدة الحين";
     return "";
   },
-  /** A state fights only states and الحاضرة الكبرى (both ways). */
+  /** A state fights only states, الحاضرة الكبرى and الحاضرة (both ways; the owner, 5 Dec 2026: never a محافظة). */
   stateBlock(me, other) {
     const sa = this.isState(me), sb = this.isState(other);
     if (!sa && !sb) return "";
     if (sa && sb) return "";
-    if (sa && this.eraOf(other) >= GREATER_CITY_STAGE) return "";
-    if (sb && this.eraOf(me) >= GREATER_CITY_STAGE) return "";
-    return sa ? "الدولة تحارب الدول والحاضرة الكبرى بس" : "هذي دولة: تحاربها الدول والحاضرة الكبرى بس";
+    if (sa && this.eraOf(other) >= GREATER_CITY_STAGE - 1) return "";
+    if (sb && this.eraOf(me) >= GREATER_CITY_STAGE - 1) return "";
+    return sa ? "الدولة تحارب الدول والحاضرة الكبرى والحاضرة بس" : "هذي دولة: تحاربها الدول والحاضرة الكبرى والحاضرة بس";
   },
 
   // ---------- the state ----------

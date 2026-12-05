@@ -581,3 +581,15 @@ test("«🏳️ استسلم»: open from 30% harm only; the war ends now with t
   assert.equal(W.war.warsOf(a.plot, W.now()), 0);
 });
 function relNowState(W, r) { return W.war.relView?.(r)?.state ?? (W.now() < r.warEnd ? "war" : "over"); }
+
+test("a state fights states, الحاضرة الكبرى and الحاضرة only, never a محافظة (the owner, 5 Dec 2026)", () => {
+  const W = makeWorld(), st = W.addTown(1, "الدولة", { era: 5, mil: BASE }), city = W.addTown(2, "الحاضرة", { era: 4, mil: BASE }), gov = W.addTown(3, "المحافظة", { era: 3, mil: BASE });
+  const sa = W.war.acct(st.plot); sa.state = { flag: {}, title: "أمير", at: W.now() }; W.war.saveAcct(st.plot, sa);
+  assert.equal(W.war.stateBlock(st.plot, city.plot), "");
+  assert.equal(W.war.stateBlock(city.plot, st.plot), "");
+  assert.match(W.war.stateBlock(st.plot, gov.plot), /الدولة تحارب/);
+  assert.match(W.war.stateBlock(gov.plot, st.plot), /هذي دولة/);
+  assert.match(W.war.handle("rel", { req: req(), other: gov.plot, act: "war" }, st).error, /الدولة تحارب/);
+  assert.match(W.war.handle("rel", { req: req(), other: st.plot, act: "war" }, gov).error, /هذي دولة/);
+  assert.equal(W.war.handle("rel", { req: req(), other: st.plot, act: "war" }, city).ok, true);
+});
