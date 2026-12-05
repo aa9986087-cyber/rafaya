@@ -11,7 +11,6 @@ export const JOUF_DAY = 24 * 50000;
 const warClamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Balance: every timing is in real milliseconds (the world runs on real time for everyone). */
-export const SURRENDER_COOL = 3; // after a surrender, no new war between the two for 3 wars' time (3 × warCool, the owner 5 Dec 2026)
 export const SURRENDER_AT = 0.3; // «🏳️ استسلم» (the owner, 5 Dec 2026): a town hurt this much in a war may give it up to its enemy
 export const WAR = {
   minEra: 1,                 // a village (قرية) can neither attack nor be attacked

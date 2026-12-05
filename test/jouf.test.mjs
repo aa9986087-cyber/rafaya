@@ -551,10 +551,9 @@ test("«🏳️ استسلم»: open from 30% harm only; the war ends now with t
   assert.equal(r.result.winner, 1);
   assert.notEqual(relNowState(W, r), "war");
   assert.ok(W.war.acct(a.plot).dlog.some((l) => /صدت راس/.test(l.why) && l.n === 7));
-  // the winner can not start a new war on it for 3 days
-  W.tick(2 * 24 * HOUR);
-  assert.match(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).error || "", /طالعين من حرب/);
-  W.tick(24 * HOUR + MIN);
-  assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true);
+  // the given-up war still counts among the winner's wars until its own end
+  assert.equal(W.war.warsOf(a.plot, W.now()), 1);
+  W.tick(WAR.T.war + MIN);
+  assert.equal(W.war.warsOf(a.plot, W.now()), 0);
 });
 function relNowState(W, r) { return W.war.relView?.(r)?.state ?? (W.now() < r.warEnd ? "war" : "over"); }

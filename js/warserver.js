@@ -14,7 +14,7 @@ import { B, ERAS } from "./data.js";
 import {
   WAR, WEAPONS, WEAPON_IDS, TARGETS, canTarget, milProfile, capacity, weaponBlocker, interceptChance, stopMax, detects, flightMs,
   hitDamage, repairCostOf, repairMsOf, isHeavy, kindSum, weaponPrice, weaponFee, rubbleCostOf, rubbleMsOf, relNow, relActions, conflictBlocker, minutesText, snapBuildings, milStat, THREATS, REL_NAMES, damageState,
-  MOSQUES, blastArea, shieldPrice, tributeMax, casualties, economic, SPOILS, MEDALS, worthOf, ruinOf, warPrize, demotedEra, deputyBudget, SURRENDER_AT, SURRENDER_COOL
+  MOSQUES, blastArea, shieldPrice, tributeMax, casualties, economic, SPOILS, MEDALS, worthOf, ruinOf, warPrize, demotedEra, deputyBudget, SURRENDER_AT
 } from "./war.js";
 import { joufMixin, JOUF_ACTIONS } from "./jouf-server.js";
 import { SOV, JOUF } from "./jouf.js";
@@ -241,8 +241,8 @@ export class WarServer {
     if (!r || r.state !== "war" || !r.warStart || r.judged === r.warStart) return { error: "ما فيه حرب شغالة بينكم" };
     const hurt = this.warHurt(stored)[plot] || 0;
     if (hurt < SURRENDER_AT) return { error: `الاستسلام ينفتح إذا تضررت مدينتك ${nf(Math.round(SURRENDER_AT * 100))}٪ (الحين ${nf(Math.round(hurt * 100))}٪)` };
-    const ended = { ...stored, warEnd: now, surrender: { by: plot, warStart: stored.warStart, at: now } };
-    const out = { ...this.judge(ended, now), state: "hostile", since: now, warCool: now + SURRENDER_COOL * this.cfg.T.warCool, offer: null }; // the winner can not come back for a new war at once
+    const ended = { ...stored, warEnd: now, surrender: { by: plot, warStart: stored.warStart, at: now, until: stored.warEnd } }; // until: the war's own end
+    const out = { ...this.judge(ended, now), state: "hostile", since: now, warCool: now + this.cfg.T.warCool, offer: null };
     this.saveRel(stored.a, stored.b, out);
     return { ok: true, cool: out.warCool };
   }
@@ -471,7 +471,9 @@ export class WarServer {
     return now < at ? `🕊️ هدنة عامة بعد الصيانة: ما فيه حرب ولا ضربات، تنتهي بعد ${minutesText(at - now)}` : "";
   }
   /** Wars (and declared warnings) a town is in now. */
-  warsOf(plot, now) { return this.db.list("rel", { either: String(plot) }).filter((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state)).length; }
+  // a war given up («🏳️ استسلم») still counts among the town's wars until its own end (the owner, 5 Dec 2026): the winner
+  // does not free a place for a new war on someone else
+  warsOf(plot, now) { return this.db.list("rel", { either: String(plot) }).filter((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state) || r.surrender?.until > now).length; }
   /**
    * حماية الغايب: an owner away (no game open for a while) takes only so many hits in a window, unless the town
    * attacked someone itself in that time. Returns why a strike stops here, or "".
