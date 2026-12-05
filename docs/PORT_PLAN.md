@@ -1,0 +1,76 @@
+# الميناء والسفن — الخطة المعتمدة (2026-12-05)
+
+Approved by the owner in chat, step by step. Nothing here is live yet: the trial
+(standalone artifact) comes first, then the game only after «ارفع».
+
+## Where and when
+- Every player has a sea on one edge of the map; the port is built on it.
+- The port opens at stage محافظة. Tapping the port itself opens its panel (no extra button).
+
+## Ships (times in real minutes)
+| # | ship | trip | catch per trip (base) | build: fish | build: money | opens at |
+|---|---|---|---|---|---|---|
+| 1 | قارب تجديف | 15 | 30 ساردين | — | free | محافظة |
+| 2 | زورق خشبي | 20 | 33 ساردين، 27 سلمون (60) | 200 ساردين | 50,000 | محافظة |
+| 3 | سفينة شراعية | 30 | 50/40/30 ساردين/سلمون/تونة (120) | 200 سلمون | 150,000 | محافظة |
+| 4 | سفينة الصواري الثلاث | 40 | 62/50/38 + 25 مفلطح + 25 صافي (200) | 160 تونة | 400,000 | محافظة |
+| 5 | سفينة صيد كبيرة | 50 | 98/78/58/39/39 + 19 مهرج + 19 هامور (350) | 100 مفلطح + 100 صافي | 1,200,000 | حاضرة |
+| 6 | سفينة صيد عملاقة | 60 | 166/133/100/66/66/33/33 + 2 حوت + لولو ~1 in 3 trips (600) | 60 مهرج + 60 هامور | 3,000,000 | الحاضرة الكبرى |
+
+- Catch varies a little per trip. A full ship stops fishing early and waits.
+- Ships never come home by themselves: the player recalls them.
+- Build times: 10 min, 30 min, 1 h, 3 h, 6 h (ships 2..6).
+
+## Ship upgrades (each +20% of base capacity, 3 per ship)
+| ship | 1 | 2 | 3 |
+|---|---|---|---|
+| قارب تجديف | 100 ساردين | 200 | 300 |
+| زورق خشبي | 80 سلمون | 160 | 260 |
+| سفينة شراعية | 90 تونة | 180 | 300 |
+| الصواري الثلاث | 50 مفلطح + 50 صافي | 100+100 | 160+160 |
+| صيد كبيرة | 40 مهرج + 40 هامور | 80+80 | 120+120 |
+| صيد عملاقة | 100 مهرج + 100 هامور | 200+200 + 4 حوت | 300+300 + 8 حوت + 2 لولو |
+
+## Port levels (ships owned + warehouse)
+| level | ships | warehouse | cost |
+|---|---|---|---|
+| 1 | 2 | 1,500 | — |
+| 2 | 3 | 3,000 | 300 ساردين + 200 سلمون |
+| 3 | 4 | 5,000 | 400 سلمون + 300 تونة |
+| 4 | 5 | 8,000 | 400 تونة + 200 مفلطح + 200 صافي |
+| 5 | 6 | 12,000 | 200 مهرج + 200 هامور |
+
+Expected pace (fish saved, not sold): active player (~7 rounds/day) full fleet ~10 days,
+everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
+
+## Fish, selling, spoilage
+- Sale prices: NOT decided (owner postponed). Trial prices stay for now.
+- Selling stops while the town vault is full (like town income).
+- A ship that finished and waits at sea more than 1 hour loses 10% of its load each hour, at most half.
+  Fish in the warehouse never spoil.
+
+## Guards
+- Levels as in the trial (take 35/25/15/5%, coast guard repels half). Money: 50k / 200k / 700k.
+
+## Robbery (real players)
+- Visit any player's city; tap one of their ships at sea; choose «سرقة».
+- One of your ships in port appears at once beside it, steals for 2–5 minutes (longer with stronger
+  guards), up to its own capacity, then returns at once; fish go to your warehouse.
+- Anyone can rob anyone. The thief's name is shown.
+- Caught ("كشف"): the owner taps the thief's ship while it steals → the robbery is cancelled, the fish
+  go back, the thief's ship returns empty.
+- When a robbery finishes, the robbed ship returns home at once with what is left.
+- A ship can be robbed only once per trip.
+- Small/big = stage. A small player whose robbery of a bigger one SUCCEEDED cannot be attacked for it.
+  If the bigger one CAUGHT him, for 24 hours the bigger one may: attack him, declare war, or demand
+  compensation = twice the value of the fish he tried to steal, payable within a day; unpaid → war allowed.
+- Reward for catching scales with the stage. Everything is decided on the server.
+
+## War
+- Missiles can hit the port: ships moored in port are damaged (no fishing until repaired), 20% of the
+  warehouse burns, the port sends nothing until repaired. Ships at sea are untouched. Shields protect it.
+
+## Release checklist
+- Server-side timers (ships fish while offline; notification when done); no client-side timing trust.
+- Old saves: existing players get an empty port with the rowing boat; nothing else changes.
+- Arabic note at the top of WHATS_NEW.items + bump WHATS_NEW.v.
