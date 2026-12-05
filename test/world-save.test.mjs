@@ -385,3 +385,22 @@ test("the owner's panel: «شيلها» reaches the server (bountycancel) and an
   console.log("BC", r.status, JSON.stringify(j));
   assert.notEqual(j.error, "not found");
 });
+
+test("a developer note can carry a picture; only the owner's panel sees it", async (t) => {
+  const { board, db, request } = worldFixture(t, {});
+  const clock = await request("clock");
+  const id = await request("join", { name: "picMayor" });
+  const pic = "data:image/jpeg;base64," + "A".repeat(2000);
+  assert.equal((await request("feedback", { ...id, text: "", img: pic })).ok, true);
+  assert.ok((await request("feedback", { ...id, text: "x", img: "data:text/html;base64,AAAA" })).error, "only pictures");
+  assert.ok((await request("feedback", { ...id, text: "x", img: "data:image/png;base64," + "A".repeat(1000001) })).error, "not too big");
+  const token = "test-owner-session-img";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const admin = async (path) => (await board.fetch(new Request("https://example.test/api/admin/" + path, { headers: { "x-admin": token } }))).json();
+  const { list } = await admin("feedback");
+  assert.equal(list.length, 1);
+  assert.equal(list[0].img, 1);
+  assert.equal((await admin("feedbackimg?id=" + list[0].id)).data, pic);
+  const plain = await board.fetch(new Request("https://example.test/api/admin/feedbackimg?id=" + list[0].id));
+  assert.equal(plain.status, 401);
+});

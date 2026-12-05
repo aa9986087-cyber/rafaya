@@ -45,23 +45,38 @@ export function developerNoteSheet(id, chatDraft) {
     <p>المطور يشوف ملاحظتك واسمك في اللعبة. الملاحظة تبقى خاصة وما تظهر في الشات العام.</p>
     <form id="developerNoteForm">
       <label for="developerNoteText">ملاحظتك</label>
-      <textarea id="developerNoteText" maxlength="600" required placeholder="اكتب اقتراحك أو وصف المشكلة"></textarea>
+      <textarea id="developerNoteText" maxlength="600" placeholder="اكتب اقتراحك أو وصف المشكلة"></textarea>
+      <input type="file" id="developerNoteFile" accept="image/*" hidden>
+      <button class="btn block dn-pick" id="developerNotePick" type="button">📷 أرفق صورة (تبيّن الخطأ أو التعديل اللي تبيه)</button>
+      <div class="dn-shot" id="developerNoteShot" hidden><img id="developerNoteImg" alt="الصورة المرفقة"><button class="btn" id="developerNoteDrop" type="button">شيل الصورة</button></div>
       <div class="sheet-actions keep">
         <button class="btn go block" id="developerNoteSend" type="submit">إرسال للمطور فقط</button>
         <button class="btn block" id="developerNoteBack" type="button">رجوع للشات</button>
       </div>
     </form>`, "developer-note");
   const form = $("developerNoteForm");
+  let img = "";
+  const file = $("developerNoteFile"), pick = $("developerNotePick");
+  pick.addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    const f = file.files?.[0]; file.value = "";
+    if (!f) return;
+    pick.disabled = true; pick.textContent = "لحظة، نجهّز الصورة…";
+    try { img = await smallPicture(f); $("developerNoteImg").src = img; $("developerNoteShot").hidden = false; pick.hidden = true; }
+    catch { toast("ما قدرنا نفتح الصورة، جرّب صورة ثانية", "bad"); }
+    finally { pick.disabled = false; pick.textContent = "📷 أرفق صورة (تبيّن الخطأ أو التعديل اللي تبيه)"; }
+  });
+  $("developerNoteDrop").addEventListener("click", () => { img = ""; $("developerNoteShot").hidden = true; pick.hidden = false; });
   $("developerNoteBack").addEventListener("click", () => chatSheet(false, chatDraft));
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = $("developerNoteText").value.trim(), send = $("developerNoteSend");
     if (send.disabled) return;
-    if (!text) { toast("اكتب ملاحظتك أول", "bad"); return; }
+    if (!text && !img) { toast("اكتب ملاحظتك أو أرفق صورة", "bad"); return; }
     send.disabled = true;
     let result;
     try {
-      result = await api("/world/feedback", { name: id.name, secret: id.secret, text });
+      result = await api("/world/feedback", { name: id.name, secret: id.secret, text, ...(img ? { img } : {}) });
     } catch (error) {
       result = { error: error.message === "maintenance" ? "عالم الجوف تحت الصيانة" : "ما وصلت الملاحظة، جرّب مرة ثانية" };
     } finally {
@@ -76,6 +91,22 @@ export function developerNoteSheet(id, chatDraft) {
     sfx.tap();
     if (sheetFor === "developer-note" && form.isConnected) chatSheet(false, chatDraft);
   });
+}
+/** A picture from the phone made small enough to send with a note: at most 1600 px on its long side, as JPEG. */
+async function smallPicture(f) {
+  const url = URL.createObjectURL(f);
+  try {
+    const pic = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    for (const [side, q] of [[1600, 0.78], [1280, 0.7], [1000, 0.6], [800, 0.5]]) {
+      const k = Math.min(1, side / Math.max(pic.naturalWidth, pic.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(pic.naturalWidth * k)); c.height = Math.max(1, Math.round(pic.naturalHeight * k));
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(pic, 0, 0, c.width, c.height);
+      const data = c.toDataURL("image/jpeg", q);
+      if (data.length <= 700000) return data;
+    }
+    throw new Error("big");
+  } finally { URL.revokeObjectURL(url); }
 }
 /** The military part of another town's card on the al-Jouf map. */
 export function warCardHtml(plot) {

@@ -35,6 +35,7 @@
   .login { max-width: 360px; margin: 60px auto; text-align: center; }
   .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .feedback-text { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .feedback-img { display: block; max-width: 100%; max-height: 420px; margin-top: 8px; border-radius: 10px; cursor: zoom-in; }
   #stmt { position: fixed; inset: 0; z-index: 9; background: #fff; overflow: auto; padding: 16px; display: none; }
   #stmt table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
   #stmt th, #stmt td { border-bottom: 1px solid #e3d6bd; padding: 6px 4px; text-align: start; vertical-align: top; }
@@ -139,9 +140,19 @@ async function feedback(before = 0) {
   if (error || !list) throw new Error(error || "تعذّر تحميل الملاحظات");
   frame(`<div class="row"><h2>ملاحظات اللاعبين الخاصة</h2>
     <button class="btn" id="feedbackLatest" type="button">${before ? "أحدث الملاحظات" : "حدّث الملاحظات"}</button></div>
-    ${list.map((m) => `<article class="card"><div class="row"><span><b>${esc(m.name)}</b> <small>${esc(m.town)}</small></span><small>${ago(m.at)}</small></div><p class="feedback-text" dir="auto">${esc(m.text)}</p></article>`).join("") || '<p class="muted">ما وصلت أي ملاحظات للحين.</p>'}
+    ${list.map((m) => `<article class="card"><div class="row"><span><b>${esc(m.name)}</b> <small>${esc(m.town)}</small></span><small>${ago(m.at)}</small></div><p class="feedback-text" dir="auto">${esc(m.text)}</p>${m.img ? `<button class="btn" type="button" data-fimg="${m.id}">📷 شف الصورة</button>` : ""}</article>`).join("") || '<p class="muted">ما وصلت أي ملاحظات للحين.</p>'}
     ${nextBefore ? '<button class="btn block" id="feedbackOlder" type="button">ملاحظات أقدم</button>' : ""}`);
   $("feedbackLatest").onclick = () => show();
+  document.querySelectorAll("[data-fimg]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const r = await api("feedbackimg?id=" + b.dataset.fimg);
+      if (!r.data) { toast(r.error || "ما فيه صورة"); b.disabled = false; return; }
+      const img = document.createElement("img"); img.src = r.data; img.className = "feedback-img"; img.alt = "صورة اللاعب";
+      img.onclick = () => { const w = window.open(); if (w) w.document.write(`<body style="margin:0;background:#000"><img src="${r.data}" style="width:100%">`); };
+      b.replaceWith(img);
+    } catch (e) { b.disabled = false; if (e.message !== "login") toast("ما قدرنا نحمّل الصورة"); }
+  }));
   if (nextBefore) $("feedbackOlder").onclick = async (event) => {
     const button = event.currentTarget;
     button.disabled = true;

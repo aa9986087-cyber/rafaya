@@ -22,7 +22,7 @@
 //   GET  /api/world/live  (WebSocket)            → hints pushed the moment something changes: chat, war, news, town
 //   GET  /api/world/chat?after=ID               → { messages: [...] }  (the public chat, newest 50 or those after ID)
 //   POST /api/world/chat     { name, secret, text } → { ok, message }  (one message every 6 s, 200 characters)
-//   POST /api/world/feedback { name, secret, text } → { ok } (private to /api/admin/feedback)
+//   POST /api/world/feedback { name, secret, text, img? (a small data: picture) } → { ok } (private to /api/admin/feedback)
 //   POST /api/world/war/ACTION { name, secret, ... }   → «صراع الجوف», decided here (see js/warserver.js):
 //        state · buy · rel · launch · op · repair · settings · enemy
 import { DurableObject } from "cloudflare:workers";
@@ -92,6 +92,7 @@ const FRIENDS_CHAT = [
   "اللي يصير بالجوف يبقى بالجوف. الخسارة مو إهانة، وإذا زعلت من أحد طلّعها بالميدان مو برا.",
   "اللعبة بتستمر وفيها أشياء حلوة جاية، وودنا نكمل كلنا مع بعض. الله يحفظكم ويديم المحبة بينكم 🤍",
 ];
+const FEED_IMG_MAX = 1000000; // a note's picture, already made small on the phone (about 700 KB at most)
 const DEV_NAME = "🛠️ المطور"; // how the owner's messages show in the world's chat
 const WAR_OPEN_AT = Date.UTC(2026, 10, 27, 23, 0, 0); // ساعة الصفر: Saturday 28 November 2026, 02:00 in Saudi Arabia
 // Before the war: every town gets one more move (owner, 2026-11-26). A town that moved before this moment may
@@ -127,6 +128,8 @@ export class Board extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plot INTEGER, town TEXT, text TEXT, at INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, town TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS feedback_sender ON feedback (name, at DESC)");
+    // a picture with the note (the owner, 5 Dec 2026): the player shows the developer the mistake or the change they want
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS feedimg (fid INTEGER PRIMARY KEY, data TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)`);
     { // the freeze: begun once when FREEZE is set, and its length added to the total when it is lifted
       const get = (k) => Number(this.sql.exec("SELECT value FROM meta WHERE key = ?", k).toArray()[0]?.value || 0);
@@ -1145,10 +1148,15 @@ export class Board extends DurableObject {
     if (request.method === "GET" && p[0] === "feedback") {
       const before = int(new URL(request.url).searchParams.get("before"));
       const rows = before > 0
-        ? this.sql.exec("SELECT id, name, town, text, at FROM feedback WHERE id < ? ORDER BY id DESC LIMIT 51", before).toArray()
-        : this.sql.exec("SELECT id, name, town, text, at FROM feedback ORDER BY id DESC LIMIT 51").toArray();
+        ? this.sql.exec("SELECT f.id, f.name, f.town, f.text, f.at, (i.fid IS NOT NULL) AS img FROM feedback f LEFT JOIN feedimg i ON i.fid = f.id WHERE f.id < ? ORDER BY f.id DESC LIMIT 51", before).toArray()
+        : this.sql.exec("SELECT f.id, f.name, f.town, f.text, f.at, (i.fid IS NOT NULL) AS img FROM feedback f LEFT JOIN feedimg i ON i.fid = f.id ORDER BY f.id DESC LIMIT 51").toArray();
       const list = rows.slice(0, 50);
       return json({ list, nextBefore: rows.length > 50 ? list[49].id : null });
+    }
+    if (request.method === "GET" && p[0] === "feedbackimg") {
+      const id = int(new URL(request.url).searchParams.get("id"));
+      const row = this.sql.exec("SELECT data FROM feedimg WHERE fid = ?", id).toArray()[0];
+      return json(row ? { data: row.data } : { error: "ما فيه صورة" });
     }
     if (p[0] === "players") {
       const q = `%${clean(new URL(request.url).searchParams.get("q"), 20)}%`;
@@ -1503,13 +1511,21 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
     }
     if (post && p[0] === "feedback") {
       const text = typeof body.text === "string" ? body.text.trim() : "";
-      if (!text) return json({ error: "اكتب ملاحظتك أول" });
+      const img = typeof body.img === "string" && body.img ? body.img : "";
+      if (img && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img) || img.length > FEED_IMG_MAX)) return json({ error: "الصورة كبيرة أو مو مدعومة، جرّب صورة ثانية" });
+      if (!text && !img) return json({ error: "اكتب ملاحظتك أو أرفق صورة" });
       if (text.length > 600) return json({ error: "اختصر الملاحظة إلى ٦٠٠ حرف" });
       const now = vnow();
       const last = this.sql.exec("SELECT at FROM feedback WHERE name = ? ORDER BY at DESC LIMIT 1", name).toArray()[0];
       if (last && now - last.at < 20000) return json({ error: "انتظر شوي قبل ترسل ملاحظة ثانية" });
       const town = me.plot == null ? "" : this.sql.exec("SELECT town FROM plots WHERE plot = ?", me.plot).toArray()[0]?.town || "";
-      this.sql.exec("INSERT INTO feedback (name, town, text, at) VALUES (?, ?, ?, ?)", name, town, text, now);
+      this.sql.exec("INSERT INTO feedback (name, town, text, at) VALUES (?, ?, ?, ?)", name, town, text || "📷 (صورة بدون كتابة)", now);
+      if (img) {
+        const fid = this.sql.exec("SELECT last_insert_rowid() AS id").toArray()[0].id;
+        this.sql.exec("INSERT OR REPLACE INTO feedimg (fid, data) VALUES (?, ?)", fid, img);
+        // the newest 300 pictures are kept, and none whose note is gone
+        this.sql.exec("DELETE FROM feedimg WHERE fid NOT IN (SELECT id FROM feedback) OR fid NOT IN (SELECT fid FROM feedimg ORDER BY fid DESC LIMIT 300)");
+      }
       return json({ ok: true });
     }
     if (post && p[0] === "newname") { // the player changes their own name, once only
