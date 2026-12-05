@@ -719,3 +719,13 @@ test("a big (2×2) building works with a road along any of its sides, not only i
   at(x + 2, y + 1).b = { id: "road", lvl: 0 }; // beside its far side, not beside the anchor tile
   assert.equal(onRoad(s, x, y), true);
 });
+
+test("after a war, a town whose people fell below its stage drops to the stage they fit; a state never drops", async () => {
+  const { stageAfterWar } = await import("../js/sim.js");
+  const { ERAS } = await import("../js/data.js");
+  const top = ERAS.at(-1).id;
+  assert.equal(stageAfterWar({ era: top, pop: 5000, world: {} }), 3); // الحاضرة الكبرى with 5,000 people: محافظة
+  assert.equal(stageAfterWar({ era: top, pop: 30000, world: {} }), top);
+  assert.equal(stageAfterWar({ era: 2, pop: 9999, world: {} }), 2); // never up here: rising is the usual way
+  assert.equal(stageAfterWar({ era: top, pop: 100, world: {}, state: true }), top);
+});

@@ -5,7 +5,7 @@ import { WHATS_NEW } from "./whats-new.js";
 import { pendingSaveMatches, rememberPendingSave, townSaveWriter } from "./save-version.js";
 import { GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
 import { B, MIL, CATS, TECH, GOALS, ERAS, EVENTS, DECISIONS, ACHIEVEMENTS, MAP_SIZE as N, HOURS, SEASON_DAYS, SEASONS, PRAYERS, PLOTS, LOANS, SUBSIDY, BIZ_LEVELS, bizLevel, VAULT, DISTRICT_NAMES, ELECTION_GRANT, PROVINCE_FEES, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TERRAINS, SITES, REGION, WORLD, worldTerrain, worldPlace, worldXY, worldPlot, townNameKey } from "./data.js";
-import { onRoad, newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy, worldWallTime } from "./sim.js";
+import { stageAfterWar, onRoad, newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy, worldWallTime } from "./sim.js";
 import { World, thumbnail, ZOOM_MIN } from "./world3d.js";
 import { advise, ADVISOR_FEE, ADVISOR_HOURS } from "./advisor.js";
 import { WarFX } from "./warfx.js";
@@ -1537,6 +1537,22 @@ export function warApply(st) {
       if (home.war.eraCap !== cap) { home.war.eraCap = cap; changed = true; }
       if ((home.era || 0) > cap) { home.era = cap; changed = true; if (!WARX.scene) toast(`📉 مدينتك نزلت إلى «${ERAS[cap].name}» بسبب خراب الحرب. صلّح المعطّل وشيل الركام وترجع`, "bad"); }
     } else if (home.war.eraCap != null) { delete home.war.eraCap; changed = true; toast("📈 صلّحت خراب الحرب كله: مدينتك ترجع لدرجتها", "goal"); }
+  }
+  // a war of ours just ended (by its time, a surrender, a tribute, a truce or a peace, won or lost): a town whose people fell
+  // below its stage drops to the stage its people fit (the owner, 5 Dec 2026); it rises again as they come back. A state never drops.
+  if (Array.isArray(st.rels)) {
+    // each war by its start: one that is over and started after the last one counted (so a war that ended while away counts too)
+    const over = st.rels.filter((r) => r.warStart && !["war", "warning"].includes(r.state)).map((r) => r.warStart), last = Math.max(0, ...over);
+    const first = home.war.warSeen == null, ended = first ? [] : over.filter((t) => t > home.war.warSeen);
+    if (first || last > home.war.warSeen) { home.war.warSeen = Math.max(home.war.warSeen || 0, last); changed = true; }
+    if (ended.length && !home.state && !(WARX.st?.jouf?.state)) {
+      const fit = stageAfterWar(home);
+      if (fit < (home.era || 0)) {
+        const from = home.era; home.era = fit; changed = true;
+        addPosts([{ id: `d-war-drop${home.day}-${fit}`, day: home.day, kind: "war", topic: "war", mood: -1, person: { name: "أبو عبدالله", role: "من الأهالي", area: "" }, text: `📉 خلصت الحرب وسكان مدينتك صاروا ${ar(Math.round(home.pop || 0))}: أقل من حد «${ERAS[from].name}». نزلنا إلى «${ERAS[fit].name}»، وأول ما يرجعون الناس ونوصل ${ar(ERAS[from].pop)} نرجع.` }]);
+        if (!WARX.scene) toast(`📉 سكانك نقصوا بالحرب: مدينتك نزلت إلى «${ERAS[fit].name}». كبّرها وترجع`, "bad");
+      }
+    }
   }
   // buildings given back (the owner's order): each on its empty land, once per notice
   for (const n of st.notes || []) {

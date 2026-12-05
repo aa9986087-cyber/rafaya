@@ -1760,6 +1760,12 @@ export function deputyCatchUp(s, hours, r = Math.random, budgetMs = Infinity) {
  * The town's stage goes up with its people. In al-Jouf a war can take one back: s.war.eraCap (the server's word)
  * holds it there until the town's ruins are repaired.
  */
+/** After a war (the owner, 5 Dec 2026): the stage the town's people fit now (a state keeps its own). */
+export function stageAfterWar(s) {
+  if (s.state) return s.era || 0;
+  const fit = ERAS.filter((e) => (s.pop || 0) >= e.pop && (!e.worldOnly || s.world)).reduce((m, e) => Math.max(m, e.id), 0);
+  return Math.min(s.era || 0, fit);
+}
 export function riseStage(s, msgs = []) {
   for (const e of ERAS) if (s.pop >= e.pop && e.id > s.era && (!e.worldOnly || s.world) && e.id <= (s.war?.eraCap ?? Infinity)) { s.era = e.id; msgs.push({ kind: "era", text: `الرافعية صارت ${e.name}! مباني جديدة انفتحت.` }); }
   return msgs;
