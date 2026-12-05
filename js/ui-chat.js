@@ -73,21 +73,21 @@ export function developerNoteSheet(id, chatDraft) {
     const text = $("developerNoteText").value.trim(), send = $("developerNoteSend");
     if (send.disabled) return;
     if (!text && !img) { toast("اكتب ملاحظتك أو أرفق صورة", "bad"); return; }
-    send.disabled = true; send.textContent = img ? "جاري رفع الصورة…" : "جاري الإرسال…";
+    send.disabled = true;
     let result;
     try {
-      result = await api("/world/feedback", { name: id.name, secret: id.secret, text, ...(img ? { img } : {}) }, { wait: img ? 90000 : 20000 });
+      result = await api("/world/feedback", { name: id.name, secret: id.secret, text, ...(img ? { img } : {}) });
     } catch (error) {
       result = { error: error.message === "maintenance" ? "عالم الجوف تحت الصيانة" : "ما وصلت الملاحظة، جرّب مرة ثانية" };
     } finally {
-      send.disabled = false; send.textContent = "إرسال للمطور فقط";
+      send.disabled = false;
     }
     if (!result.ok) {
       toast(result.error || "ما وصلت الملاحظة، جرّب مرة ثانية", "bad");
       sfx.deny();
       return;
     }
-    toast(img ? "وصلت ملاحظتك وصورتها للمطور" : "وصلت ملاحظتك للمطور", "goal");
+    toast("وصلت ملاحظتك للمطور", "goal");
     sfx.tap();
     if (sheetFor === "developer-note" && form.isConnected) chatSheet(false, chatDraft);
   });
@@ -97,13 +97,13 @@ async function smallPicture(f) {
   const url = URL.createObjectURL(f);
   try {
     const pic = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
-    for (const [side, q] of [[1400, 0.72], [1200, 0.65], [1000, 0.6], [800, 0.5]]) {
+    for (const [side, q] of [[1600, 0.78], [1280, 0.7], [1000, 0.6], [800, 0.5]]) {
       const k = Math.min(1, side / Math.max(pic.naturalWidth, pic.naturalHeight));
       const c = document.createElement("canvas");
       c.width = Math.max(1, Math.round(pic.naturalWidth * k)); c.height = Math.max(1, Math.round(pic.naturalHeight * k));
       const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(pic, 0, 0, c.width, c.height);
       const data = c.toDataURL("image/jpeg", q);
-      if (data.length <= 450000) return data;
+      if (data.length <= 700000) return data;
     }
     throw new Error("big");
   } finally { URL.revokeObjectURL(url); }

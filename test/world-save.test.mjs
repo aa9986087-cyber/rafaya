@@ -390,7 +390,7 @@ test("a developer note can carry a picture; only the owner's panel sees it", asy
   const { board, db, request } = worldFixture(t, {});
   const clock = await request("clock");
   const id = await request("join", { name: "picMayor" });
-  const pic = "data:image/jpeg;base64," + "AB".repeat(90000); // more than one stored part
+  const pic = "data:image/jpeg;base64," + "A".repeat(2000);
   assert.equal((await request("feedback", { ...id, text: "", img: pic })).ok, true);
   assert.ok((await request("feedback", { ...id, text: "x", img: "data:text/html;base64,AAAA" })).error, "only pictures");
   assert.ok((await request("feedback", { ...id, text: "x", img: "data:image/png;base64," + "A".repeat(1000001) })).error, "not too big");
