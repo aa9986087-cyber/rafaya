@@ -260,6 +260,19 @@ test("a phone clock pushed ahead does not pay the hours the world has not reache
   assert.equal(await sync(5600, hourNow + 1), 5600, "back on the world's time, it earns again");
 });
 
+test("the owner's word from the heart goes to the chat and the bulletin once", async (t) => {
+  const { db, board } = worldFixture(t);
+  db.prepare("INSERT INTO players (name, secret, created, plot) VALUES ('a', 's', 1, 5)").run();
+  db.prepare("DELETE FROM meta WHERE key = 'friends_msg_v1'").run();
+  const before = db.prepare("SELECT COUNT(*) n FROM chat").get().n;
+  board.friendsMsg("friends_msg_v1");
+  board.friendsMsg("friends_msg_v1"); // once only
+  const chat = db.prepare("SELECT name, text FROM chat ORDER BY id").all().slice(before);
+  assert.equal(chat.length, 5);
+  assert.ok(chat.every((r) => r.name === "📢 الإدارة" && r.text.length <= 200));
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM wnews WHERE kind = 'admin' AND text LIKE '%كلمة من الإدارة%'").get().n, 1);
+});
+
 test("the clock cheaters' accounts are deleted once, and the bulletin names them", async (t) => {
   const { db, board } = worldFixture(t);
   db.prepare("INSERT INTO players (name, secret, created, plot) VALUES (?, 's', 1, 5), (?, 's', 1, 6)").run("Waleed", "honestMayor");

@@ -84,6 +84,14 @@ const NAMEFIX_REASONS = {
   bad: "الاسم فيه كلام ما يصلح",
   fake: "الاسم يوهم إنه من الإدارة أو المطور"
 };
+// the owner's word to the players (5 Dec 2026): the game is for fun, what happens in it stays in it
+const FRIENDS_CHAT = [
+  "🤍 كلمة من القلب يا شباب الجوف: الرافعية لعبة، وانسوت عشان نضحك ونستانس ونسولف مع بعض.",
+  "الحروب والمكافآت والمطلوبين والاستسلام كلها حماس داخل اللعبة. اللي يهزمك اليوم ممكن يصير حليفك بكرة.",
+  "بس اللي برا اللعبة أغلى من أي مدينة ووسام: أخوك وولد عمك وخويك وجارك. ما يصير صاروخ وهمي يخرب علاقة حقيقية.",
+  "اللي يصير بالجوف يبقى بالجوف. الخسارة مو إهانة، وإذا زعلت من أحد طلّعها بالميدان مو برا.",
+  "اللعبة بتستمر وفيها أشياء حلوة جاية، وودنا نكمل كلنا مع بعض. الله يحفظكم ويديم المحبة بينكم 🤍",
+];
 const DEV_NAME = "🛠️ المطور"; // how the owner's messages show in the world's chat
 const WAR_OPEN_AT = Date.UTC(2026, 10, 27, 23, 0, 0); // ساعة الصفر: Saturday 28 November 2026, 02:00 in Saudi Arabia
 // Before the war: every town gets one more move (owner, 2026-11-26). A town that moved before this moment may
@@ -254,6 +262,7 @@ export class Board extends DurableObject {
     this.pushAllOnce("reopen_push_v1", "🎮 رجعت الرافعية!", "اللعبة رجعت تشتغل، ومعها تحديثات جديدة: أسلحة مدمّرة، ومنظومة الحصن، ومباني عسكرية أكثر. ادخل وشوف وش الجديد 🔥");
     this.clockBan();
     this.clockChat();
+    this.friendsMsg("friends_msg_v1"); // the owner, 5 Dec 2026: a word from the heart, the game stays in the game
     this.calmStart("calm_reopen_v1"); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
     if (!FREEZE) this.pushAllOnce("reopen_push_v2", "🎮 رجعت الرافعية!", "خلصت الصيانة واللعبة رجعت ✨ شكل جديد فخم، دولاب للقوائم، ومركز القيادة يتصلح على طول. ومعها هدنة عامة ٢٤ ساعة 🕊️ ادخل وشوف الجديد");
     this.outageRefund();
@@ -292,6 +301,17 @@ export class Board extends DurableObject {
     this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, ?, ?, ?, ?)", DEV_NAME, null, "", "🕊️ هدنة عامة ٢٤ ساعة بعد الصيانة: ما فيه إعلان حرب ولا ضربات. الحروب المفتوحة تكمل وقتها وتخلص بنتيجتها، وغنايمها توصل لأصحابها.", now);
     this.sql.exec("DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 500)");
     try { const message = this.sql.exec("SELECT id, name, plot, town, text, at FROM chat ORDER BY id DESC LIMIT 1").toArray()[0]; this.live({ t: "chat", message }); } catch { /* nobody listening */ }
+  }
+  friendsMsg(key) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    if (!this.sql.exec("SELECT 1 FROM players LIMIT 1").toArray().length) return; // a brand-new world (tests): nothing to say
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(vnow()));
+    const now = vnow();
+    const lines = FRIENDS_CHAT;
+    for (const [i, text] of lines.entries()) this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, ?, ?, ?, ?)", "📢 الإدارة", null, "", text.slice(0, 200), now + i);
+    this.sql.exec("DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 500)");
+    try { this.news("admin", "🤍 كلمة من الإدارة: الرافعية لعبة للضحك والسوالف. اللي يصير بالجوف يبقى بالجوف، وإذا طلعت من اللعبة ارجع أخو وصاحب. ما يسوى دينار زعل أحد 🤝", null, null, false); } catch { /* the bulletin next time */ }
+    try { for (const message of this.sql.exec("SELECT id, name, plot, town, text, at FROM chat ORDER BY id DESC LIMIT ?", lines.length).toArray().reverse()) this.live({ t: "chat", message }); } catch { /* nobody listening */ }
   }
   clockChat() {
     if (this.sql.exec("SELECT 1 FROM meta WHERE key = 'clock_chat_v1'").toArray().length) return;

@@ -30,7 +30,7 @@ export function setWarOpen(at) {
 /** Right after entering one's town: the trailer (first time only), then the countdown or the announcement. */
 export function zeroEnter() {
   if (!worldMode) return;
-  const next = () => clockNotice(() => warNotice(() => milNotice(() => { if (ZERO.at > worldNow()) zeroSheet(); else { maybeAnnounce(); updatesOnEnter(); } })));
+  const next = () => friendsNotice(() => clockNotice(() => warNotice(() => milNotice(() => { if (ZERO.at > worldNow()) zeroSheet(); else { maybeAnnounce(); updatesOnEnter(); } }))));
   if (!store.get(INTRO)) { store.set(INTRO, "1"); playIntro(next); } else next();
 }
 
@@ -42,6 +42,28 @@ function updatesOnEnter(tries = 0) {
   if (!worldMode || wnSeen("world") || tries > 20) return;
   if (arrange || document.querySelector(".zero-ann") || $("introVid") || WARX.scene || (sheetFor && !["warroom", "war", "inspect"].includes(sheetFor))) { setTimeout(() => updatesOnEnter(tries + 1), 1500); return; }
   whatsNewSheet();
+}
+
+// ---------- the owner's word from the heart (5 Dec 2026): the game stays in the game, once for every player ----------
+const FRIENDS_NOTICE = "rafaya-notice-friends-v1";
+function friendsNotice(done) {
+  if (store.get(FRIENDS_NOTICE) || !worldMode) { done?.(); return; }
+  store.set(FRIENDS_NOTICE, "1");
+  const el = document.createElement("div");
+  el.className = "zero-ann notice"; el.id = "friendsNotice";
+  el.innerHTML = `<div class="za-card"><div class="za-seal"><b>🤍</b></div><small class="za-kicker">من إدارة الجوف</small>
+      <h2>كلمة من القلب</h2>
+      <p>يا شباب الجوف،<br>الرافعية لعبة، وانسوت عشان <b>نضحك ونستانس ونسولف</b> مع بعض.</p>
+      <p>الحروب والمكافآت والمطلوبين والاستسلام كلها حماس ومقالب داخل اللعبة. اللي يهزمك اليوم ممكن يصير حليفك بكرة، واللي حط على راسك مكافأة يمكن هو اللي يفزع لك بالحرب الجاية. هذي حلاوتها.</p>
+      <p>بس اللي برا اللعبة أغلى من أي مدينة ومن أي وسام: <b>أخوك وولد عمك وخويك وجارك</b>. ما يصير صاروخ وهمي يخرب علاقة حقيقية، ولا دينار من دنانير الجوف يسوى زعل أحد.</p>
+      <div class="nt-box"><b>فخلونا نتفق:</b><p>• <b>اللي يصير بالجوف يبقى بالجوف.</b> هاوش بالشات، هدد بغرفة العمليات، حط مكافأة على راس خصمك… وإذا طلعت من اللعبة ارجع أخو وصاحب.<br>• <b>الخسارة بالحرب مو إهانة.</b> حتى أكبر الدول تنهزم، وكل حرب لها جولة ثانية.<br>• <b>إذا زعلت من أحد،</b> طلّعها بالحرب ونتقابل بالميدان، مو برا.<br>• <b>اضحكوا على أنفسكم قبل غيركم.</b> المدينة اللي تطيح تنبني من جديد، بس القلوب إذا زعلت صعب ترجع.</p></div>
+      <p>اللعبة بتستمر وفيها أشياء حلوة جاية، وودنا نكمل كلنا مع بعض بالضحك والسوالف.</p>
+      <p class="za-wish">الله يحفظكم ويديم المحبة بينكم 🤍</p>
+      <div class="za-acts"><button class="btn go" type="button" id="fnOk">أبشر 🤝</button></div></div>`;
+  document.body.append(el);
+  requestAnimationFrame(() => el.classList.add("on"));
+  try { sfx.event(); } catch { /* sound off */ }
+  el.querySelector("#fnOk").addEventListener("click", () => { sfx.tap(); el.classList.remove("on"); setTimeout(() => { el.remove(); done?.(); }, 350); });
 }
 
 // ---------- the owner's notice before the war: once for every player, on the screen ----------
