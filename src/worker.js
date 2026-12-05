@@ -92,6 +92,8 @@ const FRIENDS_CHAT = [
   "اللي يصير بالجوف يبقى بالجوف. الخسارة مو إهانة، وإذا زعلت من أحد طلّعها بالميدان مو برا.",
   "اللعبة بتستمر وفيها أشياء حلوة جاية، وودنا نكمل كلنا مع بعض. الله يحفظكم ويديم المحبة بينكم 🤍",
 ];
+/** The date in Riyadh (YYYY-MM-DD) of a moment. */
+const riyadhDay = (ms) => new Date(ms + 3 * 3600000).toISOString().slice(0, 10);
 const FEED_IMG_MAX = 1000000; // a note's picture, already made small on the phone (about 700 KB at most)
 const DEV_NAME = "🛠️ المطور"; // how the owner's messages show in the world's chat
 const WAR_OPEN_AT = Date.UTC(2026, 10, 27, 23, 0, 0); // ساعة الصفر: Saturday 28 November 2026, 02:00 in Saudi Arabia
@@ -173,6 +175,8 @@ export class Board extends DurableObject {
     try { this.sql.exec("ALTER TABLE players ADD COLUMN device TEXT"); } catch { /* already there */ } // the phone's own random number, hashed: a ban keeps the phone out (no name, no number)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS banned_devices (device TEXT PRIMARY KEY, name TEXT, at INTEGER)`); // the player changed their own name (once only) // stopped by the owner
     try { this.sql.exec("ALTER TABLE players ADD COLUMN played INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ }
+    // time played by day (Riyadh's date), for the owner's panel only (the owner, 5 Dec 2026: «ساعات لعب الأشخاص»)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS playday (name TEXT NOT NULL, day TEXT NOT NULL, secs INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (name, day))`);
     try { this.sql.exec("ALTER TABLE players ADD COLUMN google TEXT"); } catch { /* already there */ } // the linked Google account's number, hashed (never the e-mail)
     try { this.sql.exec("ALTER TABLE plots ADD COLUMN restarted INTEGER DEFAULT 0"); } catch { /* already there */ } // the last fresh start (one a day)
     try { this.sql.exec("ALTER TABLE plots ADD COLUMN save_version TEXT NOT NULL DEFAULT ''"); } catch { /* already there */ }
@@ -469,7 +473,7 @@ export class Board extends DurableObject {
     if (m.t === "ping") { // the game is open and in front (it only pings while visible)
       const a = ws.deserializeAttachment() || {}, now = vnow();
       // time played: the gap since the last sign of life, at most 45 s (a ping comes every 30 s while in front)
-      if (a.name && a.seen) { const gap = Math.min(45, Math.max(0, Math.round((now - a.seen) / 1000))); if (gap) this.sql.exec("UPDATE players SET played = played + ? WHERE name = ? AND banned = 0", gap, a.name); }
+      if (a.name && a.seen) { const gap = Math.min(45, Math.max(0, Math.round((now - a.seen) / 1000))); if (gap) { this.sql.exec("UPDATE players SET played = played + ? WHERE name = ? AND banned = 0", gap, a.name); this.playDay(a.name, gap); } }
       ws.serializeAttachment({ ...a, seen: now });
       // the pong carries what every open game used to ask for each minute (a request each, against the daily limit):
       // how many towns are being played, and the release it must run. Socket messages are not counted as requests.
@@ -479,9 +483,26 @@ export class Board extends DurableObject {
     if (m.t === "hello") { // who this socket belongs to (only so war news reaches the right town)
       const row = await this.playerWithKey(clean(m.name, 16), m.secret);
       const ok = !!row && !row.banned;
-      ws.serializeAttachment({ plot: ok ? row.plot : null, name: ok ? row.name : null, seen: vnow() });
+      ws.serializeAttachment({ plot: ok ? row.plot : null, name: ok ? row.name : null, seen: vnow(), since: vnow() });
       try { ws.send(JSON.stringify({ t: "hi", ok: !!ok })); } catch { /* gone */ }
     }
+  }
+  /** Seconds played added to today's row (Riyadh's date); rows older than 40 days go. */
+  playDay(name, secs) {
+    const day = riyadhDay(Date.now());
+    this.sql.exec("INSERT INTO playday (name, day, secs) VALUES (?, ?, ?) ON CONFLICT (name, day) DO UPDATE SET secs = secs + excluded.secs", name, day, secs);
+    if (this.playPruned !== day) { this.playPruned = day; this.sql.exec("DELETE FROM playday WHERE day < ?", riyadhDay(Date.now() - 40 * 86400000)); }
+  }
+  /** Who is in the game right now, for the owner's panel only: { name, plot, since }. */
+  onlineList(now) {
+    const by = new Map();
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment();
+      if (!a?.name || now - (a.seen || 0) >= 70000) continue;
+      const old = by.get(a.name);
+      if (!old || (a.since || a.seen) < old.since) by.set(a.name, { name: a.name, plot: a.plot, since: a.since || a.seen });
+    }
+    return [...by.values()];
   }
   /** How many towns are being played right now: a number only, never who. */
   onlineCount(now) {
@@ -808,7 +829,7 @@ export class Board extends DurableObject {
       // Keep other players' charges and their sequence numbers, with the removed town's name stripped.
       exec("UPDATE war SET data = json_set(data, '$.why', ?) WHERE tbl = 'charge' AND json_extract(data, '$.why') = ?", "تشغيل عملية على مدينة محذوفة", `تشغيل عملية على ${mention}`);
     }
-    for (const table of ["chat", "feedback", "namefix", "handoff", "keys"]) exec(`DELETE FROM ${table} WHERE name = ?`, name);
+    for (const table of ["chat", "feedback", "namefix", "handoff", "keys", "playday"]) exec(`DELETE FROM ${table} WHERE name = ?`, name);
     for (const table of ["moves", "backups", "awayfix"]) exec(`DELETE FROM ${table} WHERE owner = ?`, name);
     exec("DELETE FROM comments WHERE author = ?", name);
     exec("DELETE FROM reports WHERE by = ?", name);
@@ -865,7 +886,7 @@ export class Board extends DurableObject {
   /** A player's name changes everywhere it is kept. */
   renamePlayer(name, newName) {
     this.sql.exec("UPDATE players SET name = ? WHERE name = ?", newName, name);
-    for (const [tbl, col] of [["plots", "owner"], ["moves", "owner"], ["backups", "owner"], ["awayfix", "owner"], ["keys", "name"], ["handoff", "name"], ["chat", "name"], ["feedback", "name"], ["comments", "author"], ["reports", "by"]]) this.sql.exec(`UPDATE ${tbl} SET ${col} = ? WHERE ${col} = ?`, newName, name);
+    for (const [tbl, col] of [["plots", "owner"], ["moves", "owner"], ["backups", "owner"], ["awayfix", "owner"], ["keys", "name"], ["handoff", "name"], ["chat", "name"], ["feedback", "name"], ["playday", "name"], ["comments", "author"], ["reports", "by"]]) this.sql.exec(`UPDATE ${tbl} SET ${col} = ? WHERE ${col} = ?`, newName, name);
   }
   /** Is this town name already used in al-Jouf (by another plot)? */
   nameTaken(town, plot = -1) {
@@ -1152,6 +1173,19 @@ export class Board extends DurableObject {
         : this.sql.exec("SELECT f.id, f.name, f.town, f.text, f.at, (i.fid IS NOT NULL) AS img FROM feedback f LEFT JOIN feedimg i ON i.fid = f.id ORDER BY f.id DESC LIMIT 51").toArray();
       const list = rows.slice(0, 50);
       return json({ list, nextBefore: rows.length > 50 ? list[49].id : null });
+    }
+    if (request.method === "GET" && p[0] === "playtime") { // ⏱️ the owner's panel: who is in now, and hours played
+      const now = vnow(), today = riyadhDay(Date.now()), week = riyadhDay(Date.now() - 6 * 86400000);
+      const sort = { today: "today", week: "week" }[new URL(request.url).searchParams.get("sort")] || "total";
+      const town = (plot) => (plot == null ? null : this.sql.exec("SELECT town, era FROM plots WHERE plot = ?", plot).toArray()[0] || null);
+      const online = this.onlineList(now).map((o) => ({ ...o, town: town(o.plot)?.town || "", era: town(o.plot)?.era ?? null })).sort((a, b) => a.since - b.since);
+      const list = this.sql.exec(`SELECT p.name, p.played AS total, t.town, t.era, t.updated AS seen,
+          COALESCE((SELECT secs FROM playday d WHERE d.name = p.name AND d.day = ?), 0) AS today,
+          COALESCE((SELECT SUM(secs) FROM playday d WHERE d.name = p.name AND d.day >= ?), 0) AS week
+        FROM players p LEFT JOIN plots t ON t.plot = p.plot WHERE p.purged = 0 AND p.played > 0
+        ORDER BY ${sort} DESC, total DESC LIMIT 200`, today, week).toArray();
+      const sum = this.sql.exec("SELECT COALESCE(SUM(secs), 0) AS s, COUNT(DISTINCT name) AS n FROM playday WHERE day = ?", today).toArray()[0];
+      return json({ now, online, list, todayTotal: sum.s, todayPlayers: sum.n, sort });
     }
     if (request.method === "GET" && p[0] === "feedbackimg") {
       const id = int(new URL(request.url).searchParams.get("id"));

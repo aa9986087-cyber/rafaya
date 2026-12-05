@@ -35,6 +35,7 @@
   .login { max-width: 360px; margin: 60px auto; text-align: center; }
   .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .feedback-text { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .play-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; } .play-table th, .play-table td { padding: 8px 6px; border-bottom: 1px solid rgba(127,127,127,.25); text-align: start; } .play-table td:nth-child(n+3), .play-table th:nth-child(n+3) { white-space: nowrap; }
   .feedback-img { display: block; max-width: 100%; max-height: 420px; margin-top: 8px; border-radius: 10px; cursor: zoom-in; }
   #stmt { position: fixed; inset: 0; z-index: 9; background: #fff; overflow: auto; padding: 16px; display: none; }
   #stmt table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
@@ -88,7 +89,7 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["players", "👥 اللاعبين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["players", "👥 اللاعبين"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
 function frame(inner) {
   $("app").innerHTML = `<header><h1>🛠️ لوحة تحكم الجوف</h1><button id="out">خروج</button></header>
     <nav>${TABS.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav><main>${inner}</main>`;
@@ -98,7 +99,7 @@ function frame(inner) {
 async function show() {
   if (!token) return login();
   frame(`<p class="muted">نحمّل…</p>`);
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, players, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, players, play, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
@@ -160,6 +161,26 @@ async function feedback(before = 0) {
     catch (e) { if (e.message !== "login") toast("ما قدرنا نحمّل الملاحظات الأقدم"); }
     finally { button.disabled = false; }
   };
+}
+let playSort = "total";
+const hrs = (secs) => { const m = Math.round((secs || 0) / 60); if (!m) return "—"; return m < 60 ? `${n(m)} د` : `${n(Math.floor(m / 60))} س ${m % 60 ? n(m % 60) + " د" : ""}`.trim(); };
+async function play(sort = playSort) {
+  playSort = sort;
+  const r = await api("playtime?sort=" + sort);
+  if (tab !== "play") return;
+  if (r.error || !r.list) throw new Error(r.error || "تعذّر التحميل");
+  const since = (at) => hrs(Math.max(0, (r.now - at) / 1000));
+  frame(`<div class="row"><h2>🟢 المتصلين الحين (${n(r.online.length)})</h2><button class="btn" id="playRefresh" type="button">حدّث</button></div>
+    ${r.online.length ? r.online.map((o) => `<div class="card row"><span><b>${esc(o.name)}</b> <small>${esc(o.town || "بدون مدينة")}${o.era != null && ERAS[o.era] ? " · " + ERAS[o.era] : ""}</small></span><small>متصل من ${since(o.since)}</small></div>`).join("") : '<p class="muted">ما فيه أحد متصل الحين.</p>'}
+    <h2>⏱️ ساعات اللعب</h2>
+    <p class="muted">اليوم لعب ${n(r.todayPlayers)} لاعب، ومجموع لعبهم ${hrs(r.todayTotal)}. (اليوم بتوقيت السعودية، ويُحسب وقت اللعب واللعبة مفتوحة قدامهم بس)</p>
+    <div class="acts">${[["total", "الكل"], ["week", "آخر ٧ أيام"], ["today", "اليوم"]].map(([k, t]) => `<button class="btn${k === r.sort ? " go" : ""}" data-psort="${k}" type="button">رتّب: ${t}</button>`).join("")}</div>
+    <table class="play-table"><thead><tr><th>#</th><th>اللاعب</th><th>اليوم</th><th>٧ أيام</th><th>الكل</th></tr></thead><tbody>
+    ${r.list.map((p, i) => `<tr><td>${n(i + 1)}</td><td><b>${esc(p.name)}</b><br><small>${esc(p.town || "-")}</small></td><td>${hrs(p.today)}</td><td>${hrs(p.week)}</td><td>${hrs(p.total)}</td></tr>`).join("")}
+    </tbody></table>
+    <p class="muted">«اليوم» و«٧ أيام» تبدأ من الحين، و«الكل» من أول ما بدأ الحساب.</p>`);
+  $("playRefresh").onclick = () => play();
+  document.querySelectorAll("[data-psort]").forEach((b) => (b.onclick = () => play(b.dataset.psort)));
 }
 async function players(q = lastQ) {
   lastQ = q;

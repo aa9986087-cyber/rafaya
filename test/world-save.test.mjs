@@ -404,3 +404,19 @@ test("a developer note can carry a picture; only the owner's panel sees it", asy
   const plain = await board.fetch(new Request("https://example.test/api/admin/feedbackimg?id=" + list[0].id));
   assert.equal(plain.status, 401);
 });
+
+test("the owner's panel shows hours played (today, 7 days, all) and who is online, to the owner only", async (t) => {
+  const { board, db, request } = worldFixture(t, {});
+  const clock = await request("clock");
+  const id = await request("join", { name: "hoursMayor" });
+  db.prepare("UPDATE players SET played = 7200 WHERE name = ?").run(id.name);
+  board.playDay(id.name, 1800);
+  board.playDay(id.name, 600);
+  const token = "test-owner-session-play";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const r = await (await board.fetch(new Request("https://example.test/api/admin/playtime?sort=today", { headers: { "x-admin": token } }))).json();
+  const me = r.list.find((p) => p.name === id.name);
+  assert.equal(me.today, 2400); assert.equal(me.week, 2400); assert.equal(me.total, 7200);
+  assert.equal(r.todayPlayers, 1); assert.ok(Array.isArray(r.online));
+  assert.equal((await board.fetch(new Request("https://example.test/api/admin/playtime"))).status, 401);
+});
