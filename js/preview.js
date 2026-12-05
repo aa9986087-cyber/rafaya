@@ -641,8 +641,8 @@ function pvRoute(p, body) {
     const t = pvState.plots[me.plot];
     if (!t) throw new Error("400");
     if (t.restarted && (Number(body.restartAt) || 0) < t.restarted) return { ok: false, restarted: t.restarted, town: t.town };
-    if ((body.era || 0) > (t.era || 0) && ERAS[body.era]) pvNews("era", `🏙️ «${t.town}» صارت ${ERAS[body.era].name}!`, me.plot, body.era);
-    Object.assign(t, { pop: body.pop, happy: body.happy, money: body.money, era: body.era, updated: Date.now() });
+    if ((body.era || 0) > Math.max(t.era || 0, t.peakEra || 0) && ERAS[body.era]) pvNews("era", `🏙️ «${t.town}» صارت ${ERAS[body.era].name}!`, me.plot, body.era);
+    Object.assign(t, { pop: body.pop, happy: body.happy, money: body.money, era: body.era, peakEra: Math.max(t.peakEra || 0, t.era || 0, body.era || 0), updated: Date.now() });
     if (body.snapshot) t.snapshot = body.snapshot;
     return { ok: true, town: t.town };
   }

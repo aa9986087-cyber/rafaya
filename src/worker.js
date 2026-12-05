@@ -1634,7 +1634,12 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       }
       if (was) {
         const era = int(body.era), pop = int(body.pop);
-        if (era > (was.era || 0) && ERAS[era]) this.news("era", `🏙️ «${was.town}» صارت ${ERAS[era].name}!`, me.plot, era);
+        // a stage reached for the first time only: one lost to a war and won back is never news (the owner, 5 Dec 2026: no word on al-Jouf of a drop)
+        if (era > (was.era || 0) && ERAS[era]) {
+          let peak = was.era || 0;
+          try { const a = this.war.acct(me.plot); peak = Math.max(peak, a.peakEra || 0); if (era > (a.peakEra || 0)) { a.peakEra = era; this.war.saveAcct(me.plot, a); } } catch { /* the news only */ }
+          if (era > peak) this.news("era", `🏙️ «${was.town}» صارت ${ERAS[era].name}!`, me.plot, era);
+        }
         const mark = POP_MARKS.filter((m) => pop >= m && (was.pop || 0) < m).pop();
         if (mark) this.news("pop", `👨‍👩‍👧 «${was.town}» وصل عدد سكانها ${mark.toLocaleString("en-US")}`, me.plot, mark);
       }

@@ -220,7 +220,7 @@ export class WarServer {
     a.demote = { era: to, from: era, at: now, by: enemy };
     this.saveAcct(plot, a);
     this.note(plot, "demote", `📉 مدينتك نزلت إلى «${ERAS[to].name}»: انتهت الحرب و${nf(Math.round(ruin.share * 100))}٪ منها خراب (معطّل أو ركام). صلّح المعطّل وشيل الركام كله وترجع «${ERAS[era].name}» على طول.`, { era: to, from: era });
-    this.news("demote", `📉 «${info.town}» تراجعت من ${ERAS[era].name} إلى ${ERAS[to].name} بعد الحرب`, plot);
+    // no word on al-Jouf of a drop (the owner, 5 Dec 2026): the town alone is told
   }
   /** A town that dropped a stage and has nothing left out of action (all repaired, the rubble cleared) gets it back. */
   restoreIfRepaired(plot, a, now) {
@@ -230,7 +230,6 @@ export class WarServer {
     const d = a.demote;
     delete a.demote;
     this.note(plot, "restore", `📈 رجعت مدينتك «${ERAS[d.from].name}»! صلّحت الخراب كله.`, { era: d.from });
-    this.news("restore", `📈 «${info.town}» صلّحت خراب الحرب ورجعت ${ERAS[d.from].name}`, plot);
     void now;
     return true;
   }
