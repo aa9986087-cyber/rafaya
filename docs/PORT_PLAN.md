@@ -4,7 +4,7 @@ Approved by the owner in chat, step by step. Nothing here is live yet: the trial
 (standalone artifact) comes first, then the game only after «ارفع».
 
 ## Where and when
-- Every player has a sea on one edge of the map; the port is built on it.
+- Every player has a sea OUTSIDE the current map edge (it touches no existing building); the port is built on it.
 - The port opens at stage محافظة. Tapping the port itself opens its panel (no extra button).
 
 ## Ships (times in real minutes)
@@ -49,13 +49,17 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 - A ship that finished and waits at sea more than 1 hour loses 10% of its load each hour, at most half.
   Fish in the warehouse never spoil.
 
-## Guards
-- Levels as in the trial (take 35/25/15/5%, coast guard repels half). Money: 50k / 200k / 700k.
+## Protection (replaces the guard levels)
+- Bought by stage: محافظة 150,000 · حاضرة 400,000 · الحاضرة الكبرى 800,000 (prices are a proposal).
+- Lasts 8 hours: nobody can rob your ships. Can be bought once every 24 hours.
+- A robbery (no protection): takes 30% of the ship's catch (up to the thief's hold) over 3 minutes.
+
+## Repairs after a missile (by stage, proposal)
+- Ship: 30,000 / 100,000 / 200,000. Port: 100,000 / 300,000 / 600,000.
 
 ## Robbery (real players)
 - Visit any player's city; tap one of their ships at sea; choose «سرقة».
-- One of your ships in port appears at once beside it, steals for 2–5 minutes (longer with stronger
-  guards), up to its own capacity, then returns at once; fish go to your warehouse.
+- One of your ships in port appears at once beside it, steals for 3 minutes, up to its own capacity, then returns at once; fish go to your warehouse.
 - Anyone can rob anyone. The thief's name is shown.
 - Caught ("كشف"): the owner taps the thief's ship while it steals → the robbery is cancelled, the fish
   go back, the thief's ship returns empty.
