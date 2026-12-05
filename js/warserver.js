@@ -14,7 +14,7 @@ import { B, ERAS } from "./data.js";
 import {
   WAR, WEAPONS, WEAPON_IDS, TARGETS, canTarget, milProfile, capacity, weaponBlocker, interceptChance, stopMax, detects, flightMs,
   hitDamage, repairCostOf, repairMsOf, isHeavy, kindSum, weaponPrice, weaponFee, rubbleCostOf, rubbleMsOf, relNow, relActions, conflictBlocker, minutesText, snapBuildings, milStat, THREATS, REL_NAMES, damageState,
-  MOSQUES, blastArea, shieldPrice, tributeMax, casualties, economic, SPOILS, MEDALS, worthOf, ruinOf, warPrize, demotedEra, deputyBudget, SURRENDER_AT
+  MOSQUES, blastArea, shieldPrice, tributeMax, casualties, economic, SPOILS, MEDALS, worthOf, ruinOf, warPrize, demotedEra, deputyBudget, SURRENDER_AT, SURRENDER_COOL
 } from "./war.js";
 import { joufMixin, JOUF_ACTIONS } from "./jouf-server.js";
 import { SOV, JOUF } from "./jouf.js";
@@ -242,9 +242,9 @@ export class WarServer {
     const hurt = this.warHurt(stored)[plot] || 0;
     if (hurt < SURRENDER_AT) return { error: `الاستسلام ينفتح إذا تضررت مدينتك ${nf(Math.round(SURRENDER_AT * 100))}٪ (الحين ${nf(Math.round(hurt * 100))}٪)` };
     const ended = { ...stored, warEnd: now, surrender: { by: plot, warStart: stored.warStart, at: now } };
-    const out = this.judge(ended, now);
+    const out = { ...this.judge(ended, now), state: "hostile", since: now, warCool: now + SURRENDER_COOL * this.cfg.T.warCool, offer: null }; // the winner can not come back for a new war at once
     this.saveRel(stored.a, stored.b, out);
-    return { ok: true };
+    return { ok: true, cool: out.warCool };
   }
   /** A stored war whose time ran out since: judge it now (once). */
   judgeEnded(r, now) {
