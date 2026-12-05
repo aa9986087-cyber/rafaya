@@ -115,7 +115,7 @@ function cycleWinners(c) {
   if (!c?.id || !worldMode || visiting) return;
   const key = "rafaya-medal-cycle-seen";
   if (Number(store.get(key) || 0) >= c.id) return;
-  if (sheetFor || WARX.scene || WARX.targeting || document.querySelector(".zero-ann") || $("introVid")) return; // shown at the next poll, when nothing else is on
+  if (arrange || sheetFor || WARX.scene || WARX.targeting || document.querySelector(".zero-ann") || $("introVid")) return; // shown at the next poll, when nothing else is on
   store.set(key, String(c.id));
   const mine = me()?.plot, won = MEDALS.filter((m) => c.champs?.[m.id]?.plot === mine);
   const list = MEDALS.map((m) => { const ch = c.champs?.[m.id]; return `<div class="cw-row ${ch?.plot === mine ? "me" : ""}">${medalSvg(m.id, 40)}<span><small>${m.name}</small><b>${ch ? ch.town : "ما أحد أخذه"}</b></span>${ch?.plot === mine ? `<i class="mb-tag">مدينتك</i>` : ""}</div>`; }).join("");

@@ -260,8 +260,8 @@ export class WarServer {
     return { ...t, created: p?.created || 0, snap: snapBuildings(t.snapshot || "") };
   }
   /** War damage rows of a town, with repairs counted to now: Map "x:y" → { x, y, bid, wd, rep }. */
-  damage(plot) {
-    const now = this.now(), out = new Map();
+  damage(plot, now = this.now()) {
+    const out = new Map();
     for (const r of this.db.list("dmg", { k1: String(plot) })) {
       if (r.flat) { if (!this.rubbleDone(r, now)) out.set(`${r.x}:${r.y}`, r); continue; } // rubble stays at 100 until cleared
       const wd = this.wdNow(r, now);
@@ -291,8 +291,8 @@ export class WarServer {
     const k = Math.min(1, (now - r.rep.start) / Math.max(1, r.rep.end - r.rep.start));
     return k >= 1 ? 0 : Math.max(0, Math.round(r.rep.from * (1 - k) * 10) / 10);
   }
-  profileOf(info) {
-    const dmg = new Map([...this.damage(info.plot)].map(([k, r]) => [k, r.wd]));
+  profileOf(info, now = this.now()) {
+    const dmg = new Map([...this.damage(info.plot, now)].map(([k, r]) => [k, r.wd]));
     const p = milProfile(info.snap.list, dmg);
     p.era = info.snap.era || info.era || 0;
     p.fortUp = this.acct(info.plot).fortUp || 0; // «منظومة الحصن»'s upgrades against «الطوفان»/«النيزك»
@@ -337,12 +337,33 @@ export class WarServer {
     for (const r of this.db.rowsOf(F)) {
       const row = fix(r.row);
       this.db.del(r.tbl, r.id);
-      if (r.tbl === "rel") { if (row.a > row.b) [row.a, row.b] = [row.b, row.a]; this.db.put("rel", pairId(row.a, row.b), row, { k1: String(row.a), k2: String(row.b), at: r.at }); continue; }
+      if (r.tbl === "rel") {
+        this.db.del("due", `end:${r.id}`);
+        if (row.a > row.b) [row.a, row.b] = [row.b, row.a];
+        this.saveRel(row.a, row.b, row);
+        continue;
+      }
       const id = r.id === F ? T : r.id.startsWith(F + ":") ? T + r.id.slice(F.length) : r.id;
       this.db.put(r.tbl, id, row, { k1: r.k1 === F ? T : r.k1, k2: r.k2 === F ? T : r.k2, at: r.at });
     }
     for (const r of this.db.rowsNaming(from)) this.db.put(r.tbl, r.id, fix(r.row), { k1: r.k1, k2: r.k2, at: r.at }); // other towns' damage and hits that it made
-    for (const b of this.db.list("bounty", {})) if (b.by?.[from]) { b.by[to] = (b.by[to] || 0) + b.by[from]; delete b.by[from]; this.db.put("bounty", String(b.to), b, { k1: String(b.to), at: b.at }); } // its secret stakes
+    const ready = this.db.get("due", `ready:${F}`);
+    if (ready) {
+      this.db.del("due", ready.id);
+      const id = `ready:${T}`;
+      this.db.put("due", id, { ...ready, id, plot: to }, { at: ready.at });
+    }
+    for (const b of this.db.list("bounty", {})) {
+      let changed = false;
+      for (const key of ["by", "wins", "tried"]) {
+        if (!b[key] || !Object.hasOwn(b[key], from)) continue;
+        b[key][to] = b[key][from];
+        delete b[key][from];
+        changed = true;
+      }
+      if (b.wait?.includes(from)) { b.wait = b.wait.map(num); changed = true; }
+      if (changed) this.db.put("bounty", String(b.to), b, { k1: String(b.to), at: b.at });
+    }
     const c = this.db.get("castle", "main"); if (c && c.holder === from) { c.holder = to; this.saveCastle(c); } // the castle's holder moved
     { const m = this.db.get("allym", T), al = m && this.db.get("ally", m.aid); if (al?.members) { al.members = al.members.map((p) => (p === from ? to : p)); this.db.put("ally", al.id, al, { at: al.since }); } } // its alliance names it
   }
@@ -405,12 +426,10 @@ export class WarServer {
     else this.db.del("due", `end:${pairId(a, b)}`);
   }
   /** Timers that came due: wars that ran out (judged now) and launchers ready again (the mayor is told). */
-  settleDue(now) {
-    for (const d of this.db.list("due", { upTo: now })) {
-      this.db.del("due", d.id);
-      if (d.kind === "end") { const r = this.db.get("rel", pairId(d.a, d.b)); if (r) this.judgeEnded(this.lapse(r, now), now); }
-      else if (d.kind === "ready" && this.warsOf(d.plot, now)) this.readyNote(d.plot, now);
-    }
+  settleDue(d, now) {
+    this.db.del("due", d.id);
+    if (d.kind === "end") { const r = this.db.get("rel", pairId(d.a, d.b)); if (r) this.judgeEnded(this.lapse(r, now), now); }
+    else if (d.kind === "ready" && this.warsOf(d.plot, now)) this.readyNote(d.plot, now);
   }
   /** A request already answered (the same request id sent again) gives back the same answer. */
   once(plot, req, fn) {
@@ -1153,6 +1172,7 @@ export class WarServer {
     try { // the state update: the medal cycle's end, council votes, the presidency's phases (future ones only)
       const nowT = this.now(), j = [];
       const c = this.db.get("jmeta", "cycle"); if (c) j.push(c.end);
+      for (const b of this.db.list("bounty", {})) if (b.pot > 0) j.push(b.until);
       for (const p of this.db.list("cprop", {})) if (p.status === "open") j.push(p.end);
       const pr = this.db.get("jmeta", "pres"); if (pr) j.push(pr.start + JOUF.runMs + JOUF.electMs, pr.start + JOUF.termMs);
       for (const at of j) if (at > nowT) all.push({ at });
@@ -1162,14 +1182,19 @@ export class WarServer {
   settle() {
     const now = this.now();
     try { this.settleCastle(now); } catch { /* the castle never stops the war */ }
-    try { this.settleDue(now); } catch { /* the next request settles it */ }
-    this.joufSettle(now);
-    for (const f of this.db.list("fly", { upTo: now })) {
-      const op = this.db.get("op", f.id);
-      this.db.del("fly", f.id);
+    const timers = [...this.db.list("due", { upTo: now }), ...this.db.list("fly", { upTo: now })];
+    timers.sort((a, b) => a.at - b.at); // an alarm can wake after both the impact and the war's deadline
+    for (const t of timers) {
+      if (t.kind === "end" || t.kind === "ready") {
+        try { this.settleDue(t, t.at); } catch { /* the next request can still read the relation */ }
+        continue;
+      }
+      const op = this.db.get("op", t.id);
+      this.db.del("fly", t.id);
       if (!op || op.status !== "flying") continue;
-      this.resolve(op, now);
+      this.resolve(op, t.at);
     }
+    this.joufSettle(now);
   }
 
   resolve(op, now) {
@@ -1182,10 +1207,10 @@ export class WarServer {
     if (!them) res.blocked = "gone";
     else if (this.shieldUntil(them, now)) res.blocked = "shield";
     else if (this.awayBlock(them, now)) res.blocked = "away";
-    else if (relNow(this.rel(op.from, op.to), now, this.cfg).state !== "war") res.blocked = "truce";
-    const p = them ? this.profileOf(them) : null, half = this.strikeFactor(op.from, op.to), intcPlus = them ? this.allyRadarBonus(op.to) + this.intelBonus(op.to) : 0;
+    else if (relNow(this.db.get("rel", pairId(op.from, op.to)), now, this.cfg).state !== "war") res.blocked = "truce";
+    const p = them ? this.profileOf(them, now) : null, half = this.strikeFactor(op.from, op.to), intcPlus = them ? this.allyRadarBonus(op.to) + this.intelBonus(op.to) : 0;
     // every weapon that gets through bursts on the spot: the buildings in its radius take a share of its damage
-    const dmgMap = this.damage(op.to), area = new Map(), list = them ? them.snap.list.filter((b) => !(b.build > 0)) : [];
+    const dmgMap = this.damage(op.to, now), area = new Map(), list = them ? them.snap.list.filter((b) => !(b.build > 0)) : [];
     const wdOf = (b) => { const k = `${b.x}:${b.y}`; if (!area.has(k)) { const r0 = dmgMap.get(k); area.set(k, { x: b.x, y: b.y, id: b.id, lvl: b.lvl || 0, before: r0 ? (r0.flat ? 100 : this.wdNow(r0, now)) : 0, wasFlat: !!r0?.flat, guarded: !!(r0?.rep && now < r0.rep.end), dmg: 0 }); } return area.get(k); };
     for (const w of weapons) {
       const h = { w, intercepted: false, tried: false, dmg: 0, chance: 0, reach: 0 };

@@ -2,7 +2,7 @@
 // (ours and theirs, with their countdowns) and a small map of the front; below, five tabs: a batch attack on
 // several targets at once, defence and refilling, the enemies, negotiation, and the log with the damage to
 // repair. Alerts never throw the mayor out of it; a scene they choose to watch brings them back after.
-import { $, S, ar, closeSheet, money, sheet, sheetFor, visiting, world, worldMode, worldDate } from "./main.js";
+import { $, S, ar, closeSheet, money, sheet, sheetAt, sheetFor, visiting, world, worldMode, worldDate } from "./main.js";
 import { WARX, sceneMode, setSceneMode, weaponIcon, warApi, warNow, warPoll, warReq, warSyncNow, secLeft, fmtLeft, relTimer, weaponsText, replayOp, replayFeed, warDefenseScene, warSalvoScene, salvoOf, followTown, launcherTimes, warRepairAt, warSheet, startTargeting, stateTag, warTownKey } from "./ui-war.js";
 import { api, me } from "./ui-online.js";
 import { ZERO } from "./ui-zero.js";
@@ -474,6 +474,7 @@ function guardHtml(st) {
 /** Open the war room (or draw it again) on a tab. */
 export async function warRoom(tab = ROOM.tab) {
   if (!worldMode) return;
+  const draw = ROOM.draw = (ROOM.draw || 0) + 1;
   if (tab === "talk" || tab === "enemies") { if (ROOM.talk != null) ROOM.sel = ROOM.talk; tab = "world"; }
   if (tab === "feed") { ROOM.logView = "feed"; tab = "log"; }
   if (tab === "rank") { ROOM.worldView = "rank"; tab = "world"; }
@@ -482,12 +483,17 @@ export async function warRoom(tab = ROOM.tab) {
   const draft = $("wrSay")?.value || "", typing = document.activeElement?.id === "wrSay";
   const home = visiting ? visiting.home : S;
   if (!home.tiles.some((t) => t.b?.id === "milhq")) { startRoom(home); return; } // no command centre yet: three steps to start
-  if (!WARX.st) { sheet(`<h2>⚔️ غرفة العمليات</h2><p class="hint">نحمّل…</p>`, "warroom"); await warPoll(true); }
+  if (!WARX.st) sheet(`<h2>⚔️ غرفة العمليات</h2><p class="hint">نحمّل…</p>`, "warroom");
+  const openedAt = sheetAt, openedFrom = sheetFor;
+  const stillOpen = () => worldMode && draw === ROOM.draw && sheetAt === openedAt && sheetFor === openedFrom;
+  if (!WARX.st) await warPoll(true);
   else if ((WARX.syncTown !== home || WARX.syncKey !== warTownKey(home)) && ROOM.synced !== warTownKey(home)) { ROOM.synced = warTownKey(home); await warSyncNow(false); await warPoll(true); } // a military building just built: the server sees it now (no reopening; tried once per change)
+  if (!stillOpen()) return;
   const st = WARX.st;
   if (!st) { sheet(`<h2>⚔️ غرفة العمليات</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "warroom"); return; }
   const body = tab === "attack" ? await attackTab(st) : tab === "def" ? defTab(st) : tab === "world" ? (ROOM.worldView === "rank" ? subTabs("world", "rank", WORLD_VIEWS) + rankHtml(await worldMap(), "room") : subTabs("world", "map", WORLD_VIEWS) + await worldTab(st))
     : ROOM.logView === "feed" ? subTabs("log", "feed", LOG_VIEWS) + feedHtml(await warFeed()) : subTabs("log", "mine", LOG_VIEWS) + logTab(st);
+  if (!stillOpen()) return;
   const mine = me()?.plot, asks = st.rels.filter((r) => (r.tribute && r.tribute.by !== mine) || (r.offer && r.offer.by !== mine) || (r.chatOpen && r.chat?.at(-1)?.by === r.other));
   const wars = st.rels.filter((r) => ["war", "warning"].includes(r.state)).length, inc = st.ops.filter((o) => o.side === "in" && o.status === "flying"), incoming = inc.length, attackers = new Set(inc.map((o) => o.from)).size;
   const keep = $("sheetBody").querySelector(".wr-body")?.scrollTop || 0;

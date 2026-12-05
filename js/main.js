@@ -20,7 +20,7 @@ import { modelKey, setLandStyle, PLACE_STYLE } from "./models.js";
 import { sfx, ambience, warSfx, warMusic, WAR_MUSIC_ON } from "./sound.js";
 import { writePosts, followUps, decisionReaction, replyOptions, answerPost, moodOf, FIX_HINT, topicName } from "./news.js";
 import { familiesAt, jobOf, wishOf, familyDay } from "./people.js";
-import { API, LIVE, PUSH, VISIT_OK, VISIT_SHEETS, WORLD_GEN_KEY, WORLD_ID, WORLD_SAVE, activePushWorker, api, b64, checkPush, conflictCopyKey, freshWorldTown, gunzipText, gzipText, handoffSheet, iosPrepareMove, keepDeviceSave, liveClose, liveOpen, makeWorldTown, me, moveCodeSheet, onlineOk, onlinePoll, ownsActiveSave, pendingSummary, prepareWorldSave, pushDeniedHelp, pushKey, pushOff, pushOffer, pushOn, pushState, registerPushEndpoint, registerPushWorker, saveWriters, takeMove, unb64, versionCheck, visitComments, worldHourNow, worldHours, worldSnapshot, worldSync } from "./ui-online.js";
+import { API, LIVE, PUSH, VISIT_OK, VISIT_SHEETS, WORLD_GEN_KEY, WORLD_ID, WORLD_SAVE, activePushWorker, api, b64, checkPush, conflictCopyKey, deviceId, freshWorldTown, gunzipText, gzipText, handoffSheet, iosPrepareMove, keepDeviceSave, liveClose, liveOpen, makeWorldTown, me, moveCodeSheet, onlineOk, onlinePoll, ownsActiveSave, pendingSummary, prepareWorldSave, pushDeniedHelp, pushKey, pushOff, pushOffer, pushOn, pushState, registerPushEndpoint, registerPushWorker, saveWriters, takeMove, unb64, versionCheck, visitComments, worldHourNow, worldHours, worldSnapshot, worldSync } from "./ui-online.js";
 import { idleClamp, perf, perfHud, perfWatch, runHour } from "./ui-idle.js";
 import { focusTown, howTo, pauseMenu, reachClose, reachView } from "./ui-settings.js";
 import { canDo, canTurn, hoverAt, isMulti, paintAt, paintStarts, pointers, reachLine, roadAim, roadAimStart, roadNext, roadUpWhy, showPending, tileCost, upFits, upgradeWhy, whyNot } from "./ui-tools.js";
@@ -1048,7 +1048,7 @@ export async function loadClock() {
       try { localStorage.removeItem(WORLD_ID); localStorage.removeItem(WORLD_SAVE); } catch { /* fine */ }
       store.set(WORLD_GEN_KEY, String(c.gen));
     }
-  } catch { /* keep the local guess */ }
+  } catch (e) { return e.message; /* keep the local clock until a request succeeds */ }
 }
 // ---------- notifications on the phone (al-Jouf): attacks, war and being named in the chat, even with the game shut ----------
 export const canRegisterWorker = "serviceWorker" in navigator && onlineOk() && !globalThis.RAFAYA_PREVIEW && isSecureContext;
@@ -1197,15 +1197,14 @@ export async function sendWorldSave(mine, id, leaving) {
     let nextWrite = saveWriters.get(mine);
     if (!nextWrite) { nextWrite = townSaveWriter(); saveWriters.set(mine, nextWrite); }
     const saveWrite = nextWrite();
-    const body = JSON.stringify({ ...data, saveVersion: mine.world.saveVersion, saveWrite, pendingWrites });
+    const write = { ...data, saveVersion: mine.world.saveVersion, saveWrite, pendingWrites };
     mine.world.pendingWrites = rememberPendingSave(pendingWrites, saveWrite);
     store.set(WORLD_SAVE, pack(mine)); // remember a background request even if the app closes before it gets a reply
     if (leaving) {
       worldSync.backgroundAt = Date.now();
-      if (navigator.sendBeacon?.(API + "/world/sync", new Blob([body], { type: "application/json" }))) return;
+      if (navigator.sendBeacon?.(API + "/world/sync", new Blob([JSON.stringify({ ...write, device: deviceId() })], { type: "application/json" }))) return;
     }
-    const response = await fetch(API + "/world/sync", { method: "POST", headers: { "content-type": "application/json" }, body });
-    r = await response.json();
+    r = await api("/world/sync", write, { readError: true });
     if (r.ok && r.saveVersion === saveWrite) {
       mine.world.saveVersion = saveWrite;
       delete mine.world.pendingWrites;
@@ -1221,8 +1220,28 @@ addEventListener("online", () => worldSync(true));
 
 // ---------- «الدخول بحساب قوقل»: a Google account linked to the player, to sign in from any phone ----------
 let gsiLoad = null;
-export const gsi = () => (gsiLoad ||= new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; sc.onload = () => res(globalThis.google); sc.onerror = rej; document.head.appendChild(sc); }));
+export function gsi() {
+  return gsiLoad ||= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    const fail = () => {
+      clearTimeout(timer);
+      script.remove();
+      reject(new Error("Google Sign-In unavailable"));
+    };
+    const timer = setTimeout(fail, 12000);
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onload = () => {
+      if (!globalThis.google?.accounts?.id) { fail(); return; }
+      clearTimeout(timer);
+      resolve(globalThis.google);
+    };
+    script.onerror = fail;
+    document.head.appendChild(script);
+  }).catch((error) => { gsiLoad = null; throw error; });
+}
 let worldPick = null;
+let mapRequest = 0;
 /** How far the world map is zoomed in, kept while the sheet redraws. */
 let wmView = null, wmSeen = false;
 /**
@@ -1295,11 +1314,27 @@ function mapZoom(svg, W, H, onPick, focus = null) {
   $("wmOut")?.addEventListener("click", () => { sfx.tap(); mid(1 / 1.6); });
 }
 export async function worldMapSheet(pick) {
+  const request = ++mapRequest;
   worldPick = pick ?? worldPick;
   if (sheetFor !== "world") sheet(`<h2>🌍 عالم الجوف</h2><p class="hint">نحمّل الخريطة…</p>`, "world"); // something on screen at once (the map comes from the server)
+  const openedAt = sheetAt;
+  const stillOpen = () => request === mapRequest && sheetFor === "world" && sheetAt === openedAt;
   const id = me();
   let plots = [], fronts = [], tags = {};
-  try { const d = await api("/world/map"); plots = d.plots; fronts = d.fronts || []; tags = d.tags || {}; } catch (e) { if (e.message === "maintenance") worldClosedSheet(); else toast("ما قدرت أوصل للسيرفر", "bad"); return; }
+  try {
+    const d = await api("/world/map");
+    plots = d.plots || []; fronts = d.fronts || []; tags = d.tags || {};
+  } catch (e) {
+    if (stillOpen()) {
+      if (e.message === "maintenance") worldClosedSheet();
+      else {
+        sheet(`<h2>🌍 عالم الجوف</h2><p class="hint">ما قدرنا نحمّل الخريطة.</p><button type="button" class="btn go block" id="wmRetry">حاول مرة ثانية</button>`, "world");
+        $("wmRetry").addEventListener("click", () => worldMapSheet());
+      }
+    }
+    return;
+  }
+  if (!stillOpen()) return;
   const byPlot = new Map(plots.map((p) => [p.plot, p]));
   const { cols, rows } = WORLD, cell = 5;
   const colors = { mountain: "#b9a58a", plain: "#e6cf9c", bigwadi: "#c9b878", wadi: "#d8c38e", dunes: "#efc98a", meadow: "#b8c27a" };
@@ -1661,9 +1696,9 @@ export function chatSheet(keep, draft = $("chatText")?.value || "", toBottom = f
     developerNoteSheet(id, $("chatText").value);
   });
   const send = async () => {
-    const button = $("chatGo");
+    const button = $("chatGo"), input = $("chatText");
     if (button.disabled) return;
-    const text = $("chatText").value.trim();
+    const text = input.value.trim();
     if (!text) return;
     if (!id) { toast("سجّل اسمك في عالم الجوف أول", "bad"); return; }
     button.disabled = true;
@@ -1671,16 +1706,14 @@ export function chatSheet(keep, draft = $("chatText")?.value || "", toBottom = f
     try { r = await api("/world/chat", { name: id.name, secret: id.secret, text }); } catch { r = { error: "ما وصلت الرسالة، جرّب بعد شوي" }; }
     if (r.error) {
       toast(r.error, "bad"); sfx.deny();
-      const go = $("chatGo");
-      if (go) go.disabled = false;
+      button.disabled = false;
       return;
     }
-    const input = $("chatText");
-    if (input?.value.trim() === text) input.value = "";
+    if (input.value.trim() === text) input.value = "";
     sfx.tap();
     try { await chatPoll(true); } catch { /* the list catches up on the next poll */ }
-    if (sheetFor === "chat") chatSheet(true, undefined, true); // the list only: the keyboard stays open for the next message
-    const go = $("chatGo"); if (go) go.disabled = false; // ready for the next message (it stayed locked after a message went)
+    if (input.isConnected) chatSheet(true, undefined, true); // the list only: the keyboard stays open for the next message
+    button.disabled = false;
   };
   $("chatGo").addEventListener("click", send);
   $("chatText").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
@@ -1738,7 +1771,6 @@ $("mContinue").addEventListener("click", async (e) => {
     if (globalThis.RAFAYA_PREVIEW_SAMPLE) { await enterWorldTown(); return; }
     if (!onlineOk()) { toast("عالم الجوف يشتغل من رابط اللعبة: rafaya.vamosx.workers.dev", "bad"); return; }
     if (await worldIsClosed()) { worldClosedSheet(); return; }
-    await loadClock();
     const id = me();
     if (!id) { worldJoinSheet(); return; }
     try { // the owner's name request comes first; a town taken off the map is forgotten
