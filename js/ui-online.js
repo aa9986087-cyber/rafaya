@@ -20,12 +20,12 @@ export function deviceId() {
   if (!d || d.length < 16) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""); store.set("rafaya-device", d); }
   return d;
 }
-export async function api(path, body, { readError = false } = {}) {
+export async function api(path, body, { readError = false, wait = 20000 } = {}) {
   if (globalThis.RAFAYA_PREVIEW) return globalThis.RAFAYA_PREVIEW(path, body); // the trial copy answers by itself (js/preview.js)
   if (body && typeof body === "object" && path.startsWith("/world/")) body = { ...body, device: deviceId() }; // so a ban from the owner keeps this phone out
   const options = body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {};
   const stop = typeof AbortController === "function" ? new AbortController() : null;
-  const timer = stop && setTimeout(() => stop.abort(), 20000);
+  const timer = stop && setTimeout(() => stop.abort(), wait);
   try {
     const r = await fetch(API + path, { ...options, signal: stop?.signal });
     if (r.status === 403) {
