@@ -43,9 +43,9 @@ Approved by the owner in chat, step by step. Nothing here is live yet: the trial
 Expected pace (fish saved, not sold): active player (~7 rounds/day) full fleet ~10 days,
 everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 
-## Fish, selling, spoilage
-- Sale prices: NOT decided (owner postponed). Trial prices stay for now.
-- Selling stops while the town vault is full (like town income).
+## Fish and spoilage
+- Fish are NOT sold (owner, 2026-12-05: players have plenty of money). Fish only build ships, upgrade
+  ships and upgrade the port.
 - A ship that finished and waits at sea more than 1 hour loses 10% of its load each hour, at most half.
   Fish in the warehouse never spoil.
 
@@ -63,7 +63,7 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 - A ship can be robbed only once per trip.
 - Small/big = stage. A small player whose robbery of a bigger one SUCCEEDED cannot be attacked for it.
   If the bigger one CAUGHT him, for 24 hours the bigger one may: attack him, declare war, or demand
-  compensation = twice the value of the fish he tried to steal, payable within a day; unpaid → war allowed.
+  compensation = twice the fish he tried to steal (paid in fish), payable within a day; unpaid → war allowed.
 - Reward for catching scales with the stage. Everything is decided on the server.
 
 ## War
