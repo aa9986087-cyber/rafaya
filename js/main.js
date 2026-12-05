@@ -1543,14 +1543,15 @@ export function warApply(st) {
   if (Array.isArray(st.rels)) {
     // each war by its start: one that is over and started after the last one counted (so a war that ended while away counts too)
     const over = st.rels.filter((r) => r.warStart && !["war", "warning"].includes(r.state)).map((r) => r.warStart), last = Math.max(0, ...over);
-    const first = home.war.warSeen == null, ended = first ? [] : over.filter((t) => t > home.war.warSeen);
+    // the first time (the update of 5 Dec 2026): a town already below its stage drops now too (the owner)
+    const first = home.war.warSeen == null, ended = first ? [0] : over.filter((t) => t > home.war.warSeen);
     if (first || last > home.war.warSeen) { home.war.warSeen = Math.max(home.war.warSeen || 0, last); changed = true; }
     if (ended.length && !home.state && !(WARX.st?.jouf?.state)) {
       const fit = stageAfterWar(home);
       if (fit < (home.era || 0)) {
         const from = home.era; home.era = fit; changed = true;
-        addPosts([{ id: `d-war-drop${home.day}-${fit}`, day: home.day, kind: "war", topic: "war", mood: -1, person: { name: "أبو عبدالله", role: "من الأهالي", area: "" }, text: `📉 خلصت الحرب وسكان مدينتك صاروا ${ar(Math.round(home.pop || 0))}: أقل من حد «${ERAS[from].name}». نزلنا إلى «${ERAS[fit].name}»، وأول ما يرجعون الناس ونوصل ${ar(ERAS[from].pop)} نرجع.` }]);
-        if (!WARX.scene) toast(`📉 سكانك نقصوا بالحرب: مدينتك نزلت إلى «${ERAS[fit].name}». كبّرها وترجع`, "bad");
+        addPosts([{ id: `d-war-drop${home.day}-${fit}`, day: home.day, kind: "war", topic: "war", mood: -1, person: { name: "أبو عبدالله", role: "من الأهالي", area: "" }, text: `📉 ${first ? "مع التحديث الجديد: " : "خلصت الحرب و"}سكان مدينتك صاروا ${ar(Math.round(home.pop || 0))}: أقل من حد «${ERAS[from].name}». نزلنا إلى «${ERAS[fit].name}»، وأول ما يرجعون الناس ونوصل ${ar(ERAS[from].pop)} نرجع.` }]);
+        if (!WARX.scene) toast(`📉 ${first ? "سكانك أقل من حد مرحلتك" : "سكانك نقصوا بالحرب"}: مدينتك نزلت إلى «${ERAS[fit].name}». كبّرها وترجع`, "bad");
       }
     }
   }
