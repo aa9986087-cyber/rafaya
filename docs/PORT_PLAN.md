@@ -66,7 +66,7 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 - When a robbery finishes, the robbed ship returns home at once with what is left.
 - A ship can be robbed only once per trip.
 - Small/big = stage. A small player whose robbery of a bigger one SUCCEEDED cannot be attacked for it.
-  If the bigger one CAUGHT him, for 24 hours the bigger one picks ONE: a single attack on him, destroy the
+  If the bigger one CAUGHT him, for 1 hour the bigger one picks ONE: a single attack on him, destroy the
   ship he robbed with (he must rebuild it), or demand compensation = twice the fish he tried to steal
   (paid in fish) within 15 minutes; unpaid → the bigger one picks: declare war on him, or forgive him.
 - Reward for catching scales with the stage. Everything is decided on the server.
