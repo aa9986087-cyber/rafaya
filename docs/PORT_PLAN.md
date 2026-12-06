@@ -73,7 +73,20 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 
 ## War
 - Missiles can hit the port: ships moored in port are damaged (no fishing until repaired), 20% of the
-  warehouse burns, the port sends nothing until repaired. Ships at sea are untouched. Shields protect it.
+  warehouse burns, the port sends nothing until repaired. Shields protect it.
+- In a war (owner, 2026-12-06), the enemy can fire at your ships AT SEA from the war room, and you at his.
+  A ship hit in war is NEVER destroyed: half its catch burns, it returns to port damaged, and the repair
+  (money by stage) takes time by the weapon, using the game's damage names:
+
+  | weapon | damage | repair time |
+  |---|---|---|
+  | drones (شاهين، صقر) | خفيف | 30 min |
+  | طويق / النفود | متوسط | 2 h |
+  | state missiles (كروز، الرعد، الشبح، البرق) | شديد | 4 h |
+  | الزلزال، الإعصار، الطوفان، النيزك | متعطل | 8 h |
+
+- Protection (8 h) also stops war hits on ships at sea; air defence can intercept as in any war.
+- Permanent destruction exists only in the robbery rule above (a bigger player who caught the thief).
 
 ## Release checklist
 - Server-side timers (ships fish while offline; notification when done); no client-side timing trust.
