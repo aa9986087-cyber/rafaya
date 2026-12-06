@@ -1,4 +1,5 @@
 import { bindCardHelp, helpButton, helpHeading } from "./ui-help.js";
+import { joufMarketSheet, marketFoodHud } from "./ui-jouf-market.js";
 // الرافعية: the game loop, the controls, the main menu and every screen around the 3D town.
 import { feedSheet, rankSheet, ROOM, warRoom } from "./ui-warroom.js";
 import { VERSION, REQUIRED } from "./version.js";
@@ -63,7 +64,9 @@ export const store = {
 // and whether the adaptive steps may move both ways.
 const touch = matchMedia("(pointer: coarse)").matches;
 const QUALITY = ["auto", "saver", "low", "medium", "high", "ultra"];
-const settings = { quality: QUALITY.includes(store.get("rafaya-quality")) ? store.get("rafaya-quality") : "auto", daynight: true }; // night and day for everyone, as the world's clock says (the old switch is gone: the owner wants every player to see the same hour)
+const marketPreview = !!globalThis.RAFAYA_MARKET_PREVIEW;
+const savedQuality = store.get("rafaya-quality");
+const settings = { quality: QUALITY.includes(savedQuality) ? savedQuality : marketPreview ? "saver" : "auto", daynight: true }; // night and day for everyone, as the world's clock says (the old switch is gone: the owner wants every player to see the same hour)
 export const RENDER = {
   auto: { world: touch ? "medium" : "high", busy: touch ? 45 : 60, idle: 30, adapt: true },
   saver: { world: "low", busy: 30, idle: 20, adapt: false },
@@ -157,6 +160,8 @@ export function noteTown() {
 // ---------- the 3D town ----------
 
 const canvas = $("map");
+let previewDrawReady = false;
+if (marketPreview) canvas.style.visibility = "hidden";
 /**
  * When the phone cannot draw the town (no WebGL, or the drawing stopped: webglcontextlost), say so plainly instead of
  * staying on «نجهّز الوادي…» forever (the owner's plan, 29 Nov 2026). The save is never touched.
@@ -176,7 +181,7 @@ function drawFailed(lost) {
 let glLost = 0, glWait = 0;
 function glReload() {
   if (!glLost) return;
-  if (sheetFor) { glWait = setTimeout(glReload, 1500); return; } // reading a sheet: wait until it closes
+  if (sheetFor && (!marketPreview || sheetFor === "jouf-market")) { glWait = setTimeout(glReload, 1500); return; } // reading a sheet: wait until it closes
   let tries = [];
   try { tries = JSON.parse(sessionStorage.getItem("rafaya-gl") || "[]").filter((t) => Date.now() - t < 120000); } catch { /* none */ }
   if (tries.length >= 2) { drawFailed(true); return; }
@@ -184,7 +189,11 @@ function glReload() {
   try { save(true); } catch { /* the last save stands */ }
   location.reload();
 }
-canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); glLost = Date.now(); clearTimeout(glWait); glWait = setTimeout(glReload, 8000); });
+canvas.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault(); glLost = Date.now();
+  if (marketPreview) { previewDrawReady = false; canvas.style.visibility = "hidden"; }
+  clearTimeout(glWait); glWait = setTimeout(glReload, 8000);
+});
 canvas.addEventListener("webglcontextrestored", () => {
   glLost = 0; clearTimeout(glWait);
   try { world.shadowDirty = true; world.resize?.(); } catch { /* drawn on the next frame anyway */ }
@@ -623,7 +632,8 @@ const ICONS = {
 };
  // moving, turning and removing: one mode (like the layout editors of the big city games)
 function renderCats() {
-  $("cats").innerHTML = toolsBar.filter((c) => !c.worldOnly || worldMode).map((c) => `<button type="button" class="cat ${c.id === "bulldoze" ? "danger" : ""} ${(openCat === c.id || tool?.id === c.id) ? "on" : ""}" data-cat="${c.id}"><svg viewBox="0 0 24 24">${ICONS[c.id]}</svg><span>${c.name}</span></button>`).join("");
+  const active = openCat || tool?.cat || B[tool?.id]?.cat || tool?.id;
+  $("cats").innerHTML = toolsBar.filter((c) => !c.worldOnly || worldMode).map((c) => `<button type="button" class="cat ${c.id === "bulldoze" ? "danger" : ""} ${active === c.id ? "on" : ""}" data-cat="${c.id}"><svg viewBox="0 0 24 24">${ICONS[c.id]}</svg><span>${c.name}</span></button>`).join("");
   $("cats").querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => {
     sfx.tap();
     const id = b.dataset.cat;
@@ -719,6 +729,8 @@ export function refresh(fresh) {
   $("sSeason").dataset.s = se.id;
   $("sSeasonBar").style.width = `${Math.round(se.progress * 100)}%`;
   $("sSeasonBar").dataset.s = se.id;
+  const foodAlert = $("foodAlert");
+  foodAlert.hidden = !worldMode || !!visiting;
   const goal = GOALS[S.goal];
   $("goal").innerHTML = S.world && S.era === GREATER_CITY_STAGE ? "مشاريع الحاضرة الكبرى" : goal ? `<i>المهمة</i> ${goal.text} <b>${money(goal.reward)}</b>` : here("<i>أنجزت كل المهام</i> كمّل تكبير الرافعية!");
   // The banner shows the main event, or else the strongest boost from a decision.
@@ -1491,6 +1503,7 @@ async function enterWorldTown() {
   worldMode = true; document.body.classList.add("world"); showWhatsNewDot();
   liveOpen(); lastTouch = Date.now();
   S = town;
+  marketFoodHud(null);
   if (!S.world.syncConflict) S.idle = null;
   if (globalThis.RAFAYA_PREVIEW_SAMPLE) S.day = worldHourNow();
   if (S.day > worldHourNow() + 6) S.day = Math.floor(worldHourNow()); // a town that ran ahead of the world (the phone's clock pushed forward) comes back to the world's hour
@@ -1503,10 +1516,10 @@ async function enterWorldTown() {
   restoreTownCamera(S.cam);
   startPlaying();
   save(); worldSync(true);
-  setTimeout(zeroEnter, 1200); // the war trailer the first time, then the countdown to zero hour (or its announcement)
+  if (!marketPreview) setTimeout(zeroEnter, 1200); // the war trailer the first time, then the countdown to zero hour (or its announcement)
   if (S.world.syncConflict) return;
   if (report && gap > 1) deputyReport(report);
-  warBack(!!report && gap > 1);
+  if (!marketPreview) warBack(!!report && gap > 1);
   if (!globalThis.RAFAYA_PREVIEW_SAMPLE) setTimeout(maybeWhatsNew, 1200); // after the deputy's report
   setTimeout(pushOffer, 6000); // waits for the report or any screen in front to close
   setTimeout(googleOffer, 20000); // after it: once, the Google link
@@ -1517,14 +1530,17 @@ async function enterWorldTown() {
 /** Charges, damage and repairs onto the own town (the server's numbers win over the town's own). */
 export function warApply(st) {
   if (st.openAt != null) setWarOpen(st.openAt);
+  if (st.foodStats) marketFoodHud(st.foodStats);
   const home = visiting ? visiting.home : S;
   home.war ||= { seq: 0 };
   let paid = 0, supportPaid = 0, posted = false;
   const reasons = new Map([["gift", "gift"], ["citizenSupport", "citizenSupport"], ["cityMilestone", "cityMilestone"], ["refund", "refund"], ["away cap", "awayLimit"]]);
   for (const c of st.charges || []) {
     if (!(c.seq > home.war.seq)) continue;
-    const kind = reasons.get(c.why) || "worldBill";
-    changeMoney(home, -c.amount, kind, kind === "worldBill" ? String(c.why || "").slice(0, 120) : "");
+    const market = typeof c.why === "string" && c.why.startsWith("سوق الجوف · ");
+    const kind = market ? c.amount > 0 ? "marketBuy" : "marketSell" : reasons.get(c.why) || "worldBill";
+    const detail = market ? c.why.slice("سوق الجوف · ".length) : kind === "worldBill" ? String(c.why || "") : "";
+    changeMoney(home, -c.amount, kind, detail.slice(0, 120));
     home.war.seq = c.seq;
     paid += c.amount;
     if (kind === "citizenSupport") supportPaid -= c.amount;
@@ -1532,6 +1548,8 @@ export function warApply(st) {
   }
   if (home === S && paid > 0) idleClamp(); // asleep: a war bill is paid from the income kept aside first (a refund is not)
   let changed = false;
+  if (Number.isFinite(st.foodCoverage) && home.war.foodCoverage !== st.foodCoverage) { home.war.foodCoverage = st.foodCoverage; changed = true; }
+  if (Number.isFinite(st.foodBonus) && home.war.foodBonus !== st.foodBonus) { home.war.foodBonus = st.foodBonus; changed = true; }
   // the state update (js/jouf.js): what the server keeps of this town (dinars, alliance, state, research, council)
   if (st.jouf) {
     const j = st.jouf;
@@ -1769,6 +1787,25 @@ $("mContinue").addEventListener("click", async (e) => {
   sfx.tap();
   const button = e.currentTarget; button.disabled = true;
   try {
+    if (marketPreview) {
+      const progress = document.createElement("div");
+      progress.className = "loading";
+      progress.setAttribute("role", "status");
+      progress.innerHTML = "<b>سوق الجوف</b><span>نفتح السوق…</span>";
+      document.body.append(progress);
+      try {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        await enterWorldTown();
+        if (worldMode && playing) {
+          globalThis.RAFAYA_MARKET_PREVIEW_PREPARE?.();
+          const opening = joufMarketSheet("food");
+          progress.remove();
+          await opening;
+        }
+      } catch { toast("ما قدرنا نفتح التجربة. جرّب مرة ثانية", "bad"); }
+      finally { progress.remove(); }
+      return;
+    }
     if (globalThis.RAFAYA_PREVIEW_SAMPLE) { await enterWorldTown(); return; }
     if (!onlineOk()) { toast("عالم الجوف يشتغل من رابط اللعبة: rafaya.vamosx.workers.dev", "bad"); return; }
     if (await worldIsClosed()) { worldClosedSheet(); return; }
@@ -1888,6 +1925,14 @@ $("deputyBtn").addEventListener("click", () => { sfx.tap(); deputySheet(); });
 
 // ---------- المستشار المالي: a paid reading of the town (js/advisor.js), the first one free ----------
 $("advisorBtn").addEventListener("click", () => { sfx.tap(); advisorSheet(); });
+export function openMarketFarms() {
+  closeSheet();
+  openCat = "farm";
+  renderCats();
+  renderCards();
+}
+$("foodAlert").addEventListener("click", () => joufMarketSheet("food"));
+$("marketBtn").addEventListener("click", () => { sfx.tap(); joufMarketSheet("food"); });
 $("warBtn").addEventListener("click", async () => { sfx.tap(); warRoom(); }); // «غرفة العمليات»: the whole war in one screen
 $("findBtn").addEventListener("click", () => { sfx.tap(); findSheet(); }); // «بحث»: any building of the town, and fly to it
 // «دليل الحرب» moved into «غرفة العمليات» (a small button at its top) to make room for «👑 السيادة» (29 Nov 2026)
@@ -2091,6 +2136,7 @@ export function showMenu() {
 
 
 function startPlaying() {
+  if (marketPreview) { previewDrawReady = false; canvas.style.visibility = "hidden"; }
   document.body.classList.remove("at-menu");
   if (MENU.pitch != null) { world.view.pitch = MENU.pitch; world.updateCamera(); } // back to the game's view from the menu's flight
   playing = true;
@@ -2231,8 +2277,14 @@ function frame(now) {
     world.previewTod += (previewLight - world.previewTod) * (1 - Math.exp(-dt * 5));
     world.previewNight = world.previewTod > .81;
   }
-  if (!townCovered(now)) { // hidden behind a solid sheet: the game goes on, only the drawing waits
-    world.frame(dt, world.previewTod ?? tod);
+  if ((!marketPreview || (!glLost && sheetFor !== "jouf-market")) && ((marketPreview && !previewDrawReady) || !townCovered(now))) {
+    // Reveal the town only after the first render. The preview market can open while drawing waits.
+    try { world.frame(dt, world.previewTod ?? tod); }
+    catch (error) { if (!marketPreview) throw error; drawFailed(true); return; }
+    if (marketPreview && !previewDrawReady && !world.renderer.getContext().isContextLost()) {
+      canvas.style.visibility = "";
+      previewDrawReady = true;
+    }
     perfWatch(performance.now() - t0, now, wanted, busy);
   }
   perfHud?.tick();

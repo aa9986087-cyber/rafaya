@@ -1,7 +1,7 @@
 // The build dock, the HUD, toasts and sheets (screens): the parts of main.js that draw them.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { HEAVY_ON } from "./war.js";
-import { ACHIEVEMENTS, B, CATS, ERAS, EVENTS, FILL_COST, GOALS, GREATER_CITY_STAGE, MAP_SIZE as N, milSlotsMax, milSlotsUsed, SUBSIDY, TECH, VAULT } from "./data.js";
+import { ACHIEVEMENTS, B, CATS, ERAS, EVENTS, FILL_COST, GOALS, GREATER_CITY_STAGE, HOURS, MAP_SIZE as N, milSlotsMax, milSlotsUsed, SUBSIDY, TECH, VAULT } from "./data.js";
 import { $, S, ar, money, openCat, scheduleLayout, setTool, sheet, sheetFor, speed, tool, world, worldMode } from "./main.js";
 import { greaterCityProjectBlocker, housePrice, houseTop, priceOf, techUnlocked, upgradeCost } from "./sim.js";
 import { PLACE_STYLE, modelKey, setLandStyle } from "./models.js";
@@ -9,6 +9,7 @@ import { thumbnail } from "./world3d.js";
 import { sfx } from "./sound.js";
 import { serviceInfo } from "./ui-arrange.js";
 import { helpCard } from "./ui-help.js";
+import { FOOD, FOOD_FARMS, foodPlace } from "./jouf-market.js";
 
 export const F = 'fill="currentColor" fill-opacity=".2"';
 export const toolsBar = [...CATS.map((c) => ({ id: c.id, name: c.name, worldOnly: c.worldOnly })), { id: "edit", name: "تعديل" }];
@@ -16,6 +17,7 @@ export function lockReason(id) {
   if (id === "upgrade" || id === "fill" || id === "roadup") return "";
   const d = B[id];
   if (d.worldOnly && !worldMode) return "بعالم الجوف بس";
+  if (d.foodRegion && foodPlace(S.world?.plot) !== d.foodRegion) return "ينبني قرب " + d.foodRegion;
   if (d.unique && S.tiles.some((t) => t.b?.id === id)) return "عندك واحد منه";
   if (d.hq && !S.tiles.some((t) => t.b?.id === "milhq")) return "ابنِ مركز القيادة أول";
   if (d.max && S.tiles.filter((t) => t.b?.id === id).length >= d.max) return `الحد ${ar(d.max)}`;
@@ -59,12 +61,15 @@ export function renderCards() {
   box.innerHTML = filterRow + (f === "all" ? upgradeCard + levelCards : "") + shown.map((id, i) => {
     const lock = lockReason(id);
     const afford = S.money >= priceOf(S, id);
+    const farm = worldMode ? FOOD_FARMS.get(id) : null;
+    const crop = farm && FOOD[farm.id];
     return helpCard(`<button type="button" class="card ${tool?.id === id && !tool.lvl ? "on" : ""} ${lock ? "locked" : ""} ${!lock && !afford ? "poor" : ""}" data-build="${id}" style="--i:${i}">
       <img alt="" src="${thumbnail(modelKey(id, 0))}"><b>${B[id].name}</b>
       ${lock ? `<span class="lock">${lock}</span>` : `<span class="price">${B[id].fullCost ? `<s>${money(B[id].fullCost)}</s> ` : ""}${money(priceOf(S, id))} ريال</span>`}
       ${B[id].fullCost && !lock ? `<span class="hours">دعم الدولة −${ar(Math.round(SUBSIDY[B[id].cat] * 100))}٪</span>` : ""}
       ${B[id].buildHours && !lock ? `<span class="hours">يُبنى في ${ar(B[id].buildHours / 24)} أيام</span>` : ""}
       ${B[id].slot && !lock ? `<span class="hours">🎖️ عسكري ${ar(milSlotsUsed(S))} من ${ar(milSlotsMax(S))}</span>` : ""}
+      ${crop && (!crop.region || crop.region === foodPlace(S.world?.plot)) ? `<span class="hours">${crop.icon} ${money(farm.rate * HOURS)} ${crop.name} باليوم</span>` : ""}
       ${id === "vault" ? `<span class="hours">+${money(VAULT[0].cap)} سعة · كل خزنة زيادة أغلى</span>` : ""}
       ${!lock && (B[id].income || B[id].upkeep) ? `<span class="money-line">${B[id].income ? `<i class="plus">+${money(B[id].income)}</i>` : ""}${B[id].upkeep ? `<i class="minus">−${money(B[id].upkeep)}</i>` : ""}<small>بالساعة</small></span>` : ""}</button>`, "build", id, B[id].name, { lock });
   }).join("");
@@ -106,7 +111,7 @@ export function toast(text, kind = "") {
 }
 /** The town's own name in place of «الرافعية» (the default town's name) in what its people and council say. */
 // sheets that show what players wrote (al-Jouf's map, the chat, war screens): «الرافعية» there is a real name, never your town's
-export const NAME_KEEP = new Set(["wnews", "wrecords", "jouf", "jouf-hub", "jouf-offer", "jouf-prop", "tg", "pause", "news-up", "whatsnew", "share-game", "settings", "settings-menu", "how", "region", "budget", "world", "chat", "developer-note", "war", "warroom", "war-rel", "war-strike", "war-report", "war-back", "online", "namefix", "removed", "cycle-win", "bounty", "war-card", "arms-market", "players", "rank", "feed"]);
+export const NAME_KEEP = new Set(["wnews", "wrecords", "jouf", "jouf-hub", "jouf-offer", "jouf-prop", "tg", "pause", "news-up", "whatsnew", "share-game", "settings", "settings-menu", "how", "region", "budget", "world", "chat", "developer-note", "war", "warroom", "war-rel", "war-strike", "war-report", "war-back", "online", "namefix", "removed", "cycle-win", "bounty", "war-card", "arms-market", "jouf-market", "players", "rank", "feed"]);
 export function here(text) {
   const n = S?.name;
   // a landmark keeps its place's name (بوابة الرافعية is the gate of the place on al-Jouf's map, not of the town)

@@ -1,4 +1,5 @@
 // The town simulation: pure functions on a plain state object, so it saves as JSON and can be tested.
+import { foodEffects, foodPlace, localSalesLoss } from "./jouf-market.js";
 import { B, TECH, EVENTS, DECISIONS, ACHIEVEMENTS, GOALS, ERAS, MAP_SIZE, START_MONEY, SEASONS, SEASON_DAYS, HOURS, OWN_START, RINGS, PLOTS, PLOT_PRICES, UPKEEP_RULES, PROVINCE_FEES, YEAR_HOURS, LOANS, BIZ_LEVELS, BIZ_UP, bizLevel, MIL, MIL_UP, VAULT, VAULT_MORE, BASE_VAULT, PRAYERS, DISTRICT_NAMES, ELECTION_GRANT, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TRAFFIC, TERRAINS, RAIN_NAMES, LIGHTNING } from "./data.js";
 import { SOV, sovCost, sovMax, joufMult, statePlotPrice } from "./jouf.js";
 import { milSlotsMax, milSlotsUsed, fortPrice, CENTRAL_VAULT_LEVEL, GREATER_CITY_PROJECTS, GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
@@ -138,6 +139,17 @@ export function worldWallTime(at, pauses = []) {
     if (at >= pauses[i][0]) return at + pauses[i][1];
   }
   return at;
+}
+
+/** Find the world's time at a real deadline, even when the deadline lands during maintenance. */
+export function worldVirtualTime(at, pauses = [], frozenAt = 0) {
+  let offset = 0;
+  for (const [start, total] of pauses) {
+    if (at < start + offset) break;
+    if (at < start + total) return start;
+    offset = total;
+  }
+  return (frozenAt && at >= frozenAt ? frozenAt : at) - offset;
 }
 /** Wall-clock time at the start of the numbered game day (the world began on hour 3). */
 export function joufDayStart(day, { epoch, slowAt, fastAt }) {
@@ -306,6 +318,7 @@ export function cantBuild(s, x, y, id) {
   const t = s.tiles[idx(x, y)];
   if (!owns(s, x, y)) return "الأرض هذي مو لك: اضغط عليها عشان تشتريها";
   if (def.worldOnly && !s.world) return "هذا بعالم الجوف بس";
+  if (def.foodRegion && foodPlace(s.world?.plot) !== def.foodRegion) return "ينبني قرب " + def.foodRegion;
   if (def.stateOnly && !s.state) return "للدول بس: أعلن مدينتك دولة من «👑 السيادة»";
   if (def.era > s.era) return `تحتاج الرافعية تصير ${ERAS[def.era].name}`;
   const civicLock = greaterCityProjectBlocker(s, id);
@@ -1095,6 +1108,8 @@ export function analyze(s) {
   if (a.farmRaw > a.farmDemand) a.farmIncome = a.farmDemand + (a.farmRaw - a.farmDemand) * 0.4;
   // the alliance's trade line, the research, the council, and the express train (js/jouf.js)
   { const tr = a.jouf.trade + (a.sov.express ? SOV.express.shop[a.sov.express - 1] : 0); a.shopIncome *= tr; a.visitorIncome *= tr; a.industryIncome *= a.jouf.industry; }
+  a.shopMoodLoss = s.world && Number.isFinite(s.war?.foodCoverage) ? a.shopIncome * localSalesLoss(s.happy) : 0;
+  a.shopIncome -= a.shopMoodLoss;
   a.income = a.shopIncome + a.visitorIncome + a.industryIncome;
   // Thefts: in a big town, shops in quarters no police reaches lose part of their takings.
   if (s.pop >= 300) {
@@ -1130,8 +1145,10 @@ export function analyze(s) {
   a.faydaHappy = Math.min(8, a.fayda * 0.35) * springGreen(s);
   // How much people trust the mayor (from answering them in the news): ±8 at most.
   a.councilMood = Math.max(-8, Math.min(8, ((s.trust ?? 60) - 60) * 0.3));
+  a.foodEffects = foodEffects(s.world ? s.war?.foodCoverage : 100);
+  const foodPenalty = a.foodEffects.mood, foodBonus = s.world && s.war?.foodBonus === 3 ? 3 : 0;
   a.happyTarget = clamp(
-    48 + a.faydaHappy + a.councilMood + local * 0.9 - (1 - a.waterRatio) * 35 - (1 - a.powerRatio) * 22 - a.unemployment * 30 - (s.tax - 10) * 1.6 + eventHappy(s) - (s.money < 0 ? 12 : 0), 0, 100); // in debt: wages run late
+    48 + a.faydaHappy + a.councilMood + local * 0.9 - (1 - a.waterRatio) * 35 - (1 - a.powerRatio) * 22 - a.unemployment * 30 - (s.tax - 10) * 1.6 + eventHappy(s) - foodPenalty + foodBonus - (s.money < 0 ? 12 : 0), 0, 100); // in debt: wages run late
   // the same sum, item by item, for the happiness sheet
   const k = weight ? 0.9 / weight : 0;
   a.happyParts = [
@@ -1142,6 +1159,8 @@ export function analyze(s) {
     { id: "dark", label: "فلل وعماير بلا كهرباء", v: -part.dark * k, fix: "ابنِ مولد قريب منها" },
     { id: "water", label: "الماء ما يكفي البلد", v: -(1 - a.waterRatio) * 35, fix: "زد الآبار والخزانات" },
     { id: "power", label: "الكهرباء ما تكفي", v: -(1 - a.powerRatio) * 22, fix: "زد المولدات" },
+    { id: "food", label: "نقص أكل السكان", v: -foodPenalty, fix: "زد الإنتاج أو اشترِ من سوق الجوف" },
+    { id: "foodRequest", label: "توفّر طلب الأهالي من السوق", v: foodBonus },
     { id: "jobs", label: "البطالة", v: -a.unemployment * 30, fix: "افتح محلات ومزارع وورش" },
     { id: "tax", label: `الضريبة (${s.tax}٪)`, v: -(s.tax - 10) * 1.6, fix: "نزّل الضريبة من «الأرقام»" },
     { id: "fayda", label: "الفيضة خضرا بالربيع", v: a.faydaHappy },
@@ -1417,7 +1436,9 @@ export function step(s, r = Math.random) {
   const target = a.cap * clamp(pull, 0, 1);
   const before = s.pop;
   // People come quickly when there is room, but leave slowly: a bad day does not empty a town.
-  s.pop = Math.max(0, Math.round(s.pop + (target - s.pop) * (target > s.pop ? 0.12 : 0.03) + (target > s.pop ? 1 : 0)));
+  const entering = target > s.pop;
+  const migration = entering ? ((target - s.pop) * 0.12 + 1) * (1 - a.foodEffects.growth / 100) : (target - s.pop) * 0.03;
+  s.pop = Math.max(0, Math.round(s.pop + migration));
   if (s.pop > a.cap) s.pop = a.cap;
   // Spread residents evenly over the connected houses (every house about equally full).
   const concrete = s.tech.concrete ? 1.25 : 1;

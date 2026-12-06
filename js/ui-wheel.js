@@ -29,9 +29,11 @@ export function makeWheel(box, { vertical, size, badgeOf, hotOf }) {
   function refresh(keep = true) {
     const was = keep && mid >= 0 ? items[mid] : null, next = [...box.children].filter(isItem);
     if (keep && next.length === items.length && next.every((b, i) => b === items[i])) { paint(); return; } // the same buttons: nothing to move
+    const key = was?.dataset.cat || was?.id;
     items = next; n = items.length;
     const on = items.findIndex((b) => b.classList.contains("on"));
-    const i = was && items.includes(was) ? items.indexOf(was) : on >= 0 ? on : 0;
+    const previous = items.findIndex((b) => b === was || key && key === (b.dataset.cat || b.id));
+    const i = on >= 0 ? on : Math.max(0, previous);
     pos = i * s; mid = -1; mode = "rest"; vel = 0;
     paint();
   }
