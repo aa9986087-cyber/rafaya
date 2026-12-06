@@ -72,11 +72,15 @@ test("running out of food lowers happiness and local sales gradually, and feedin
 });
 
 test("larger farms open by stage, produce only when complete, and farms can sell surplus", () => {
-  const { trade, add, tick } = marketWorld();
-  const [province] = add(10, 7100, [["grainfarm", 0], ["grainestate", 0]]);
-  const [metro] = add(20, 23000, [["grainestate", 0], ["grainestate", 0, 2]], GREATER_CITY_STAGE);
+  const { trade, add, tick, rows } = marketWorld();
+  const [province, town] = add(10, 7100, [["grainfarm", 0]]);
+  const [metro, bigTown] = add(20, 23000, [["grainestate", 0], ["grainestate", 0, 2]], GREATER_CITY_STAGE);
   const [grower] = add(30, 1200, [["grainfarm", 0]]);
   assert.equal(trade(province, "view").food.production.wheat, 144);
+  assert.match(cantBuild(town, 35, 35, "grainestate"), /الحاضرة الكبرى/);
+  assert.equal(trade(metro, "view").food.production.wheat, 480);
+  bigTown.era = 4;
+  rows.get(metro.plot).snapshot = pack(bigTown);
   assert.equal(trade(metro, "view").food.production.wheat, 480);
   const initial = trade(grower, "view");
   assert.equal(initial.items.wheat.sellable, initial.food.stock.wheat);

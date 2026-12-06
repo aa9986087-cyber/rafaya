@@ -1,4 +1,4 @@
-import { B, bizLevel } from "./data.js";
+import { bizLevel } from "./data.js";
 import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_BALANCE_VERSION, foodRates, foodPlace, foodReserve, marketQuantityLimit } from "./jouf-market.js";
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
 
@@ -45,7 +45,7 @@ export const marketMixin = {
     const production = emptyFood(), damage = this.damage(plot), region = foodPlace(plot);
     for (const b of info.snap.list) {
       const farm = FOOD_FARMS.get(b.id);
-      if (!farm || B[b.id].era > info.snap.era || (FOOD[farm.id].region && FOOD[farm.id].region !== region) || b.build > 0 || b.cond < 40) continue;
+      if (!farm || (FOOD[farm.id].region && FOOD[farm.id].region !== region) || b.build > 0 || b.cond < 40) continue;
       const hurt = damage.get(b.x + ":" + b.y);
       if (hurt?.bid === b.id && (hurt.flat || hurt.wd >= 85)) continue;
       production[farm.id] += Math.round(farm.rate * bizLevel(b).income * (hurt?.bid === b.id && hurt.wd >= 30 ? 0.5 : 1));
