@@ -140,6 +140,8 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
   then comes back down. It no longer skims the sea.
 - الكاسر is a CLUSTER missile (the owner, 6 Dec 2026: «قنابل انشطارية»): the whole missile comes down nose first, opens
   over the target, and its small bomblets spread over the whole circle (or around the ship) and go off one after another.
+- Interception (the owner, 6 Dec 2026): توماهوك 10% to 20% by the enemy's defence, never above 25%; الكاسر 20% to 40%.
+  His fishing ships count as part of his town: the same chances. Caught = it blows up in the air and does nothing.
   then a cut to his town where the missile comes in and lands on the chosen spot.
 - Launch looks, after the real ones:
   - توماهوك (Mk 41 VLS): the cell hatch opens, gas throws the missile out, the booster lights clear of the deck in a
