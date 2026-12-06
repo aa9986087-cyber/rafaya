@@ -1,0 +1,62 @@
+<title>تجربة الإطلاق البحري</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion, a war-room demo
+   IDEA a night-ops console laid over a live naval scene
+   PICTURE the 3D sea with the battleship, submarine and their targets, full screen
+   COLOUR deep navy glass panels, white ink, gold for commands, red for strikes
+   TYPE Almarai for everything
+   LAYOUT scene fills the screen; title top, caption under it, buttons at the bottom on phone and laptop */
+:root{color-scheme:dark;--glass:rgba(8,16,24,.72);--line:rgba(217,180,106,.35);--ink:#f2f4f1;--dim:#b9c3c6;--gold1:#ecd08e;--gold2:#b8913f;--red1:#d9534a;--red2:#8e2a22}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#0b141b;color:var(--ink);font:15px/1.5 Almarai,system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.top{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:8px;justify-items:center;pointer-events:none}
+.top h1{margin:0;font-size:clamp(17px,4.4vw,22px);font-weight:800;padding:8px 16px;border-radius:14px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(6px);color:#f6dfa4}
+#cap{max-width:560px;text-align:center;font-weight:700;font-size:15px;padding:9px 14px;border-radius:12px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.12)}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:grid;gap:8px;justify-items:center;background:linear-gradient(0deg,rgba(5,10,14,.75),transparent)}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%;max-width:640px}
+.go{flex:1 1 180px;font:800 15px Almarai,system-ui;min-height:48px;padding:6px 10px;border-radius:14px;border:1px solid #e7c983;color:#1a1408;background:linear-gradient(180deg,var(--gold1),var(--gold2));box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer}
+.go small{display:block;font:700 11.5px Almarai,system-ui;opacity:.78;margin-top:1px}
+.go.red{color:#fff;border-color:#f08b80;background:linear-gradient(180deg,var(--red1),var(--red2))}
+.go:active{transform:translateY(1px)}
+.small{font:700 13px Almarai,system-ui;min-height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--glass);color:var(--ink);cursor:pointer}
+.small[aria-pressed=true]{background:rgba(217,180,106,.3)}
+body.busy .go{opacity:.45;pointer-events:none}body.busy .main{display:none}
+.pickrow{display:none}body.pick .pickrow{display:flex}body.pick .main{display:none}body.busy .pickrow{display:none}
+.go:disabled{opacity:.5}
+#veil{position:fixed;inset:0;background:#05090c;opacity:0;pointer-events:none;transition:opacity .35s}#veil.on{opacity:1}
+.hint{font-size:13px;color:var(--dim);text-align:center}
+.tag{position:fixed;left:0;top:0;pointer-events:none;white-space:nowrap;font:700 12px Almarai,system-ui;padding:4px 9px;border-radius:9px;background:rgba(10,18,24,.8);border:1px solid rgba(255,255,255,.18);color:#fff}
+.tag.enemy{background:rgba(120,28,22,.85);border-color:#e0574a}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-weight:700;color:var(--dim)}
+</style>
+<div id="stage"></div>
+<div id="load">يحمّل المشهد…</div>
+<div class="top"><h1>تجربة الإطلاق: البارجة والغواصة</h1><div id="cap" hidden></div></div>
+<span class="tag" id="tagBs">البارجة · توماهوك</span><span class="tag" id="tagSub">الغواصة · الكاسر</span><span class="tag enemy" id="tagCity"></span>
+<div class="bar">
+  <div class="row main"><button class="go" type="button" data-go="bs">🚀 توماهوك من البارجة<small>ضرر قوي جدًا · دائرة صغيرة · صعب يعترضونه</small></button><button class="go" type="button" data-go="sub">🌊 الكاسر من الغواصة<small>بالستي · دائرة كبيرة جدًا · ضرر متوسط إلى قوي</small></button></div>
+  <div class="row pickrow"><button class="go red" type="button" id="fire" disabled>أطلق</button><button class="small" type="button" id="back">رجوع</button></div>
+  <div class="row"><button class="small" type="button" id="def">🛡 دفاعهم: متوسط</button><button class="small" type="button" id="slow" aria-pressed="false">🐢 بطيء</button><button class="small" type="button" id="mute" aria-pressed="false">🔊</button></div>
+  <div class="hint">اختر السلاح، وبعدها حدّد الهدف في مدينة الخصم. اسحب تلف الكاميرا، وقرّب بإصبعين</div>
+</div>
+<div id="veil"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+{
+const $ = (s) => document.querySelector(s);
+/*MODELS*/
+/*CRUISE*/
+/*STAGE*/
+/*DHOW*/
+/*FXS*/
+/*ENEMY*/
+/*FLOW*/
+$("#load").remove();
+}
+</script>

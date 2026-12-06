@@ -1,0 +1,38 @@
+diff --git a/js/preview.js b/js/preview.js
+index 2eb95f1..0086d14 100644
+--- a/js/preview.js
++++ b/js/preview.js
+@@ -4,6 +4,7 @@
+ // shorter waits, and three rival towns played by simple bots. Nothing here is ever sent anywhere.
+ const PV_KEY = "rafaya-visual-preview-v7"; // v7: the state update, everything open (v6: the 100 × 100 map)
+ globalThis.RAFAYA_PREVIEW_STORAGE = "rafaya-visual-preview-v7:";
++try { for (const k of ["friends-v1", "war-move-v1", "clock-ban-v1", "mil-slots-v1"]) localStorage.setItem(globalThis.RAFAYA_PREVIEW_STORAGE + "rafaya-notice-" + k, "1"); for (const m of ["world", "solo"]) localStorage.setItem("rafaya-news-seen-" + m, WHATS_NEW.v[m]); } catch { /* port trial: no notices */ }
+ const PV_CFG = { ...fastWar(20), marchMs: 60000, troopTime: 0.1, castleShield: 4 * 60000 }; // the trial: a one-minute march to the castle, quick training
+ Object.assign(WAR, PV_CFG); // the game shows the same short waits the trial server uses
+ // The state update in the trial (the owner, 29 Nov 2026: "everything allowed"): its days are minutes.
+diff --git a/js/world3d.js b/js/world3d.js
+index 9603386..420e7e1 100644
+--- a/js/world3d.js
++++ b/js/world3d.js
+@@ -1978,7 +1978,7 @@ export class World {
+     this.view.x -= right.x * dxPx * perPx - fwd.x * dyPx * k;
+     this.view.z -= right.z * dxPx * perPx - fwd.z * dyPx * k;
+     this.view.x = Math.max(-HALF, Math.min(HALF, this.view.x));
+-    this.view.z = Math.max(-HALF, Math.min(HALF, this.view.z));
++    this.view.z = Math.max(-HALF - 18, Math.min(HALF, this.view.z)); // port trial: the sea north of the land
+     this.updateCamera();
+   }
+ 
+diff --git a/scripts/bundle.mjs b/scripts/bundle.mjs
+index 0c9245a..7e3e27c 100644
+--- a/scripts/bundle.mjs
++++ b/scripts/bundle.mjs
+@@ -16,7 +16,7 @@ const assets = {
+ };
+ // --preview: the TRIAL copy with a practice world of al-Jouf inside the page (js/preview.js), written to dist/rafaya-trial.html
+ const preview = process.argv.includes("--preview");
+-const mods = ["version", "jouf-emblems", "jouf", "data", "sim", "people", "building-surfaces", "world-lighting", "traffic-path", "world-weather", "models", "world3d", "icons", "warfx", "war", "castle", "rain-sound", "sound", "news", "advisor", "save-version", "whats-new", "ui-build", "ui-arrange", "ui-tools", "ui-news", "ui-online", "ui-account", "ui-war", "ui-warcard", "ui-warguide", "ui-zero", "ui-chat", "ui-region", "ui-whatsnew", "ui-people", "ui-settings", "ui-idle", "ui-warroom", "ui-castle", "ui-find", "ui-jouf", "ui-arms", "ui-bounty", "ui-wheel", "ui-lux", ...(preview ? ["jouf-server", "warserver", "preview-jouf", "preview"] : []), "main"];
++const mods = ["version", "jouf-emblems", "jouf", "data", "sim", "people", "building-surfaces", "world-lighting", "traffic-path", "world-weather", "models", "world3d", "icons", "warfx", "war", "castle", "rain-sound", "sound", "news", "advisor", "save-version", "whats-new", "ui-build", "ui-arrange", "ui-tools", "ui-news", "ui-online", "ui-account", "ui-war", "ui-warcard", "ui-warguide", "ui-zero", "ui-chat", "ui-region", "ui-whatsnew", "ui-people", "ui-settings", "ui-idle", "ui-warroom", "ui-castle", "ui-find", "ui-jouf", "ui-arms", "ui-bounty", "ui-wheel", "ui-lux", ...(preview ? ["jouf-server", "warserver", "preview-jouf", "preview"] : []), "main", ...(preview ? ["port-trial"] : [])];
+ // One module: drop the local imports and exports; three.js is imported once from jsDelivr.
+ const code = (await Promise.all(mods.map((m) => read(`js/${m}.js`))))
+   .map((src) => src
