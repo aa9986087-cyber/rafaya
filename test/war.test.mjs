@@ -513,6 +513,20 @@ test("general truce (after a maintenance): no new war, tribute or strike; a runn
   assert.doesNotMatch(r.error || "", /هدنة عامة/, "the truce is over");
 });
 
+test("«هدنة عامة» until the owner lifts it: no new war or tribute; a running war goes on, strikes and all", () => {
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2]] }), b = W.addTown(30, "صفان", { mil: BASE }), c = W.addTown(50, "طبرجل", { mil: BASE });
+  W.war.handle("buy", { req: "m", kind: "missile", n: 6 }, a);
+  atWar(W, a, b);
+  let on = true; W.war.world.truceAll = () => on;
+  for (const act of ["war", "tribute", "threat", "hostile"]) assert.match(W.war.handle("rel", { req: "t" + act, other: 50, act, amount: 1000 }, a).error || "", /هدنة عامة/, act);
+  assert.equal(W.war.handle("state", {}, a).truceAll, true);
+  const r = W.war.handle("launch", { op: "t1", to: 30, x: 30, y: 30, load: { missile: 1 } }, a);
+  assert.doesNotMatch(r.error || "", /هدنة عامة/, "the running war still fights");
+  on = false;
+  assert.doesNotMatch(W.war.handle("rel", { req: "t2", other: 50, act: "war" }, a).error || "", /هدنة عامة/, "lifted");
+});
+
 test("rewards: spoils from economic buildings, medals for the leaders, an official victory when the war ends", () => {
   const W = makeWorld();
   const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2]] });

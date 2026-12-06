@@ -69,6 +69,10 @@ const CITIZEN5_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة �
 // «الصيانة المجمّدة» (the owner, 1 Dec 2026): while FREEZE is true the world is closed AND its time stands still.
 // Every time the server reads (the world clock, wars, shields, truces, repairs, dinars, timers) is a virtual time
 // that does not run while frozen: on reopening (FREEZE back to false) everyone carries on from where they were.
+// «هدنة عامة» (the owner, 6 Dec 2026): from now no town may start a war (declare, ask a tribute, threaten, turn hostile,
+// march on the castle, or a state's war); the wars already running go on to their end. It stays on until the owner
+// says «فك الهدنة»: then set it to false.
+const TRUCE_ALL = true;
 const FREEZE = false; // reopened 3 Dec 2026 (the owner: «افتح اللعبة وارسل لهم اشعارات»); frozen for maintenance from 1 Dec
 const FROZEN = { at: 0, total: 0, pauses: [] }; // at: when the freeze began (0: running); total: all the frozen time so far
 const vnow = () => (FROZEN.at || Date.now()) - FROZEN.total;
@@ -247,6 +251,7 @@ export class Board extends DurableObject {
       badText: (t) => badText(t) || this.moderation.blockedChat(t), // the talk between two mayors goes through the chat's own filter
       openAt: () => this.warOpenAt(), // ساعة الصفر: no war, tribute or strike before it
       calmUntil: () => this.calmAt || 0, // a truce for everyone (after a maintenance): no new war and no strike until then
+      truceAll: () => TRUCE_ALL, // «هدنة عامة» until the owner lifts it: no new war, the running ones end as they stand
       ping: (plot) => this.live({ t: "war" }, plot), // a war note for this town: its game asks for the state now
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
@@ -270,7 +275,8 @@ export class Board extends DurableObject {
     this.clockBan();
     this.clockChat();
     this.friendsMsg("friends_msg_v1"); // the owner, 5 Dec 2026: a word from the heart, the game stays in the game
-    this.calmStart("calm_reopen_v1"); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
+    this.calmStart("calm_reopen_v1");
+    if (TRUCE_ALL) this.chatOnce("truce_all_v1", "🕊️ هدنة عامة: من الحين ما فيه إعلان حرب ولا جزية ولا تهديد على أحد. الحروب المفتوحة تكمل لين تخلص، وبعدها الجوف كلها بهدنة لين نعلن نهايتها."); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
     if (!FREEZE) this.pushAllOnce("reopen_push_v2", "🎮 رجعت الرافعية!", "خلصت الصيانة واللعبة رجعت ✨ شكل جديد فخم، دولاب للقوائم، ومركز القيادة يتصلح على طول. ومعها هدنة عامة ٢٤ ساعة 🕊️ ادخل وشوف الجديد");
     this.outageRefund();
     // the server was down a while (nothing synced): the towns that were playing just before kept running
@@ -298,6 +304,15 @@ export class Board extends DurableObject {
    * (their winner and spoils by what happened before). Begun once, the first time the world runs unfrozen with this
    * key unset; while frozen it waits. The chat is told.
    */
+  /** Once per key: a note from «المطور» in the world's chat. */
+  chatOnce(key, text) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    const now = vnow(); this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(now));
+    if (!this.sql.exec("SELECT 1 FROM players LIMIT 1").toArray().length) return; // a brand-new world (tests)
+    this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, ?, ?, ?, ?)", DEV_NAME, null, "", text, now);
+    this.sql.exec("DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 500)");
+    try { const message = this.sql.exec("SELECT id, name, plot, town, text, at FROM chat ORDER BY id DESC LIMIT 1").toArray()[0]; this.live({ t: "chat", message }); } catch { /* nobody listening */ }
+  }
   calmStart(key) {
     const row = this.sql.exec("SELECT value FROM meta WHERE key = ?", key).toArray()[0];
     if (row) { this.calmAt = Number(row.value) || 0; return; }

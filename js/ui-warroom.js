@@ -501,6 +501,7 @@ export async function warRoom(tab = ROOM.tab) {
   sheet(`<div class="wr-head wr-head2"><span class="wr-radar"><i></i></span><span><h2>غرفة العمليات</h2><small>«${escapeHtml(home.name || "مدينتك")}» · ${home.state ? "👑 دولة" : ERAS[home.era || 0].name}</small></span><button type="button" class="wr-guide" id="wrGuide">📖 الدليل</button></div>
     <div class="wr-kpis wr-kpis3"><div class="${wars ? "hot" : ""}"><b>${ar(wars)}</b><span>🔥 حروب</span></div><div class="${incoming ? "hot" : ""}"><b>${ar(incoming)}</b><span>🚨 ${attackers > 1 ? `هجوم من ${ar(attackers)} مدن` : "هجوم جاي"}</span></div>
       <div><b>${home.money >= 1e6 ? `${ar((home.money / 1e6).toFixed(1))} م` : money(home.money)}</b><span>💰 الميزانية</span></div></div>
+    ${st.truceAll ? `<div class="dp-alert calm" style="margin-bottom:8px"><b>🕊️ هدنة عامة</b><small>${wars ? "ما فيه إعلان حروب جديدة، والحروب المفتوحة تكمل لين تخلص." : "ما فيه حروب الحين. الهدنة مستمرة لين يعلن المطور نهايتها."}</small></div>` : ""}
     <div class="wr-strip" id="wrStrip" ${liveOps(st).length ? "" : "hidden"}>${stripHtml(st)}</div>
     ${castleCard()}
     ${(st.jouf?.ally?.incoming || []).length ? `<button type="button" class="wr-ask ally-in" id="wrAllyIn" style="--ally:${st.jouf.ally.color}">🚨 ${st.jouf.ally.badge} حليفك «${escapeHtml(st.jouf.ally.town)}» عليه ${ar(st.jouf.ally.incoming.length)} ${st.jouf.ally.incoming.length === 1 ? "ضربة" : "ضربات"} بالجو: أولها بعد ${fmtLeft(Math.min(...st.jouf.ally.incoming.map((o) => o.arriveAt)) - warNow())} · افزع له ←</button>` : ""}

@@ -488,6 +488,8 @@ export class WarServer {
     const at = this.world?.calmUntil?.() || 0;
     return now < at ? `🕊️ هدنة عامة بعد الصيانة: ما فيه حرب ولا ضربات، تنتهي بعد ${minutesText(at - now)}` : "";
   }
+  /** «هدنة عامة» until the owner lifts it: no new war of any kind; the wars already running go on to their end. */
+  truceAll() { return this.world?.truceAll?.() ? "🕊️ هدنة عامة: ما فيه حروب جديدة لين يعلن المطور نهايتها. الحروب المفتوحة تكمل لين تخلص." : ""; }
   /** Wars (and declared warnings) a town is in now. */
   // a war given up («🏳️ استسلم») still counts among the town's wars until its own end (the owner, 5 Dec 2026): the winner
   // does not free a place for a new war on someone else
@@ -588,7 +590,7 @@ export class WarServer {
   }
   /** Send soldiers walking to the castle: to take it, or (its holder) to guard it. Five minutes from anywhere. */
   march(body, me) {
-    const now = this.now(), why = this.notOpen(now) || this.calm(now); if (why) return { error: why };
+    const now = this.now(), why = this.notOpen(now) || this.calm(now) || this.truceAll(); if (why) return { error: why };
     const info = this.townInfo(me.plot);
     if (!info?.snap.list.length) return { error: "زامن مدينتك أول (افتحها شوي)" };
     const p = this.profileOf(info); if (!p.hq) return { error: "ابنِ مركز القيادة العسكرية أول" };
@@ -798,7 +800,7 @@ export class WarServer {
     return {
       now, arsenal: a.arsenal, caps: capacity(p), settings: { ...a.settings, budget: deputyBudget(a.settings, info?.snap.era || info?.era || 0, this.cfg) }, reload: a.reload, seq: a.seq,
       profile: { hq: p.hq, bases: p.bases, pads: p.pads, radars: p.radars, airdefs: p.airdefs, forts: p.forts, armory: p.armory, barracks: p.barracks, era: p.era },
-      openAt: (this.world?.shownOpenAt || this.world?.openAt)?.() || 0, medals: this.medals(), cycleDone: this.lastCycle?.() || null, rels, ops, notes, charges, damage: dmg, cleared, shield: info ? this.shieldUntil(info, now) : 0, shieldBuy: this.shieldView(info, a, now),
+      openAt: (this.world?.shownOpenAt || this.world?.openAt)?.() || 0, truceAll: !!this.world?.truceAll?.(), medals: this.medals(), cycleDone: this.lastCycle?.() || null, rels, ops, notes, charges, damage: dmg, cleared, shield: info ? this.shieldUntil(info, now) : 0, shieldBuy: this.shieldView(info, a, now),
       cityMilestoneSeq: a.cityMilestoneSeq || 0,
       size: info?.snap.n || 0, // the map the server's copy of the town is on: the game places damage only when it is the same
       demote: a.demote || null, ruin: info ? Math.round(this.ruinNow(me.plot).share * 1000) / 1000 : 0, ruinAt: this.cfg.ruin, prizeShare: this.cfg.prize,
@@ -888,6 +890,7 @@ export class WarServer {
     // before zero hour nothing that leads to a war: no declaration, no tribute, no threats or talk, no hostility
     if (["war", "tribute", "say", "endchat", "threat", "hostile"].includes(act) && this.notOpen(now)) return { error: this.notOpen(now) };
     if (["war", "tribute", "threat", "hostile"].includes(act) && this.calm(now)) return { error: this.calm(now) };
+    if (["war", "tribute", "threat", "hostile"].includes(act) && this.truceAll()) return { error: this.truceAll() };
     // a town under its shield: no war and no tribute on it until the shield is down (it ended its wars, 28 Nov 2026)
     if (["war", "tribute"].includes(act)) { const sh = this.shieldUntil(them, now); if (sh) return { error: `«${them.town}» عليها درع حماية: تقدر بعد ${minutesText(sh - now)}` }; }
     if (allowed[act]) return { error: allowed[act] };

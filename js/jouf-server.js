@@ -342,6 +342,7 @@ export const joufMixin = {
     if (this.allyOf(enemy)?.members.includes(me.plot)) return { error: "هذا حليفك" };
     if (this.shieldUntil(them, now)) return { error: `«${them.town}» عليها درع حماية` };
     if (this.notOpen(now)) return { error: this.notOpen(now) };
+    if (this.truceAll?.()) return { error: this.truceAll() };
     const block = conflictBlocker({ ...mine, era: mine.snap.era || mine.era, created: me.created || mine.created }, { ...them, era: them.snap.era || them.era }, now, this.cfg, null);
     const sBlock = this.stateBlock(me.plot, enemy);
     let half = false;
