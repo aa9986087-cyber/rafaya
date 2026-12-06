@@ -130,7 +130,11 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
   builds and upgrades, with a button that opens «القيادة».
 - Targets are always the player's choice (owner, 6 Dec 2026: «أنا أحدد بالمدينة»): from «القيادة» you open the enemy's
   town and tap. توماهوك: any place in the town (blast radius like the other missiles; mosques never). الكاسر: one of his
-  fishing ships at sea, or any place in his town (a slightly smaller blast than توماهوك). The launch plays in your sea,
+  fishing ships at sea, or any place in his town (see the strength below). The launch plays in your sea,
+- Strength (the owner, 6 Dec 2026): توماهوك hits a small spot (blast radius about 1.7 houses' spacing) but flattens
+  everything in it, flies very low and weaves, so it is hard to intercept (the trial shows their air defence firing and
+  missing). الكاسر covers a very wide area (radius about 4.6): the middle (about 2.7) goes down, the rest is damaged
+  (medium to strong); its blast is the big one: a great flash, a shock dome, a wall of dust, a fire column under a dark cap.
   then a cut to his town where the missile comes in and lands on the chosen spot.
 - Launch looks, after the real ones:
   - توماهوك (Mk 41 VLS): the cell hatch opens, gas throws the missile out, the booster lights clear of the deck in a
