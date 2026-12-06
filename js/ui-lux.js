@@ -83,7 +83,7 @@ export function luxPull() {
   const sheet = document.getElementById("sheet"), box = sheet?.querySelector(".sheet-box"), close = document.getElementById("sheetClose");
   if (!box || box.dataset.pull) return;
   box.dataset.pull = "1";
-  const glass = () => !sheet.matches(".warroom, .castle, .wm-full") && !sheet.querySelector(".zero");
+  const glass = () => !sheet.matches(".warroom, .wm-full") && !sheet.querySelector(".zero");
   let y0 = null, t0 = 0, dy = 0;
   box.addEventListener("touchstart", (e) => {
     y0 = null;

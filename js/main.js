@@ -10,7 +10,6 @@ import { World, thumbnail, ZOOM_MIN } from "./world3d.js";
 import { advise, ADVISOR_FEE, ADVISOR_HOURS } from "./advisor.js";
 import { WarFX } from "./warfx.js";
 import { watchIcons, ICON_PATHS, medalSvg } from "./icons.js";
-import { castleCrown } from "./ui-castle.js";
 import { findSheet } from "./ui-find.js";
 import { wheelUp } from "./ui-wheel.js";
 import { luxInk, luxMenu, luxPull, luxWatch } from "./ui-lux.js";
@@ -1665,7 +1664,7 @@ function chatListHtml(id) {
   const today = worldDate(worldNow()).toDateString();
   const when = (at) => { const d = worldDate(at); return d.toLocaleString("ar-SA", today === d.toDateString() ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }); };
   return CHAT.msgs.length ? CHAT.msgs.map((m) => `<div class="chat-msg ${m.name === id?.name ? "mine" : ""}" style="--c:${luxInk(m.name)}">
-        <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.name}${castleCrown(m.plot)}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
+        <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.name}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
         <p>${m.text}</p></div>`).join("") : `<p class="hint">ما أحد كتب للحين. ابدأ السالفة!</p>`;
 }
 /**

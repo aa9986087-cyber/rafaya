@@ -14,7 +14,6 @@ built most of it with me; you continue from where it stopped.
    It is the source of truth. `HANDOFF.md` is older history.
 2. `AGENTS.md`: the release-note rule.
 3. `docs/ENDING_PLAN.md` (the ancient world «الجوف القديمة» and the end of the current world) and
-   `docs/CASTLE_PLAN.md` (Qasr Marid, built but switched off).
 4. Then `git log --oneline -40` on `main` and on the branch `ccr-0d55594b-h0tozc`, so you see recent work.
 
 ## Who I am and how to talk to me
@@ -63,7 +62,6 @@ built most of it with me; you continue from where it stopped.
 - Citizen support rounds: c1 100, c2 250×3, c3 744 (under 1,500), c4 **7,664 to every town** (paid 27 Nov).
 - Clock cheaters deleted and named in the bulletin and chat; clock is now server-based.
 - War music was released then removed quietly at my request (`WAR_MUSIC_ON = false`).
-- Qasr Marid castle is built but off (`CASTLE_ON = false` in `js/castle.js`); it comes back when I say.
 
 **Ready on branch `ccr-0d55594b-h0tozc`, waiting for my «ارفع»:** destructive weapons.
 - 🌋 «صاروخ الزلزال» (150,000, fee 10,000, radius 1.6) and 🌪️ «صاروخ الإعصار» (400,000, fee 25,000,
@@ -96,7 +94,6 @@ built most of it with me; you continue from where it stopped.
 - A sarcastic "the developer is going to sleep" chat message: I haven't chosen one.
 
 **Later, only when I ask:**
-- Qasr Marid back on (`CASTLE_ON`), a 3D battle scene, a castle model on the map.
 - The ancient world «الجوف القديمة» (design in `docs/ENDING_PLAN.md`; trailer `jouf-trailer-final.mp4`
   approved, 69.6 s, no «قريبًا»). When I say «جاء وقت النهاية», remind me of the plan and start.
 
