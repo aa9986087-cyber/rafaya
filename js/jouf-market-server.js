@@ -1,5 +1,5 @@
 import { bizLevel } from "./data.js";
-import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, foodPlace, marketQuantityLimit } from "./jouf-market.js";
+import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_PEOPLE_PER_UNIT, foodPlace, marketQuantityLimit } from "./jouf-market.js";
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
 
 const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
@@ -29,7 +29,7 @@ export const marketMixin = {
     if (!info?.snap.n) return null;
     const plot = info.plot, key = String(plot);
     const hour = this.marketHour();
-    const need = Math.max(0, Math.min(20000, Math.ceil((Number(info.pop) || 0) / 100)));
+    const need = Math.max(0, Math.min(20000, Math.ceil((Number(info.pop) || 0) / FOOD_PEOPLE_PER_UNIT)));
     let food = this.db.get("food", key);
     const previous = food?.hour;
     if (!food) {

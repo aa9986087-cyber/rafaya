@@ -21,7 +21,7 @@ const armsHead = (w) => `<span class="arms-pic arms-${w}">${weaponIcon(w)}</span
 /** The market: every state selling now, and what it sells. Anyone in al-Jouf may buy. */
 export async function marketSheet() {
   if (!worldMode) return;
-  sheet(`<h2>🏭 سوق صواريخ الدول</h2><p class="hint">نحمّل…</p>`, "arms-market");
+  if (sheetFor !== "arms-market") sheet(`<h2>🏭 سوق صواريخ الدول</h2><p class="hint">نحمّل…</p>`, "arms-market");
   const r = await warApi("market", {});
   if (sheetFor !== "arms-market") return;
   if (r.error) { sheet(`<h2>🏭 سوق صواريخ الدول</h2><div class="need">${armsEsc(r.error)}</div>`, "arms-market"); return; }
@@ -36,17 +36,31 @@ export async function marketSheet() {
   $("jmGeneralMarket").addEventListener("click", () => joufMarketSheet("arms"));
   const sb = $("sheetBody");
   sb.querySelectorAll("[data-armsn]").forEach((b) => b.addEventListener("click", () => {
-    sfx.tap(); const k = b.dataset.armsn, max = list.find((s) => `${s.plot}` === k.split(":")[0])?.items.find((i) => i.w === k.split(":")[1])?.n || 1;
-    ARMS.n[k] = Math.max(1, Math.min(12, max, (ARMS.n[k] || 1) + Number(b.dataset.d))); marketSheet();
+    if (ARMS.busy) return;
+    const k = b.dataset.armsn, [plot, weapon] = k.split(":");
+    const item = list.find(s => String(s.plot) === plot)?.items.find(i => i.w === weapon);
+    if (!item) return;
+    sfx.tap();
+    const max = Math.min(12, item.n);
+    const order = b.closest(".arms-buy"), buy = order.querySelector("[data-armsbuy]");
+    const n = ARMS.n[k] = Math.max(1, Math.min(max, Number(buy.dataset.n) + Number(b.dataset.d)));
+    order.querySelector(".arms-step b").textContent = ar(n);
+    order.querySelector('[data-d="-1"]').disabled = n <= 1;
+    order.querySelector('[data-d="1"]').disabled = n >= max;
+    buy.dataset.n = n;
+    buy.textContent = `اشترِ ${ar(n)} · ${money(item.price * n)}${item.dinar ? ` + ${ar(item.dinar * n)} ${DINAR.icon}` : ""}`;
+
   }));
   sb.querySelectorAll("[data-armsbuy]").forEach((b) => b.addEventListener("click", async () => {
     if (ARMS.busy) return; ARMS.busy = true; b.disabled = true;
     const [from, w] = b.dataset.armsbuy.split(":");
     const r2 = await warApi("mbuy", { req: warReq(), from: Number(from), w, n: Number(b.dataset.n), price: Number(b.dataset.price) });
     ARMS.busy = false;
+    if (sheetFor !== "arms-market") return;
     if (r2.error) { toast(r2.error, "bad"); sfx.deny(); marketSheet(); return; }
     sfx.goal?.(); toast(`🚀 وصلتك ${ar(Number(b.dataset.n))} ${WEAPONS[w].name}`, "goal");
-    await warPoll(true); marketSheet();
+    await warPoll(true);
+    if (sheetFor === "arms-market") marketSheet();
   }));
 }
 

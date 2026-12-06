@@ -1855,3 +1855,7 @@ body:not(.at-menu) .lux-dust { display: none; }
 .jm-overview .jm-gap { background: #f5e3ce; }
 .jm-gap strong { color: #91472e; }
 .jm-stored { color: #564833; margin: 0 0 7px; font-size: .86rem; }
+.jm-content { display: grid; gap: 10px; min-width: 0; }
+.jm-food-math { margin-block-end: 7px; }
+.jm-food-math summary { color: #275449; font-weight: 800; cursor: pointer; }
+.jm-food-math p { margin-block: 5px 0; }

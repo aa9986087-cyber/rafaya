@@ -1,5 +1,5 @@
 import { $, ar, money, sheet, sheetFor, worldMode, visiting, openMarketFarms } from "./main.js";
-import { FOOD, FOOD_IDS, foodEffects, foodDaily, marketQuantityLimit } from "./jouf-market.js";
+import { FOOD, FOOD_IDS, foodEffects, foodDaily, marketQuantityLimit, FOOD_PEOPLE_PER_UNIT } from "./jouf-market.js";
 import { helpButton, helpHeading } from "./ui-help.js";
 import { marketSheet } from "./ui-arms.js";
 import { warApi, warReq, warSyncNow, warPoll } from "./ui-war.js";
@@ -10,7 +10,7 @@ const JM = { generation: 0, page: "food", filter: "food", item: "wheat", sellGro
 const jmEsc = (text) => String(text).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
 const jmRatio = ({ total, need, support }) => need > support ? Math.floor(total / (need - support)) : null;
 const jmTabs = () => `<div class="jm-tabs" aria-label="أقسام السوق">${[["food", "🌾 أكل السكان"], ["arms", "⚔️ التسليح"], ["sell", "🧾 عروضي"]].map(([id, label]) => `<button type="button" data-jm-page="${id}" aria-pressed="${JM.page === id}">${label}</button>`).join("")}</div>`;
-const jmBody = (body) => `<div class="jm-shell"><header class="jm-hero">${helpHeading("سوق الجوف", "trade", "سوق الجوف")}<p>تجارة المدن ومخزون أهلك</p></header>${jmTabs()}${body}</div>`;
+const jmBody = () => `<div class="jm-shell"><header class="jm-hero">${helpHeading("سوق الجوف", "trade", "سوق الجوف")}<p>تجارة المدن ومخزون أهلك</p></header>${jmTabs()}<div class="jm-content" id="jmContent"><div class="jm-card">نحمّل السوق…</div></div></div>`;
 
 function jmBindTabs() {
   $("sheetBody").querySelectorAll("[data-jm-page]").forEach(b => b.addEventListener("click", () => joufMarketSheet(b.dataset.jmPage)));
@@ -34,6 +34,7 @@ function jmFood(food, request) {
     </div><p class="jm-stored">المخزون الحالي <b><bdi>${money(food.total)}</bdi></b> · ${time == null ? "الدعم يكفي أهلك" : "يكفي " + ar(time) + " ساعة بدون إنتاج"}</p><div class="jm-stock">${FOOD_IDS.filter(id => !FOOD[id].region || food.stock[id] || id === food.specialty).map(id => `<span>${FOOD[id].icon} ${FOOD[id].name} <b>${money(food.stock[id])}</b></span>`).join("")}</div>
     ${effects.mood ? `<p class="jm-shortage">التغطية ${ar(food.coverage)}٪ · الرضا −${ar(effects.mood)} نقطة · قدوم السكان أبطأ ${ar(effects.growth)}٪.</p>` : ""}
     <p class="hint">${daily.support ? `الدعم اليومي ${money(daily.support)} محسوب في الفائض أو النقص. ` : ""}الحسبة على يوم اللعبة.</p>
+    <details class="jm-food-math"><summary>كيف نحسب احتياج السكان؟</summary><p>نقسم عدد سكانك على ${ar(FOOD_PEOPLE_PER_UNIT)} ونقرّب الناتج للأعلى. هذا احتياجك بالساعة. نضربه في ٢٤ عشان يطلع احتياجك باليوم.</p></details>
     <button type="button" class="btn block" id="jmFarms">🌱 ابنِ مصدر أكل</button></section>${ask}`;
 }
 function jmShop(data) {
@@ -72,31 +73,53 @@ export async function joufMarketSheet(page = JM.page) {
   const changed = page !== JM.page;
   JM.page = page;
   if (changed && page !== "sell") JM.filter = page === "food" ? "food" : "arms";
-  const gen = ++JM.generation;
-  sheet(jmBody('<div class="jm-card">نحمّل السوق…</div>'), "jouf-market");
-  jmBindTabs();
-  await warSyncNow();
-  const data = await warApi("trade", { act: "view", item: JM.filter });
-  if (sheetFor !== "jouf-market" || gen !== JM.generation) return;
-  sheet(jmBody(data.error ? `<p class="need">${jmEsc(data.error)}</p><button class="btn block" type="button" id="jmRetry">حاول مرة ثانية</button>`
-    : `<p class="jm-balance">رصيدك المتاح <b>${money(data.money)} ريال</b></p>${page === "sell" ? jmSales(data) : jmShop(data)}`), "jouf-market");
-  const sb = $("sheetBody");
-  jmBindTabs();
+  const gen = ++JM.generation, item = JM.filter;
+  if (sheetFor !== "jouf-market" || !$("jmContent")) {
+    sheet(jmBody(), "jouf-market");
+    jmBindTabs();
+  }
+  const content = $("jmContent");
+  if (!content) return;
+  $("sheetBody").querySelectorAll("[data-jm-page]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.jmPage === page)));
+  content.setAttribute("aria-busy", "true");
+  let data;
+  try {
+    await warSyncNow();
+    data = await warApi("trade", { act: "view", item });
+  } catch {
+    data = { error: "ما قدرت أوصل للسوق. جرّب بعد شوي" };
+  }
+  if (sheetFor !== "jouf-market" || gen !== JM.generation || $("jmContent") !== content) return;
+  content.removeAttribute("aria-busy");
+  jmRender(content, data, page, gen);
+}
+
+function jmRender(content, data, page, gen) {
+  const scroll = content.closest(".sheet-box"), pos = scroll.scrollTop;
+  content.innerHTML = data.error ? `<p class="need">${jmEsc(data.error)}</p><button class="btn block" type="button" id="jmRetry">حاول مرة ثانية</button>`
+    : `<p class="jm-balance">رصيدك المتاح <b>${money(data.money)} ريال</b></p>${page === "sell" ? jmSales(data) : jmShop(data)}`;
+  scroll.scrollTop = pos;
+  const sb = content;
   $("jmRetry")?.addEventListener("click", () => joufMarketSheet());
   $("jmFactory")?.addEventListener("click", () => marketSheet());
   sb.querySelectorAll("[data-jm-filter]").forEach(b => b.addEventListener("click", () => { JM.filter = b.dataset.jmFilter; joufMarketSheet(); }));
-  sb.querySelectorAll("[data-jm-item]").forEach(b => b.addEventListener("click", () => { JM.item = b.dataset.jmItem; joufMarketSheet(); }));
+  const selectSale = (id) => {
+    if (JM.busy || gen !== JM.generation || JM.item === id) return;
+    JM.item = id;
+    jmRender(content, data, page, gen);
+    content.querySelector(`[data-jm-item="${id}"]`)?.focus({ preventScroll: true });
+  };
+  sb.querySelectorAll("[data-jm-item]").forEach(b => b.addEventListener("click", () => selectSale(b.dataset.jmItem)));
   sb.querySelectorAll("[data-jm-group]").forEach(b => b.addEventListener("click", () => {
-    if (JM.sellGroup === b.dataset.jmGroup) return;
+    if (JM.busy || gen !== JM.generation || JM.sellGroup === b.dataset.jmGroup) return;
     JM.sellGroup = b.dataset.jmGroup;
-    JM.item = JM.sellGroup === "food" ? "wheat" : "missile";
-    joufMarketSheet();
+    selectSale(JM.sellGroup === "food" ? "wheat" : "missile");
   }));
   $("jmFarms")?.addEventListener("click", openMarketFarms);
   $("jmFindFood")?.addEventListener("click", () => { JM.filter = data.request.item; joufMarketSheet(); });
 
   const send = async (request, submit, success) => {
-    if (JM.busy) return;
+    if (JM.busy || gen !== JM.generation) return;
     JM.busy = true;
     submit.disabled = true;
     const action = { ...request, req: warReq() };

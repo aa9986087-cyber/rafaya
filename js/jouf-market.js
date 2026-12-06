@@ -10,6 +10,7 @@ export const FOOD = {
   potatoes: { name: "بطاطس القريات", icon: "🥔", min: 2, max: 7, price: 3, region: "القريات", farms: { potatofield: 10 } },
   olives: { name: "زيتون دومة الجندل", icon: "🫒", min: 2, max: 8, price: 4, region: "دومة الجندل", farms: { olive: 8 } }
 };
+export const FOOD_PEOPLE_PER_UNIT = 100;
 export const FOOD_IDS = Object.keys(FOOD);
 export const marketQuantityLimit = (id) => Object.hasOwn(FOOD, id) ? 50000 : 2000;
 /** All values use the same in-game day as the rest of the town. */
