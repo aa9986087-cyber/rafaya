@@ -1,4 +1,5 @@
 import { bindCardHelp, helpButton, helpHeading } from "./ui-help.js";
+import { joufMarketSheet } from "./ui-jouf-market.js";
 // الرافعية: the game loop, the controls, the main menu and every screen around the 3D town.
 import { feedSheet, rankSheet, ROOM, warRoom } from "./ui-warroom.js";
 import { VERSION, REQUIRED } from "./version.js";
@@ -1522,8 +1523,10 @@ export function warApply(st) {
   const reasons = new Map([["gift", "gift"], ["citizenSupport", "citizenSupport"], ["cityMilestone", "cityMilestone"], ["refund", "refund"], ["away cap", "awayLimit"]]);
   for (const c of st.charges || []) {
     if (!(c.seq > home.war.seq)) continue;
-    const kind = reasons.get(c.why) || "worldBill";
-    changeMoney(home, -c.amount, kind, kind === "worldBill" ? String(c.why || "").slice(0, 120) : "");
+    const market = typeof c.why === "string" && c.why.startsWith("سوق الجوف · ");
+    const kind = market ? c.amount > 0 ? "marketBuy" : "marketSell" : reasons.get(c.why) || "worldBill";
+    const detail = market ? c.why.slice("سوق الجوف · ".length) : kind === "worldBill" ? String(c.why || "") : "";
+    changeMoney(home, -c.amount, kind, detail.slice(0, 120));
     home.war.seq = c.seq;
     paid += c.amount;
     if (kind === "citizenSupport") supportPaid -= c.amount;
@@ -1531,6 +1534,7 @@ export function warApply(st) {
   }
   if (home === S && paid > 0) idleClamp(); // asleep: a war bill is paid from the income kept aside first (a refund is not)
   let changed = false;
+  if (Number.isFinite(st.foodCoverage) && home.war.foodCoverage !== st.foodCoverage) { home.war.foodCoverage = st.foodCoverage; changed = true; }
   // the state update (js/jouf.js): what the server keeps of this town (dinars, alliance, state, research, council)
   if (st.jouf) {
     const j = st.jouf;
@@ -1887,6 +1891,7 @@ $("deputyBtn").addEventListener("click", () => { sfx.tap(); deputySheet(); });
 
 // ---------- المستشار المالي: a paid reading of the town (js/advisor.js), the first one free ----------
 $("advisorBtn").addEventListener("click", () => { sfx.tap(); advisorSheet(); });
+$("marketBtn").addEventListener("click", () => { sfx.tap(); joufMarketSheet("food"); });
 $("warBtn").addEventListener("click", async () => { sfx.tap(); warRoom(); }); // «غرفة العمليات»: the whole war in one screen
 $("findBtn").addEventListener("click", () => { sfx.tap(); findSheet(); }); // «بحث»: any building of the town, and fly to it
 // «دليل الحرب» moved into «غرفة العمليات» (a small button at its top) to make room for «👑 السيادة» (29 Nov 2026)

@@ -18,6 +18,7 @@ import {
 } from "./war.js";
 import { joufMixin, JOUF_ACTIONS } from "./jouf-server.js";
 import { SOV, JOUF } from "./jouf.js";
+import { marketMixin } from "./jouf-market-server.js";
 
 const SALVO_MAX = 6; // targets in one «دفعة»
 /** The rules a war was declared under: 2 = the war of 28 Nov 2026 (a prize, a stage lost). Wars from before end as they began. */
@@ -315,7 +316,7 @@ export class WarServer {
   resetTown(plot) {
     const k = String(plot);
     try { const b = this.db.get("bounty", k); if (b?.pot > 0) this.bountyEnd?.(b, (p, n) => p !== plot && this.addDinar?.(p, n, "المدينة اللي حطيت عليها مكافأة راحت: رجعت لك")); } catch { /* fine */ }
-    for (const tbl of ["acct", "charge", "dmg", "hit", "note"]) this.db.delK1(tbl, k);
+    for (const tbl of ["acct", "charge", "dmg", "hit", "note", "food", "stall"]) this.db.delK1(tbl, k);
   }
   /** Is anything of this town in the air (its own attack, or one coming at it)? A town does not move then. */
   inFlight(plot) { return this.db.list("op", { either: String(plot), limit: 500 }).some((o) => o.status === "flying"); }
@@ -547,6 +548,7 @@ export class WarServer {
     if (me.plot == null) return { error: "no town" };
     switch (action) {
       case "state": return this.state(body, me);
+      case "trade": return this.tradeMarket(body, me);
       case "ally": case "jstate": case "spend": case "mine": case "council": case "councilview": case "dinarlog": case "tg": case "fac": case "market": case "mbuy": case "fortup": case "bounty": return this.joufHandle(action, body, me);
       case "buy": return this.once(me.plot, body.req, () => this.buy(body, me));
       case "rel": return this.once(me.plot, body.req, () => this.relAct(body, me));
@@ -686,6 +688,7 @@ export class WarServer {
       profile: { hq: p.hq, bases: p.bases, pads: p.pads, radars: p.radars, airdefs: p.airdefs, forts: p.forts, armory: p.armory, era: p.era },
       openAt: (this.world?.shownOpenAt || this.world?.openAt)?.() || 0, truceAll: !!this.world?.truceAll?.(), medals: this.medals(), cycleDone: this.lastCycle?.() || null, rels, ops, notes, charges, damage: dmg, cleared, shield: info ? this.shieldUntil(info, now) : 0, shieldBuy: this.shieldView(info, a, now),
       cityMilestoneSeq: a.cityMilestoneSeq || 0,
+      foodCoverage: this.settleMarketFood(me.plot, info),
       size: info?.snap.n || 0, // the map the server's copy of the town is on: the game places damage only when it is the same
       demote: a.demote || null, ruin: info ? Math.round(this.ruinNow(me.plot).share * 1000) / 1000 : 0, ruinAt: this.cfg.ruin, prizeShare: this.cfg.prize,
       intercept: (() => { const plus = this.allyRadarBonus(me.plot) + this.intelBonus(me.plot); return Object.fromEntries(WEAPON_IDS.map((w) => [w, interceptChance(p, w) ? Math.min(stopMax(w, 0.97), interceptChance(p, w) + plus) : 0])); })(),
@@ -1291,4 +1294,4 @@ export function memWarDb(seed) {
   };
 }
 
-Object.assign(WarServer.prototype, joufMixin);
+Object.assign(WarServer.prototype, joufMixin, marketMixin);

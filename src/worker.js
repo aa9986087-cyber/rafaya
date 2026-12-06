@@ -247,6 +247,10 @@ export class Board extends DurableObject {
     this.war = new WarServer(warDb, {
       town: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated, snapshot FROM plots WHERE plot = ?", plot).toArray()[0] || null,
       townLite: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated FROM plots WHERE plot = ?", plot).toArray()[0] || null, // names and stages, without the save
+      foodHour: (now) => {
+        const timings = Object.fromEntries(this.sql.exec("SELECT key, value FROM meta WHERE key IN ('slow_at','fast_at')").toArray().map(r => [r.key, Number(r.value)]));
+        return joufHours(now, { epoch: WORLD_EPOCH, slowAt: timings.slow_at || now, fastAt: timings.fast_at || now });
+      },
       news: (kind, text, plot) => this.news(kind, text, plot),
       badText: (t) => badText(t) || this.moderation.blockedChat(t), // the talk between two mayors goes through the chat's own filter
       openAt: () => this.warOpenAt(), // ساعة الصفر: no war, tribute or strike before it
@@ -1736,6 +1740,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       const pendingCredits = this.sql.exec(`SELECT COALESCE(-SUM(json_extract(data, '$.amount')), 0) total FROM war
         WHERE tbl = 'charge' AND k1 = ? AND json_extract(data, '$.why') IN ('citizenSupport', 'cityMilestone') AND json_extract(data, '$.seq') > ?`,
         String(me.plot), Math.max(0, seen)).toArray()[0].total;
+      if (was.hasSave) this.war.settleMarketFood(me.plot);
       this.sql.exec("UPDATE plots SET pop = ?, happy = ?, money = ?, era = ?, updated = ?, snapshot = CASE WHEN ? = '' THEN snapshot ELSE ? END, save_version = ? WHERE plot = ?",
         int(body.pop), int(body.happy), int(body.money) + pendingCredits, int(body.era), vnow(), snapshot, snapshot, saveVersion, me.plot);
       if (body.pending && typeof body.pending === "object") { const pj = JSON.stringify({ n: int(body.pending.n), who: clean(body.pending.who, 30), text: clean(body.pending.text, 140), decision: clean(body.pending.decision, 60) }); this.sql.exec("UPDATE plots SET pending = ? WHERE plot = ?", pj, me.plot); }
@@ -1825,6 +1830,13 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
         const target = [body.other, body.to, body.plot, body.enemy, body.from, body.target, body.cand].map((v) => (v == null ? null : Math.round(Number(v)))).find((v) => v != null && hid.has(v));
         if (target != null && p[1] !== "state") return json({ error: "ما لقيت المدينة" });
         if (who && hid.has(who.plot) && ["rel", "launch", "salvo", "ally", "council"].includes(p[1])) return json({ error: "مدينتك موقوفة مؤقتًا من الحروب" });
+      }
+      if (p[1] === "trade") {
+        if (who?.plot == null) return json({ error: "أسس مدينتك عشان تدخل السوق" });
+        const trade = () => this.war.tradeMarket(body, who, hid);
+        const res = this.ctx.storage.transactionSync(trade);
+        if (res.ok && body.act === "buy") this.live({ t: "war" }, Number(body.from));
+        return json(res);
       }
       const res = this.war.handle(p[1], body, who);
       if (hid.size && p[1] === "feed" && Array.isArray(res.items)) res.items = res.items.filter((it) => ![it.from, it.to, it.by, it.other].some((x) => hid.has(x)));

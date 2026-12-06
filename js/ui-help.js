@@ -5,6 +5,7 @@ import { BOUNTY, FACTORY, JOUF, MINE, RESEARCH, SOV, allyIntcDay, sovCost, trade
 import { FORT_UP, SURRENDER_AT, WAR, WEAPONS, WEAPON_IDS, flightMs, hitDamage, reloadText, shieldPrice, weaponFee, weaponPrice } from "./war.js";
 import { housePrice, levelName, loanPer, moneyCap, priceOf, upgradePrice } from "./sim.js";
 import { WARX } from "./ui-war.js";
+import { FOOD, FOOD_FARMS } from "./jouf-market.js";
 import { me } from "./ui-online.js";
 import { sfx } from "./sound.js";
 
@@ -66,6 +67,11 @@ function helpBuilding(id, data) {
   if (d.income) rows.push(["دخل أساسي بالساعة", helpCash(d.income * up.income)]);
   if (d.upkeep) rows.push(["تشغيل أساسي بالساعة", helpCash(d.upkeep * up.upkeep)]);
   if (d.jobs) rows.push(["وظائف", ar(Math.round(d.jobs * up.jobs))]);
+  const farm = FOOD_FARMS.get(id);
+  if (worldMode && farm) {
+    rows.push(["إنتاج الأكل بالساعة", ar(Math.round(farm.rate * up.income)) + " حصة " + FOOD[farm.id].name]);
+    notes.push("الإنتاج يروح لمخزون السكان. تقدر تبيع الفائض في سوق الجوف.");
+  }
   if (id === "house") {
     const { cap, needs } = d.levels[lvl];
     rows.push(["السعة", `${ar(Math.round(cap * (h.tech?.concrete ? 1.25 : 1)))} ساكن`]);
@@ -161,6 +167,7 @@ function helpWeapon(id, data) {
 function helpTopic(id, data) {
   const h = helpHome(), st = WARX.st, ars = st?.arsenal;
   const topics = {
+    trade: () => helpView("سوق الجوف", "هنا تشتري احتياج أهلك أو تعرض الفائض من مخزونك. حدد سعر الوحدة ضمن النطاق اللي يظهر لك، وفلوس البيع تدخل في ميزانيتك.", [], "الكمية المعروضة تنحجز للبيع. إذا ألغيت عرضك، ترجع لك الكمية المتبقية. الأكل ينصرف تلقائيًا للسكان."),
     budget: () => helpView("قراءة الميزانية", "الرصيد هو اللي تملكه الآن. تقدير الساعة الجاية يبين اللي يدخل واللي يطلع. الصافي هو الفرق بينهم.",
       [["رصيدك", helpCash(S.money)], ["دخول تقديري", helpCash(A.income + A.farmIncome + A.tax)], ["صرف تقديري", helpCash(A.upkeep)], ["سعة الخزنة", worldMode ? helpCash(moneyCap(S)) : "حسب اللعب"]], "«آخر الحركات» تسجّل سبب كل مبلغ ينخصم أو يدخل. الدخل المعتاد يتوقف إذا امتلأت الخزنة."),
     pop: () => helpView("السكان والسعة", "السكان عدد اللي ساكنين عندك. السعة كم يقدر يسكن في البيوت المتوفرة. السكن يحتاج طريق وماء عشان تجي الناس.", [["السكان", ar(S.pop)], ["سعة السكن", ar(A.cap)]]),

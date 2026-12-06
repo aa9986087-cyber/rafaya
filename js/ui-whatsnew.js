@@ -1,4 +1,5 @@
 import { helpButton, helpHeading } from "./ui-help.js";
+import { joufMarketSheet } from "./ui-jouf-market.js";
 // «وش الجديد»: showing the release notes of js/whats-new.js.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { WHATS_NEW } from "./whats-new.js";
@@ -146,6 +147,7 @@ export const MONEY_MOVES = {
   fee: ["🏦", "رسوم المحافظة السنوية"], cleaning: ["🛣️", "تنظيف الطرق"],
   citizenSupport: ["💰", "دعم حساب المواطن"], gift: ["🎁", "هدية من إدارة الجوف"], refund: ["↩", "مبلغ رجّعته إدارة الجوف"],
   cityMilestone: ["🎉", "هدية وصول عالم الجوف إلى ٨٠ مدينة"],
+  marketBuy: ["🧺", "شراء من سوق الجوف"], marketSell: ["🪙", "بيع في سوق الجوف"],
   worldBill: ["📋", "عملية في عالم الجوف"], transfer: ["↔", "تحويل بين المدن"], advisor: ["💼", "المستشار المالي"],
   awayLimit: ["🔒", "خصم كسب الغياب الزايد"], idleLimit: ["🔒", "كسب فوق حدّ الخمول"],
   idleCover: ["🛡️", "تغطية مصروف من كسب الخمول"]
@@ -201,6 +203,7 @@ export function budget() {
         <small>رفع الضريبة يزيد الدخل ويقلّل الرضا.</small>
       </div>
     </div>
+    ${worldMode ? '<button class="btn block" id="budgetMarket" type="button">🌾 سوق الجوف ومخزون الأكل</button>' : ""}
     <h3>تقدير الساعة الجاية</h3>
     <div class="budget-totals">
       <div><span>↓ يدخل</span><b class="plus"><bdi>${signedMoney(income)}</bdi></b></div>
@@ -267,6 +270,7 @@ export function budget() {
     <h3>الميزانية</h3>${spark(h.map((x) => x.m), "#c48a24")}</details>`, "budget");
   if (sheetFor !== "budget") return;
   if (!wasOpen) $("sheetBody").closest(".sheet-box").scrollTop = 0;
+  $("budgetMarket")?.addEventListener("click", () => joufMarketSheet("food"));
   $("openBank").addEventListener("click", () => { sfx.tap(); bankSheet(); });
   $("showTraffic").addEventListener("click", () => {
     closeSheet();

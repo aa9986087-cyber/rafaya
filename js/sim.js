@@ -1109,8 +1109,9 @@ export function analyze(s) {
   a.faydaHappy = Math.min(8, a.fayda * 0.35) * springGreen(s);
   // How much people trust the mayor (from answering them in the news): ±8 at most.
   a.councilMood = Math.max(-8, Math.min(8, ((s.trust ?? 60) - 60) * 0.3));
+  const foodPenalty = s.world ? (100 - clamp(Number(s.war?.foodCoverage ?? 100) || 0, 0, 100)) * 0.08 : 0;
   a.happyTarget = clamp(
-    48 + a.faydaHappy + a.councilMood + local * 0.9 - (1 - a.waterRatio) * 35 - (1 - a.powerRatio) * 22 - a.unemployment * 30 - (s.tax - 10) * 1.6 + eventHappy(s) - (s.money < 0 ? 12 : 0), 0, 100); // in debt: wages run late
+    48 + a.faydaHappy + a.councilMood + local * 0.9 - (1 - a.waterRatio) * 35 - (1 - a.powerRatio) * 22 - a.unemployment * 30 - (s.tax - 10) * 1.6 + eventHappy(s) - foodPenalty - (s.money < 0 ? 12 : 0), 0, 100); // in debt: wages run late
   // the same sum, item by item, for the happiness sheet
   const k = weight ? 0.9 / weight : 0;
   a.happyParts = [
@@ -1121,6 +1122,7 @@ export function analyze(s) {
     { id: "dark", label: "فلل وعماير بلا كهرباء", v: -part.dark * k, fix: "ابنِ مولد قريب منها" },
     { id: "water", label: "الماء ما يكفي البلد", v: -(1 - a.waterRatio) * 35, fix: "زد الآبار والخزانات" },
     { id: "power", label: "الكهرباء ما تكفي", v: -(1 - a.powerRatio) * 22, fix: "زد المولدات" },
+    { id: "food", label: "نقص أكل السكان", v: -foodPenalty, fix: "زد الإنتاج أو اشترِ من سوق الجوف" },
     { id: "jobs", label: "البطالة", v: -a.unemployment * 30, fix: "افتح محلات ومزارع وورش" },
     { id: "tax", label: `الضريبة (${s.tax}٪)`, v: -(s.tax - 10) * 1.6, fix: "نزّل الضريبة من «الأرقام»" },
     { id: "fayda", label: "الفيضة خضرا بالربيع", v: a.faydaHappy },

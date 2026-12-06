@@ -1,0 +1,163 @@
+import { bizLevel } from "./data.js";
+import { FOOD, FOOD_IDS, FOOD_FARMS, MARKET_MAX_QUANTITY } from "./jouf-market.js";
+import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
+
+const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
+const tradeArms = WEAPON_IDS.filter(id => !WEAPONS[id].state);
+const marketItem = (id) => {
+  if (Object.hasOwn(FOOD, id)) return FOOD[id];
+  if (!tradeArms.includes(id)) return null;
+  const w = WEAPONS[id];
+  return { name: w.name, icon: w.icon, price: w.price, min: Math.ceil(w.price * 0.75), max: Math.floor(w.price * 1.35) };
+};
+const emptyFood = () => Object.fromEntries(FOOD_IDS.map(id => [id, 0]));
+const countFood = (stock) => FOOD_IDS.reduce((total, id) => total + stock[id], 0);
+const stallKey = (plot, id) => plot + ":" + id;
+
+export const marketMixin = {
+  marketHour() { return Math.floor(this.world.foodHour?.(this.now()) ?? this.now() / 50000); },
+  settleMarketFood(plot, info) {
+    const stored = this.db.get("food", String(plot));
+    if (stored?.hour >= this.marketHour()) return stored.coverage;
+    if (!info) {
+      try { info = this.townInfo(plot); }
+      catch (error) { if (error instanceof SyntaxError) return stored?.coverage ?? 100; throw error; }
+    }
+    return this.foodTown(info, true)?.coverage ?? 100;
+  },
+  foodTown(info, persist = false) {
+    if (!info?.snap.n) return null;
+    const plot = info.plot, key = String(plot);
+    const hour = this.marketHour();
+    const need = Math.max(0, Math.min(20000, Math.ceil((Number(info.pop) || 0) / 100)));
+    let food = this.db.get("food", key);
+    const previous = food?.hour;
+    if (!food) {
+      food = { plot, hour, stock: emptyFood(), coverage: 100 };
+      food.stock.wheat = need * 24;
+    }
+    const production = emptyFood(), damage = this.damage(plot);
+    for (const b of info.snap.list) {
+      const farm = FOOD_FARMS.get(b.id);
+      if (!farm || b.build > 0 || b.cond < 40) continue;
+      const hurt = damage.get(b.x + ":" + b.y);
+      if (hurt?.bid === b.id && (hurt.flat || hurt.wd >= 85)) continue;
+      production[farm.id] += Math.round(farm.rate * bizLevel(b).income * (hurt?.bid === b.id && hurt.wd >= 30 ? 0.5 : 1));
+    }
+    const cap = Math.max(240, need * 96);
+    const hours = Math.max(0, Math.min(168, hour - food.hour));
+    const support = Math.min(need, 3);
+    if (hours > 0) {
+      const wanted = (need - support) * hours;
+      let left = wanted;
+      for (const id of FOOD_IDS) {
+        const before = food.stock[id], total = before + production[id] * hours;
+        const eaten = Math.min(left, total);
+        food.stock[id] = Math.min(total - eaten, Math.max(cap, before - eaten));
+        left -= eaten;
+      }
+      food.coverage = wanted ? Math.round((1 - left / (need * hours)) * 100) : 100;
+      food.hour = hour;
+    }
+    if (persist && previous !== food.hour) this.saveMarketFood(food);
+    return { ...food, production, need, support, cap, total: countFood(food.stock) };
+  },
+  saveMarketFood({ plot, stock, hour, coverage }) {
+    this.db.put("food", String(plot), { plot, stock, hour, coverage }, { k1: String(plot), at: this.now() });
+  },
+  // The port calls this inside its transfer transaction with a stable catch id.
+  importMarketFish(plot, quantity, operation, withdraw) {
+    if (typeof withdraw !== "function" || !validUnits(quantity) || typeof operation !== "string" || !/^[A-Za-z0-9_-]{1,34}$/.test(operation)) return { error: "طلب صيد غير صالح" };
+    return this.once(plot, "fish-" + operation, () => {
+      const food = this.foodTown(this.townInfo(plot));
+      if (!food || food.stock.fish + quantity > food.cap) return { error: "مخزون السمك ما فيه مساحة كافية" };
+      if (!withdraw(quantity)) return { error: "مخزون الميناء ما يكفي" };
+      food.stock.fish += quantity;
+      this.saveMarketFood(food);
+      return { ok: true, fish: food.stock.fish };
+    });
+  },
+  tradeRoom(info, account, id, n) {
+    const p = this.profileOf(info);
+    if (!p.hq || p.hq.wd >= 85) return "تحتاج مركز قيادة عسكرية شغّال";
+    const why = weaponBlocker(p, id);
+    if (why) return why;
+    const kind = WEAPONS[id].kind, caps = capacity(p);
+    return caps[kind === "drone" ? "drones" : "missiles"] - kindSum(account.arsenal, kind) >= n ? "" : "ما فيه مساحة كافية في الترسانة";
+  },
+  tradeView(me, hidden, id) {
+    const info = this.townInfo(me.plot), food = this.foodTown(info, true);
+    if (!food) return { error: "زامن مدينتك أول" };
+    const a = this.acct(me.plot), own = this.db.list("stall", { k1: String(me.plot) });
+    const kinds = id === "arms" ? tradeArms : marketItem(id) ? [id] : FOOD_IDS;
+    const list = kinds.flatMap(k => this.db.list("stall", { k2: k }))
+      .filter(o => o.plot !== me.plot && !hidden?.has(o.plot) && (this.world.townLite ? this.world.townLite(o.plot) : this.world.town(o.plot)))
+      .sort((x, y) => x.price - y.price || x.at - y.at)
+      .slice(0, 45)
+      .map(o => ({ ...o, town: this.townName(o.plot) }));
+    const items = Object.fromEntries([...FOOD_IDS, ...tradeArms].map(k => [k, { ...marketItem(k), have: FOOD_IDS.includes(k) ? food.stock[k] : a.arsenal[k] || 0 }]));
+    return { food, own, list, items, money: this.available(info, a) };
+  },
+  tradeChange(body, me) {
+    const id = String(body.item || ""), item = marketItem(id);
+    if (!item) return { error: "صنف غير متاح للبيع" };
+    const isFood = FOOD_IDS.includes(id), key = stallKey(me.plot, id);
+    const info = this.townInfo(me.plot), a = this.acct(me.plot);
+    if (!info?.snapshot) return { error: "زامن مدينتك أول" };
+    const food = isFood ? this.foodTown(info) : null, stock = isFood ? food.stock : a.arsenal;
+    const old = this.db.get("stall", key), prev = old?.n || 0;
+    const cancel = body.act === "cancel";
+    if (cancel && !old) return { error: "العرض انتهى" };
+    if ((body.rev ?? null) !== (old?.rev ?? null)) return { error: "تغيّر عرضك، حدّث السوق أول" };
+    const n = cancel ? 0 : body.n, price = body.price;
+    if (!cancel && (!validUnits(n) || n > MARKET_MAX_QUANTITY || !validUnits(price) || price < item.min || price > item.max)) return { error: "راجع الكمية والسعر المسموح للصنف" };
+    if ((stock[id] || 0) + prev < n) return { error: "المخزون ما يكفي لهالكمية" };
+    if (isFood && n > prev && countFood(stock) - (n - prev) < (food.need - food.support) * 12) return { error: "خل لمدينتك مخزون يكفي ١٢ ساعة باللعبة أول" };
+    if (!isFood && n < prev) {
+      const why = this.tradeRoom(info, a, id, prev - n);
+      if (why) return { error: why };
+    }
+    stock[id] = (stock[id] || 0) + prev - n;
+    if (isFood) this.saveMarketFood(food);
+    else this.saveAcct(me.plot, a);
+    if (cancel) this.db.del("stall", key);
+    else this.db.put("stall", key, { plot: me.plot, id, price, n, rev: crypto.randomUUID(), at: this.now() }, { k1: String(me.plot), k2: id, at: this.now() });
+    return { ok: true };
+  },
+  tradeBuy(body, me, hidden) {
+    const id = String(body.item || ""), item = marketItem(id), from = body.from, n = body.n;
+    if (!item || !Number.isSafeInteger(from) || from === me.plot || !validUnits(n) || n > MARKET_MAX_QUANTITY) return { error: "راجع العرض والكمية" };
+    const key = stallKey(from, id), offer = this.db.get("stall", key);
+    if (!offer || hidden?.has(from) || !this.world.town(from)?.snapshot) return { error: "العرض انتهى" };
+    if (body.rev !== offer.rev || body.price !== offer.price || n > offer.n) return { error: "تغيّر العرض. حدّث السوق قبل الشراء" };
+    const info = this.townInfo(me.plot), a = this.acct(me.plot), seller = this.acct(from), cost = offer.price * n;
+    if (!info?.snapshot || this.available(info, a) < cost) return { error: "الرصيد المتاح ما يكفي" };
+    const food = FOOD_IDS.includes(id) ? this.foodTown(info) : null;
+    if (food) {
+      if (food.stock[id] + n > food.cap) return { error: "ما فيه مساحة كافية للصنف في مخزون الأكل" };
+      food.stock[id] += n;
+      this.saveMarketFood(food);
+    } else {
+      const why = this.tradeRoom(info, a, id, n);
+      if (why) return { error: why };
+      a.arsenal[id] = (a.arsenal[id] || 0) + n;
+    }
+    this.charge(me.plot, a, cost, "سوق الجوف · شراء " + item.name + " من «" + this.townName(from) + "»");
+    this.charge(from, seller, -cost, "سوق الجوف · بيع " + item.name + " لـ«" + info.town + "»");
+    this.saveAcct(me.plot, a);
+    this.saveAcct(from, seller);
+    offer.n -= n;
+    if (offer.n) {
+      offer.rev = crypto.randomUUID();
+      this.db.put("stall", key, offer, { k1: String(from), k2: id, at: this.now() });
+    } else this.db.del("stall", key);
+    return { ok: true, cost };
+  },
+  tradeMarket(body, me, hidden) {
+    if (hidden?.has(me.plot)) return { error: "سوق الجوف غير متاح لهالمدينة حاليًا" };
+    if (body.act === "view") return this.tradeView(me, hidden, body.item);
+    if (body.act === "buy") return this.once(me.plot, body.req, () => this.tradeBuy(body, me, hidden));
+    if (body.act === "list" || body.act === "cancel") return this.once(me.plot, body.req, () => this.tradeChange(body, me));
+    return { error: "طلب سوق غير معروف" };
+  }
+};

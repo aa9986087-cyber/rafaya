@@ -1,4 +1,5 @@
 import { helpButton, helpHeading } from "./ui-help.js";
+import { joufMarketSheet } from "./ui-jouf-market.js";
 // «سوق صواريخ الدول» and «مصنع صواريخ الدولة» (the owner, 3 Dec 2026). The four state missiles (⚡ البرق، 👻 الشبح،
 // 💥 الرعد، 🎯 الحرّة) are made only in a state's factory. The ruler picks what it makes, sets each price between a
 // floor and a ceiling, and puts it up for sale; anyone in al-Jouf (other states too) buys from the market. Every
@@ -31,7 +32,8 @@ export async function marketSheet() {
           ${s.me ? "" : `<span class="arms-step"><button type="button" data-armsn="${k}" data-d="-1" ${n <= 1 ? "disabled" : ""}>−</button><b>${ar(n)}</b><button type="button" data-armsn="${k}" data-d="1" ${n >= Math.min(12, it.n) ? "disabled" : ""}>+</button></span>
           <button class="btn go" type="button" data-armsbuy="${k}" data-price="${it.price}" data-n="${n}">اشترِ ${ar(n)} · ${money(it.price * n)}${it.dinar ? ` + ${ar(it.dinar * n)} ${DINAR.icon}` : ""}</button>`}</div></div>`; }).join("")}</div>`).join("")
     : `<div class="arms-empty"><b>🏭 ما فيه دولة تبيع الحين</b><small>الصواريخ الجديدة عند الدول اللي عندها مصنع. لما تعرض دولة صواريخها للبيع تطلع هنا.</small></div>`;
-  sheet(`${helpHeading("🏭 سوق صواريخ الدول", "arsenal", "دليل أسلحة السوق")}<p class="hint">صواريخ ما تنباع بالمتجر: تبيعها الدول وتحدد سعرها. كل صاروخ له سعر بالريال ومعه دينار يروح للدولة. تحتاج منصة صواريخ مطوّرة ومكان بمخزنك.</p>${body}`, "arms-market");
+  sheet(`${helpHeading("🏭 سوق صواريخ الدول", "arsenal", "دليل أسلحة السوق")}<button class="btn block" id="jmGeneralMarket" type="button">سوق الجوف</button><p class="hint">صواريخ ما تنباع بالمتجر: تبيعها الدول وتحدد سعرها. كل صاروخ له سعر بالريال ومعه دينار يروح للدولة. تحتاج منصة صواريخ مطوّرة ومكان بمخزنك.</p>${body}`, "arms-market");
+  $("jmGeneralMarket").addEventListener("click", () => joufMarketSheet("arms"));
   const sb = $("sheetBody");
   sb.querySelectorAll("[data-armsn]").forEach((b) => b.addEventListener("click", () => {
     sfx.tap(); const k = b.dataset.armsn, max = list.find((s) => `${s.plot}` === k.split(":")[0])?.items.find((i) => i.w === k.split(":")[1])?.n || 1;
