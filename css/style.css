@@ -1836,7 +1836,8 @@ body:not(.at-menu) .lux-dust { display: none; }
 .jm-list-form > label { display: grid; gap: 4px; }
 .jm-empty { text-align: center; }
 
-#foodAlert.food-alert { background: #f5e2bb; color: #733b28; border: 1px solid #b76f4d; }
+#foodAlert.food-alert { background: #f7f0dc; color: #255348; border: 1px solid #b5ac87; min-height: 38px; }
+#foodAlert.food-short { background: #f5e2bb; color: #733b28; border-color: #b76f4d; }
 .jm-region { color: #576048; font-weight: 700; margin: 3px 0 0; }
 .jm-shortage { color: #7d3b25; background: #f6e6cc; border-inline-start: 3px solid #b16943; padding: 8px; border-radius: 6px; }
 .jm-local { display: grid; gap: 5px; background: #f1ebd7; }

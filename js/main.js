@@ -64,7 +64,9 @@ export const store = {
 // and whether the adaptive steps may move both ways.
 const touch = matchMedia("(pointer: coarse)").matches;
 const QUALITY = ["auto", "saver", "low", "medium", "high", "ultra"];
-const settings = { quality: QUALITY.includes(store.get("rafaya-quality")) ? store.get("rafaya-quality") : "auto", daynight: true }; // night and day for everyone, as the world's clock says (the old switch is gone: the owner wants every player to see the same hour)
+const marketPreview = !!globalThis.RAFAYA_MARKET_PREVIEW;
+const savedQuality = store.get("rafaya-quality");
+const settings = { quality: QUALITY.includes(savedQuality) ? savedQuality : marketPreview ? "saver" : "auto", daynight: true }; // night and day for everyone, as the world's clock says (the old switch is gone: the owner wants every player to see the same hour)
 export const RENDER = {
   auto: { world: touch ? "medium" : "high", busy: touch ? 45 : 60, idle: 30, adapt: true },
   saver: { world: "low", busy: 30, idle: 20, adapt: false },
@@ -158,6 +160,8 @@ export function noteTown() {
 // ---------- the 3D town ----------
 
 const canvas = $("map");
+let previewDrawReady = false;
+if (marketPreview) canvas.style.visibility = "hidden";
 /**
  * When the phone cannot draw the town (no WebGL, or the drawing stopped: webglcontextlost), say so plainly instead of
  * staying on «نجهّز الوادي…» forever (the owner's plan, 29 Nov 2026). The save is never touched.
@@ -177,7 +181,7 @@ function drawFailed(lost) {
 let glLost = 0, glWait = 0;
 function glReload() {
   if (!glLost) return;
-  if (sheetFor) { glWait = setTimeout(glReload, 1500); return; } // reading a sheet: wait until it closes
+  if (sheetFor && !marketPreview) { glWait = setTimeout(glReload, 1500); return; } // reading a sheet: wait until it closes
   let tries = [];
   try { tries = JSON.parse(sessionStorage.getItem("rafaya-gl") || "[]").filter((t) => Date.now() - t < 120000); } catch { /* none */ }
   if (tries.length >= 2) { drawFailed(true); return; }
@@ -185,7 +189,11 @@ function glReload() {
   try { save(true); } catch { /* the last save stands */ }
   location.reload();
 }
-canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); glLost = Date.now(); clearTimeout(glWait); glWait = setTimeout(glReload, 8000); });
+canvas.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault(); glLost = Date.now();
+  if (marketPreview) { previewDrawReady = false; canvas.style.visibility = "hidden"; }
+  clearTimeout(glWait); glWait = setTimeout(glReload, 8000);
+});
 canvas.addEventListener("webglcontextrestored", () => {
   glLost = 0; clearTimeout(glWait);
   try { world.shadowDirty = true; world.resize?.(); } catch { /* drawn on the next frame anyway */ }
@@ -624,7 +632,8 @@ const ICONS = {
 };
  // moving, turning and removing: one mode (like the layout editors of the big city games)
 function renderCats() {
-  $("cats").innerHTML = toolsBar.filter((c) => !c.worldOnly || worldMode).map((c) => `<button type="button" class="cat ${c.id === "bulldoze" ? "danger" : ""} ${(openCat === c.id || tool?.id === c.id) ? "on" : ""}" data-cat="${c.id}"><svg viewBox="0 0 24 24">${ICONS[c.id]}</svg><span>${c.name}</span></button>`).join("");
+  const active = openCat || tool?.cat || B[tool?.id]?.cat || tool?.id;
+  $("cats").innerHTML = toolsBar.filter((c) => !c.worldOnly || worldMode).map((c) => `<button type="button" class="cat ${c.id === "bulldoze" ? "danger" : ""} ${active === c.id ? "on" : ""}" data-cat="${c.id}"><svg viewBox="0 0 24 24">${ICONS[c.id]}</svg><span>${c.name}</span></button>`).join("");
   $("cats").querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => {
     sfx.tap();
     const id = b.dataset.cat;
@@ -720,11 +729,9 @@ export function refresh() {
   $("sSeasonBar").style.width = `${Math.round(se.progress * 100)}%`;
   $("sSeasonBar").dataset.s = se.id;
   const foodAlert = $("foodAlert");
-  foodAlert.hidden = !worldMode || !!visiting || !A.foodEffects.mood;
-  if (!foodAlert.hidden) {
-    const text = "🍽️ نقص أكل آخر ساعة · افتح سوق الجوف";
-    foodAlert.textContent = ar(text);
-  }
+  foodAlert.hidden = !worldMode || !!visiting;
+  foodAlert.classList.toggle("food-short", !!A.foodEffects.mood);
+  $("foodAlertStatus").hidden = !A.foodEffects.mood;
   const goal = GOALS[S.goal];
   $("goal").innerHTML = S.world && S.era === GREATER_CITY_STAGE ? "مشاريع الحاضرة الكبرى" : goal ? `<i>المهمة</i> ${goal.text} <b>${money(goal.reward)}</b>` : here("<i>أنجزت كل المهام</i> كمّل تكبير الرافعية!");
   // The banner shows the main event, or else the strongest boost from a decision.
@@ -2109,6 +2116,7 @@ export function showMenu() {
 
 
 function startPlaying() {
+  if (marketPreview) { previewDrawReady = false; canvas.style.visibility = "hidden"; }
   document.body.classList.remove("at-menu");
   if (MENU.pitch != null) { world.view.pitch = MENU.pitch; world.updateCamera(); } // back to the game's view from the menu's flight
   playing = true;
@@ -2249,8 +2257,14 @@ function frame(now) {
     world.previewTod += (previewLight - world.previewTod) * (1 - Math.exp(-dt * 5));
     world.previewNight = world.previewTod > .81;
   }
-  if (!townCovered(now)) { // hidden behind a solid sheet: the game goes on, only the drawing waits
-    world.frame(dt, world.previewTod ?? tod);
+  if ((!marketPreview || !glLost) && ((marketPreview && !previewDrawReady) || !townCovered(now))) {
+    // Draw the preview's first real frame before showing the canvas or opening the market over it.
+    try { world.frame(dt, world.previewTod ?? tod); }
+    catch (error) { if (!marketPreview) throw error; drawFailed(true); return; }
+    if (marketPreview && !previewDrawReady && !world.renderer.getContext().isContextLost()) {
+      canvas.style.visibility = "";
+      previewDrawReady = true;
+    }
     perfWatch(performance.now() - t0, now, wanted, busy);
   }
   perfHud?.tick();

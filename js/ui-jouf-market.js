@@ -40,6 +40,7 @@ function jmFood(food, daily, gap, request, quote) {
 }
 function jmShop(data) {
   const food = JM.page === "food";
+  const preview = !!globalThis.RAFAYA_PREVIEW;
   const options = Object.entries(data.items).filter(([id]) => FOOD_IDS.includes(id) === food);
   const daily = food ? foodDaily(data.food) : null;
   const gap = food ? foodDayGap(daily, data.food.total) : 0;
@@ -50,14 +51,14 @@ function jmShop(data) {
     if (n === gap) break;
   }
   return `${food ? jmFood(data.food, daily, gap, data.request, quote) : '<button class="btn block" type="button" id="jmFactory">🏭 عروض مصانع صواريخ الدول</button>'}
-    <h3>عروض السوق</h3><div class="jm-filters" aria-label="تصفية العروض">
+    <h3>${preview ? "عروض تجريبية" : "عروض اللاعبين"}</h3>${preview ? '<p class="hint">هذي عروض للتجربة. في اللعبة البيع والشراء بين اللاعبين.</p>' : ""}<div class="jm-filters" aria-label="تصفية العروض">
     ${[[food ? "food" : "arms", { name: "الكل" }], ...options].map(([id, item]) => `<button type="button" data-jm-filter="${id}" aria-pressed="${JM.filter === id}">${item.icon || ""} ${jmEsc(item.name)}</button>`).join("")}</div>
     ${data.list.length ? data.list.map((offer, i) => {
       const item = data.items[offer.id];
       return `<form class="jm-offer" data-jm-buy="${i}"><div class="jm-offer-head"><i>${item.icon}</i><span><b>${jmEsc(item.name)}</b><small>${jmEsc(offer.town)} · متوفر ${money(offer.n)}</small></span>
         ${food ? "" : helpButton("weapon", offer.id, item.name, { price: offer.price })}<strong>${money(offer.price)} <small>ريال للوحدة</small></strong></div>
         <div class="jm-order"><label>الكمية <input name="quantity" type="number" inputmode="numeric" min="1" max="${Math.min(offer.n, marketQuantityLimit(offer.id))}" value="1" required></label><button class="btn go" type="submit">اشترِ · <span>${money(offer.price)}</span> ريال</button></div></form>`;
-    }).join("") : '<div class="jm-card jm-empty">ما فيه عروض لهالصنف الحين.</div>'}`;
+    }).join("") : `<div class="jm-card jm-empty">${preview ? "ما فيه عروض تجريبية لهالصنف." : "ما فيه عروض من اللاعبين لهالصنف الحين."}</div>`}`;
 }
 function jmSales(data) {
   const item = data.items[JM.item], own = data.own.find(o => o.id === JM.item);
