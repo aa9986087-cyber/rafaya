@@ -278,3 +278,14 @@ test("the food grace period ends in real time during a maintenance pause", () =>
   tick(6);
   assert.equal(trade(mayor, "view").food.coverage, 0);
 });
+
+test("food farms upgrade, and each level costs more than the last", async () => {
+  const { upgradeCost } = await import("../js/sim.js");
+  const { bizLevel, B } = await import("../js/data.js");
+  for (const id of ["wheatfield", "potatofield", "pivot", "grainfarm", "grainestate"]) {
+    const c = [0, 1, 2].map((lvl) => upgradeCost({ id, lvl }));
+    assert.ok(c[0] > 0 && c[1] > c[0] * 2 && c[2] > c[1] * 1.9, id + " " + c);
+    assert.ok(bizLevel({ id, lvl: 3 }).income > 3, id);
+  }
+  assert.equal(upgradeCost({ id: "veg", lvl: 0 }), Math.round(B.veg.cost * 0.7)); // other farms keep their prices
+});

@@ -248,6 +248,11 @@ for (const [id, project] of Object.entries(GREATER_CITY_PROJECTS)) {
 // earns more (with more staff and running costs). The last step needs a town (بلدة) and, for shops and
 // workshops, electricity reaching the building; for farms, water reaching it.
 export const BIZ_LEVELS = {
+  wheatfield: ["حقل قمح", "حقل قمح بالري", "حقل قمح كبير", "مشروع قمح"],
+  potatofield: ["حقل بطاطس", "بطاطس بالري الحديث", "حقول بطاطس كبيرة", "شركة بطاطس القريات"],
+  pivot: ["مزرعة محورية", "محوري بالري الحديث", "محاور كبيرة", "شركة قمح"],
+  grainfarm: ["مزرعة حبوب", "مزرعة حبوب حديثة", "مزارع حبوب كبيرة", "شركة حبوب"],
+  grainestate: ["مجمّع الحبوب", "مجمّع حبوب حديث", "مجمّع حبوب كبير", "شركة حبوب الجوف"],
   palms: ["مزرعة نخل", "نخل بالري الحديث", "نخيل كبرى", "شركة تمور"],
   veg: ["مزرعة خضار", "بيوت محمية", "مزرعة حديثة", "مزرعة ذكية"],
   olive: ["مزرعة زيتون", "زيتون بالري الحديث", "بستان زيتون كبير", "شركة زيتون"],
@@ -265,6 +270,10 @@ export const BIZ_LEVELS = {
   hospital: ["مستشفى", "مستشفى تخصصي", "مدينة طبية", "مدينة طبية جامعية"]
 };
 /** What each step does: its price (× the building's price) and how income, staff and running costs grow. */
+// Food farms (the Jouf market) climb dearer: each level costs much more than the last.
+export const FOOD_UP_COST = { wheatfield: 1, potatofield: 1, pivot: 1, grainfarm: 1, grainestate: 1 };
+export const FOOD_UP_STEPS = [0, 1.5, 3.5, 7];
+export const upCostX = (id, lvl) => (FOOD_UP_COST[id] ? FOOD_UP_STEPS[lvl] : BIZ_UP[lvl]?.cost) || 0;
 export const BIZ_UP = [
   { cost: 0, income: 1, jobs: 1, upkeep: 1, happy: 1, radius: 0 },
   { cost: 0.7, income: 1.6, jobs: 1.4, upkeep: 1.5, happy: 1.35, radius: 1 },

@@ -2,7 +2,7 @@
 import { foodEffects, foodPlace, localSalesLoss } from "./jouf-market.js";
 import { B, TECH, EVENTS, DECISIONS, ACHIEVEMENTS, GOALS, ERAS, MAP_SIZE, START_MONEY, SEASONS, SEASON_DAYS, HOURS, OWN_START, RINGS, PLOTS, PLOT_PRICES, UPKEEP_RULES, PROVINCE_FEES, YEAR_HOURS, LOANS, BIZ_LEVELS, BIZ_UP, bizLevel, MIL, MIL_UP, VAULT, VAULT_MORE, BASE_VAULT, PRAYERS, DISTRICT_NAMES, ELECTION_GRANT, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TRAFFIC, TERRAINS, RAIN_NAMES, LIGHTNING } from "./data.js";
 import { SOV, sovCost, sovMax, joufMult, statePlotPrice } from "./jouf.js";
-import { milSlotsMax, milSlotsUsed, fortPrice, CENTRAL_VAULT_LEVEL, GREATER_CITY_PROJECTS, GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
+import { upCostX, milSlotsMax, milSlotsUsed, fortPrice, CENTRAL_VAULT_LEVEL, GREATER_CITY_PROJECTS, GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
 
 const N = MAP_SIZE;
 export const idx = (x, y) => y * N + x;
@@ -957,7 +957,7 @@ export function analyze(s) {
     const f = civic && !works ? 0 : condFactor(t.b);
     const up = bizLevel(t.b);
     const many = t.b.n || 1; // small decorations: several on one tile
-    a.value += many * def.cost * (1 + (t.b.lvl && BIZ_LEVELS[t.b.id] ? BIZ_UP.slice(1, t.b.lvl + 1).reduce((n, u) => n + u.cost, 0) : 0));
+    a.value += many * def.cost * (1 + (t.b.lvl && BIZ_LEVELS[t.b.id] ? BIZ_UP.slice(1, t.b.lvl + 1).reduce((n, u, i) => n + upCostX(t.b.id, i + 1), 0) : 0));
     a.repairBill += repairCost(t.b);
     t.b.works = works;
     const here = idx(x, y);
@@ -1232,7 +1232,7 @@ function earn(s, amount, a) {
 export const upgradeCost = (b) => SOV[b?.id] ? sovCost(b.id, (b.lvl || 0) + 1)?.money || 0 : b && greaterCityUpgrade(b)?.from === b.lvl ? greaterCityUpgrade(b).cost : (b?.id === "house" ? B.house.levels[b.lvl + 1]?.cost || 0
   : b?.id === "vault" ? VAULT[b.lvl + 1]?.up || 0
   : MIL[b?.id] ? (MIL[b.id][b.lvl + 1] ? Math.round(B[b.id].cost * MIL_UP[b.lvl + 1].cost) : 0)
-  : BIZ_LEVELS[b?.id] && BIZ_UP[b.lvl + 1] ? Math.round(B[b.id].cost * BIZ_UP[b.lvl + 1].cost) : 0);
+  : BIZ_LEVELS[b?.id] && BIZ_UP[b.lvl + 1] ? Math.round(B[b.id].cost * upCostX(b.id, b.lvl + 1)) : 0);
 /** Can this building be upgraded at all (a house, a farm, a shop, a workshop, a military building with levels)? */
 export const upgradable = (b) => !!SOV[b?.id] || b?.id === "house" || b?.id === "vault" || !!greaterCityUpgrade(b) || !!BIZ_LEVELS[b?.id] || (MIL[b?.id]?.length || 0) > 1;
 /** Why this farm, shop or workshop cannot move up a level now, or "". */
