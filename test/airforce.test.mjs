@@ -94,3 +94,16 @@ test("a sortie: F-15 hits three spots at once, rests after; B-52's town is hidde
   assert.ok(feed.length && feed.every((x) => x.fromTown === ANON_TOWN && x.from === -1));
   assert.equal(W.war.handle("state", {}, a).ops.find((o) => o.salvo === "b1").fromTown, "الرافعية");
 });
+
+test("a spot cleared of rubble is razed once (with its time); a damaged building taken down takes its damage with it", () => {
+  const W = makeWorld(), a = W.addTown(10, "الطربيون", { mil: [...BASE, [60, 60, "house", 3], [62, 60, "house", 3]] });
+  const now = W.now();
+  W.war.db.put("dmg", "10:60:60", { x: 60, y: 60, bid: "house", wd: 100, flat: true, lvl: 3, at: now, clr: { start: now - 2, end: now - 1 } }, { k1: "10", at: now });
+  W.war.db.put("dmg", "10:62:60", { x: 62, y: 60, bid: "house", wd: 50, at: now }, { k1: "10", at: now });
+  const c = W.war.cleared(10, [{ x: 60, y: 60, id: "house" }, { x: 62, y: 60, id: "house" }]);
+  assert.deepEqual(c, [{ x: 60, y: 60, bid: "house", lvl: 3, end: now - 1 }]);
+  assert.equal(W.war.cleared(10, [{ x: 60, y: 60, id: "house" }]).length, 1); // the house at 62:60 gone from the save
+  assert.equal(W.war.db.get("dmg", "10:62:60"), null);
+  assert.equal(W.war.cleared(10, []).length, 0);
+  assert.equal(W.war.db.get("dmg", "10:60:60"), null);
+});

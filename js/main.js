@@ -583,6 +583,7 @@ function apply(x, y, quiet) {
     const wasRoad = ROAD_IDS.includes(tile.b?.id);
     const why = demolish(S, x, y);
     if (why) { if (!quiet) { toast(why, "bad"); sfx.deny(); } return; }
+    warGone(x, y);
     sfx.remove(); sync(wasRoad);
     clearPreview(quiet);
   } else {
@@ -915,6 +916,7 @@ export function inspect(x, y) {
   $("demolish")?.addEventListener("click", () => {
     const wasRoad = ROAD_IDS.includes(t.b?.id), why = demolish(S, x, y);
     if (why) { toast(why, "bad"); sfx.deny(); return; }
+    warGone(x, y);
     sfx.remove(); closeSheet(); sync(wasRoad); refresh(); save();
   });
 }
@@ -1519,6 +1521,11 @@ async function enterWorldTown() {
 
 // ---------- «صراع الجوف»: war in the world of al-Jouf (the server decides; see js/warserver.js) ----------
 /** Charges, damage and repairs onto the own town (the server's numbers win over the town's own). */
+/** The mayor took down a building the war damaged: its damage (from the server, at that spot) is not put on what comes next. */
+function warGone(x, y) {
+  const r = (WARX.st?.damage || []).find((d) => d.x === x && d.y === y);
+  if (r) (S.war ||= { seq: 0 }).gone = { ...(S.war.gone || {}), [`${x}:${y}`]: r.at || 1 };
+}
 export function warApply(st) {
   if (st.openAt != null) setWarOpen(st.openAt);
   const home = visiting ? visiting.home : S;
@@ -1546,7 +1553,10 @@ export function warApply(st) {
   }
   // the server's copy of the town on another map (a few minutes around the 100 × 100 update): its spots are not ours yet
   const sameMap = st.size === N;
-  const rows = new Map((sameMap ? st.damage || [] : []).map((r) => [`${r.x}:${r.y}`, r]));
+  // a spot whose damaged building the town took down itself, or whose rubble it already razed: the old damage never
+  // falls on a new building put there (ابو طربي, 6 Dec 2026: «شلت الردام وبنيت جديد ويتهدم»)
+  const gone = (home.war.gone ||= {});
+  const rows = new Map((sameMap ? st.damage || [] : []).filter((r) => !(gone[`${r.x}:${r.y}`] >= (r.at || 0))).map((r) => [`${r.x}:${r.y}`, r]));
   if (sameMap) home.tiles.forEach((t, i) => {
     if (!t.b) return;
     const r = rows.get(`${i % N}:${Math.floor(i / N)}`), mine = r && r.bid === t.b.id, wd = mine ? Math.round(r.wd * 10) / 10 : 0;
@@ -1554,7 +1564,16 @@ export function warApply(st) {
     if (!WARX.scene && !!t.b.flat !== !!(mine && r.flat)) { if (mine && r.flat) t.b.flat = true; else delete t.b.flat; changed = true; }
   });
   // rubble cleared (paid on the server): the land is empty, ready to build on
-  for (const r of sameMap ? st.cleared || [] : []) { const t = home.tiles[idx(r.x, r.y)]; if (t?.b?.id === r.bid && !(t.b.build > 0)) { raze(home, r.x, r.y); changed = true; } }
+  home.war.razed ||= [];
+  for (const r of sameMap ? st.cleared || [] : []) {
+    const key = `${r.x}:${r.y}:${r.end || 0}`;
+    if (home.war.razed.includes(key)) continue; // razed already: what stands there now was built after
+    const t = home.tiles[idx(r.x, r.y)];
+    if (t?.b?.id === r.bid && !(t.b.build > 0) && (r.lvl == null || (t.b.lvl || 0) === r.lvl)) { raze(home, r.x, r.y); changed = true; } // a new one (built after, from level 0) stays
+    home.war.razed.push(key);
+  }
+  home.war.razed = home.war.razed.slice(-200);
+  if (sameMap && Array.isArray(st.damage)) for (const k of Object.keys(gone)) if (!st.damage.some((r) => `${r.x}:${r.y}` === k)) { delete gone[k]; changed = true; } // the server let it go too
   // the dead and the injured of every strike that landed on us leave the town (each strike once): fewer people,
   // and a town in mourning (the people come back as it grows again; the grief fades over the hours)
   home.war.toll ||= [];
