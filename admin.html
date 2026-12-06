@@ -193,6 +193,7 @@ async function players(q = lastQ) {
       ${p.purged ? "" : `${purgeButton(p.name)}<button class="btn" data-fix="${esc(p.name)}">✏️ اطلب تغيير الاسم</button>`}
       ${p.plot != null ? `<button class="btn" data-stmt="${p.plot}">🧾 كشف الحساب</button>` : ""}
       ${p.plot != null ? `<button class="btn" data-arms="${p.plot}">🚀 الأسلحة</button>` : ""}
+      <button class="btn" data-newcode="${esc(p.name)}">🔑 رقم استرجاع جديد</button>
       ${p.plot != null ? `<button class="btn ${p.hidden ? "go" : ""}" data-hide="${p.plot}" data-on="${p.hidden ? "" : "1"}" data-town="${esc(p.town)}">${p.hidden ? "👁️ أظهره" : "👻 أخفِ"}</button>` : ""}
       ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
   $("q").onchange = () => players($("q").value);
@@ -394,6 +395,12 @@ async function away() {
   frame(`<p>الخصومات اللي صارت على اللي كسبوا وهم برا أكثر من الحد، والفلوس اللي رجعت:</p><a class="btn go block" style="display:block;text-align:center;text-decoration:none" href="/api/world/awayfix?view=page" target="_blank">افتح صفحة الخصومات</a>`);
 }
 function bindActs() {
+  document.querySelectorAll("[data-newcode]").forEach((b) => (b.onclick = async () => {
+    if (!confirm(`تسوي رقم استرجاع جديد لـ«${b.dataset.newcode}»؟ الرقم القديم يوقف.`)) return;
+    const r = await api("newcode", { name: b.dataset.newcode });
+    if (r.error) { toast(r.error); return; }
+    prompt(`رقم الاسترجاع الجديد لـ«${r.name}» (انسخه وأرسله له):`, r.recovery);
+  }));
   document.querySelectorAll("[data-ban]").forEach((b) => (b.onclick = async () => {
     const reason = prompt(`ليش تحظر «${b.dataset.ban}»؟ (يطلع لك أنت بس)`, "كلام مسيء");
     if (reason === null) return;

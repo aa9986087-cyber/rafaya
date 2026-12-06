@@ -422,3 +422,15 @@ test("the owner's panel shows hours played (today, 7 days, all) and who is onlin
   assert.equal(r.todayPlayers, 1); assert.ok(Array.isArray(r.online));
   assert.equal((await board.fetch(new Request("https://example.test/api/admin/playtime"))).status, 401);
 });
+
+test("the owner gives a player who lost their number a new recovery number; the old one stops (6 Dec 2026)", async (t) => {
+  const { board, db, request } = worldFixture(t, {});
+  const clock = await request("clock");
+  const id = await request("join", { name: "lostMayor" });
+  const token = "test-owner-session-code";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const r = await (await board.fetch(new Request("https://example.test/api/admin/newcode", { method: "POST", headers: { "x-admin": token, "content-type": "application/json" }, body: JSON.stringify({ name: "lostMayor" }) }))).json();
+  assert.equal(r.ok, true); assert.ok(r.recovery && r.recovery !== id.recovery);
+  assert.ok((await request("recover", { name: "lostMayor", recovery: r.recovery })).secret, "the new number opens the account");
+  await assert.rejects(request("recover", { name: "lostMayor", recovery: id.recovery }), "the old one no longer does");
+});
