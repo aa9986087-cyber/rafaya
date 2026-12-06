@@ -1,5 +1,4 @@
 import { helpButton, helpHeading } from "./ui-help.js";
-import { joufMarketSheet } from "./ui-jouf-market.js";
 // «سوق صواريخ الدول» and «مصنع صواريخ الدولة» (the owner, 3 Dec 2026). The four state missiles (⚡ البرق، 👻 الشبح،
 // 💥 الرعد، 🎯 الحرّة) are made only in a state's factory. The ruler picks what it makes, sets each price between a
 // floor and a ceiling, and puts it up for sale; anyone in al-Jouf (other states too) buys from the market. Every
@@ -21,7 +20,7 @@ const armsHead = (w) => `<span class="arms-pic arms-${w}">${weaponIcon(w)}</span
 /** The market: every state selling now, and what it sells. Anyone in al-Jouf may buy. */
 export async function marketSheet() {
   if (!worldMode) return;
-  if (sheetFor !== "arms-market") sheet(`<h2>🏭 سوق صواريخ الدول</h2><p class="hint">نحمّل…</p>`, "arms-market");
+  sheet(`<h2>🏭 سوق صواريخ الدول</h2><p class="hint">نحمّل…</p>`, "arms-market");
   const r = await warApi("market", {});
   if (sheetFor !== "arms-market") return;
   if (r.error) { sheet(`<h2>🏭 سوق صواريخ الدول</h2><div class="need">${armsEsc(r.error)}</div>`, "arms-market"); return; }
@@ -32,35 +31,20 @@ export async function marketSheet() {
           ${s.me ? "" : `<span class="arms-step"><button type="button" data-armsn="${k}" data-d="-1" ${n <= 1 ? "disabled" : ""}>−</button><b>${ar(n)}</b><button type="button" data-armsn="${k}" data-d="1" ${n >= Math.min(12, it.n) ? "disabled" : ""}>+</button></span>
           <button class="btn go" type="button" data-armsbuy="${k}" data-price="${it.price}" data-n="${n}">اشترِ ${ar(n)} · ${money(it.price * n)}${it.dinar ? ` + ${ar(it.dinar * n)} ${DINAR.icon}` : ""}</button>`}</div></div>`; }).join("")}</div>`).join("")
     : `<div class="arms-empty"><b>🏭 ما فيه دولة تبيع الحين</b><small>الصواريخ الجديدة عند الدول اللي عندها مصنع. لما تعرض دولة صواريخها للبيع تطلع هنا.</small></div>`;
-  sheet(`${helpHeading("🏭 سوق صواريخ الدول", "arsenal", "دليل أسلحة السوق")}<button class="btn block" id="jmGeneralMarket" type="button">سوق الجوف</button><p class="hint">صواريخ ما تنباع بالمتجر: تبيعها الدول وتحدد سعرها. كل صاروخ له سعر بالريال ومعه دينار يروح للدولة. تحتاج منصة صواريخ مطوّرة ومكان بمخزنك.</p>${body}`, "arms-market");
-  $("jmGeneralMarket").addEventListener("click", () => joufMarketSheet("arms"));
+  sheet(`${helpHeading("🏭 سوق صواريخ الدول", "arsenal", "دليل أسلحة السوق")}<p class="hint">صواريخ ما تنباع بالمتجر: تبيعها الدول وتحدد سعرها. كل صاروخ له سعر بالريال ومعه دينار يروح للدولة. تحتاج منصة صواريخ مطوّرة ومكان بمخزنك.</p>${body}`, "arms-market");
   const sb = $("sheetBody");
   sb.querySelectorAll("[data-armsn]").forEach((b) => b.addEventListener("click", () => {
-    if (ARMS.busy) return;
-    const k = b.dataset.armsn, [plot, weapon] = k.split(":");
-    const item = list.find(s => String(s.plot) === plot)?.items.find(i => i.w === weapon);
-    if (!item) return;
-    sfx.tap();
-    const max = Math.min(12, item.n);
-    const order = b.closest(".arms-buy"), buy = order.querySelector("[data-armsbuy]");
-    const n = ARMS.n[k] = Math.max(1, Math.min(max, Number(buy.dataset.n) + Number(b.dataset.d)));
-    order.querySelector(".arms-step b").textContent = ar(n);
-    order.querySelector('[data-d="-1"]').disabled = n <= 1;
-    order.querySelector('[data-d="1"]').disabled = n >= max;
-    buy.dataset.n = n;
-    buy.textContent = `اشترِ ${ar(n)} · ${money(item.price * n)}${item.dinar ? ` + ${ar(item.dinar * n)} ${DINAR.icon}` : ""}`;
-
+    sfx.tap(); const k = b.dataset.armsn, max = list.find((s) => `${s.plot}` === k.split(":")[0])?.items.find((i) => i.w === k.split(":")[1])?.n || 1;
+    ARMS.n[k] = Math.max(1, Math.min(12, max, (ARMS.n[k] || 1) + Number(b.dataset.d))); marketSheet();
   }));
   sb.querySelectorAll("[data-armsbuy]").forEach((b) => b.addEventListener("click", async () => {
     if (ARMS.busy) return; ARMS.busy = true; b.disabled = true;
     const [from, w] = b.dataset.armsbuy.split(":");
     const r2 = await warApi("mbuy", { req: warReq(), from: Number(from), w, n: Number(b.dataset.n), price: Number(b.dataset.price) });
     ARMS.busy = false;
-    if (sheetFor !== "arms-market") return;
     if (r2.error) { toast(r2.error, "bad"); sfx.deny(); marketSheet(); return; }
     sfx.goal?.(); toast(`🚀 وصلتك ${ar(Number(b.dataset.n))} ${WEAPONS[w].name}`, "goal");
-    await warPoll(true);
-    if (sheetFor === "arms-market") marketSheet();
+    await warPoll(true); marketSheet();
   }));
 }
 

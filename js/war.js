@@ -199,8 +199,8 @@ export function snapBuildings(snap) {
   if (!o || !Array.isArray(o.tiles)) return { list: [], era: 0, money: 0, seq: 0 };
   const n = Math.round(Math.sqrt(o.tiles.length)) || MAP_SIZE, list = [];
   o.tiles.forEach((str, i) => {
-    const [, id, lvl, res, build, cond] = String(str).split(":");
-    if (id && B[id]) list.push({ x: i % n, y: Math.floor(i / n), id, lvl: Number(lvl) || 0, res: Number(res) || 0, build: Number(build) || 0, cond: cond == null || cond === "" ? 100 : Number(cond) });
+    const [, id, lvl, res, build] = String(str).split(":");
+    if (id && B[id]) list.push({ x: i % n, y: Math.floor(i / n), id, lvl: Number(lvl) || 0, res: Number(res) || 0, build: Number(build) || 0 });
   });
   return { list, era: o.era || 0, money: Number(o.money) || 0, seq: Number(o.war?.seq) || 0, name: o.name, n };
 }

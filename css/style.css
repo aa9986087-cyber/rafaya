@@ -786,8 +786,7 @@ body.world .speeds { display: none !important; }
 .tb-ready { color: #f2c94c; font-size: 11px; }
 .tb-go { display: flex; gap: 8px; align-items: center; } .tb-go > span { flex: 1; font-size: 12px; color: #9aa6a3; }
 .tb-go .btn.go { background: linear-gradient(180deg, #e0574a, #a3332b); color: #fff; border: 0; box-shadow: 0 0 16px rgba(224,87,74,.45); font-weight: 800; }
-body:has(#sheet:not([hidden]), #toolChip:not([hidden]), #cards:not([hidden]), #arrange:not([hidden])) #pvScenarios,
-body.targeting #pvScenarios, body.war-scene #pvScenarios { display: none; } /* keep trial controls out of the way of the game controls */
+body:has(#sheet:not([hidden])) #pvScenarios, body.targeting #pvScenarios, body.war-scene #pvScenarios { display: none; } /* the trial's scenario button never covers a screen */
 
 .wr-fixing { color: #f2c94c !important; font-weight: 800; }
 
@@ -1805,64 +1804,3 @@ body:not(.at-menu) .lux-dust { display: none; }
 .wr-types .ch-trigger { width: 34px; height: 30px; }
 .wr-types .ch-trigger > span { width: 20px; height: 20px; }
 .arms-lock.ch-corner { min-height: 38px; padding-inline-end: 42px; }
-
-/* سوق الجوف */
-.jm-shell { color: #332719; display: grid; gap: 10px; padding-block-end: 8px; }
-.jm-shell h3, #sheetBody .jm-shell h3 { margin: 0; }
-.jm-hero { border-radius: 17px; padding: 15px 16px 12px; background: linear-gradient(140deg, #214c40, #142f29); color: #fff6dd; border: 1px solid #b19760; }
-#sheetBody .jm-hero h2 { margin: 0; color: #f6df9f; }
-#sheetBody .jm-hero p { margin: 2px 0 0; color: #f0ead4; }
-.jm-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-.jm-tabs button { min-width: 0; min-height: 44px; padding: 6px 3px; color: #34291b; font: inherit; font-size: .86rem; font-weight: 800; border: 1px solid #ded0ad; border-radius: 10px; background: #fff8e6; }
-.jm-tabs button[aria-pressed="true"] { color: #fff8e6; border-color: #214c40; background: #214c40; }
-.jm-card, .jm-offer { min-width: 0; padding: 11px; background: #fff9ea; border: 1px solid #ddd1ae; border-radius: 14px; }
-.jm-balance { display: flex; justify-content: space-between; gap: 8px; margin: 0; font-size: .9rem; }
-.jm-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-block: 9px; }
-.jm-overview div { display: grid; align-content: start; gap: 3px; padding: 6px; border-radius: 8px; background: #f1e8d0; }
-.jm-shell small, .jm-overview small { color: #6f5d44; }
-.jm-overview strong { color: #214c40; font-size: .93rem; }
-.jm-stock { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
-.jm-stock span { display: flex; justify-content: space-between; gap: 3px; padding: 5px 8px; border-radius: 7px; background: #ede7d5; font-size: .86rem; }
-.jm-section, .jm-my-offer, .jm-offer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.jm-section label, .jm-list-form label { font-weight: 800; }
-.jm-shell input, .jm-shell select { min-height: 42px; max-width: 100%; min-width: 0; padding: 6px 8px; font: inherit; font-size: 16px; color: #332719; border-radius: 8px; border: 1px solid #c4b489; background: #fffdf5; }
-.jm-offer-head i { flex: none; display: grid; place-items: center; width: 38px; height: 38px; background: #eee3c4; border-radius: 10px; font-style: normal; font-size: 20px; }
-.jm-offer-head > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.jm-offer-head small, .jm-my-offer small { display: block; }
-.jm-offer-head strong { text-align: end; color: #275449; }
-.jm-order { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 8px; }
-.jm-order label { flex: 1 1 85px; display: grid; min-width: 0; gap: 3px; }
-.jm-order .btn { flex: 2 1 132px; min-height: 42px; }
-.jm-list-form { display: grid; gap: 8px; }
-.jm-list-form > label { display: grid; gap: 4px; }
-.jm-empty { text-align: center; }
-
-.food-alert { grid-column: 1 / -1; justify-self: end; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; max-width: 100%; min-height: 28px; padding: 2px 6px; border-radius: 8px; background: #fffaf0e6; color: #255348; border: 1px solid #d6c9a8; font-size: 11px; line-height: 1.2; }
-.food-alert > svg { flex: none; width: 15px; height: 15px; }
-.food-alert .food-metric { display: inline-flex; align-items: baseline; gap: 2px; }
-.food-alert small { font-size: 10px; color: #60503c; }
-.food-alert bdi { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.food-alert .food-starter { flex-basis: 100%; font-size: 8.5px; font-weight: 600; line-height: 1.5; color: #7a4a12; background: #f8e7c2; border-radius: 6px; padding: 1px 5px; text-align: center; }
-@media (max-width: 359px) { .food-alert .food-starter-more { display: none; } }
-#foodAlert.food-short .food-stock { color: #8c4029; background: #f5e2bb; border-radius: 6px; }
-.jm-region { color: #576048; font-weight: 700; margin: 3px 0 0; }
-.jm-shortage { color: #7d3b25; background: #f6e6cc; border-inline-start: 3px solid #b16943; padding: 8px; border-radius: 6px; }
-.jm-local { display: grid; gap: 5px; background: #f1ebd7; }
-.jm-local p { margin: 0; }
-.jm-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.jm-actions button { flex: 1 1 125px; min-height: 42px; }
-.jm-filters, .jm-sell-tabs { display: flex; gap: 5px; overflow-x: auto; padding-block: 2px 5px; }
-.jm-filters button, .jm-sell-tabs button { flex: none; min-height: 40px; border: 1px solid #bca77e; background: #fbf3dd; color: #43341e; padding: 5px 10px; border-radius: 20px; font: inherit; font-size: .86rem; }
-.jm-filters button[aria-pressed="true"], .jm-sell-tabs button[aria-pressed="true"] { color: #fff8e6; background: #214c40; border-color: #214c40; }
-.jm-picker { display: grid; gap: 7px; }
-.jm-wares { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.jm-wares button { display: grid; min-width: 0; grid-template-columns: auto 1fr; column-gap: 6px; align-items: center; padding: 7px; min-height: 54px; text-align: start; color: #392e1e; border: 1px solid #d5c5a1; border-radius: 9px; background: #f6edda; font: inherit; }
-.jm-wares button[aria-pressed="true"] { background: #e1e9d8; border-color: #4d745d; box-shadow: inset 0 0 0 1px #4d745d; }
-.jm-wares i { grid-row: span 2; font-style: normal; font-size: 20px; }
-.jm-wares b { overflow-wrap: anywhere; font-size: .88rem; }
-.jm-food-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; padding: 8px 10px; border-radius: 8px; color: #214c40; background: #e1e9d8; font-weight: 800; }
-.jm-food-status.jm-gap { color: #7d3b25; background: #f5e3ce; }
-.jm-content { display: grid; gap: 10px; min-width: 0; }
-.jm-food-math { margin-block-end: 7px; }
-.jm-food-math summary { color: #275449; font-weight: 800; cursor: pointer; }
-.jm-food-math p { margin-block: 5px 0; }

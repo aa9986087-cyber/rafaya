@@ -47,15 +47,6 @@
         <button class="stat" id="statPop" type="button"><span>السكان</span><b id="sPop"></b><small id="sGrow"></small></button>
         <button class="stat" id="statHappy" type="button"><span>الرضا</span><b id="sHappy"></b><i class="face" id="sFace"></i></button>
         <button class="stat util" id="statUtil" type="button"><span>ماء</span><i class="bar"><i id="sWater"></i></i><span id="sPowerLabel">كهرباء</span><i class="bar"><i id="sPower"></i></i></button>
-        <button id="foodAlert" class="food-alert" type="button" hidden>
-          <svg viewBox="0 0 24 24" role="img" aria-label="أكل اليوم" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="4.4"/><path d="M2 4.5v4a2 2 0 0 0 4 0v-4M4 4.5V20m16 0V4.5c-1.8 1.4-2.5 4-2.5 7H20"/>
-          </svg>
-          <span class="food-metric"><small>احتياج</small><bdi id="foodNeed">—</bdi></span>
-          <span class="food-metric"><small>إنتاج</small><bdi id="foodProduction">—</bdi></span>
-          <span class="food-metric food-stock"><small>المخزون</small><bdi id="foodStock">—</bdi></span>
-          <span class="food-starter" id="foodStarter" hidden>🛟 دعم المطور للأكل يخلص بعد <bdi id="foodStarterLeft"></bdi><span class="food-starter-more"> · بعدها أكلك من مزارعك والسوق</span></span>
-        </button>
       </div>
       <div class="timebar">
         <div class="when"><div class="when-top"><b id="sEra"></b><span id="sDay"></span><span id="sTime" class="time"></span><span id="sOnline" class="online" hidden title="المتصلين بعالم الجوف الحين"></span></div><div class="when-season"><span id="sSeason"></span><i class="bar"><i id="sSeasonBar"></i></i></div><div class="when-season next-era" id="sNext" hidden><span id="sNextText"></span><i class="bar"><i id="sNextBar"></i></i></div></div>
@@ -75,7 +66,6 @@
       <button id="findBtn" aria-label="ابحث في مدينتك" class="side-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="d" cx="10.5" cy="10.5" r="6.5"/><path d="m15.3 15.3 5 5"/><path d="M7.8 9a3 3 0 0 1 2.4-2.1"/></svg><span>بحث</span></button>
       <button id="newsBtn" aria-label="النشرة" class="side-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="d" d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M7 9h7M7 12h7M7 15h4"/></svg><span>النشرة</span><i class="count" id="newsCount" hidden></i></button>
       <button id="worldBtn" aria-label="خريطة الجوف" class="side-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="d" d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/></svg><span>الجوف</span></button>
-      <button id="marketBtn" aria-label="سوق الجوف" class="side-btn world-only" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="d" d="M3 9l2-5h14l2 5v2a3 3 0 0 1-3 3 3 3 0 0 1-3-2 3 3 0 0 1-6 0 3 3 0 0 1-3 2 3 3 0 0 1-3-3z"/><path d="M5 14v6h14v-6M10 20v-4h4v4"/></svg><span>السوق</span></button>
       <button id="warBtn" aria-label="القيادة" class="side-btn world-only" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="d" d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="m12 8 1.2 2.5 2.7.3-2 1.9.5 2.7-2.4-1.3-2.4 1.3.5-2.7-2-1.9 2.7-.3z"/></svg><span>القيادة</span><i class="dot" id="warDot" hidden></i></button>
       <button id="sovBtn" aria-label="السيادة" class="side-btn world-only" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="d" d="M4 17.5h16l1.2-10-5.2 4L12 5l-4 6.5-5.2-4z"/><path d="M4 17.5h16l1.2-10-5.2 4L12 5l-4 6.5-5.2-4zM4 20.5h16"/></svg><span>السيادة</span><i class="dot" id="sovDot" hidden></i></button>
       <button id="chatBtn" aria-label="الشات" class="side-btn world-only" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="d" d="M3.5 5h12v8.5H8L4.5 16.5V13.5h-1z"/><path d="M3.5 5h12v8.5H8l-3.5 3v-3h-1zM15.5 9h5v8h-1v3l-3.5-3H10v-3.5"/></svg><span>الشات</span><i class="count" id="chatCount" hidden></i></button>

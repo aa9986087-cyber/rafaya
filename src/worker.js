@@ -29,7 +29,7 @@ import { DurableObject } from "cloudflare:workers";
 import { WarServer, sqlWarDb } from "../js/warserver.js";
 import { fastWar, milTrimPlan, milValue, relNow, snapBuildings, stockTrimPlan, WEAPONS } from "../js/war.js";
 import { B, CITY_MILESTONE, ERAS, WORLD, WELCOME, worldPlace, townNameKey, MAP_SIZE } from "../js/data.js";
-import { AWAY_CAP, dayOf, joufHours, joufDayStart, worldVirtualTime, pack, unpack } from "../js/sim.js";
+import { AWAY_CAP, dayOf, joufHours, joufDayStart, pack, unpack } from "../js/sim.js";
 import { VERSION, REQUIRED } from "../js/version.js";
 import { pendingSaveMatches } from "../js/save-version.js";
 import { encryptPush, pushKeys } from "./web-push.js";
@@ -175,7 +175,6 @@ export class Board extends DurableObject {
     try { this.sql.exec("ALTER TABLE plots ADD COLUMN ledger TEXT"); } catch { /* already there */ } // the town's money moves, as its phone keeps them (the owner's statement)
     try { this.sql.exec("ALTER TABLE players ADD COLUMN banned INTEGER DEFAULT 0"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE players ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ } // the welcome gift, once per player
-    try { this.sql.exec("ALTER TABLE players ADD COLUMN food_starter_until INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE players ADD COLUMN renamed INTEGER DEFAULT 0"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE players ADD COLUMN device TEXT"); } catch { /* already there */ } // the phone's own random number, hashed: a ban keeps the phone out (no name, no number)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS banned_devices (device TEXT PRIMARY KEY, name TEXT, at INTEGER)`); // the player changed their own name (once only) // stopped by the owner
@@ -245,22 +244,9 @@ export class Board extends DurableObject {
       this.sql.exec("DELETE FROM pushsubs"); this.sql.exec("DELETE FROM pushq"); this.sql.exec("DELETE FROM handoff"); this.sql.exec("DELETE FROM keys");
       this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('world_gen', ?)", String(WORLD_GEN));
     }
-    const foodHour = (now) => {
-      const timings = Object.fromEntries(this.sql.exec("SELECT key, value FROM meta WHERE key IN ('slow_at','fast_at')").toArray().map(r => [r.key, Number(r.value)]));
-      return joufHours(now, { epoch: WORLD_EPOCH, slowAt: timings.slow_at || now, fastAt: timings.fast_at || now });
-    };
     this.war = new WarServer(warDb, {
       town: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated, snapshot FROM plots WHERE plot = ?", plot).toArray()[0] || null,
       townLite: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated FROM plots WHERE plot = ?", plot).toArray()[0] || null, // names and stages, without the save
-      foodHour,
-      foodWallNow: Date.now,
-      foodWallHour: (at) => foodHour(worldVirtualTime(at, FROZEN.pauses, FROZEN.at)),
-      foodStarterUntil: (name, until) => {
-        const prior = this.sql.exec("SELECT food_starter_until AS until FROM players WHERE name = ?", name).toArray()[0];
-        if (!prior || prior.until || !until) return prior?.until || 0;
-        this.sql.exec("UPDATE players SET food_starter_until = ? WHERE name = ? AND food_starter_until = 0", until, name);
-        return until;
-      },
       news: (kind, text, plot) => this.news(kind, text, plot),
       badText: (t) => badText(t) || this.moderation.blockedChat(t), // the talk between two mayors goes through the chat's own filter
       openAt: () => this.warOpenAt(), // ساعة الصفر: no war, tribute or strike before it
@@ -270,6 +256,7 @@ export class Board extends DurableObject {
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
     }, { now: vnow, ...(env?.WAR_TEST === "1" ? { cfg: fastWar(30) } : {}) }); // the war's time is the virtual one too // WAR_TEST: local testing only (wrangler dev --var WAR_TEST:1), never set on the live site
+    this.returnPausedMarketOffers();
     this.refundDebtFix();
     this.warMoveNotice();
     this.shieldNoticeFix();
@@ -768,6 +755,30 @@ export class Board extends DurableObject {
   hiddenNames(hid = this.hiddenPlots()) {
     return hid.size ? this.sql.exec(`SELECT town, owner FROM plots WHERE plot IN (${[...hid].map(Number).join(",")})`).toArray() : [];
   }
+  /** Return reserved stock once, without touching completed trades or the players' saved cities. */
+  returnPausedMarketOffers() {
+    const rows = this.sql.exec("SELECT id, k1, data FROM war WHERE tbl = 'stall'").toArray();
+    if (!rows.length) return;
+    const db = this.war.db;
+    this.ctx.storage.transactionSync(() => {
+      for (const row of rows) {
+        const offer = JSON.parse(row.data);
+        if (!Number.isSafeInteger(offer.plot) || String(offer.plot) !== row.k1 || !Number.isSafeInteger(offer.n) || offer.n <= 0) continue;
+        const account = this.war.acct(offer.plot);
+        if (Object.hasOwn(account.arsenal, offer.id)) {
+          account.arsenal[offer.id] += offer.n;
+          this.war.saveAcct(offer.plot, account);
+        } else {
+          const food = db.get("food", row.k1);
+          if (!food?.stock || !Object.hasOwn(food.stock, offer.id)) continue;
+          food.stock[offer.id] += offer.n;
+          db.put("food", row.k1, food, { k1: row.k1, at: vnow() });
+        }
+        db.del("stall", row.id);
+      }
+    });
+  }
+
   /** The welcome gift (js/data.js WELCOME) to one player's town: once per player, never twice (a fresh start too). */
   welcomeGift(name, plot) {
     const row = this.sql.exec("SELECT welcomed, banned FROM players WHERE name = ?", name).toArray()[0];
@@ -1767,7 +1778,6 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       const pendingCredits = this.sql.exec(`SELECT COALESCE(-SUM(json_extract(data, '$.amount')), 0) total FROM war
         WHERE tbl = 'charge' AND k1 = ? AND json_extract(data, '$.why') IN ('citizenSupport', 'cityMilestone') AND json_extract(data, '$.seq') > ?`,
         String(me.plot), Math.max(0, seen)).toArray()[0].total;
-      if (was.hasSave) this.war.settleMarketFood(me.plot);
       this.sql.exec("UPDATE plots SET pop = ?, happy = ?, money = ?, era = ?, updated = ?, snapshot = CASE WHEN ? = '' THEN snapshot ELSE ? END, save_version = ? WHERE plot = ?",
         int(body.pop), int(body.happy), int(body.money) + pendingCredits, int(body.era), vnow(), snapshot, snapshot, saveVersion, me.plot);
       if (body.pending && typeof body.pending === "object") { const pj = JSON.stringify({ n: int(body.pending.n), who: clean(body.pending.who, 30), text: clean(body.pending.text, 140), decision: clean(body.pending.decision, 60) }); this.sql.exec("UPDATE plots SET pending = ? WHERE plot = ?", pj, me.plot); }
@@ -1857,13 +1867,6 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
         const target = [body.other, body.to, body.plot, body.enemy, body.from, body.target, body.cand].map((v) => (v == null ? null : Math.round(Number(v)))).find((v) => v != null && hid.has(v));
         if (target != null && p[1] !== "state") return json({ error: "ما لقيت المدينة" });
         if (who && hid.has(who.plot) && ["rel", "launch", "salvo", "ally", "council"].includes(p[1])) return json({ error: "مدينتك موقوفة مؤقتًا من الحروب" });
-      }
-      if (p[1] === "trade") {
-        if (who?.plot == null) return json({ error: "أسس مدينتك عشان تدخل السوق" });
-        const trade = () => this.war.tradeMarket(body, who, hid);
-        const res = this.ctx.storage.transactionSync(trade);
-        if (res.ok && body.act === "buy") this.live({ t: "war" }, Number(body.from));
-        return json(res);
       }
       const res = this.war.handle(p[1], body, who);
       if (hid.size && p[1] === "feed" && Array.isArray(res.items)) res.items = res.items.filter((it) => ![it.from, it.to, it.by, it.other].some((x) => hid.has(x)));
