@@ -1,5 +1,5 @@
 // Context help reads the same definitions and prices as the cards. It never changes the town or the active tool.
-import { $, A, S, ar, fine, visiting, worldMode } from "./main.js";
+import { $, A, S, ar, fine, money, visiting, worldMode } from "./main.js";
 import { B, BIZ_LEVELS, CHAINS, CATS, ERAS, FILL_COST, HOURS, LOANS, MAT, MIL, TECH, VAULT, bizLevel, greaterCityUpgrade } from "./data.js";
 import { BOUNTY, FACTORY, JOUF, MINE, RESEARCH, SOV, allyIntcDay, sovCost, tradeBonusOf } from "./jouf.js";
 import { FORT_UP, SURRENDER_AT, WAR, WEAPONS, WEAPON_IDS, flightMs, hitDamage, reloadText, shieldPrice, weaponFee, weaponPrice } from "./war.js";
@@ -69,7 +69,7 @@ function helpBuilding(id, data) {
   if (d.jobs) rows.push(["وظائف", ar(Math.round(d.jobs * up.jobs))]);
   const farm = FOOD_FARMS.get(id);
   if (worldMode && farm && (!FOOD[farm.id].region || FOOD[farm.id].region === foodPlace(h.world?.plot))) {
-    rows.push(["إنتاج الأكل بالساعة", ar(Math.round(farm.rate * up.income)) + " حصة " + FOOD[farm.id].name]);
+    rows.push(["إنتاج الأكل باليوم", money(Math.round(farm.rate * up.income) * HOURS) + " · " + FOOD[farm.id].name]);
     notes.push("الإنتاج يروح لمخزون السكان. تقدر تبيع الفائض في سوق الجوف.");
   } else if (worldMode && farm) notes.push("صنف السوق المحلي ينتج قرب " + FOOD[farm.id].region + ".");
   if (id === "house") {

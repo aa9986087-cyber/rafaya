@@ -1852,3 +1852,6 @@ body:not(.at-menu) .lux-dust { display: none; }
 .jm-wares button[aria-pressed="true"] { background: #e1e9d8; border-color: #4d745d; box-shadow: inset 0 0 0 1px #4d745d; }
 .jm-wares i { grid-row: span 2; font-style: normal; font-size: 20px; }
 .jm-wares b { overflow-wrap: anywhere; font-size: .88rem; }
+.jm-overview .jm-gap { background: #f5e3ce; }
+.jm-gap strong { color: #91472e; }
+.jm-stored { color: #564833; margin: 0 0 7px; font-size: .86rem; }

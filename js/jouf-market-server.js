@@ -1,5 +1,5 @@
 import { bizLevel } from "./data.js";
-import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, foodPlace, MARKET_MAX_QUANTITY } from "./jouf-market.js";
+import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, foodPlace, marketQuantityLimit } from "./jouf-market.js";
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
 
 const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
@@ -83,7 +83,7 @@ export const marketMixin = {
     const request = food && this.marketFoodRequest(info, food);
     if (!request || request.done || request.round !== body.round || request.item !== body.item) return { error: "طلب الأهالي تغيّر أو تم توفيره" };
     if (food.stock[request.item] < request.quantity) return { error: "الكمية ما تكفي لتوفير طلب الأهالي" };
-    if (food.total - request.quantity < (food.need - food.support) * 12) return { error: "أمّن أكل المدينة أول. خل بالمخزون كفاية ١٢ ساعة" };
+    if (food.total - request.quantity < (food.need - food.support) * 12) return { error: "أمّن أكل المدينة أول. خل بالمخزون كفاية نص يوم" };
     food.stock[request.item] -= request.quantity;
     food.requested = request.round;
     food.bonusUntil = this.marketHour() + 24;
@@ -135,9 +135,9 @@ export const marketMixin = {
     if (cancel && !old) return { error: "العرض انتهى" };
     if ((body.rev ?? null) !== (old?.rev ?? null)) return { error: "تغيّر عرضك، حدّث السوق أول" };
     const n = cancel ? 0 : body.n, price = body.price;
-    if (!cancel && (!validUnits(n) || n > MARKET_MAX_QUANTITY || !validUnits(price) || price < item.min || price > item.max)) return { error: "راجع الكمية والسعر المسموح للصنف" };
+    if (!cancel && (!validUnits(n) || n > marketQuantityLimit(id) || !validUnits(price) || price < item.min || price > item.max)) return { error: "راجع الكمية والسعر المسموح للصنف" };
     if ((stock[id] || 0) + prev < n) return { error: "المخزون ما يكفي لهالكمية" };
-    if (isFood && n > prev && countFood(stock) - (n - prev) < (food.need - food.support) * 12) return { error: "خل لمدينتك مخزون يكفي ١٢ ساعة باللعبة أول" };
+    if (isFood && n > prev && countFood(stock) - (n - prev) < (food.need - food.support) * 12) return { error: "خل لمدينتك مخزون يكفي نص يوم باللعبة أول" };
     if (!isFood && n < prev) {
       const why = this.tradeRoom(info, a, id, prev - n);
       if (why) return { error: why };
@@ -151,7 +151,7 @@ export const marketMixin = {
   },
   tradeBuy(body, me, hidden) {
     const id = String(body.item || ""), item = marketItem(id), from = body.from, n = body.n;
-    if (!item || !Number.isSafeInteger(from) || from === me.plot || !validUnits(n) || n > MARKET_MAX_QUANTITY) return { error: "راجع العرض والكمية" };
+    if (!item || !Number.isSafeInteger(from) || from === me.plot || !validUnits(n) || n > marketQuantityLimit(id)) return { error: "راجع العرض والكمية" };
     const key = stallKey(from, id), offer = this.db.get("stall", key);
     if (!offer || offer.price < item.min || offer.price > item.max || hidden?.has(from) || !this.world.town(from)?.snapshot) return { error: "العرض انتهى" };
     if (body.rev !== offer.rev || body.price !== offer.price || n > offer.n) return { error: "تغيّر العرض. حدّث السوق قبل الشراء" };

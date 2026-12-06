@@ -663,7 +663,7 @@ function pvRoute(p, body) {
   if (p[0] === "war") {
     if (p[1] === "trade" && !pvState.marketSeed) {
       pvState.marketSeed = true;
-      const offers = [["calm", "wheat", 240, 4], ["loud", "vegetables", 120, 5], ["calm", "meat", 95, 7]];
+      const offers = [["calm", "wheat", 240, 1], ["loud", "vegetables", 120, 2], ["calm", "meat", 95, 3]];
       for (const [mood, id, n, price] of offers) {
         const bot = pvBot(mood);
         if (bot) pvDb.put("stall", bot.plot + ":" + id, { plot: bot.plot, id, n, price, rev: crypto.randomUUID(), at: Date.now() }, { k1: String(bot.plot), k2: id, at: Date.now() });

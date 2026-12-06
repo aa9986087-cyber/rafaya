@@ -1,5 +1,5 @@
 import { $, ar, money, sheet, sheetFor, worldMode, visiting, openMarketFarms } from "./main.js";
-import { FOOD, FOOD_IDS, foodEffects, MARKET_MAX_QUANTITY } from "./jouf-market.js";
+import { FOOD, FOOD_IDS, foodEffects, foodDaily, marketQuantityLimit } from "./jouf-market.js";
 import { helpButton, helpHeading } from "./ui-help.js";
 import { marketSheet } from "./ui-arms.js";
 import { warApi, warReq, warSyncNow, warPoll } from "./ui-war.js";
@@ -17,23 +17,23 @@ function jmBindTabs() {
 }
 
 function jmFood(food, request) {
-  const time = jmRatio(food), sum = FOOD_IDS.reduce((n, id) => n + food.production[id], 0);
+  const time = jmRatio(food), daily = foodDaily(food);
   const effects = foodEffects(food.coverage);
   const local = food.specialty ? FOOD[food.specialty].name : "محاصيل أساسية";
   const ask = request && !request.done ? `<section class="jm-card jm-local"><small>طلب الأهالي · باقي ${ar(request.left)} ساعة باللعبة</small>
-    <b>${FOOD[request.item].icon} ${ar(request.quantity)} حصة من ${FOOD[request.item].name}</b>
+    <b>${FOOD[request.item].icon} ${FOOD[request.item].name} · الكمية ${money(request.quantity)}</b>
     <p>وفّر الطلب ويزيد الرضا ٣ نقاط ليوم باللعبة.</p><div class="jm-actions">
     <button class="btn" type="button" id="jmFindFood">شف عروض الصنف</button>
     <button class="btn go" type="button" id="jmGiveFood" ${food.stock[request.item] < request.quantity ? "disabled" : ""}>وفّر الطلب</button></div></section>`
     : request?.done ? '<div class="jm-card jm-local">✓ وفّرت طلب الأهالي لهالفترة.</div>' : "";
-  return `<section class="jm-card"><h3>مخزون مدينتك</h3>
+  return `<section class="jm-card"><h3>أكل مدينتك في اليوم</h3>
     <p class="jm-region">قرب ${jmEsc(food.region)} · ${jmEsc(local)}</p><div class="jm-overview">
-    <div><small>يكفي بدون إنتاج</small><strong>${time == null ? "الدعم يكفي" : ar(time) + " ساعة"}</strong></div>
-    <div><small>الإنتاج بالساعة</small><strong>${ar(sum)} حصة</strong></div>
-    <div><small>احتياج الأهالي بالساعة</small><strong>${ar(food.need)} حصة</strong></div>
-    </div><div class="jm-stock">${FOOD_IDS.filter(id => !FOOD[id].region || food.stock[id] || id === food.specialty).map(id => `<span>${FOOD[id].icon} ${FOOD[id].name} <b>${ar(food.stock[id])}</b></span>`).join("")}</div>
+    <div><small>احتياج السكان يوميًا</small><strong data-jm-daily="need"><bdi>${money(daily.need)}</bdi></strong></div>
+    <div><small>إنتاج مدينتك يوميًا</small><strong data-jm-daily="production"><bdi>${money(daily.production)}</bdi></strong></div>
+    <div class="${daily.balance < 0 ? "jm-gap" : ""}"><small>${daily.balance < 0 ? "ينقصك يوميًا" : "الفائض يوميًا"}</small><strong data-jm-daily="balance"><bdi>${money(Math.abs(daily.balance))}</bdi></strong></div>
+    </div><p class="jm-stored">المخزون الحالي <b><bdi>${money(food.total)}</bdi></b> · ${time == null ? "الدعم يكفي أهلك" : "يكفي " + ar(time) + " ساعة بدون إنتاج"}</p><div class="jm-stock">${FOOD_IDS.filter(id => !FOOD[id].region || food.stock[id] || id === food.specialty).map(id => `<span>${FOOD[id].icon} ${FOOD[id].name} <b>${money(food.stock[id])}</b></span>`).join("")}</div>
     ${effects.mood ? `<p class="jm-shortage">التغطية ${ar(food.coverage)}٪ · الرضا −${ar(effects.mood)} نقطة · قدوم السكان أبطأ ${ar(effects.growth)}٪.</p>` : ""}
-    <p class="hint">${food.support ? `دعم أساسي ${ar(food.support)} حصة بالساعة. ` : ""}الأكل ينصرف تلقائيًا للسكان. الأوقات بساعات اللعبة.</p>
+    <p class="hint">${daily.support ? `الدعم اليومي ${money(daily.support)} محسوب في الفائض أو النقص. ` : ""}الحسبة على يوم اللعبة.</p>
     <button type="button" class="btn block" id="jmFarms">🌱 ابنِ مصدر أكل</button></section>${ask}`;
 }
 function jmShop(data) {
@@ -44,9 +44,9 @@ function jmShop(data) {
     ${[[food ? "food" : "arms", { name: "الكل" }], ...options].map(([id, item]) => `<button type="button" data-jm-filter="${id}" aria-pressed="${JM.filter === id}">${item.icon || ""} ${jmEsc(item.name)}</button>`).join("")}</div>
     ${data.list.length ? data.list.map((offer, i) => {
       const item = data.items[offer.id];
-      return `<form class="jm-offer" data-jm-buy="${i}"><div class="jm-offer-head"><i>${item.icon}</i><span><b>${jmEsc(item.name)}</b><small>${jmEsc(offer.town)} · متوفر ${ar(offer.n)}</small></span>
+      return `<form class="jm-offer" data-jm-buy="${i}"><div class="jm-offer-head"><i>${item.icon}</i><span><b>${jmEsc(item.name)}</b><small>${jmEsc(offer.town)} · متوفر ${money(offer.n)}</small></span>
         ${food ? "" : helpButton("weapon", offer.id, item.name, { price: offer.price })}<strong>${money(offer.price)} <small>ريال للوحدة</small></strong></div>
-        <div class="jm-order"><label>الكمية <input name="quantity" type="number" inputmode="numeric" min="1" max="${offer.n}" value="1" required></label><button class="btn go" type="submit">اشترِ · <span>${money(offer.price)}</span> ريال</button></div></form>`;
+        <div class="jm-order"><label>الكمية <input name="quantity" type="number" inputmode="numeric" min="1" max="${Math.min(offer.n, marketQuantityLimit(offer.id))}" value="1" required></label><button class="btn go" type="submit">اشترِ · <span>${money(offer.price)}</span> ريال</button></div></form>`;
     }).join("") : '<div class="jm-card jm-empty">ما فيه عروض لهالصنف الحين.</div>'}`;
 }
 function jmSales(data) {
@@ -59,9 +59,9 @@ function jmSales(data) {
     <div class="jm-wares">${cards.map(([id, def]) => `<button type="button" data-jm-item="${id}" aria-pressed="${JM.item === id}">
       <i aria-hidden="true">${def.icon}</i><b>${jmEsc(def.name)}</b><small>متاح ${ar(def.have + (data.own.find(o => o.id === id)?.n || 0))}</small></button>`).join("")}</div></section>
     <form class="jm-card jm-list-form" id="jmSell"><h3>${item.icon} ${jmEsc(item.name)}</h3>
-    <p class="hint">عندك ${ar(available)} وحدة لهالعرض. السعر من ${money(item.min)} إلى ${money(item.max)} ريال.${isFood ? " خلك محتفظ بأكل يكفي أهلك ١٢ ساعة." : ""}</p>
-    <div class="jm-order"><label>الكمية <input name="quantity" type="number" inputmode="numeric" value="${own?.n ?? 1}" min="1" max="${Math.min(MARKET_MAX_QUANTITY, Math.max(1, available))}" required></label>
-    <label>سعر الوحدة <input name="price" type="number" inputmode="numeric" value="${own?.price ?? item.price}" min="${item.min}" max="${item.max}" required></label></div>
+    <p class="hint">المتاح للبيع ${money(available)}. السعر من ${money(item.min)} إلى ${money(item.max)} ريال.${isFood ? " خلك محتفظ بأكل يكفي أهلك نص يوم." : ""}</p>
+    <div class="jm-order"><label>الكمية <input name="quantity" type="number" inputmode="numeric" value="${own?.n ?? 1}" min="1" max="${Math.min(marketQuantityLimit(JM.item), Math.max(1, available))}" required></label>
+    <label>سعر الوحدة <input name="price" type="number" inputmode="numeric" value="${own && own.price >= item.min && own.price <= item.max ? own.price : item.price}" min="${item.min}" max="${item.max}" required></label></div>
     <button class="btn go block" type="submit" ${available ? "" : "disabled"}>${own ? "احفظ العرض" : "اعرض للبيع"}</button>
     </form><h3>عروضي الحالية</h3>${data.own.map((o, i) => `<div class="jm-card jm-my-offer"><span><b>${jmEsc(data.items[o.id].name)}</b><small>${ar(o.n)} وحدة · ${money(o.price)} ريال للوحدة</small></span><button class="btn" type="button" data-jm-cancel="${i}">إلغاء العرض</button></div>`).join("") || '<p class="hint">ما عندك عروض منشورة.</p>'}`;
 }

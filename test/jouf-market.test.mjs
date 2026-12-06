@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { newGame, pack, idx, analyze, cantBuild } from "../js/sim.js";
 import { B, worldPlot } from "../js/data.js";
-import { FOOD, foodEffects } from "../js/jouf-market.js";
+import { FOOD, foodEffects, foodDaily } from "../js/jouf-market.js";
 import { WarServer, memWarDb } from "../js/warserver.js";
 
 function marketWorld() {
@@ -43,18 +43,19 @@ test("offers reserve stock, enforce price, protect provisions and transfer buyer
   const [seller] = add(10, 500), [buyer] = add(20, 400), [other] = add(30, 400);
   const list = (n, price) => trade(seller, "list", { item: "wheat", req: "list-" + n + "-" + price, n, price });
   assert.ok(list(10, 100).error);
-  assert.ok(list(104, 4).error);
-  assert.equal(list(30, 4).ok, true);
+  assert.ok(list(104, 3).error);
+  assert.ok(list(15, 4).error);
+  assert.equal(list(30, 3).ok, true);
   assert.equal(trade(seller, "view").food.stock.wheat, 90);
   assert.equal(trade(buyer, "view", {}, new Set([10])).list.length, 0);
   const [offer] = trade(buyer, "view").list;
-  const payload = { item: "wheat", from: 10, n: 20, price: 4, rev: offer.rev, req: "buy-first" };
-  assert.equal(trade(buyer, "buy", payload).cost, 80);
-  assert.equal(trade(buyer, "buy", payload).cost, 80);
+  const payload = { item: "wheat", from: 10, n: 20, price: 3, rev: offer.rev, req: "buy-first" };
+  assert.equal(trade(buyer, "buy", payload).cost, 60);
+  assert.equal(trade(buyer, "buy", payload).cost, 60);
   assert.ok(trade(other, "buy", { ...payload, req: "old-quote", n: 1 }).error);
   assert.equal(trade(buyer, "view").food.stock.wheat, 116);
-  assert.deepEqual(db.list("charge", { k1: "20" }).map(r => r.amount), [80]);
-  assert.deepEqual(db.list("charge", { k1: "10" }).map(r => r.amount), [-80]);
+  assert.deepEqual(db.list("charge", { k1: "20" }).map(r => r.amount), [60]);
+  assert.deepEqual(db.list("charge", { k1: "10" }).map(r => r.amount), [-60]);
   const [remaining] = trade(seller, "view").own;
   assert.equal(remaining.n, 10);
   assert.equal(trade(seller, "cancel", { item: "wheat", rev: remaining.rev, req: "cancel" }).ok, true);
@@ -118,5 +119,21 @@ test("a local request is optional, uses stock only once and gives a temporary sa
   tick(24);
   assert.equal(war.marketFoodBonus(town.plot), 0);
   assert.deepEqual(foodEffects(0), { mood: 15, growth: 30 });
-  assert.equal(FOOD.wheat.price, 2);
+  assert.equal(FOOD.wheat.price, 1);
+});
+
+test("daily dashboard uses one game day and accounts for free support in the balance", () => {
+  assert.deepEqual(foodDaily({ need: 24, support: 3, production: { wheat: 16, vegetables: 7 } }),
+    { need: 576, production: 552, support: 72, balance: 48 });
+  assert.equal(foodDaily({ need: 889, support: 3, production: { wheat: 16 } }).balance, -20880);
+});
+
+test("large towns can trade a full day of food without splitting it into 2000-item orders", () => {
+  const { add, trade } = marketWorld();
+  const [seller] = add(10, 197000), [buyer] = add(20, 88800);
+  const quantity = (888 - 3) * 24;
+  assert.ok(trade(seller, "list", { item: "wheat", n: quantity, price: 1, req: "daily-sell" }).ok);
+  const [offer] = trade(buyer, "view").list;
+  assert.ok(trade(buyer, "buy", { item: "wheat", from: 10, n: quantity, price: 1, rev: offer.rev, req: "daily-buy" }).ok);
+  assert.equal(trade(buyer, "view").food.stock.wheat, 888 * 24 + quantity);
 });
