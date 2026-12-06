@@ -34,7 +34,7 @@ export const WAR = {
     heat: 60 * WAR_MIN,          // a launcher that fired lately needs longer to get ready again (half as long again, never more)
     threat: 30 * WAR_MIN         // one threat per pair this often (the old ready-made threats)
   },
-  flight: { missile: { base: 12000, perCell: 800 }, drone: { base: 25000, perCell: 2200 } },
+  flight: { missile: { base: 12000, perCell: 800 }, drone: { base: 25000, perCell: 2200 }, jet: { base: 20000, perCell: 1100 } },
   caps: {
     perOp: 60,               // most damage one operation can do to its building
     building: 100,           // a building's war damage never passes this (it is out of action, never removed)
@@ -98,6 +98,11 @@ export const WEAPONS = {
   // intc: interceptors one try takes.
   flood: { name: "صاروخ «الطوفان»", kind: "missile", state: true, heavy: true, price: 3000000, dinar: 10, fee: 150000, power: 100, evade: 0.7, blast: 3.2, speed: 1, intc: 3, shield: 1, needs: ["missilepad", 2], minEra: 4, icon: "🌊", text: "أقوى من الإعصار: يمسح مساحة أكبر ويخليها ركام. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع الطوفان»." },
   meteor: { name: "صاروخ «النيزك»", kind: "missile", state: true, heavy: true, noSell: true, price: 8000000, dinar: 25, fee: 300000, power: 100, evade: 0.55, blast: 3.7, speed: 1, intc: 4, shield: 2, stopMax: 0.01, needs: ["missilepad", 2], minEra: 4, icon: "🌠", text: "أقوى سلاح بالجوف: ينزل من السما مثل النيزك ويمسح ضعف مساحة الإعصار. ما ينباع: للدولة بس تشتريه لحروبها. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع النيزك»، وحتى معها فرصة التصدي له ١٪ بس." },
+  // the bombs of the military airport's planes (the owner, 6 Dec 2026): never sold or stored; a plane carries them out
+  // on each sortie (PLANES below). kind "jet": their own flight times and never counted with the drones or missiles.
+  spitb: { name: "قنبلة سبيتفاير", kind: "jet", plane: "spit", price: 0, fee: 15000, power: 40, evade: 0.75, blast: 1.3, speed: 1.3, needs: ["airbase", 0], icon: "💣", text: "ثلاث قنابل ثقيلة تنزل متفرقة على المكان وحوله." },
+  f15m: { name: "صاروخ F-15", kind: "jet", plane: "f15", price: 0, fee: 30000, power: 58, evade: 0.5, blast: 1.2, speed: 0.6, needs: ["airbase", 0], icon: "🎯", text: "صاروخ موجّه: تقفل الطيارة على لين ٣ أهداف وتضربهم مرة وحدة." },
+  b52b: { name: "قنبلة B-52 الخارقة", kind: "jet", plane: "b52", price: 0, fee: 100000, power: 78, evade: 0.35, blast: 2.2, speed: 1, stealth: true, needs: ["airbase", 0], icon: "🌑", text: "تخترق السقف والأرض ثم تنفجر: انفجار ضخم، والرادار ما يشوف الطيارة، واسم المهاجم ما يطلع." },
   // the destructive weapons (the owner, 28 Nov 2026): every building they reach (never a mosque) falls to rubble,
   // to be cleared before anything is built there again. Only «منظومة الحصن» can stop them. Off until HEAVY_ON.
   ...(HEAVY_ON ? HEAVY_WEAPONS() : {})
@@ -111,6 +116,22 @@ export const FORT_UP = [
   { name: "درع الطوفان", icon: "🌊", money: 2500000, dinar: 8, text: "منظومة الحصن تقدر تعترض صاروخ «الطوفان»." },
   { name: "درع النيزك", icon: "🌠", money: 7000000, dinar: 20, text: "منظومة الحصن تقدر تعترض صاروخ «النيزك» بفرصة ١٪ بس (والطوفان بفرصتها العادية)." }
 ];
+/**
+ * «المطار العسكري» (the owner, 6 Dec 2026): the building costs 5 million riyals and 3 dinars; each plane is bought once
+ * (riyals, dinars and pearls) and flies again and again. bomb × per on each target, up to targets spots in one sortie;
+ * rest: hours on the ground after it lands. anon: the town it hits never learns who sent it.
+ */
+export const AIRBASE_PRICE = { money: 5000000, dinar: 3 };
+export const PLANES = {
+  spit: { name: "سبيتفاير", bomb: "spitb", per: 3, targets: 1, money: 6000000, dinar: 5, pearl: 5, rest: 2, text: "مقاتلة من أيام الحرب العالمية: تنقض على الهدف وترمي ٣ قنابل ثقيلة متفرقة." },
+  f15: { name: "\u2068F-15\u2069", bomb: "f15m", per: 1, targets: 3, money: 8000000, dinar: 10, pearl: 10, rest: 3, text: "سريعة ومهيبة: تقفل على لين ٣ أهداف وتضربهم بصواريخ موجّهة بضربة وحدة." },
+  b52: { name: "\u2068B-52\u2069", bomb: "b52b", per: 2, targets: 1, money: 10000000, dinar: 15, pearl: 20, rest: 6, anon: true, text: "الشبح: الرادار ما يشوفها، واسمك ما يطلع لاللي تضربه. قنبلتين خارقة تهز الأرض." }
+};
+export const PLANE_IDS = Object.keys(PLANES);
+/** What the defender and everyone else see instead of the town that sent «B-52». */
+export const ANON_TOWN = "مهاجم مجهول";
+/** Pearls: «اللؤلؤ» comes with the port (not in the game yet); until then the planes ask riyals and dinars only. */
+export const PEARL_ON = false;
 /** What a weapon costs a town of this stage (the destructive ones ×3 for a greater city: the owner, 28 Nov 2026). */
 export const stageMult = (wid, era) => (WEAPONS[wid]?.heavy && !WEAPONS[wid].state && (era || 0) >= GREATER_CITY_STAGE ? 3 : 1);
 /** What a state may ask for one of its factory missiles: money (× its price) and dinars (one at least). */
@@ -152,6 +173,7 @@ export const TARGETS = {
   radar: "يقل الإنذار ودقة الدفاع الجوي",
   airdef: "تقل جاهزية الحماية من الهجمات",
   armory: "تقل سعة التخزين",
+  airbase: "يتعطل المطار: الطيارات ما تطلع لين ينصلح",
   generator: "ينقص إنتاج الكهرباء", powerplant: "ينقص إنتاج الكهرباء", solar: "ينقص إنتاج الكهرباء", windfarm: "ينقص إنتاج الكهرباء",
   tank: "ينقص الماء", desal: "ينقص الماء",
   workshop: "ينقص الإنتاج والدخل", factory: "ينقص الإنتاج والدخل", datefactory: "ينقص الإنتاج والدخل", dairy: "ينقص الإنتاج والدخل",
@@ -211,7 +233,7 @@ export function snapBuildings(snap) {
  */
 export function milProfile(snapOrList, dmg = new Map()) {
   const town = Array.isArray(snapOrList) ? { list: snapOrList, era: 0 } : snapBuildings(snapOrList);
-  const p = { era: town.era, hq: null, bases: [], pads: [], radars: [], airdefs: [], forts: [], armory: null };
+  const p = { era: town.era, hq: null, bases: [], pads: [], radars: [], airdefs: [], forts: [], armory: null, airbase: null };
   for (const b of town.list) {
     if (b.id === "defmin" && !(b.build > 0)) { const wd = dmg.get(`${b.x}:${b.y}`) || 0; if (wd < 85) p.defmin = (b.lvl || 0) + 1; continue; } // وزارة الدفاع of a state (js/jouf.js)
     if (!MIL[b.id] || b.build > 0) continue;
@@ -223,6 +245,7 @@ export function milProfile(snapOrList, dmg = new Map()) {
     else if (b.id === "airdef") p.airdefs.push(it);
     else if (b.id === "fortdef") p.forts.push(it);
     else if (b.id === "armory") p.armory = it;
+    else if (b.id === "airbase") p.airbase = it;
   }
   return p;
 }
@@ -248,6 +271,7 @@ export function weaponBlocker(p, wid) {
   const w = WEAPONS[wid];
   if (!w) return "سلاح غير معروف";
   if (w.minEra && (p.era || 0) < w.minEra) return `للحاضرة وفوق بس: مدينتك لازم تصير «${ERAS[w.minEra].name}»`;
+  if (w.kind === "jet") return !p.airbase ? "يحتاج «المطار العسكري»" : milWorks(p.airbase) ? "" : "المطار العسكري متعطل: أصلحه أول";
   const [id, lvl] = w.needs, list = id === "dronebase" ? p.bases : p.pads;
   if (!list.length) return `يحتاج ${B[id].name}`;
   if (!list.some((it) => it.lvl >= lvl)) return `يحتاج «${milStat(id, lvl).name}»`;

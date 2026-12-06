@@ -2538,6 +2538,50 @@ Object.assign(MAKERS, {
   },
   fortdef(b) { MAKERS.fortdef_any(b, 0); }, fortdef1(b) { MAKERS.fortdef_any(b, 1); }, fortdef2(b) { MAKERS.fortdef_any(b, 2); },
 
+  // «المطار العسكري» (3 × 3): the runway along the front, a taxiway, three hardened shelters (one per plane, each
+  // with its plane parked before it: سبيتفاير, F-15, B-52), the tower, a radar, fuel tanks and a windsock
+  airbase(b) {
+    b.rbox(.99, .012, .99, .006, MC.concrete, {}, "stone");
+    b.box(.98, .006, .17, MC.asphalt, { y: .012, z: .35 }, "paint");
+    for (let i = 0; i < 12; i++) b.box(.04, .003, .006, MC.white, { x: -.44 + i * .08, y: .018, z: .35 }, "paint");
+    for (const x of [-.46, .46]) for (let k = 0; k < 5; k++) b.box(.006, .003, .02, MC.white, { x: x + (x < 0 ? .015 : -.015), y: .018, z: .29 + k * .03 }, "paint");
+    for (let i = 0; i < 13; i++) for (const z of [.27, .43]) b.box(.008, .008, .008, i % 2 ? "#ffd27a" : "#e8f3ff", { x: -.48 + i * .08, y: .012, z }, "lights");
+    b.box(.98, .005, .07, MC.asphalt, { y: .012, z: .15 }, "paint"); b.box(.94, .002, .006, MC.yellow, { y: .018, z: .15 }, "paint");
+    for (const x of [-.3, 0, .3]) { b.box(.09, .005, .12, MC.asphalt, { x, y: .012, z: .06 }, "paint"); b.box(.005, .002, .12, MC.yellow, { x, y: .018, z: .06 }, "paint"); }
+    // the shelters: a low concrete arch along the depth, open to the front, dark inside, the shutter rolled up
+    const arch = new THREE.CylinderGeometry(.12, .12, .3, 20, 1, true, 0, Math.PI); arch.rotateZ(Math.PI / 2); arch.rotateY(Math.PI / 2);
+    for (const x of [-.3, 0, .3]) {
+      b.add(arch, "#b4a88f", { x, y: .012, z: -.2, sy: .8 }, "stone");
+      b.add(new THREE.CircleGeometry(.118, 20, 0, Math.PI), "#9a8f78", { x, y: .012, z: -.35, sy: .8 }, "stone");
+      b.add(new THREE.CircleGeometry(.112, 20, 0, Math.PI), "#1d1e20", { x, y: .012, z: -.07, sy: .8 }, "matte");
+      b.add(new THREE.TorusGeometry(.12, .012, 6, 20, Math.PI), "#c3b8a0", { x, y: .012, z: -.05, sy: .8 }, "stone");
+      b.box(.2, .014, .016, "#7d776a", { x, y: .086, z: -.052 }, "metal");
+      b.box(.012, .002, .05, MC.yellow, { x: x - .07, y: .016, z: -.02 }, "paint"); b.box(.012, .002, .05, MC.yellow, { x: x + .07, y: .016, z: -.02 }, "paint");
+      b.add(new THREE.SphereGeometry(.007, 8, 6), "#ff9a2a", { x, y: .11, z: -.05 }, "glow");
+    }
+    // the three planes before their shelters, nose to the runway
+    const flat = (pts, color, x, z, size, h, set = "paint") => {
+      const sh = new THREE.Shape(pts.map(([px, py], i) => new THREE.Vector2((px - 32) / 64 * size, -(py - 32) / 64 * size)));
+      const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI);
+      b.add(g, color, { x, y: .03, z }, set);
+    };
+    flat([[32, 4], [35, 8], [35, 22], [57, 26], [57, 32], [35, 34], [35, 48], [43, 52], [43, 56], [32, 54], [21, 56], [21, 52], [29, 48], [29, 34], [7, 32], [7, 26], [29, 22], [29, 8]], "#5f6a48", -.3, .03, .15, .008);
+    b.cyl(.008, .01, .012, "#3a3f2c", { x: -.3, y: .03, z: .03 }, 8, "paint");
+    flat([[32, 2], [35, 12], [36, 24], [54, 38], [54, 43], [36, 38], [35, 50], [42, 56], [42, 60], [34, 57], [32, 61], [30, 57], [22, 60], [22, 56], [29, 50], [28, 38], [10, 43], [10, 38], [28, 24], [29, 12]], "#7c858c", 0, .03, .17, .01);
+    for (const sx of [-1, 1]) b.box(.003, .03, .02, "#6c757c", { x: sx * .012, y: .04, z: -.01 }, "paint");
+    b.add(new THREE.SphereGeometry(.009, 8, 6), "#1e2a33", { x: 0, y: .042, z: .055, sz: 2 }, "glass");
+    flat([[32, 14], [62, 36], [57, 40], [52, 37], [47, 41], [42, 38], [37, 42], [32, 39], [27, 42], [22, 38], [17, 41], [12, 37], [7, 40], [2, 36]], "#4a4f55", .3, .02, .24, .01);
+    b.add(new THREE.SphereGeometry(.02, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), "#3e4348", { x: .3, y: .04, z: .045, sx: .8, sy: .5, sz: 1.6 }, "paint");
+    // the tower, a radar, the fuel and a windsock
+    b.rbox(.07, .2, .07, .008, MC.concrete, { x: .42, z: -.42 }, "paint");
+    b.box(.1, .045, .1, MC.glass, { x: .42, y: .2, z: -.42 }, "glass"); b.box(.11, .01, .11, MC.steelDark, { x: .42, y: .245, z: -.42 }, "metal");
+    b.add(new THREE.SphereGeometry(.008, 8, 6), "#ff3b30", { x: .42, y: .27, z: -.42 }, "glow");
+    b.cyl(.006, .008, .12, MC.steelDark, { x: -.43, z: -.42 }, 8, "metal");
+    b.add(new THREE.SphereGeometry(.05, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), MC.white, { x: -.43, y: .14, z: -.42, rx: -1.1, sy: .35 }, "paint");
+    for (const z of [-.18, -.27]) b.cyl(.03, .03, .05, "#d8d2c4", { x: .465, z }, 14, "paint");
+    b.cyl(.003, .003, .09, MC.steel, { x: -.46, z: .2 }, 6, "metal"); b.cone(.012, .05, "#ff6a1a", { x: -.44, y: .075, z: .2, rz: -Math.PI / 2 }, 8, "paint");
+  },
+
   armory(b) {
     pad(b);
     b.add(new THREE.SphereGeometry(0.44, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), MC.earth, { sy: 0.45, z: -0.08 }, "matte");

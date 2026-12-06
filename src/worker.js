@@ -1866,7 +1866,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (hid.size) { // a hidden town: nobody reaches it, and it reaches nobody
         const target = [body.other, body.to, body.plot, body.enemy, body.from, body.target, body.cand].map((v) => (v == null ? null : Math.round(Number(v)))).find((v) => v != null && hid.has(v));
         if (target != null && p[1] !== "state") return json({ error: "ما لقيت المدينة" });
-        if (who && hid.has(who.plot) && ["rel", "launch", "salvo", "ally", "council"].includes(p[1])) return json({ error: "مدينتك موقوفة مؤقتًا من الحروب" });
+        if (who && hid.has(who.plot) && ["rel", "launch", "salvo", "air", "ally", "council"].includes(p[1])) return json({ error: "مدينتك موقوفة مؤقتًا من الحروب" });
       }
       const res = this.war.handle(p[1], body, who);
       if (hid.size && p[1] === "feed" && Array.isArray(res.items)) res.items = res.items.filter((it) => ![it.from, it.to, it.by, it.other].some((x) => hid.has(x)));

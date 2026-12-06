@@ -4,7 +4,7 @@ import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge } from "./ui-warroom.js";
 import { LIVE, api, me, worldSync } from "./ui-online.js";
 import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, setTool, sheet, sheetFor, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
-import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee } from "./war.js";
+import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee, PLANES } from "./war.js";
 import { sfx, warSfx } from "./sound.js";
 import { namefixSheet, townRemoved } from "./ui-account.js";
 import { FIX, floatAt, row, toast } from "./ui-build.js";
@@ -12,6 +12,7 @@ import { addPosts, recordsSheet, WNEWS } from "./ui-news.js";
 import { MEDALS } from "./war.js";
 import { medalSvg } from "./icons.js";
 import { JOUF } from "./jouf.js";
+import { planeIcon } from "./ui-air.js";
 import { warCardSheet } from "./ui-warcard.js";
 import { B, CITY_MILESTONE, ERAS, MAP_SIZE as N, MIL, WORLD, worldXY } from "./data.js";
 import { idx, levelName } from "./sim.js";
@@ -219,7 +220,7 @@ export async function warSheet(tab = "home") {
       ${!p.airdefs.length ? `<div class="need">💡 مدينتك بلا دفاع جوي: أي هجوم يوصل. ابنِ بطارية دفاع جوي ورادار، واشترِ صواريخ اعتراضية.</div>` : !ars.intc ? `<div class="need">💡 الدفاع الجوي بلا ذخيرة: اشترِ صواريخ اعتراضية من «الدفاع».</div>` : ""}
       <p class="hint">للهجوم: افتح خريطة الجوف، اختر مدينة بينك وبينها حرب، واضغط «🎯 استهداف المدينة».</p>`;
   } else if (tab === "arms") {
-    body = `${helpHeading("التسليح", "arsenal")}<p class="hint">الأسعار من ميزانية مدينتك. المسيّرات تنحفظ بالقاعدة، والصواريخ على المنصات.</p><button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: الطوفان، البرق، الشبح، الرعد، الحرّة</button><div class="rows">` + WEAPON_IDS.filter((w) => !WEAPONS[w].state || st.jouf?.fac?.makes?.includes(w)).map((w) => { // the state missiles: a state with its factory (the owner, 4 Dec 2026)
+    body = `${helpHeading("التسليح", "arsenal")}<p class="hint">الأسعار من ميزانية مدينتك. المسيّرات تنحفظ بالقاعدة، والصواريخ على المنصات.</p><button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: الطوفان، البرق، الشبح، الرعد، الحرّة</button><div class="rows">` + WEAPON_IDS.filter((w) => !WEAPONS[w].plane && (!WEAPONS[w].state || st.jouf?.fac?.makes?.includes(w))).map((w) => { // the state missiles: a state with its factory (the owner, 4 Dec 2026)
       const W = WEAPONS[w], why = weaponBlocker(p, w), kind = W.kind === "drone" ? "drones" : "missiles", room = caps[kind] - (W.kind === "drone" ? drones : missiles);
       return `<div class="war-arm ch-corner ${why ? "locked" : ""}">${helpButton("weapon", w, W.name, { lock: why })}<b class="ic">${weaponIcon(w)}</b><span><b>${W.name}</b><small>${W.text}</small><small>القوة ${ar(W.power)} · السعر ${money(weaponPrice(w, home.era))} ريال${W.state ? ` و${ar(W.dinar)} دينار` : ""} · تشغيل ${money(weaponFee(w, home.era))} · عندك <b>${ar(ars[w])}</b></small>${why ? `<small class="minus">${why}</small>` : ""}</span>
         ${why ? "" : `<button class="btn go" type="button" data-buy="${w}" ${room <= 0 || home.money < weaponPrice(w, home.era) ? "disabled" : ""}>+١</button>`}</div>`;
@@ -325,7 +326,7 @@ export function threatSheet(plot, info) {
     toast("وصل التهديد 😠", ""); relSheet(plot);
   }));
 }
-export async function startTargeting(plot) {
+export async function startTargeting(plot, opt = {}) {
   const st = WARX.st || await warPoll(true);
   const r = st?.rels.find((x) => x.other === plot);
   if (!r || r.state !== "war") { toast(r?.state === "warning" ? `الحرب تبدأ بعد ${fmtLeft(r.warStart - warNow())}` : "لازم تكون بينكم حرب", "bad"); return; }
@@ -334,12 +335,12 @@ export async function startTargeting(plot) {
   if (!visiting) return;
   const list = [];
   S.tiles.forEach((t, i) => { if (t.b && !(t.b.build > 0)) list.push({ x: i % N, y: Math.floor(i / N), id: t.b.id }); });
-  WARX.targeting = { plot, town: visiting.info.name, owner: visiting.info.mayor, era: visiting.info.era, list, points: [], sel: -1 };
+  WARX.targeting = { plot, town: visiting.info.name, owner: visiting.info.mayor, era: visiting.info.era, list, points: [], sel: -1, plane: PLANES[opt.plane] ? opt.plane : null };
   document.body.classList.add("targeting");
   world.fx.showTargets(null);
   strikeView();
   targetBar();
-  toast("🎯 اضغط أي مكان بالمدينة: الضربة تنزل عليه وعلى اللي حوله (المساجد محمية)", "");
+  toast(WARX.targeting.plane ? `✈️ اضغط على المدينة مكان ${PLANES[opt.plane].targets > 1 ? `الأهداف (لين ${ar(PLANES[opt.plane].targets)})` : "الهدف"}` : "🎯 اضغط أي مكان بالمدينة: الضربة تنزل عليه وعلى اللي حوله (المساجد محمية)", "");
 }
 /** The weapons ready for this town's attack, best first (missiles before drones). */
 const readyWeapons = () => { const st = WARX.st, p = st?.profile; return p ? ["meteor", "flood", "storm", "quake", "hyper", "thunder", "ghost", "cruise", "missile2", "missile", "drone2", "drone"].filter((w) => !weaponBlocker(p, w) && st.arsenal[w] > 0) : []; };
@@ -387,6 +388,20 @@ function strikeView() {
 const spotsText = (n) => (n === 1 ? "مكان واحد" : n === 2 ? "مكانين" : `${ar(n)} ${n <= 10 ? "أماكن" : "مكان"}`);
 const hitsText = (n) => (n === 1 ? "ضربة وحدة" : n === 2 ? "ضربتين" : `${ar(n)} ${n <= 10 ? "ضربات" : "ضربة"}`);
 const W_POWER = { flood: "أقوى من الإعصار", meteor: "الأقوى بالجوف", drone: "ضرر خفيف", drone2: "ضرر متوسط", missile: "ضرر قوي", missile2: "ضرر كبير", quake: "يخليها ركام", storm: "يمسح حارة ركام", cruise: "دقيق وواطي", thunder: "انفجار ضخم", ghost: "بدون إنذار", hyper: "فرط صوتي" };
+/** The air strike panel: the plane, its spots on the town, and one button (its fee, when it lands, and its rest after). */
+function planeBar(tg, bar) {
+  const P = PLANES[tg.plane], W = WEAPONS[P.bomb], fee = weaponFee(P.bomb, (visiting ? visiting.home : S).era) * P.per * Math.max(1, tg.points.length);
+  const eta = flightMs(me().plot, tg.plot, P.bomb), hit = strikeView();
+  bar.innerHTML = `<div class="tb-strike tb-air">
+    <div class="tb-head"><b>${planeIcon(tg.plane)} طلعة ${P.name} على «${tg.town}»</b><button type="button" class="tb-close" id="tbX" aria-label="إلغاء الهجوم">✕</button></div>
+    <small class="tb-hint">${P.anon ? "🌑 الرادار ما يشوفها، واسمك ما يطلع لهم. " : ""}${P.targets > 1 ? `اضغط على المدينة لين ${ar(P.targets)} أهداف: كل هدف ${W.name}.` : `اضغط على المدينة مكان الهدف: ${ar(P.per)} × ${W.name} تنزل عليه وعلى اللي حوله.`}</small>
+    ${tg.points.length ? `<div class="tb-list">${tg.points.map((p, i) => `<div class="tb-row"><span class="tb-num">${ar(i + 1)}</span><span class="tb-what"><b>${(() => { const near = blastArea(tg.list, p.x, p.y, W.blast); return near[0] && near[0].d < 0.5 ? B[near[0].id].name : "أرض"; })()}</b><small>${ar(p.n)} × ${W.name}</small></span><button type="button" class="tb-bin" data-del="${i}" aria-label="شيل الهدف">✕</button></div>`).join("")}</div>` : ""}
+    <button class="tb-fire" type="button" id="tbGo" ${tg.points.length ? "" : "disabled"}><b>${tg.points.length ? `✈️ أرسل ${P.name}` : "اضغط على المدينة مكان الهدف"}</b>
+      ${tg.points.length ? `<small>الطلعة ${money(fee)} ريال · توصل خلال ${secLeft(eta)} · ${ar(hit?.size || 0)} مبنى بالمدى · ترتاح ${ar(P.rest)} ساعات بعدها</small>` : ""}</button></div>`;
+  bar.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => { tg.points.splice(Number(b.dataset.del), 1); sfx.tap(); targetBar(); }));
+  $("tbGo")?.addEventListener("click", () => fireStrike());
+  $("tbX").addEventListener("click", () => { sfx.tap(); stopTargeting(); });
+}
 /**
  * The attack panel, in two plain steps: pick the weapon (big cards with what is left), then tap the town where
  * it falls. Every spot is a row (what is there, how many buildings it reaches, how many weapons) with − + and a
@@ -396,6 +411,7 @@ export function targetBar() {
   const tg = WARX.targeting, bar = $("targetBar");
   if (!tg) { bar.hidden = true; return; }
   bar.hidden = false;
+  if (tg.plane) { planeBar(tg, bar); return; }
   const st = WARX.st, ars = st?.arsenal || {}, weapons = readyWeapons(), hit = strikeView();
   const used = (w, skip) => tg.points.reduce((n, p) => n + (p !== skip && p.w === w ? p.n : 0), 0);
   const sel = tg.points[tg.sel];
@@ -465,9 +481,10 @@ async function fireStrike() {
   const tg = WARX.targeting; if (!tg?.points.length) return;
   $("tbGo").disabled = true;
   await warSyncNow();
-  const op = `salvo${warReq()}`, targets = tg.points.map((p) => ({ x: p.x, y: p.y, load: { [p.w]: p.n } }));
-  let r = await warApi("salvo", { op, to: tg.plot, targets });
-  if (r.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي") { await new Promise((ok) => setTimeout(ok, 1500)); r = await warApi("salvo", { op, to: tg.plot, targets }); } // the same id: never twice
+  const op = `${tg.plane ? "air" : "salvo"}${warReq()}`, targets = tg.points.map((p) => ({ x: p.x, y: p.y, load: { [p.w]: p.n } }));
+  const send = () => tg.plane ? warApi("air", { op, kind: "sortie", plane: tg.plane, to: tg.plot, targets: targets.map(({ x, y }) => ({ x, y })) }) : warApi("salvo", { op, to: tg.plot, targets });
+  let r = await send();
+  if (r.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي") { await new Promise((ok) => setTimeout(ok, 1500)); r = await send(); } // the same id: never twice
   if (r.error) { toast(r.error, "bad"); sfx.deny(); if ($("tbGo")) $("tbGo").disabled = false; return; }
   stopTargeting();
   warSalvoScene(r.ops, true); // ours first; an attack on us that lands meanwhile plays after
@@ -488,6 +505,11 @@ export function targetTap(x, y) {
   if (!tg.list.some((t) => Math.hypot(t.x - x, t.y - y) <= 3)) { toast("اختر مكان قريب من مباني المدينة", "bad"); return; }
   const at = tg.points.findIndex((p) => Math.abs(p.x - x) <= 0 && Math.abs(p.y - y) <= 0);
   if (at >= 0) { tg.points.splice(at, 1); tg.sel = -1; sfx.tap(); targetBar(); return; } // a chosen spot tapped again: taken off
+  if (tg.plane) { // a plane: its own bombs on up to its number of spots
+    const P = PLANES[tg.plane];
+    if (tg.points.length >= P.targets) { if (P.targets === 1) tg.points = []; else { toast(`${P.name} تضرب ${ar(P.targets)} أهداف بالكثير`, "bad"); sfx.deny(); return; } }
+    tg.points.push({ x, y, w: P.bomb, n: P.per }); tg.sel = -1; sfx.tap(); warSfx?.lock?.(); targetBar(); return;
+  }
   if (tg.points.length >= 6) { toast("الدفعة ٦ أماكن بالكثير", "bad"); sfx.deny(); return; }
   // the strongest weapon still left after the spots already chosen
   const used = {}; for (const p of tg.points) used[p.w] = (used[p.w] || 0) + p.n;
@@ -529,7 +551,7 @@ export function mapFlight(op, quick) {
     const { cols, rows } = WORLD, cell = 5, [ax, ay] = worldXY(op.from), [bx, by] = worldXY(op.to);
     const P = (x, y) => [x * cell + cell / 2, y * cell + cell / 2];
     const [x1, y1] = P(ax, ay), [x2, y2] = P(bx, by), mx = (x1 + x2) / 2, my = Math.min(y1, y2) - Math.hypot(x2 - x1, y2 - y1) * 0.25;
-    const missile = Object.keys(op.load).some((w) => WEAPONS[w].kind === "missile");
+    const missile = Object.keys(op.load).some((w) => WEAPONS[w].kind !== "drone");
     const pad = 22, vx = Math.max(0, Math.min(x1, x2) - pad), vy = Math.max(0, Math.min(y1, y2, my) - pad), vw = Math.min(cols * cell, Math.abs(x2 - x1) + pad * 2), vh = Math.min(rows * cell, Math.abs(Math.max(y1, y2) - Math.min(y1, y2, my)) + pad * 2);
     const labels = WORLD.places.map((p) => `<text x="${p.x * cell + cell / 2}" y="${p.y * cell + cell / 2}" class="wm-place">${p.name}</text>`).join("");
     box.innerHTML = `<div class="wf-head"><b>${missile ? "🚀" : "🛩️"} ${weaponsText(op.load)}</b><small>من «${op.fromTown}» إلى «${op.toTown}» · الهدف: ${op.bname}</small></div>
@@ -577,7 +599,7 @@ export function salvoOpts(ops, prof) {
     x: first.x, y: first.y, dir: dirFrom(first.from, first.to), detected: ops.some((op) => op.detected),
     strikes: live.map((op) => ({
       x: op.x, y: op.y, dir: dirFrom(op.from, op.to), r: Math.max(...Object.keys(op.load).map((w) => WEAPONS[w].blast || 0.7)),
-      weapons: op.result.hits.map((h) => ({ ...h, kind: WEAPONS[h.w].kind })), area: op.result.area || [{ x: op.x, y: op.y, dmg: op.result.dmg, after: op.result.after }],
+      weapons: op.result.hits.map((h) => ({ ...h, kind: WEAPONS[h.w].kind === "jet" ? "missile" : WEAPONS[h.w].kind })), area: op.result.area || [{ x: op.x, y: op.y, dmg: op.result.dmg, after: op.result.after }],
       onHit: (dmg) => {
         let changed = false;
         for (const a of op.result.area || [{ x: op.x, y: op.y, after: op.result.after }]) { const t = S.tiles[idx(a.x, a.y)]; if (t?.b && (t.b.wd || 0) < a.after) { t.b.wd = Math.min(100, a.after); changed = true; } if (t?.b && a.flat && !t.b.flat) { t.b.flat = true; changed = true; } } // the blast: now it falls
@@ -618,9 +640,10 @@ export async function warOpScene(op, launch) {
   WARX.scene = { op };
   sceneUi(true); closeSheet(); setTool(null);
   try {
-    if (launch) {
+    if (launch && Object.keys(op.load).some((w) => WEAPONS[w].plane)) { if (visiting) leaveVisit(); } // a plane: it takes off from the airport (no launcher scene)
+    else if (launch) {
       if (visiting) leaveVisit();
-      const missile = Object.keys(op.load).some((w) => WEAPONS[w].kind === "missile");
+      const missile = Object.keys(op.load).some((w) => WEAPONS[w].kind !== "drone");
       const wid = Object.keys(op.load).find((w) => WEAPONS[w].kind === (missile ? "missile" : "drone"));
       const at = (missile ? op.pads?.[0] : op.bases?.[0]) || [N / 2, N / 2];
       const d = dirFrom(op.to, op.from);
@@ -699,7 +722,8 @@ export async function warSalvoScene(ops, launch) {
   sceneUi(true); closeSheet(); setTool(null);
   world.fx.speed = sceneMode() === "fast" ? 2.2 : 1;
   try {
-    if (launch) {
+    if (launch && ops.some((o) => Object.keys(o.load).some((w) => WEAPONS[w].plane))) { if (visiting) leaveVisit(); }
+    else if (launch) {
       if (visiting) leaveVisit();
       const load = {}; for (const o of ops) for (const [w, n] of Object.entries(o.load)) load[w] = (load[w] || 0) + n;
       const missile = Object.keys(load).some((w) => WEAPONS[w].kind === "missile");

@@ -18,11 +18,12 @@ import { withFlags, joufSheet, allyOfferSheet } from "./ui-jouf.js";
 import { bountySheet, onMeHtml, bindBounty } from "./ui-bounty.js";
 import { WNEWS } from "./ui-news.js";
 import { JOUF } from "./jouf.js";
+import { airTab, bindAirTab } from "./ui-air.js";
 const JOUF_ALLY_OFF = JOUF.allyOff; // alliances are off (the owner, 6 Dec 2026)
 
 export const ROOM = { tab: "attack", enemy: null, talk: null, sel: null, form: "", pick: {}, towns: new Map(), tick: null, back: false };
 // four tabs (the owner, 28 Nov 2026: clear and short); «الترتيب» lives in الجوف, «سجل الجوف» in السجل
-const TABS = [["attack", "⚔️ الحرب"], ["world", "🗺️ الجوف"], ["def", "🛡️ الدفاع"], ["log", "📜 السجل"]];
+const TABS = [["attack", "⚔️ الحرب"], ["air", "✈️ الطيران"], ["world", "🗺️ الجوف"], ["def", "🛡️ الدفاع"], ["log", "📜 السجل"]];
 const DEF_VIEWS = [["mine", "🛡️ دفاعي"], ["arsenal", "📦 الترسانة"]], WORLD_VIEWS = [["map", "🗺️ الخريطة والتفاوض"], ["rank", "🏆 الترتيب"]], LOG_VIEWS = [["mine", "📜 سجلّي"], ["feed", "📡 سجل الجوف"]];
 /**
  * Before a command centre stands (the owner, 28 Nov 2026): the war room's own look, with the three steps to get
@@ -237,7 +238,7 @@ function launchersHtml(st) {
 async function attackTab(st) {
   const wars = st.rels.filter((r) => r.state === "war");
   const ars = st.arsenal, p = st.profile;
-  const stock = WEAPON_IDS.filter((w) => !weaponBlocker(p, w)).map((w) => `<span class="wr-stock ch-corner">${weaponIcon(w)} ${WEAPONS[w].name} <b>${ar(ars[w])}</b><small>مدى ${ar(WEAPONS[w].blast)}</small>${helpButton("weapon", w, WEAPONS[w].name, { plot: ROOM.enemy ?? undefined })}</span>`).join("");
+  const stock = WEAPON_IDS.filter((w) => !WEAPONS[w].plane && !weaponBlocker(p, w)).map((w) => `<span class="wr-stock ch-corner">${weaponIcon(w)} ${WEAPONS[w].name} <b>${ar(ars[w])}</b><small>مدى ${ar(WEAPONS[w].blast)}</small>${helpButton("weapon", w, WEAPONS[w].name, { plot: ROOM.enemy ?? undefined })}</span>`).join("");
   if (!wars.length) return `<h3>🚀 جاهزية المنصات</h3>${launchersHtml(st)}<p class="hint">ما فيه حرب الحين. الهجوم يفتح لا صار بينك وبين مدينة حرب: من «🗺️ الجوف والتفاوض» اضغط أي مدينة وأعلن عليها الحرب أو طالبها بجزية.</p>`;
   if (!wars.some((r) => r.other === ROOM.enemy)) ROOM.enemy = wars[0].other;
   const enemy = wars.find((r) => r.other === ROOM.enemy);
@@ -405,7 +406,7 @@ function defTab(st) {
       <div><b>${ar(ars.intc)}<small>/${ar(caps.intc)}</small></b><span>🛡️ اعتراضية</span></div><div><b>${ar(Math.round(st.intercept.missile * 100))}٪</b><span>صدّ الصواريخ</span></div></div>
     <div class="wr-types">${WEAPON_IDS.filter((w) => ars[w] > 0).map((w) => `<span class="ch-corner">${weaponIcon(w)}<small>${WEAPONS[w].name}</small><b>${ar(ars[w])}</b>${helpButton("weapon", w, WEAPONS[w].name)}</span>`).join("") || `<small class="hint">ما عندك صواريخ ولا مسيّرات للحين</small>`}</div>
     <div class="rows">${p.airdefs.length || (p.forts || []).length ? line("intc", WAR.interceptor.name, weaponIcon("intc"), WAR.interceptor.price, "") : line("intc", WAR.interceptor.name, weaponIcon("intc"), WAR.interceptor.price, "ابنِ بطارية دفاع جوي أول")}
-      ${WEAPON_IDS.filter((w) => !WEAPONS[w].state || st.jouf?.fac?.makes?.includes(w)).map((w) => line(w, WEAPONS[w].name, weaponIcon(w), weaponPrice(w, home.era), weaponBlocker(p, w))).join("")}</div>
+      ${WEAPON_IDS.filter((w) => !WEAPONS[w].plane && (!WEAPONS[w].state || st.jouf?.fac?.makes?.includes(w))).map((w) => line(w, WEAPONS[w].name, weaponIcon(w), weaponPrice(w, home.era), weaponBlocker(p, w))).join("")}</div>
     <button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: الطوفان، البرق، الشبح، الرعد، الحرّة</button>`;
   return `${subTabs("def", "mine", DEF_VIEWS)}${guardHtml(st)}
     <div class="sheet-actions keep"><button class="btn go block" type="button" id="wrFillAll">${caps.open ? `⚡ عبّي الاعتراضية (${ar(ars.intc)}/${ar(caps.intc)})` : "⚡ عبّي كل شي مرة وحدة"}</button></div>
@@ -488,7 +489,7 @@ export async function warRoom(tab = ROOM.tab) {
   if (!stillOpen()) return;
   const st = WARX.st;
   if (!st) { sheet(`<h2>⚔️ غرفة العمليات</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "warroom"); return; }
-  const body = tab === "attack" ? await attackTab(st) : tab === "def" ? defTab(st) : tab === "world" ? (ROOM.worldView === "rank" ? subTabs("world", "rank", WORLD_VIEWS) + rankHtml(await worldMap(), "room") : subTabs("world", "map", WORLD_VIEWS) + await worldTab(st))
+  const body = tab === "attack" ? await attackTab(st) : tab === "air" ? airTab(st) : tab === "def" ? defTab(st) : tab === "world" ? (ROOM.worldView === "rank" ? subTabs("world", "rank", WORLD_VIEWS) + rankHtml(await worldMap(), "room") : subTabs("world", "map", WORLD_VIEWS) + await worldTab(st))
     : ROOM.logView === "feed" ? subTabs("log", "feed", LOG_VIEWS) + feedHtml(await warFeed()) : subTabs("log", "mine", LOG_VIEWS) + logTab(st);
   if (!stillOpen()) return;
   const mine = me()?.plot, asks = st.rels.filter((r) => (r.tribute && r.tribute.by !== mine) || (r.offer && r.offer.by !== mine) || (r.chatOpen && r.chat?.at(-1)?.by === r.other));
@@ -512,6 +513,7 @@ export async function warRoom(tab = ROOM.tab) {
   ROOM.lastTab = tab;
   clearInterval(ROOM.tick); ROOM.tick = setInterval(tick, 1000);
   bind(st);
+  if (tab === "air") bindAirTab(() => warRoom("air"));
   const say = $("wrSay"); if (say) { say.value = draft; if (typing) say.focus(); }
   const lines = $("dpLines"); if (lines) lines.scrollTop = lines.scrollHeight;
 }
@@ -584,7 +586,7 @@ function bind(st) {
     $("wrFillAll").disabled = true; await warSyncNow();
     const p = st.profile, ars = st.arsenal, caps = st.caps;
     let spent = 0, got = 0;
-    const kinds = [...(p.airdefs.length || (p.forts || []).length ? ["intc"] : []), ...(caps.open ? [] : WEAPON_IDS.filter((w) => !WEAPONS[w].state && !weaponBlocker(p, w)))]; // open war: no store to fill, the interceptors only
+    const kinds = [...(p.airdefs.length || (p.forts || []).length ? ["intc"] : []), ...(caps.open ? [] : WEAPON_IDS.filter((w) => !WEAPONS[w].state && !WEAPONS[w].plane && !weaponBlocker(p, w)))]; // open war: no store to fill, the interceptors only
     let drones = kindSum(ars, "drone"), missiles = kindSum(ars, "missile");
     for (const w of kinds) {
       const room = w === "intc" ? caps.intc - ars.intc : WEAPONS[w].kind === "drone" ? caps.drones - drones : caps.missiles - missiles;

@@ -196,6 +196,7 @@ export const B = {
   airdef: { cat: "mil", worldOnly: true, hq: true, slot: true, name: "بطارية الدفاع الجوي", cost: 1600, upkeep: 12, era: 1, power: -3, text: "تعترض الصواريخ والمسيّرات الجاية لمدينتك بذخيرة اعتراضية تشتريها. كل مستوى أدق وأقوى ضد الصواريخ." },
   fortdef: { cat: "mil", worldOnly: true, hq: true, slot: true, name: "منظومة الحصن", cost: 40000, upkeep: 60, era: 3, power: -8, text: "الدرع الوحيد ضد الأسلحة المدمّرة (صاروخ الزلزال وصاروخ الإعصار): تعترضها بالصواريخ الاعتراضية قبل لا تسوّي مدينتك ركام. ما تعترض المسيّرات ولا الصواريخ العادية." },
   missilepad: { cat: "mil", worldOnly: true, hq: true, slot: true, name: "منصة الصواريخ", cost: 3000, upkeep: 20, era: 2, power: -5, text: "منصة إطلاق صواريخ بعيدة المدى، تنرفع قبل الإطلاق وتنجهز بعده. كل تطوير يزيد الصواريخ ويقصّر وقت التجهيز." },
+  airbase: { cat: "mil", worldOnly: true, hq: true, unique: true, span: 3, name: "المطار العسكري", cost: 5000000, upkeep: 400, era: 3, power: -12, text: "مدرج وثلاث حظائر محصّنة لطيارات الحرب: سبيتفاير وF-15 وB-52. تشتري الطيارات من المطار، وتهجم فيها من «القيادة»." },
   armory: { cat: "mil", worldOnly: true, hq: true, unique: true, name: "مستودع الذخائر", cost: 1500, upkeep: 5, era: 1, text: "يزيد سعة تخزين المسيّرات والصواريخ والذخيرة الاعتراضية ٥٠٪، ويعرض المخزون كله." },
 
   road: { cat: "road", name: "طريق ترابي", cost: 8, upkeep: 0, era: 0, cap: 45, text: "يوصل البيوت والمحلات ببعض. يتزحم بسرعة." },
@@ -229,6 +230,8 @@ for (const d of Object.values(B)) {
   if (SUBSIDY[d.cat]) { d.fullCost = d.cost; d.cost = Math.round(d.cost * (1 - SUBSIDY[d.cat])); }
 }
 
+// «المطار العسكري»: the owner's price as it is (5 million riyals; its 3 dinars are paid on the server)
+B.airbase.cost = 5000000;
 // These are final prices after the ordinary catalog's price adjustments.
 // The greater city opens at 23,000 people (it was 15,000): its prices, its strongroom and its vaults were all
 // raised by the same ×1.53 (owner, 2026-11-26), so the path costs the same effort for the bigger town.
@@ -346,6 +349,7 @@ export const MIL = {
   airdef: [{ name: "دفاع جوي قصير المدى", era: 1, vsDrone: 0.4, vsMissile: 0.15, intc: 4 }, { name: "دفاع جوي متوسط المدى", era: 2, vsDrone: 0.52, vsMissile: 0.35, intc: 8 }, { name: "دفاع جوي متقدم", era: 3, vsDrone: 0.62, vsMissile: 0.5, intc: 12 }],
   fortdef: [{ name: "منظومة الحصن", era: 3, vsHeavy: 0.4, intc: 4 }, { name: "منظومة الحصن المتطورة", era: 4, vsHeavy: 0.55, intc: 6 }, { name: "منظومة الحصن الكبرى", era: 4, vsHeavy: 0.7, intc: 8 }],
   armory: [{ name: "مستودع الذخائر", era: 1, store: 1.5 }],
+  airbase: [{ name: "المطار العسكري", era: 3 }],
 };
 /** A military level's price (× the building's price) and running costs (× its upkeep); nothing else changes. */
 /**

@@ -249,7 +249,8 @@ function rumble(name, { at = 0, rate = 0.75, gain = 0.6, lp = 900, echo = 0.4 } 
 // Every weapon has its own launch and its own blast (vendor/sound/war-l-<id>.mp3 and war-b-<id>.mp3): each one is
 // mixed from CC0 recordings (see vendor/ASSETS-LICENSE.txt), so a cheap drone buzzes away and pops, and «النيزك» shakes the ground.
 const WAR_IDS = ["drone", "drone2", "missile", "missile2", "quake", "storm", "thunder", "hyper", "ghost", "cruise", "flood", "meteor"];
-const wid = (w) => (WAR_IDS.includes(w) ? w : "missile");
+const JET_SND = { spitb: "missile2", f15m: "missile", b52b: "thunder" }; // the planes' bombs sound like the nearest weapon
+const wid = (w) => (WAR_IDS.includes(w) ? w : JET_SND[w] || "missile");
 // how big each one feels: the punch you feel under the blast, the far thunder after it, and how loud it is
 const WAR_SIZE = { drone: 0.4, drone2: 0.6, missile: 0.9, missile2: 1.2, quake: 2, storm: 1.9, thunder: 1.7, hyper: 1.1, ghost: 1, cruise: 1, flood: 2.2, meteor: 2.5 };
 const WAR_GAIN = { drone: 0.75, drone2: 0.8, ghost: 0.55 };

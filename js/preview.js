@@ -12,6 +12,7 @@ for (const d of COUNCIL_DECISIONS) d.ms = 10 * 60000;
 const pvLoad = () => { try { return JSON.parse(localStorage.getItem(PV_KEY) || "null"); } catch { return null; } };
 const pvState = pvLoad() || { players: {}, plots: {}, comments: [], war: {}, bots: false, made: Date.now() };
 globalThis.__ROOM = () => ROOM; // the trial's checks look at the war room's map
+globalThis.__AIR = { run: (id) => pvRun(id), sheet: () => airbaseSheet(), room: () => warRoom("air"), tap: (x, y) => targetTap(x, y), tg: () => WARX.targeting, st: () => WARX.st, buy: (id) => warApi("air", { req: warReq(), kind: "buy", plane: id }), go: (plane) => startTargeting(pvBot("enemy").plot, { plane }), fire: () => fireStrike(), calm: () => { globalThis.__QUIET = 1; } }; // the trial's checks: the airport
 globalThis.__RUBBLE = () => { const out = []; S.tiles.forEach((t, i) => { if (t.b?.flat) out.push({ x: i % MAP_SIZE, y: Math.floor(i / MAP_SIZE), id: t.b.id }); }); return out; }; // the trial's checks: the rubble on the town
 globalThis.__PUT = (id, x, y, lvl = 0) => { const t = S.tiles[idx(x, y)]; t.t = "sand"; t.b = { id, lvl, res: 0, cond: 100 }; if (B[id].span) { t.b.span = B[id].span; for (let dy = 0; dy < B[id].span; dy++) for (let dx = 0; dx < B[id].span; dx++) if (dx || dy) S.tiles[idx(x + dx, y + dy)].b = { id: "decopart", of: idx(x, y), cond: 100 }; } world.sync(S); }; // the trial's checks: a building, as is
 globalThis.__INSPECT = (x, y, z = 0, yaw = null, pitch = null) => { world.focus(x, y); if (z) world.view.zoom = z; if (pitch != null) world.view.pitch = pitch; if (yaw != null) { world.view.yaw = yaw; world.view.yawTarget = yaw; } world.updateCamera(); inspect(x, y); };
@@ -261,6 +262,22 @@ const PV_SCENARIOS = [
     const r = pvWar.rel(me.plot, en.plot); r.warEnd = Date.now() - 1; r.warStart = Math.min(r.warStart, Date.now() - 60000); pvWar.saveRel(me.plot, en.plot, r);
     pvWar.settle(); pvWar.rel(me.plot, en.plot); // its end is judged now
     return { msg: errs.length ? `ما زبط: ${errs[0]}` : "⚔️ خلصت الحرب: شوف النتيجة و«📊 بطاقة الحرب»", room: "none" };
+  }],
+  ["jair", "✈️ المطار العسكري والطيارات", "يتبنى لك «المطار العسكري» ومعك ٤٠ مليون و٦٠ دينار، و«هجرة الشعيب» بينك وبينها حرب: اضغط المطار واشترِ الطيارات، وبعدها «غرفة العمليات ← ✈️ الطيران» وأرسلها.", () => {
+    const me = pvMe(), en = pvBot("enemy"), now = Date.now();
+    pvWar.addDinar(me.plot, Math.max(0, 60 - pvWar.dinarOf(me.plot)), "تجربة: دنانير المطار");
+    S.era = Math.max(S.era, 3); S.money = Math.max(S.money, 40000000);
+    if (!S.tiles.some((t) => t.b?.id === "milhq")) globalThis.__PUT("milhq", 2, 2);
+    if (!S.tiles.some((t) => t.b?.id === "airbase")) {
+      const free = (x, y) => [0, 1, 2].every((dx) => [0, 1, 2].every((dy) => { const t = S.tiles[idx(x + dx, y + dy)]; return t && !t.b && t.t !== "water" && t.t !== "lake"; }));
+      const c = Math.floor(MAP_SIZE / 2); let at = null;
+      for (let r = 2; r < c && !at; r++) for (let y = c - r; y <= c + r && !at; y++) for (let x = c - r; x <= c + r && !at; x++) if (x > 0 && y > 0 && x < MAP_SIZE - 3 && y < MAP_SIZE - 3 && free(x, y)) at = [x, y];
+      if (at) globalThis.__PUT("airbase", at[0], at[1]);
+      const a = pvWar.acct(me.plot); a.air = { ...(a.air || {}), permit: now }; pvWar.saveAcct(me.plot, a); // its dinars: as if paid
+    }
+    if (pvWar.rel(me.plot, en.plot)?.state !== "war") pvWar.saveRel(me.plot, en.plot, { a: Math.min(me.plot, en.plot), b: Math.max(me.plot, en.plot), state: "war", since: now, warStart: now, warEnd: now + 3600000, rules: 2, hist: [{ at: now, by: me.plot, kind: "war", text: "إعلان حرب" }], lastThreat: {} });
+    refresh(); save(); setTimeout(() => worldSync(true), 50);
+    return { msg: "✈️ المطار جاهز: اضغط عليه واشترِ طياراتك، والحرب مع «هجرة الشعيب» شغالة", room: "none" };
   }],
   ["jdinar", "🪙 دينار الجوف والأوسمة", "يعطيك ٢٥ دينار، ويحط أرقام بسباق الأوسمة، والدورة تخلص بعد دقيقة: تشوف الأبطال ياخذون ٣ دنانير والعداد يتصفر.", () => {
     const me = pvMe(); pvWar.addDinar(me.plot, 25, "تجربة: دنانير للتجربة");
@@ -822,7 +839,7 @@ const pvWeatherModes = [
 const pvLighting = [{ label: "العصر", time: 0.62 }, { label: "الغروب", time: 0.735 }, { label: "الليل", time: 0.9 }];
 globalThis.RAFAYA_PREVIEW_LIGHT = () => pvLighting[pvLight].time;
 globalThis.RAFAYA_PREVIEW_WEATHER = () => pvWeatherModes[pvWeather];
-setInterval(() => { try { pvWar.settle(); pvBots(); } catch (e) { console.warn(e); } }, 8000);
+setInterval(() => { try { pvWar.settle(); if (!globalThis.__QUIET) pvBots(); } catch (e) { console.warn(e); } }, 8000); // __QUIET: the trial's checks only
 /** Start the trial world again without touching other game saves. */
 globalThis.RAFAYA_PREVIEW_RESET = () => {
   try { for (const k of Object.keys(localStorage)) if (k === PV_KEY || k.startsWith(globalThis.RAFAYA_PREVIEW_STORAGE)) localStorage.removeItem(k); } catch { /* storage can be disabled */ }

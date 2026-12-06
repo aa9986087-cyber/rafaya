@@ -31,6 +31,7 @@ import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, s
 import { googleResume, deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
+import { airPermit, airbaseSheet } from "./ui-air.js";
 import { SOV, joufMult, JOUF } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
 import { setWarOpen, victoryScreen, zeroEnter } from "./ui-zero.js";
@@ -586,6 +587,7 @@ function apply(x, y, quiet) {
     clearPreview(quiet);
   } else {
     // a sovereign building of a state: its dinars on the server first (once), then built here
+    if (tool.id === "airbase" && !S.war?.airPermit) { const pre = cantBuild(S, x, y, tool.id); if (pre) { toast(pre, "bad"); sfx.deny(); return; } airPermit(() => { (S.war ||= { seq: 0 }).airPermit = 1; apply(x, y, quiet); }); return; } // «المطار العسكري»: its dinars on the server first
     if (B[tool.id]?.sov && !(S.war?.jouf?.perm?.[tool.id] > 0)) { const pre = cantBuild(S, x, y, tool.id); if (pre) { toast(pre, "bad"); sfx.deny(); return; } sovPay(tool.id, 0, () => { const j = ((S.war ||= { seq: 0 }).jouf ||= {}); j.perm = { ...(j.perm || {}), [tool.id]: 1 }; apply(x, y, quiet); }); return; }
     const why = tool.lvl ? buildHouseAt(S, x, y, tool.lvl) : build(S, x, y, tool.id);
     if (why) { if (!quiet || why === "ما يكفي المال") { toast(why, "bad"); sfx.deny(); } return; }
@@ -857,6 +859,7 @@ export function inspect(x, y) {
       else if (!visiting) html += `<div class="sheet-actions"><button class="btn go block" id="upgradeOne" type="button" ${S.money < pr.total ? "disabled" : ""}>طوّره إلى «${next}» بـ${money(pr.total)} ريال</button></div>${effectHtml(t.b)}${matsNote(pr)}`;
     }
     html += milHtml(t.b);
+    if (t.b.id === "airbase" && worldMode && !visiting && !(t.b.build > 0)) html += `<div class="sheet-actions"><button class="btn go block" id="airOpen" type="button">✈️ الطيارات: سبيتفاير · F-15 · B-52</button></div>`;
     if (t.b.id === "milhq" && worldMode && !visiting) html += `<div class="sheet-actions"><button class="btn go block" id="warOpen" type="button">⚔️ افتح القيادة العسكرية</button></div>`;
   }
   html += warDamageHtml(t.b);
@@ -905,6 +908,7 @@ export function inspect(x, y) {
     inspect(x, y);
   });
   $("warOpen")?.addEventListener("click", async () => { await warPoll(true); warSheet(); });
+  $("airOpen")?.addEventListener("click", () => { sfx.tap(); airbaseSheet(); });
   $("warRepair")?.addEventListener("click", () => warRepairAt(x, y));
   $("repairOne")?.addEventListener("click", () => { const why = repair(S, x, y); if (why) { toast(why, "bad"); sfx.deny(); return; } sfx.build(); toast("رجع المبنى جديد 🔧", "goal"); sync(false); refresh(); save(); inspect(x, y); });
   $("turnOne")?.addEventListener("click", () => { sfx.tap(); t.b.rot = ((t.b.rot || 0) + 1) % 4; world.sync(S, { buildings: true }); save(); });

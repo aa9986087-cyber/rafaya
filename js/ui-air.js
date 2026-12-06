@@ -1,0 +1,103 @@
+// «المطار العسكري» in the game (the owner, 6 Dec 2026): the building's dinars before it is placed, the three planes
+// on its card (bought once each), and «✈️ الطيران» in «غرفة العمليات»: pick a plane, then a town at war, then tap
+// the spots on that town (js/ui-war.js startTargeting with { plane }). The server decides everything (js/airforce-server.js).
+import { $, S, ar, closeSheet, money, sheet, visiting } from "./main.js";
+import { WARX, warApi, warPoll, warReq, warNow, secLeft, startTargeting } from "./ui-war.js";
+import { row, toast } from "./ui-build.js";
+import { sfx } from "./sound.js";
+import { PLANES, PLANE_IDS, AIRBASE_PRICE, PEARL_ON, WEAPONS } from "./war.js";
+import { DINAR } from "./jouf.js";
+
+/** Each plane drawn from above (inline SVG, coloured by what it sits in). */
+const PLANE_SVG = {
+  spit: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4c2 0 3 4 3 9v9l22 4c3 1 3 6 0 6l-22 2v14l8 4v4l-11-2-11 2v-4l8-4V34l-22-2c-3 0-3-5 0-6l22-4v-9c0-5 1-9 3-9z"/><rect x="24" y="3" width="16" height="2" rx="1"/></svg>',
+  f15: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 2l3 10 1 12 18 14v5l-18-5-1 12 7 6v4l-8-3-2 4-2-4-8 3v-4l7-6-1-12-18 5v-5l18-14 1-12z"/></svg>',
+  b52: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 14l30 22-5 4-5-3-5 4-5-3-5 4-5-3-5 4-5-3-5 4-5-3-5 3-5-4z"/></svg>'
+};
+export const planeIcon = (id) => `<i class="air-ico">${PLANE_SVG[id] || ""}</i>`;
+
+const airHome = () => (visiting ? visiting.home : S);
+const airSt = () => WARX.st?.air || { permit: 0, planes: {}, ready: {}, base: null };
+const airDinar = () => WARX.st?.jouf?.dinar || 0;
+const priceText = (P) => `${money(P.money)} ريال · ${ar(P.dinar)} ${DINAR.icon}${PEARL_ON ? ` · ${ar(P.pearl)} 🦪` : ""}`;
+
+/** Placing the airport: its 3 dinars on the server first (once), then fn() builds it with the riyals. */
+export async function airPermit(fn) {
+  if (!WARX.st) await warPoll(true);
+  if (airSt().permit) { fn(); return; }
+  const home = airHome(), d = airDinar();
+  sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2><p>مدرج وثلاث حظائر محصّنة لطيارات الحرب: سبيتفاير وF-15 وB-52.</p>
+    <div class="rows">${row("السعر", `${money(AIRBASE_PRICE.money)} ريال · ${ar(AIRBASE_PRICE.dinar)} ${DINAR.name}`)}${row("عندك", `${money(home.money)} ريال · ${ar(d)} ${DINAR.icon}`)}</div>
+    <button class="btn go block" type="button" id="airPermitGo" ${d >= AIRBASE_PRICE.dinar && home.money >= AIRBASE_PRICE.money ? "" : "disabled"}>ابنِ المطار</button>
+    <p class="hint">الدينار ينخصم مرة وحدة: لو ما زبط المكان تبنيه بعدين بدون ما تدفعه مرة ثانية.</p>`, "air-permit");
+  $("airPermitGo").addEventListener("click", async () => {
+    $("airPermitGo").disabled = true;
+    const r = await warApi("air", { req: warReq(), kind: "permit" });
+    if (r.error) { toast(r.error, "bad"); sfx.deny(); $("airPermitGo").disabled = false; return; }
+    if (WARX.st) WARX.st.air = r.air;
+    closeSheet(); fn();
+  });
+}
+
+/** The three planes: what each costs and does, owned or not, and when it is ready. */
+function planesHtml(attack) {
+  const air = airSt(), home = airHome(), now = warNow(), d = airDinar();
+  return `<div class="air-planes">${PLANE_IDS.map((id) => {
+    const P = PLANES[id], W = WEAPONS[P.bomb], own = air.planes[id], wait = Math.max(0, (air.ready[id] || 0) - now);
+    const can = home.money >= P.money && d >= P.dinar;
+    return `<div class="air-plane ch-corner ${own ? "own" : ""}">${planeIcon(id)}<span><b><bdi>${P.name}</bdi>${P.anon ? " · 🌑 الشبح" : ""}</b><small>${P.text}</small>
+      <small>${P.targets > 1 ? `لين ${ar(P.targets)} أهداف` : "هدف واحد"} · ${ar(P.per)} × ${W.name} · ترتاح ${ar(P.rest)} ساعات بعد كل طلعة</small></span>
+      ${own ? (wait ? `<b class="air-wait" data-airwait="${id}">⏳ ${secLeft(wait)}</b>` : attack ? `<button class="btn go" type="button" data-airgo="${id}">✈️ هجوم</button>` : `<b class="plus">✓ جاهزة</b>`)
+        : `<button class="btn ${can ? "go" : ""}" type="button" data-airbuy="${id}" ${can && air.base ? "" : "disabled"}>اشترِ<small>${priceText(P)}</small></button>`}</div>`;
+  }).join("")}</div>`;
+}
+function bindPlanes(redraw) {
+  const q = (sel) => $("sheetBody").querySelectorAll(sel);
+  q("[data-airbuy]").forEach((b) => b.addEventListener("click", async () => {
+    const id = b.dataset.airbuy, P = PLANES[id];
+    b.disabled = true; sfx.tap();
+    const r = await warApi("air", { req: warReq(), kind: "buy", plane: id });
+    if (r.error) { toast(r.error, "bad"); sfx.deny(); b.disabled = false; return; }
+    toast(`✈️ ${P.name} وصلت للحظيرة`, "good"); sfx.ok?.();
+    await warPoll(true); redraw();
+  }));
+  q("[data-airgo]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); pickTown(b.dataset.airgo); }));
+  clearInterval(bindPlanes.t);
+  bindPlanes.t = setInterval(() => {
+    const els = $("sheetBody")?.querySelectorAll("[data-airwait]"); if (!els?.length) { clearInterval(bindPlanes.t); return; }
+    els.forEach((el) => { const w = (airSt().ready[el.dataset.airwait] || 0) - warNow(); if (w <= 0) { clearInterval(bindPlanes.t); redraw(); } else el.textContent = `⏳ ${secLeft(w)}`; });
+  }, 1000);
+}
+
+/** The airport's card: its three planes to buy. */
+export async function airbaseSheet() {
+  if (!WARX.st) { sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2><p class="hint">نحمّل…</p>`, "airbase"); await warPoll(true); }
+  if (!WARX.st) { sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "airbase"); return; }
+  const air = airSt();
+  sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2>
+    <div class="rows">${row("عندك", `${money(airHome().money)} ريال · ${ar(airDinar())} ${DINAR.icon}`)}${row("بالحظائر", `${ar(Object.keys(air.planes).length)} من ٣ طيارات`)}</div>
+    ${air.base ? "" : `<div class="need">المطار للحين ما وصل للسيرفر: انتظر شوي (أو افتح «غرفة العمليات») وارجع.</div>`}
+    ${planesHtml(false)}
+    ${!PEARL_ON ? `<p class="hint">🦪 اللؤلؤ يدخل بالسعر لما ينفتح الميناء.</p>` : ""}
+    <p class="hint">الهجوم بالطيارات من «غرفة العمليات ← ✈️ الطيران».</p>`, "airbase");
+  bindPlanes(airbaseSheet);
+}
+
+/** «✈️ الطيران» in the operations room. */
+export function airTab(st) {
+  const air = st.air || airSt();
+  if (!air.base && !Object.keys(air.planes).length) return `<div class="air-empty">${planeIcon("b52")}<b>ما عندك مطار عسكري</b>
+    <p>ابنِه من «البناء ← الدفاع والعسكرية» (${money(AIRBASE_PRICE.money)} ريال و${ar(AIRBASE_PRICE.dinar)} ${DINAR.name})، وبعدها اشترِ طياراتك من المطار نفسه.</p></div>`;
+  const wars = (st.rels || []).filter((r) => r.state === "war").length;
+  return `<p class="hint">اختر طيارة جاهزة واضغط «✈️ هجوم»، ثم المدينة، ثم مكان الضربة. ${wars ? "" : "ما بينك وبين أحد حرب الحين: الطلعات وقت الحرب بس."}</p>${planesHtml(true)}`;
+}
+export function bindAirTab(redraw) { bindPlanes(redraw); }
+
+/** A plane is ready: the towns at war with us, then the town itself for the spots. */
+function pickTown(id) {
+  const P = PLANES[id], wars = (WARX.st?.rels || []).filter((r) => r.state === "war");
+  if (!wars.length) { toast("ما بينك وبين أحد حرب: الطلعات وقت الحرب بس", "bad"); sfx.deny(); return; }
+  if (wars.length === 1) { closeSheet(); startTargeting(wars[0].other, { plane: id }); return; }
+  sheet(`<h2>${planeIcon(id)} وين ترسل <bdi>${P.name}</bdi>؟</h2><div class="rows">${wars.map((r) => `<button class="row link" type="button" data-airto="${r.other}"><span><b>🔥 «${r.town}»</b><small>العمدة ${r.owner}</small></span><b>✈️</b></button>`).join("")}</div>`, "air-pick");
+  $("sheetBody").querySelectorAll("[data-airto]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); closeSheet(); startTargeting(Number(b.dataset.airto), { plane: id }); }));
+}
