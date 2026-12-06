@@ -118,14 +118,13 @@ export const B = {
   hotel: { cat: "shop", visitors: true, name: "فندق", cost: 2600, upkeep: 30, era: 2, tech: "tourism", jobs: 30, income: 150, water: -8, power: -8, text: "يجيب الزوار والدخل." },
   mall: { cat: "shop", name: "مجمع تجاري", cost: 5200, upkeep: 60, era: 2, jobs: 70, income: 270, water: -10, power: -14, radius: 6, happy: 10, text: "وظائف كثيرة ودخل عالي." },
 
-  // Keep existing saves readable while the food preview is offline.
-  wheatfield: { cat: "farm", worldOnly: true, previewFood: true, name: "حقل قمح", cost: 60, era: 0, text: "متوقف مؤقتًا." },
-  potatofield: { cat: "farm", worldOnly: true, previewFood: true, name: "حقل بطاطس القريات", cost: 260, era: 1, text: "متوقف مؤقتًا." },
-  grainfarm: { cat: "farm", worldOnly: true, previewFood: true, name: "مزرعة حبوب", cost: 5000, era: 3, text: "متوقفة مؤقتًا." },
-  grainestate: { cat: "farm", worldOnly: true, previewFood: true, name: "مجمّع الحبوب", cost: 18000, era: GREATER_CITY_STAGE, span: 2, text: "متوقف مؤقتًا." },
+  wheatfield: { cat: "farm", worldOnly: true, name: "حقل قمح", cost: 60, upkeep: 1, era: 0, jobs: 2, water: -2, text: "إمداد بسيط لأهلك متاح في كل مناطق الجوف. إنتاجه يروح لمخزون الأكل." },
+  potatofield: { cat: "farm", worldOnly: true, foodRegion: "القريات", name: "حقل بطاطس القريات", cost: 260, upkeep: 2, era: 1, jobs: 4, water: -4, text: "محصول القريات المحلي. يخدم مخزون مدينتك وتقدر تعرض الفائض في سوق الجوف." },
   palms: { cat: "farm", name: "مزرعة نخل", cost: 150, upkeep: 2, era: 0, jobs: 5, income: 11, water: -5, text: "تمور ودخل. في الوادي تنتج أكثر." },
   veg: { cat: "farm", name: "مزرعة خضار", cost: 200, upkeep: 3, era: 0, jobs: 6, income: 14, water: -6, text: "خضار للسوق." },
   pivot: { cat: "farm", name: "مزرعة محورية", cost: 1500, upkeep: 14, era: 1, jobs: 6, income: 70, water: -6, text: "رشاش دوّار يسقي دايرة قمح كبيرة ويبيعها للصوامع. دخله عالي، بس يسحب من الماء الجوفي كثير." },
+  grainfarm: { cat: "farm", worldOnly: true, name: "مزرعة حبوب", cost: 5000, upkeep: 20, era: 3, jobs: 20, water: -14, buildHours: 12, text: "تنتج قمح لمخزون المحافظة وتوفر عليك نشر حقول صغيرة. تقدر تعرض الفائض بسوق الجوف." },
+  grainestate: { cat: "farm", worldOnly: true, name: "مجمّع الحبوب", cost: 18000, upkeep: 48, era: GREATER_CITY_STAGE, jobs: 45, water: -32, power: -12, span: 2, buildHours: 24, text: "مزرعة وصوامع في أربعة مربعات. تمدّ الحاضرة الكبرى والدولة بالقمح وتقدر تبيع فائضها بالسوق." },
   pen: { cat: "farm", name: "حظيرة حلال", cost: 150, upkeep: 3, era: 0, jobs: 3, income: 10, water: -1, text: "غنم وإبل. في الربيع ترعى في الفيضة القريبة (لين ٤ مربعات) ويزيد دخلها النص." },
   livestock: { cat: "farm", name: "سوق الماشية", cost: 900, upkeep: 12, era: 1, jobs: 10, income: 50, water: -2, radius: 3, happy: 4, text: "يبيع الحلال لبرا البلد. كل حظيرة عندك تزيد دخله ١٠٪ (لين الضعف)." },
   workshop: { cat: "farm", name: "ورشة", cost: 400, upkeep: 6, era: 1, jobs: 12, income: 45, power: -4, radius: 2, pollute: 8, text: "وظائف، بس صوتها يزعج الجيران." },
@@ -274,6 +273,10 @@ export const BIZ_LEVELS = {
   hospital: ["مستشفى", "مستشفى تخصصي", "مدينة طبية", "مدينة طبية جامعية"]
 };
 /** What each step does: its price (× the building's price) and how income, staff and running costs grow. */
+// Food farms (the Jouf market) climb dearer: each level costs much more than the last.
+export const FOOD_UP_COST = { wheatfield: 1, potatofield: 1, pivot: 1, grainfarm: 1, grainestate: 1 };
+export const FOOD_UP_STEPS = [0, 1.5, 3.5, 7];
+export const upCostX = (id, lvl) => (FOOD_UP_COST[id] ? FOOD_UP_STEPS[lvl] : BIZ_UP[lvl]?.cost) || 0;
 export const BIZ_UP = [
   { cost: 0, income: 1, jobs: 1, upkeep: 1, happy: 1, radius: 0 },
   { cost: 0.7, income: 1.6, jobs: 1.4, upkeep: 1.5, happy: 1.35, radius: 1 },

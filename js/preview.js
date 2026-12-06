@@ -22,6 +22,11 @@ const pvDb = memWarDb(pvState.war);
 const pvWorld = {
   town: (plot) => { const t = pvState.plots[plot]; return t ? { ...t } : null; },
   player: (name) => pvState.players[name] || null,
+  foodStarterUntil: (name, until) => {
+    const player = pvState.players[name];
+    if (player && until && !player.foodStarterUntil) player.foodStarterUntil = until;
+    return player?.foodStarterUntil || 0;
+  },
   news: (kind, text, plot) => pvNews(kind, text, plot),
   shownOpenAt: () => pvZero(), // what the countdown shows
   openAt: () => (pvState.zeroLock ? pvState.zeroAt || 0 : 0) // the trial shows the countdown but keeps the war open for its scenarios (only «ساعة الصفر» locks it)
@@ -644,6 +649,7 @@ function pvRoute(p, body) {
     if (!t) throw new Error("400");
     if (t.restarted && (Number(body.restartAt) || 0) < t.restarted) return { ok: false, restarted: t.restarted, town: t.town };
     if ((body.era || 0) > Math.max(t.era || 0, t.peakEra || 0) && ERAS[body.era]) pvNews("era", `🏙️ «${t.town}» صارت ${ERAS[body.era].name}!`, me.plot, body.era);
+    if (t.snapshot) pvWar.settleMarketFood(me.plot);
     Object.assign(t, { pop: body.pop, happy: body.happy, money: body.money, era: body.era, peakEra: Math.max(t.peakEra || 0, t.era || 0, body.era || 0), updated: Date.now() });
     if (body.snapshot) t.snapshot = body.snapshot;
     return { ok: true, town: t.town };
@@ -676,7 +682,17 @@ function pvRoute(p, body) {
     return { ok: true };
   }
   if (p[0] === "report") return { ok: true };
-  if (p[0] === "war") return pvWar.handle(p[1], body, me);
+  if (p[0] === "war") {
+    if (p[1] === "trade" && !pvState.marketSeed) {
+      pvState.marketSeed = true;
+      const offers = [["calm", "wheat", 240, 2], ["loud", "vegetables", 120, 2], ["calm", "meat", 95, 3]];
+      for (const [mood, id, n, price] of offers) {
+        const bot = pvBot(mood);
+        if (bot) pvDb.put("stall", bot.plot + ":" + id, { plot: bot.plot, id, n, price, rev: crypto.randomUUID(), at: Date.now() }, { k1: String(bot.plot), k2: id, at: Date.now() });
+      }
+    }
+    return pvWar.handle(p[1], body, me);
+  }
   throw new Error("404");
 }
 
