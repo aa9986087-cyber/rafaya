@@ -14,7 +14,7 @@ const jmBody = () => `<div class="jm-shell"><header class="jm-hero">${helpHeadin
 
 export function marketFoodHud(stats) {
   if (!worldMode || visiting) return;
-  for (const [id, value] of [["foodNeed", stats?.need], ["foodProduction", stats?.production], ["foodGap", stats?.gap]]) {
+  for (const [id, value] of [["foodNeed", stats?.need], ["foodProduction", stats?.production], ["foodStock", stats?.stock]]) {
     const field = $(id), text = Number.isFinite(value) ? money(value) : "—";
     if (field.textContent !== text) field.textContent = text;
   }

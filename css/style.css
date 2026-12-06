@@ -1842,7 +1842,7 @@ body:not(.at-menu) .lux-dust { display: none; }
 .food-alert .food-metric { display: inline-flex; align-items: baseline; gap: 2px; }
 .food-alert small { font-size: 10px; color: #60503c; }
 .food-alert bdi { font-variant-numeric: tabular-nums; white-space: nowrap; }
-#foodAlert.food-short .food-gap { color: #8c4029; background: #f5e2bb; border-radius: 6px; }
+#foodAlert.food-short .food-stock { color: #8c4029; background: #f5e2bb; border-radius: 6px; }
 .jm-region { color: #576048; font-weight: 700; margin: 3px 0 0; }
 .jm-shortage { color: #7d3b25; background: #f6e6cc; border-inline-start: 3px solid #b16943; padding: 8px; border-radius: 6px; }
 .jm-local { display: grid; gap: 5px; background: #f1ebd7; }

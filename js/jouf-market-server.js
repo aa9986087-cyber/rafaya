@@ -21,7 +21,7 @@ export const marketMixin = {
     if (!food) return null;
     const daily = foodDaily(food);
     const sales = account.foodSales?.day === dayOf(this.marketHour()) ? account.foodSales.total : 0;
-    return { need: daily.need, production: daily.production, gap: foodDayGap(daily, food.total), sales };
+    return { need: daily.need, production: daily.production, stock: food.total, gap: foodDayGap(daily, food.total), sales };
   },
   settleMarketFood(plot, info) {
     const stored = this.db.get("food", String(plot));

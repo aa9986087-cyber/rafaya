@@ -113,7 +113,7 @@ test("offers reserve stock, enforce price, protect provisions and transfer buyer
   assert.equal(trade(seller, "cancel", { item: "wheat", rev: remaining.rev, req: "cancel" }).ok, true);
   assert.equal(trade(seller, "view").food.stock.wheat, 460);
   assert.equal(war.acct(10).seq, 1);
-  assert.deepEqual(trade(seller, "view").foodStats, { need: 480, production: 0, gap: 0, sales: 60 });
+  assert.deepEqual(trade(seller, "view").foodStats, { need: 480, production: 0, stock: 460, gap: 0, sales: 60 });
   assert.equal(war.state({}, seller).foodStats.sales, 60);
   tick(24);
   assert.equal(trade(seller, "view").foodStats.sales, 0);
@@ -199,6 +199,7 @@ test("repeated purchases of a food reduce the displayed gap until one day is cov
     assert.equal(trade(buyer, "buy", payload).foodGap, gap);
     const { food: updated, foodStats } = trade(buyer, "view");
     assert.equal(updated.stock.wheat, stock);
+    assert.equal(foodStats.stock, stock);
     assert.equal(foodDayGap(foodDaily(updated), updated.total), gap);
     assert.equal(foodStats.gap, gap);
   }
