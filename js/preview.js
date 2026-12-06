@@ -4,6 +4,7 @@
 // shorter waits, and three rival towns played by simple bots. Nothing here is ever sent anywhere.
 const PV_KEY = "rafaya-visual-preview-v7"; // v7: the state update, everything open (v6: the 100 × 100 map)
 globalThis.RAFAYA_PREVIEW_STORAGE = "rafaya-visual-preview-v7:";
+globalThis.RAFAYA_PORT_TRIAL = true; // js/port-trial.js: the port beside the city, only in this trial
 const PV_CFG = { ...fastWar(20) };
 Object.assign(WAR, PV_CFG); // the game shows the same short waits the trial server uses
 // The state update in the trial (the owner, 29 Nov 2026: "everything allowed"): its days are minutes.
