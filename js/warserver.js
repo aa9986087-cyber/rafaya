@@ -278,10 +278,11 @@ export class WarServer {
   cleared(plot, snapList = null) {
     const now = this.now(), out = [];
     for (const r of this.db.list("dmg", { k1: String(plot) })) {
+      if (!r.flat && snapList && !snapList.some((b) => b.x === r.x && b.y === r.y && b.id === r.bid)) { this.db.del("dmg", `${plot}:${r.x}:${r.y}`); continue; } // the damaged building is gone (taken down by its town): its damage goes with it
       if (!this.rubbleDone(r, now)) continue;
       const still = snapList ? snapList.some((b) => b.x === r.x && b.y === r.y && b.id === r.bid && !(b.build > 0)) : true;
       if ((snapList && !still) || now - r.clr.end > 3 * 24 * 3600000) { this.db.del("dmg", `${plot}:${r.x}:${r.y}`); continue; }
-      out.push({ x: r.x, y: r.y, bid: r.bid });
+      out.push({ x: r.x, y: r.y, bid: r.bid, lvl: r.lvl, end: r.clr.end }); // end: the town's game razes the spot once for it, never a new building put there after
     }
     return out;
   }
