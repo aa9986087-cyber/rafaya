@@ -1837,10 +1837,10 @@ body:not(.at-menu) .lux-dust { display: none; }
 .jm-list-form > label { display: grid; gap: 4px; }
 .jm-empty { text-align: center; }
 
-#foodAlert.food-alert { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; width: min(100%, 370px); min-height: 48px; padding: 4px 7px 6px; background: #f7f0dc; color: #255348; border: 1px solid #b5ac87; text-align: center; }
-#foodAlert .food-title { grid-column: 1 / -1; font-size: .76rem; }
-#foodAlert small { display: block; font-size: .67rem; color: #60503c; }
-#foodAlert bdi { font-size: .86rem; font-variant-numeric: tabular-nums; }
+.food-alert { grid-column: 1 / -1; justify-self: end; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; max-width: 100%; min-height: 28px; padding: 2px 6px; border-radius: 8px; background: #fffaf0e6; color: #255348; border: 1px solid #d6c9a8; font-size: 11px; line-height: 1.2; }
+.food-alert .food-metric { display: inline-flex; align-items: baseline; gap: 2px; }
+.food-alert small { font-size: 10px; color: #60503c; }
+.food-alert bdi { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #foodAlert.food-short .food-gap { color: #8c4029; background: #f5e2bb; border-radius: 6px; }
 .jm-region { color: #576048; font-weight: 700; margin: 3px 0 0; }
 .jm-shortage { color: #7d3b25; background: #f6e6cc; border-inline-start: 3px solid #b16943; padding: 8px; border-radius: 6px; }
