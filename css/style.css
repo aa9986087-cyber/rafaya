@@ -1842,7 +1842,7 @@ body:not(.at-menu) .lux-dust { display: none; }
 .food-alert .food-metric { display: inline-flex; align-items: baseline; gap: 2px; }
 .food-alert small { font-size: 10px; color: #60503c; }
 .food-alert bdi { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.food-alert .food-starter { flex-basis: 100%; font-size: 9.5px; font-weight: bold; color: #7a4a12; background: #f8e7c2; border-radius: 6px; padding: 1px 5px; text-align: center; }
+.food-alert .food-starter { flex-basis: 100%; font-size: 8.5px; font-weight: 600; line-height: 1.5; color: #7a4a12; background: #f8e7c2; border-radius: 6px; padding: 1px 5px; text-align: center; }
 @media (max-width: 359px) { .food-alert .food-starter-more { display: none; } }
 #foodAlert.food-short .food-stock { color: #8c4029; background: #f5e2bb; border-radius: 6px; }
 .jm-region { color: #576048; font-weight: 700; margin: 3px 0 0; }
