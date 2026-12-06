@@ -786,7 +786,8 @@ body.world .speeds { display: none !important; }
 .tb-ready { color: #f2c94c; font-size: 11px; }
 .tb-go { display: flex; gap: 8px; align-items: center; } .tb-go > span { flex: 1; font-size: 12px; color: #9aa6a3; }
 .tb-go .btn.go { background: linear-gradient(180deg, #e0574a, #a3332b); color: #fff; border: 0; box-shadow: 0 0 16px rgba(224,87,74,.45); font-weight: 800; }
-body:has(#sheet:not([hidden])) #pvScenarios, body.targeting #pvScenarios, body.war-scene #pvScenarios { display: none; } /* the trial's scenario button never covers a screen */
+body:has(#sheet:not([hidden]), #toolChip:not([hidden]), #cards:not([hidden]), #arrange:not([hidden])) #pvScenarios,
+body.targeting #pvScenarios, body.war-scene #pvScenarios { display: none; } /* keep trial controls out of the way of the game controls */
 
 .wr-fixing { color: #f2c94c !important; font-weight: 800; }
 
