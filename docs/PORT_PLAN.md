@@ -135,6 +135,9 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
   everything in it, flies very low and weaves, so it is hard to intercept (the trial shows their air defence firing and
   missing). الكاسر covers a very wide area (radius about 4.6): the middle (about 2.7) goes down, the rest is damaged
   (medium to strong); its blast is the big one: a great flash, a shock dome, a wall of dust, a fire column under a dark cap.
+- الكاسر is BALLISTIC (the owner, 6 Dec 2026: «ودي انه بالستي مو مع الأرض»): the submarine fires it from a vertical
+  tube under water, it breaks the surface standing up, lights above the sea and climbs out of sight; its glowing warhead
+  then falls almost straight down on the target (a ship or any place in the town). It no longer skims the sea.
   then a cut to his town where the missile comes in and lands on the chosen spot.
 - Launch looks, after the real ones:
   - توماهوك (Mk 41 VLS): the cell hatch opens, gas throws the missile out, the booster lights clear of the deck in a
