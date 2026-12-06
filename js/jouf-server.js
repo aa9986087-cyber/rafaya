@@ -149,7 +149,6 @@ export const joufMixin = {
   },
   /** The alliance of a town: { id, members, name, color, badge, since, chat, others: the other members, other: the first }. */
   allyOf(plot) {
-    if (JOUF.allyOff) return null; // alliances are off: no bonus, no help, no fazaa
     this.allyMigrate();
     const m = this.db.get("allym", String(plot)), r = m && this.db.get("ally", m.aid);
     if (!r) return null;
@@ -182,23 +181,31 @@ export const joufMixin = {
       wins: r.wstat.wins, hits: r.wstat.hits || 0, intc: r.wstat.intc || 0, winAt: r.wstat.winAt || 0
     })).filter((a) => a.towns.length).sort((a, b) => b.wins - a.wins || a.winAt - b.winAt).slice(0, 3);
   },
-  /** Once, when alliances go off: every alliance ends, its towns told why, offers dropped (the owner, 6 Dec 2026). */
-  allyEndAll() {
-    if (!JOUF.allyOff || this.db.get("jmeta", "ally_off_v1")) return 0;
+  /**
+   * Alliances off (the owner, 6 Dec 2026): no new alliance; an alliance whose towns are at war keeps its benefits until
+   * their wars end, then it ends; every other one ends at once. Its towns are told why. Pending offers are dropped.
+   * Run at the start and as the wars settle (at most once a minute).
+   */
+  allySweep(force = false) {
+    if (!JOUF.allyOff) return 0;
+    const now = this.now();
+    if (!force && now - (this.allySweptAt || 0) < 60000) return 0;
+    this.allySweptAt = now;
     let n = 0;
     for (const r of this.db.list("ally", {})) {
-      for (const p of r.members || [r.a, r.b].filter((x) => x != null)) {
+      const members = r.members || [r.a, r.b].filter((x) => x != null);
+      if (members.some((p) => this.warsOf(p, now) > 0)) continue; // at war: kept until the wars end
+      for (const p of members) {
         this.note(p, "allyEnd", `🤝 انتهى تحالف «${r.name || "تحالفك"}»: الإدارة أوقفت التحالفات باللعبة، لأنها غيّرت موازين القوى بين المدن.`, {}, false);
         this.db.del("allym", String(p));
       }
       this.db.del("ally", r.id || jPair(r.a, r.b)); n++;
     }
     for (const o of this.db.list("aoffer", {})) this.db.del("aoffer", `${o.from}>${o.to}`);
-    this.db.put("jmeta", "ally_off_v1", { at: this.now(), n }, { at: this.now() });
     return n;
   },
   allyAct(body, me) {
-    if (JOUF.allyOff) return { error: "🤝 التحالفات موقوفة حالياً: غيّرت موازين القوى باللعبة" };
+    if (JOUF.allyOff && ["offer", "accept", "reject", "cancel"].includes(String(body.act || ""))) return { error: "🤝 التحالفات موقوفة حالياً: غيّرت موازين القوى باللعبة" };
     const now = this.now(), act = String(body.act || ""), a = this.acct(me.plot), mine = this.townInfo(me.plot);
     if (!mine) return { error: "زامن مدينتك أول" };
     const myName = mine.town, cur = this.allyOf(me.plot);

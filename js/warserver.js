@@ -1067,6 +1067,7 @@ export class WarServer {
   }
   settle() {
     const now = this.now();
+    try { this.allySweep?.(); } catch { /* the next settle */ }
     const timers = [...this.db.list("due", { upTo: now }), ...this.db.list("fly", { upTo: now })];
     timers.sort((a, b) => a.at - b.at); // an alarm can wake after both the impact and the war's deadline
     for (const t of timers) {

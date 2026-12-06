@@ -49,7 +49,7 @@ export async function sovHub() {
   sheet(`<h2>👑 السيادة</h2><p class="hint">${JOUF.allyOff ? "دولتك وصوتك بالجوف." : "دولتك، حلفك، وصوتك بالجوف."}</p>
     <div class="sov-cards">
       ${card("state", j.state ? flagSvg(j.state.flag, 44) : "👑", "الدولة", stateLine, !j.state && (h.era || 0) >= GREATER_CITY_STAGE, j.state ? "gold" : "")}
-      ${JOUF.allyOff ? "" : card("ally", a ? `<span class="sov-ally" style="--ally:${a.color}">${a.badge}</span>` : "🤝", "التحالف", allyLine, (j.offers.in || []).length || a?.wars.some((w) => !w.joined) || a?.incoming.length, a ? "ally" : "")}
+      ${JOUF.allyOff && !a ? "" : card("ally", a ? `<span class="sov-ally" style="--ally:${a.color}">${a.badge}</span>` : "🤝", "التحالف", allyLine, (j.offers.in || []).length || a?.wars.some((w) => !w.joined) || a?.incoming.length, a ? "ally" : "")}
       ${card("council", "🏛️", "مجلس دول الجوف", councilLine, !!c.open && j.canVote)}
     </div>
     ${helpCard(`<button type="button" class="sov-dinar" id="sovDinar">${DINAR.icon} رصيدك <b>${ar(j.dinar)}</b> ${DINAR.name} · الأوسمة والسجل</button>`, "topic", "dinar", DINAR.name)}`, "jouf-hub");
