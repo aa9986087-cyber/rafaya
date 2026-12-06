@@ -19,6 +19,19 @@ export function marketFoodHud(stats) {
     if (field.textContent !== text) field.textContent = text;
   }
   $("foodAlert").classList.toggle("food-short", stats?.gap > 0);
+  if (stats && Number.isFinite(stats.starterMs)) starterEnd = stats.starterMs > 0 ? Date.now() + stats.starterMs : 0;
+  starterTick();
+}
+// The developer's 24-hour food support: a live countdown under the food strip, gone when it ends.
+let starterEnd = 0, starterTimer = 0;
+function starterTick() {
+  const left = starterEnd - Date.now(), box = $("foodStarter");
+  if (!worldMode || visiting || left <= 0) { box.hidden = true; clearInterval(starterTimer); starterTimer = 0; return; }
+  const sec = Math.floor(left / 1000), two = (n) => String(n).padStart(2, "0");
+  const text = ar(`${Math.floor(sec / 3600)}:${two(Math.floor(sec / 60) % 60)}:${two(sec % 60)}`);
+  if ($("foodStarterLeft").textContent !== text) $("foodStarterLeft").textContent = text;
+  box.hidden = false;
+  if (!starterTimer) starterTimer = setInterval(starterTick, 1000);
 }
 
 function jmBindTabs() {
