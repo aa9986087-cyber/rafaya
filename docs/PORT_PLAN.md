@@ -92,3 +92,36 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 - Server-side timers (ships fish while offline; notification when done); no client-side timing trust.
 - Old saves: existing players get an empty port with the rowing boat; nothing else changes.
 - Arabic note at the top of WHATS_NEW.items + bump WHATS_NEW.v.
+
+## Pearls (owner, 2026-12-06)
+- Only the giant fishing ship finds pearls. Each trip has a chance that grows with its upgrades, and more pearls at the top:
+
+  | giant ship | chance a trip | pearls when found |
+  |---|---|---|
+  | no upgrade | 25% | 1 |
+  | upgrade 1 | 30% | 1 |
+  | upgrade 2 | 35% | 1–2 |
+  | upgrade 3 | 40% | 1–3 |
+
+- Pearls are kept apart from the fish warehouse. They pay for everything in the naval base.
+
+## «الميناء الحربي» (owner, 2026-12-06)
+- Beside the fishing port; opens at الحاضرة الكبرى. Building, ships, upgrades and missiles all cost pearls, plus fish and money.
+  Every money price stays under 10 million (owner).
+- Models are made by us (no CC0 warship of luxury quality was found): a modern guided-missile battleship, a black attack submarine,
+  and the base (concrete quay, long pier, command building with radar, hangar, floodlights, coastal battery).
+
+  | | pearls | fish | money | build |
+  |---|---|---|---|---|
+  | naval base | 10 | 500 هامور + 500 مهرج | 4,000,000 | 6 h |
+  | submarine | 15 | 10 حوت + 300 هامور | 6,000,000 | 12 h |
+  | battleship | 25 | 20 حوت + 500 هامور | 9,000,000 | 24 h |
+
+- Upgrades (3 per warship): 5 pearls + 300 هامور + 1M; 10 + 500 هامور + 5 حوت + 2M; 15 + 800 هامور + 10 حوت + 3M.
+  Each: power +15%, reload 20% faster.
+- Missiles (only in a war):
+  - «توماهوك» from the battleship: long-range cruise missile on the enemy's city (targeted from the war room in the game);
+    hard to intercept. Shot: 1 pearl + 300,000; reload 6 h; power 70.
+  - «الكاسر» from the submarine (the owner wanted a name with more weight than «القرش»): anti-ship missile fired from
+    under water at the enemy's ships; damage «شديد» (4 h repair). Shot: half a pearl + 150,000; reload 4 h; power 60.
+- Money above ~4.9M needs more central vaults or a state's central bank: the warships are a late-game goal.
