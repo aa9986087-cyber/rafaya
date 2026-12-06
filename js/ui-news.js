@@ -4,7 +4,7 @@ import { helpButton, helpHeading } from "./ui-help.js";
 import { $, A, HOUR_MS, S, ar, arrange, closeSheet, inspect, money, quartersSheet, refresh, save, sheet, sheetFor, store, tool, visitTown, world, worldMapSheet, worldMode, worldNow } from "./main.js";
 import { showWhatsNewDot, wnMarkAll, wnUnseen } from "./ui-whatsnew.js";
 import { statePlotPay, withFlags, stateGuide } from "./ui-jouf.js";
-import { statePlotPrice } from "./jouf.js";
+import { statePlotPrice, JOUF } from "./jouf.js";
 import { plotPriceOf, buyPlot, dayOf, decide, districtName, districtOf, hourOf, hoursToElection, optionCost, owns, plotAt, plotPrice, seasonOf, startResearch, voteShare, worldEventsAt } from "./sim.js";
 import { FIX_HINT, answerPost, decisionReaction, followUps, moodOf, replyOptions, topicName, writePosts } from "./news.js";
 import { B, DECISIONS, ELECTION_GRANT, ERAS, HOURS, MAP_SIZE as N, PLOTS, PRAYERS, SEASONS, SEASON_DAYS, TECH } from "./data.js";
@@ -225,6 +225,7 @@ export function newsRows(items) {
 /** «أقوى تحالف» (the owner, 30 Nov 2026): the top ranking of al-Jouf, above the two others and grander than them.
  * Only alliances that have fought are on it; until then the first place waits for them. */
 function allyBoard() {
+  if (JOUF.allyOff) return ""; // alliances are off (the owner, 6 Dec 2026)
   const list = WNEWS.allies || [], medal = ["🥇", "🥈", "🥉"];
   const towns = (a) => a.towns.map((t) => `<button type="button" class="linkish" data-goplot="${t.plot}">${t.town}</button>`).join(" · ");
   return `<div class="wn-board wn-ally"><div class="wa-crown" aria-hidden="true">⚔️</div><b class="wa-title">أقوى تحالف في الجوف</b>

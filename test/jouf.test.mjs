@@ -5,6 +5,8 @@ import { newGame, pack, idx, cantBuild, analyze, plotPriceOf, buyPlot } from "..
 import { WAR, WEAPONS } from "../js/war.js";
 import { B, PLOTS } from "../js/data.js";
 import { JOUF, FACTORY, allyFee, statePlotPrice, sovCost, flagSvg, joufMult } from "../js/jouf.js";
+// alliances are off in the game for now (the owner, 6 Dec 2026); their rules stay tested for the day they come back
+JOUF.allyOff = false;
 import { WarServer, memWarDb } from "../js/warserver.js";
 
 const HOUR = 3600000, MIN = 60000;
@@ -581,3 +583,20 @@ test("«🏳️ استسلم»: open from 30% harm only; the war ends now with t
   assert.equal(W.war.warsOf(a.plot, W.now()), 0);
 });
 function relNowState(W, r) { return W.war.relView?.(r)?.state ?? (W.now() < r.warEnd ? "war" : "over"); }
+
+test("alliances off (the owner, 6 Dec 2026): every alliance ends once with a note, no offer, no bonus", () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { era: 2, mil: BASE }), b = W.addTown(2, "ب", { era: 3 });
+  assert.equal(W.war.handle("ally", { req: req(), act: "offer", to: b.plot, allyName: "درع" }, a).ok, true);
+  assert.equal(W.war.handle("ally", { req: req(), act: "accept", from: a.plot }, b).ok, true);
+  assert.ok(W.war.allyOf(a.plot));
+  JOUF.allyOff = true;
+  try {
+    assert.equal(W.war.allyOf(a.plot), null);
+    assert.equal(W.war.allyEndAll(), 1);
+    assert.equal(W.war.allyEndAll(), 0); // once
+    assert.equal(W.war.db.list("ally", {}).length, 0);
+    assert.ok(W.war.db.list("note", { k1: String(b.plot) }).some((n) => /أوقفت التحالفات/.test(n.text)));
+    assert.match(W.war.handle("ally", { req: req(), act: "offer", to: b.plot, allyName: "ثاني" }, a).error, /موقوفة/);
+    assert.equal(W.war.allyRadarBonus(a.plot), 0);
+  } finally { JOUF.allyOff = false; }
+});

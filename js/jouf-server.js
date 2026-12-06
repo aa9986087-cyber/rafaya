@@ -149,6 +149,7 @@ export const joufMixin = {
   },
   /** The alliance of a town: { id, members, name, color, badge, since, chat, others: the other members, other: the first }. */
   allyOf(plot) {
+    if (JOUF.allyOff) return null; // alliances are off: no bonus, no help, no fazaa
     this.allyMigrate();
     const m = this.db.get("allym", String(plot)), r = m && this.db.get("ally", m.aid);
     if (!r) return null;
@@ -175,12 +176,29 @@ export const joufMixin = {
   },
   /** The bulletin's «أقوى تحالف» board (the owner, 30 Nov 2026): by victories alone, only alliances that have won. */
   allyBoard(hidden = new Set()) {
+    if (JOUF.allyOff) return [];
     return this.db.list("ally", {}).filter((r) => r.members && r.wstat?.wins > 0).map((r) => ({
       name: r.name, color: r.color, badge: r.badge, towns: r.members.filter((p) => !hidden.has(p)).map((p) => ({ plot: p, town: this.townName(p) })),
       wins: r.wstat.wins, hits: r.wstat.hits || 0, intc: r.wstat.intc || 0, winAt: r.wstat.winAt || 0
     })).filter((a) => a.towns.length).sort((a, b) => b.wins - a.wins || a.winAt - b.winAt).slice(0, 3);
   },
+  /** Once, when alliances go off: every alliance ends, its towns told why, offers dropped (the owner, 6 Dec 2026). */
+  allyEndAll() {
+    if (!JOUF.allyOff || this.db.get("jmeta", "ally_off_v1")) return 0;
+    let n = 0;
+    for (const r of this.db.list("ally", {})) {
+      for (const p of r.members || [r.a, r.b].filter((x) => x != null)) {
+        this.note(p, "allyEnd", `🤝 انتهى تحالف «${r.name || "تحالفك"}»: الإدارة أوقفت التحالفات باللعبة، لأنها غيّرت موازين القوى بين المدن.`, {}, false);
+        this.db.del("allym", String(p));
+      }
+      this.db.del("ally", r.id || jPair(r.a, r.b)); n++;
+    }
+    for (const o of this.db.list("aoffer", {})) this.db.del("aoffer", `${o.from}>${o.to}`);
+    this.db.put("jmeta", "ally_off_v1", { at: this.now(), n }, { at: this.now() });
+    return n;
+  },
   allyAct(body, me) {
+    if (JOUF.allyOff) return { error: "🤝 التحالفات موقوفة حالياً: غيّرت موازين القوى باللعبة" };
     const now = this.now(), act = String(body.act || ""), a = this.acct(me.plot), mine = this.townInfo(me.plot);
     if (!mine) return { error: "زامن مدينتك أول" };
     const myName = mine.town, cur = this.allyOf(me.plot);

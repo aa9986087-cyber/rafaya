@@ -17,6 +17,8 @@ import { warGuide } from "./ui-warguide.js";
 import { withFlags, joufSheet, allyOfferSheet } from "./ui-jouf.js";
 import { bountySheet, onMeHtml, bindBounty } from "./ui-bounty.js";
 import { WNEWS } from "./ui-news.js";
+import { JOUF } from "./jouf.js";
+const JOUF_ALLY_OFF = JOUF.allyOff; // alliances are off (the owner, 6 Dec 2026)
 
 export const ROOM = { tab: "attack", enemy: null, talk: null, sel: null, form: "", pick: {}, towns: new Map(), tick: null, back: false };
 // four tabs (the owner, 28 Nov 2026: clear and short); «الترتيب» lives in الجوف, «سجل الجوف» in السجل
@@ -362,7 +364,7 @@ function diploPanel(st, map, t) {
       ${r.state === "war" && (r.hurt?.me || 0) >= SURRENDER_AT ? `<button class="btn danger block dp-surrender" type="button" data-dpdo="surrender">🏳️ استسلم وأنهِ الحرب<small>مدينتك تضررت ${ar(Math.round(r.hurt.me * 100))}٪: الحرب تخلص الحين بفوز «${t.town}»، تدفع جائزة الحرب، وتسلم من باقي الضربات</small></button>` : ""}
       <div class="dp-acts">${big("tribute", "🪙", "طالب بجزية", most >= WAR.tribute.min ? `لين ${money(most)} ريال` : "ميزانيتهم ما تكفي")}${big("war", "⚔️", "أعلن الحرب", WAR.T.warning > 0 ? `تبدأ بعد ${fmtLeft(WAR.T.warning)}` : `تبدأ على طول · ${fmtLeft(WAR.T.war)}`, "danger")}
         ${big("say", "💬", "محادثة", r.chatOpen ? `${ar((r.chat || []).length)} رسالة` : "تهديد أو شروط بكلامك")}${["warning", "war"].includes(r.state) ? big("truce", "🏳️", "اعرض هدنة", "توقف الضربات فترة") : ""}${r.state !== "peace" ? big("peace", "🤝", "اقترح صلح", "تنتهي الحرب") : ""}</div>
-      ${st.jouf?.ally?.others?.includes(t.plot) ? `<div class="dp-wait">🤝 حليفك: تحالف «${escapeHtml(st.jouf.ally.name)}»</div>` : !st.jouf?.ally?.full && !["warning", "war", "hostile"].includes(r.state) ? `<button class="btn block" type="button" id="dpAlly" data-town="${escapeHtml(t.town)}">${st.jouf?.ally ? `🤝 ادعُ «${escapeHtml(t.town)}» للتحالف` : `🤝 اعرض تحالف على «${escapeHtml(t.town)}»`}</button>` : ""}
+      ${st.jouf?.ally?.others?.includes(t.plot) ? `<div class="dp-wait">🤝 حليفك: تحالف «${escapeHtml(st.jouf.ally.name)}»</div>` : !JOUF_ALLY_OFF && !st.jouf?.ally?.full && !["warning", "war", "hostile"].includes(r.state) ? `<button class="btn block" type="button" id="dpAlly" data-town="${escapeHtml(t.town)}">${st.jouf?.ally ? `🤝 ادعُ «${escapeHtml(t.town)}» للتحالف` : `🤝 اعرض تحالف على «${escapeHtml(t.town)}»`}</button>` : ""}
       <button class="btn block bn-room" type="button" id="dpBounty" data-town="${escapeHtml(t.town)}">🎯 حطه مطلوب<small>${(WNEWS.wanted || []).find((w) => w.plot === t.plot) ? `على راسه ${ar((WNEWS.wanted || []).find((w) => w.plot === t.plot).pot)} دينار` : "مكافأة سرية على راسه"}</small></button>
       ${form}${watchable ? `<button class="btn block" type="button" id="dpFollow">${WARX.follow?.plot === t.plot ? "👁️ أوقف المتابعة" : "👁️ تابع حربها: تشوف كل ضربة تنزل عليها"}</button>` : ""}</div>${frontsList(map, t.plot)}`;
 }

@@ -6,6 +6,7 @@ import test from "node:test";
 import { newGame, pack, unpack, worldWallTime } from "../js/sim.js";
 import { rememberPendingSave, townSaveWriter } from "../js/save-version.js";
 import { CITY_MILESTONE } from "../js/data.js";
+import { JOUF } from "../js/jouf.js";
 
 const workerLoader = `export function resolve(specifier, context, next) {
   if (specifier === "cloudflare:workers") return {
@@ -364,6 +365,7 @@ test("the welcome gift: a new town gets 10,000 once, and never again for the sam
 });
 
 test("an alliance offer goes through the live server (its name never takes the player's «name»)", async (t) => {
+  JOUF.allyOff = false; t.after(() => { JOUF.allyOff = true; }); // alliances are off in the game for now; their path stays tested
   const { request } = worldFixture(t);
   const a = await request("join", { name: "allyA" }), b = await request("join", { name: "allyB" });
   await request("claim", { ...a, plot: 40, town: "Ally A" }); await request("claim", { ...b, plot: 41, town: "Ally B" });

@@ -31,7 +31,7 @@ import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, s
 import { googleResume, deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
-import { SOV, joufMult } from "./jouf.js";
+import { SOV, joufMult, JOUF } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
 import { setWarOpen, victoryScreen, zeroEnter } from "./ui-zero.js";
 import { warCardSheet } from "./ui-warcard.js";
@@ -1376,7 +1376,7 @@ export async function worldMapSheet(pick) {
         ${tg?.motto ? `<p class="hint">«${tg.motto.replace(/[<>]/g, "")}»</p>` : ""}
         ${tg?.wanted > 0 ? `<div class="wm-wanted-row">🎯 مطلوب: على راسه ${ar(tg.wanted)} دينار<small>اللي يهزمه بحرب يقبضها فوق جائزة الحرب</small></div>` : ""}
         <div class="rows">${tg?.ally ? row(`${tg.ally.badge} تحالف «${tg.ally.name.replace(/[<>]/g, "")}»`, `مع ${(tg.ally.withAll || [tg.ally.with]).map((w) => `«${byPlot.get(w)?.town || "مدينة"}»`).join(" و")}`) : ""}${warsOf(sel)}${row("العمدة", t.owner)}${row("السكان", money(t.pop || 0))}${row("الرضا", `${ar(t.happy || 0)}٪`)}${row("آخر تحديث", ago < 1 ? "الحين" : ago < 60 ? `قبل ${ar(ago)} دقيقة` : ago < 1440 ? `قبل ${ar(Math.round(ago / 60))} ساعة` : `قبل ${ar(Math.round(ago / 1440))} يوم`)}</div>
-        <div class="sheet-actions keep">${mine ? `<button class="btn go block" id="wmEnter" type="button">ادخل مدينتي</button>${t.renamed ? "" : `<button class="btn block" id="wmRename" type="button">✏️ غيّر اسم مدينتك (مرة وحدة بس)</button>`}` : `${warCardHtml(sel)}${worldMode && !tg?.ally && !WARX.st?.jouf?.ally?.full ? `<button class="btn block" id="wmAlly" type="button">${WARX.st?.jouf?.ally ? "🤝 ادعُها للتحالف" : "🤝 اعرض تحالف"}</button>` : ""}<button class="btn go block" id="wmVisit" type="button">ادخلها وشوفها</button><button class="btn block" id="wmReport" type="button">بلّغ عن اسم أو كلام مسيء</button>`}</div></div>`;
+        <div class="sheet-actions keep">${mine ? `<button class="btn go block" id="wmEnter" type="button">ادخل مدينتي</button>${t.renamed ? "" : `<button class="btn block" id="wmRename" type="button">✏️ غيّر اسم مدينتك (مرة وحدة بس)</button>`}` : `${warCardHtml(sel)}${worldMode && !JOUF.allyOff && !tg?.ally && !WARX.st?.jouf?.ally?.full ? `<button class="btn block" id="wmAlly" type="button">${WARX.st?.jouf?.ally ? "🤝 ادعُها للتحالف" : "🤝 اعرض تحالف"}</button>` : ""}<button class="btn go block" id="wmVisit" type="button">ادخلها وشوفها</button><button class="btn block" id="wmReport" type="button">بلّغ عن اسم أو كلام مسيء</button>`}</div></div>`;
     } else {
       detail = `<div class="rg-card"><div class="rg-top"><b>أرض فاضية قرب ${worldPlace(sel)}</b><small>أرض ${terr.name}</small></div><p>${terr.text}</p>
         ${id && (id.plot == null) ? `<label class="rg-name">اسم مدينتك <input id="wmTown" type="text" maxlength="20" placeholder="مثلاً: هجرة الشعيب"></label>
