@@ -8,7 +8,6 @@ import { sfx } from "./sound.js";
 
 const JM = { generation: 0, page: "food", filter: "food", item: "wheat", sellGroup: "food", busy: false, queuedPage: null };
 const jmEsc = (text) => String(text).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
-const jmRatio = ({ total, need, support }) => need > support ? Math.floor(total / (need - support)) : null;
 const jmTabs = () => `<div class="jm-tabs" aria-label="أقسام السوق">${[["food", "🌾 أكل السكان"], ["arms", "⚔️ التسليح"], ["sell", "🧾 عروضي"]].map(([id, label]) => `<button type="button" data-jm-page="${id}" aria-pressed="${JM.page === id}">${label}</button>`).join("")}</div>`;
 const jmBody = () => `<div class="jm-shell"><header class="jm-hero">${helpHeading("سوق الجوف", "trade", "سوق الجوف")}<p>تجارة المدن ومخزون أهلك</p></header>${jmTabs()}<div class="jm-content" id="jmContent"><div class="jm-card">نحمّل السوق…</div></div></div>`;
 
@@ -17,7 +16,11 @@ function jmBindTabs() {
 }
 
 function jmFood(food, request) {
-  const time = jmRatio(food), daily = foodDaily(food);
+  const daily = foodDaily(food);
+  const reserve = daily.balance < 0 ? Math.floor(food.total * 24 / -daily.balance) : null;
+  const supply = reserve == null ? "إنتاجك والدعم يكفون أهلك" : reserve < 24
+    ? "يغطي العجز " + ar(reserve) + " ساعة"
+    : "يغطي العجز " + ar(Math.floor(reserve / 24)) + " يوم";
   const effects = foodEffects(food.coverage);
   const local = food.specialty ? FOOD[food.specialty].name : "محاصيل أساسية";
   const ask = request && !request.done ? `<section class="jm-card jm-local"><small>طلب الأهالي · باقي ${ar(request.left)} ساعة باللعبة</small>
@@ -31,7 +34,7 @@ function jmFood(food, request) {
     <div><small>احتياج السكان يوميًا</small><strong data-jm-daily="need"><bdi>${money(daily.need)}</bdi></strong></div>
     <div><small>إنتاج مدينتك يوميًا</small><strong data-jm-daily="production"><bdi>${money(daily.production)}</bdi></strong></div>
     <div class="${daily.balance < 0 ? "jm-gap" : ""}"><small>${daily.balance < 0 ? "ينقصك يوميًا" : "الفائض يوميًا"}</small><strong data-jm-daily="balance"><bdi>${money(Math.abs(daily.balance))}</bdi></strong></div>
-    </div><p class="jm-stored">المخزون الحالي <b><bdi>${money(food.total)}</bdi></b> · ${time == null ? "الدعم يكفي أهلك" : "يكفي " + ar(time) + " ساعة بدون إنتاج"}</p><div class="jm-stock">${FOOD_IDS.filter(id => !FOOD[id].region || food.stock[id] || id === food.specialty).map(id => `<span>${FOOD[id].icon} ${FOOD[id].name} <b>${money(food.stock[id])}</b></span>`).join("")}</div>
+    </div><p class="jm-stored">المخزون الحالي <b><bdi>${money(food.total)}</bdi></b> · ${supply}</p><div class="jm-stock">${FOOD_IDS.filter(id => !FOOD[id].region || food.stock[id] || id === food.specialty).map(id => `<span>${FOOD[id].icon} ${FOOD[id].name} <b>${money(food.stock[id])}</b></span>`).join("")}</div>
     ${effects.mood ? `<p class="jm-shortage">التغطية ${ar(food.coverage)}٪ · الرضا −${ar(effects.mood)} نقطة · قدوم السكان أبطأ ${ar(effects.growth)}٪.</p>` : ""}
     <p class="hint">${daily.support ? `الدعم اليومي ${money(daily.support)} محسوب في الفائض أو النقص. ` : ""}الحسبة على يوم اللعبة.</p>
     <details class="jm-food-math"><summary>كيف نحسب احتياج السكان؟</summary><p>نقسم عدد سكانك على ${ar(FOOD_PEOPLE_PER_UNIT)} ونقرّب الناتج للأعلى. هذا احتياجك بالساعة. نضربه في ٢٤ عشان يطلع احتياجك باليوم.</p></details>

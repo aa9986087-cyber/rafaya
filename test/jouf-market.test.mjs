@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { newGame, pack, idx, analyze, cantBuild } from "../js/sim.js";
 import { B, worldPlot } from "../js/data.js";
-import { FOOD, foodEffects, foodDaily } from "../js/jouf-market.js";
+import { FOOD, foodEffects, foodDaily, foodRates } from "../js/jouf-market.js";
 import { WarServer, memWarDb } from "../js/warserver.js";
 
 function marketWorld() {
@@ -26,7 +26,7 @@ function marketWorld() {
 test("unattended food settles once; the first 300 residents are supplied, larger towns feel shortages", () => {
   const { war, trade, add, tick } = marketWorld();
   const [large, town] = add(10, 1200), [small] = add(20, 200), [grower] = add(30, 1200, [["pivot", 0], ["pen", 0], ["veg", 0]]);
-  assert.equal(trade(large, "view").food.total, 288);
+  assert.equal(trade(large, "view").food.total, 1152);
   trade(small, "view"); trade(grower, "view");
   tick(48);
   assert.equal(trade(small, "view").food.coverage, 100);
@@ -43,23 +43,23 @@ test("offers reserve stock, enforce price, protect provisions and transfer buyer
   const [seller] = add(10, 500), [buyer] = add(20, 400), [other] = add(30, 400);
   const list = (n, price) => trade(seller, "list", { item: "wheat", req: "list-" + n + "-" + price, n, price });
   assert.ok(list(10, 100).error);
-  assert.ok(list(104, 3).error);
+  assert.ok(list(385, 3).error);
   assert.ok(list(15, 4).error);
   assert.equal(list(30, 3).ok, true);
-  assert.equal(trade(seller, "view").food.stock.wheat, 90);
+  assert.equal(trade(seller, "view").food.stock.wheat, 450);
   assert.equal(trade(buyer, "view", {}, new Set([10])).list.length, 0);
   const [offer] = trade(buyer, "view").list;
   const payload = { item: "wheat", from: 10, n: 20, price: 3, rev: offer.rev, req: "buy-first" };
   assert.equal(trade(buyer, "buy", payload).cost, 60);
   assert.equal(trade(buyer, "buy", payload).cost, 60);
   assert.ok(trade(other, "buy", { ...payload, req: "old-quote", n: 1 }).error);
-  assert.equal(trade(buyer, "view").food.stock.wheat, 116);
+  assert.equal(trade(buyer, "view").food.stock.wheat, 404);
   assert.deepEqual(db.list("charge", { k1: "20" }).map(r => r.amount), [60]);
   assert.deepEqual(db.list("charge", { k1: "10" }).map(r => r.amount), [-60]);
   const [remaining] = trade(seller, "view").own;
   assert.equal(remaining.n, 10);
   assert.equal(trade(seller, "cancel", { item: "wheat", rev: remaining.rev, req: "cancel" }).ok, true);
-  assert.equal(trade(seller, "view").food.stock.wheat, 100);
+  assert.equal(trade(seller, "view").food.stock.wheat, 460);
   assert.equal(war.acct(10).seq, 1);
 });
 
@@ -98,7 +98,7 @@ test("specialty crops follow the actual world plot, with staple wheat open anywh
   assert.equal(trade(sakaka, "view").food.production.dates, 24);
   assert.equal(trade(sakaka, "view").food.production.potatoes, 0);
   assert.equal(trade(qurayyat, "view").food.production.potatoes, 10);
-  assert.equal(trade(qurayyat, "view").food.production.wheat, 6);
+  assert.equal(trade(qurayyat, "view").food.production.wheat, 8);
   tick(96);
   assert.notEqual(trade(sakaka, "view").request.item, "dates");
 });
@@ -119,21 +119,46 @@ test("a local request is optional, uses stock only once and gives a temporary sa
   tick(24);
   assert.equal(war.marketFoodBonus(town.plot), 0);
   assert.deepEqual(foodEffects(0), { mood: 15, growth: 30 });
-  assert.equal(FOOD.wheat.price, 1);
+  assert.equal(FOOD.wheat.price, 2);
 });
 
 test("daily dashboard uses one game day and accounts for free support in the balance", () => {
-  assert.deepEqual(foodDaily({ need: 24, support: 3, production: { wheat: 16, vegetables: 7 } }),
-    { need: 576, production: 552, support: 72, balance: 48 });
-  assert.equal(foodDaily({ need: 889, support: 3, production: { wheat: 16 } }).balance, -20880);
+  assert.deepEqual(foodDaily({ ...foodRates(1200), production: { wheat: 32, vegetables: 10 } }),
+    { need: 1152, production: 1008, support: 288, balance: 144 });
+  assert.equal(foodDaily({ ...foodRates(95284), production: { wheat: 48 } }).balance, -90048);
 });
 
 test("large towns can trade a full day of food without splitting it into 2000-item orders", () => {
   const { add, trade } = marketWorld();
   const [seller] = add(10, 197000), [buyer] = add(20, 88800);
-  const quantity = (888 - 3) * 24;
-  assert.ok(trade(seller, "list", { item: "wheat", n: quantity, price: 1, req: "daily-sell" }).ok);
+  const { need, support } = foodRates(88800);
+  const quantity = (need - support) * 24;
+  assert.ok(trade(seller, "list", { item: "wheat", n: quantity, price: 2, req: "daily-sell" }).ok);
   const [offer] = trade(buyer, "view").list;
-  assert.ok(trade(buyer, "buy", { item: "wheat", from: 10, n: quantity, price: 1, rev: offer.rev, req: "daily-buy" }).ok);
-  assert.equal(trade(buyer, "view").food.stock.wheat, 888 * 24 + quantity);
+  assert.ok(trade(buyer, "buy", { item: "wheat", from: 10, n: quantity, price: 2, rev: offer.rev, req: "daily-buy" }).ok);
+  assert.equal(trade(buyer, "view").food.stock.wheat, need * 24 + quantity);
+});
+
+test("a pantry carried into the harder food balance keeps its stock and settles only the hours that follow", () => {
+  const { trade, add, tick, war } = marketWorld();
+  const [town] = add(10, 1200);
+  war.saveMarketFood({ plot: 10, stock: { wheat: 150 }, hour: war.marketHour() - 72, coverage: 100 });
+  assert.equal(war.settleMarketFood(10), 100);
+  assert.equal(trade(town, "view").food.stock.wheat, 150);
+  tick(1);
+  assert.equal(trade(town, "view").food.stock.wheat, 114);
+});
+
+test("the reference price makes a full import noticeable without making starter food unaffordable", () => {
+  for (const pop of [12, 290, 300]) {
+    const { need, support } = foodRates(pop);
+    assert.equal(need, support);
+  }
+  for (const [pop, low, high] of [[1200, 22, 26], [2348, 30, 37], [12024, 40, 46], [95284, 42, 46]]) {
+    const town = newGame(17);
+    town.pop = pop;
+    const { need, support } = foodRates(pop);
+    const ratio = 100 * (need - support) * FOOD.wheat.price / analyze(town).tax;
+    assert.ok(ratio >= low && ratio <= high, `${pop} residents: ${ratio}% of default tax`);
+  }
 });

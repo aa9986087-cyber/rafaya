@@ -1,5 +1,5 @@
 import { bizLevel } from "./data.js";
-import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_PEOPLE_PER_UNIT, foodPlace, marketQuantityLimit } from "./jouf-market.js";
+import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_BALANCE_VERSION, foodRates, foodPlace, marketQuantityLimit } from "./jouf-market.js";
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
 
 const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
@@ -18,7 +18,7 @@ export const marketMixin = {
   marketHour() { return Math.floor(this.world.foodHour?.(this.now()) ?? this.now() / 50000); },
   settleMarketFood(plot, info) {
     const stored = this.db.get("food", String(plot));
-    if (stored?.hour >= this.marketHour()) return stored.coverage;
+    if (stored?.version === FOOD_BALANCE_VERSION && stored.hour >= this.marketHour()) return stored.coverage;
     if (!info) {
       try { info = this.townInfo(plot); }
       catch (error) { if (error instanceof SyntaxError) return stored?.coverage ?? 100; throw error; }
@@ -29,13 +29,17 @@ export const marketMixin = {
     if (!info?.snap.n) return null;
     const plot = info.plot, key = String(plot);
     const hour = this.marketHour();
-    const need = Math.max(0, Math.min(20000, Math.ceil((Number(info.pop) || 0) / FOOD_PEOPLE_PER_UNIT)));
+    const { need, support } = foodRates(info.pop);
     let food = this.db.get("food", key);
-    const previous = food?.hour;
+    const previous = food?.hour, rebalanced = food?.version !== FOOD_BALANCE_VERSION;
     if (!food) {
       food = { plot, hour, stock: emptyFood(), coverage: 100 };
       food.stock.wheat = need * 24;
+    } else if (rebalanced) {
+      // Start counting at the new rate now. Previously saved stock stays in the pantry.
+      food.hour = hour;
     }
+    food.version = FOOD_BALANCE_VERSION;
     // A save from the first market build only has the original pantry keys.
     food.stock = { ...emptyFood(), ...food.stock };
     const production = emptyFood(), damage = this.damage(plot), region = foodPlace(plot);
@@ -48,7 +52,6 @@ export const marketMixin = {
     }
     const cap = Math.max(240, need * 96);
     const hours = Math.max(0, Math.min(168, hour - food.hour));
-    const support = Math.min(need, 3);
     if (hours > 0) {
       const wanted = (need - support) * hours;
       let left = wanted;
@@ -61,11 +64,11 @@ export const marketMixin = {
       food.coverage = wanted ? Math.round((1 - left / (need * hours)) * 100) : 100;
       food.hour = hour;
     }
-    if (persist && previous !== food.hour) this.saveMarketFood(food);
+    if (persist && (rebalanced || previous !== food.hour)) this.saveMarketFood(food);
     return { ...food, production, need, support, cap, total: countFood(food.stock), region, specialty: FOOD_REGIONS[region] ?? null };
   },
-  saveMarketFood({ plot, stock, hour, coverage, requested, bonusUntil }) {
-    this.db.put("food", String(plot), { plot, stock, hour, coverage, requested, bonusUntil }, { k1: String(plot), at: this.now() });
+  saveMarketFood({ plot, stock, hour, coverage, requested, bonusUntil, version }) {
+    this.db.put("food", String(plot), { plot, stock, hour, coverage, requested, bonusUntil, version }, { k1: String(plot), at: this.now() });
   },
   marketFoodBonus(plot) {
     const food = this.db.get("food", String(plot));
