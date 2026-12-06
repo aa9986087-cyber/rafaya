@@ -124,4 +124,15 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
     hard to intercept. Shot: 1 pearl + 300,000; reload 6 h; power 70.
   - «الكاسر» from the submarine (the owner wanted a name with more weight than «القرش»): anti-ship missile fired from
     under water at the enemy's ships; damage «شديد» (4 h repair). Shot: half a pearl + 150,000; reload 4 h; power 60.
+- Every launch is from «القيادة» (the war room), never from the port (owner, 6 Dec 2026: «هذولي أدوات حرب فا تشوفهم
+  بالقيادة وتطلق»). The room shows the battleship and the submarine as launchers (ready / reloading / being built), the
+  pearls and money, a card per weapon, and the strikes on the enemy's fishing ships at sea. The port's «الحربي» tab only
+  builds and upgrades, with a button that opens «القيادة».
+- Launch looks, after the real ones:
+  - توماهوك (Mk 41 VLS): the cell hatch opens, gas throws the missile out, the booster lights clear of the deck in a
+    white cloud, it climbs steeply and pitches over, the booster falls into the sea, the wings and fins spring out and it
+    cruises off low over the sea.
+  - الكاسر (like a sub-launched Harpoon): the submarine dives, a capsule runs out under water (a line of bubbles) and
+    breaks the surface in a column of spray, its caps blow off, the booster lights and it climbs out, drops to skim the
+    sea, pops up near the target and dives onto it; the submarine comes back up.
 - Money above ~4.9M needs more central vaults or a state's central bank: the warships are a late-game goal.
