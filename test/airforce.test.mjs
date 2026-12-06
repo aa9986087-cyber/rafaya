@@ -107,3 +107,11 @@ test("a spot cleared of rubble is razed once (with its time); a damaged building
   assert.equal(W.war.cleared(10, []).length, 0);
   assert.equal(W.war.db.get("dmg", "10:60:60"), null);
 });
+
+test("the Jouf market never lists a plane's bombs", () => {
+  const W = makeWorld(), a = W.addTown(10, "الرافعية", { mil: BASE });
+  const r = W.war.handle("trade", { act: "view", item: "arms" }, a);
+  assert.ok(!r.error, r.error);
+  for (const id of ["spitb", "f15m", "b52b"]) assert.ok(!(id in (r.items || {})), id);
+  assert.ok(W.war.handle("trade", { act: "sell", item: "f15m", n: 1, price: 30000 }, a).error);
+});
