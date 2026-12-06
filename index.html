@@ -48,11 +48,12 @@
         <button class="stat" id="statHappy" type="button"><span>الرضا</span><b id="sHappy"></b><i class="face" id="sFace"></i></button>
         <button class="stat util" id="statUtil" type="button"><span>ماء</span><i class="bar"><i id="sWater"></i></i><span id="sPowerLabel">كهرباء</span><i class="bar"><i id="sPower"></i></i></button>
         <button id="foodAlert" class="food-alert" type="button" hidden>
-          <span role="img" aria-label="أكل اليوم">🍽️</span>
+          <svg viewBox="0 0 24 24" role="img" aria-label="أكل اليوم" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4.4"/><path d="M2 4.5v4a2 2 0 0 0 4 0v-4M4 4.5V20m16 0V4.5c-1.8 1.4-2.5 4-2.5 7H20"/>
+          </svg>
           <span class="food-metric"><small>احتياج</small><bdi id="foodNeed">—</bdi></span>
           <span class="food-metric"><small>إنتاج</small><bdi id="foodProduction">—</bdi></span>
           <span class="food-metric food-gap"><small>باقي</small><bdi id="foodGap">—</bdi></span>
-          <span class="food-metric"><small>بيع</small><bdi id="foodSales">—</bdi></span>
         </button>
       </div>
       <div class="timebar">

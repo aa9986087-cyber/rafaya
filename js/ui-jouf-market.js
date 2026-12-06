@@ -14,8 +14,8 @@ const jmBody = () => `<div class="jm-shell"><header class="jm-hero">${helpHeadin
 
 export function marketFoodHud(stats) {
   if (!worldMode || visiting) return;
-  for (const [id, value] of [["foodNeed", stats?.need], ["foodProduction", stats?.production], ["foodGap", stats?.gap], ["foodSales", stats?.sales]]) {
-    const field = $(id), text = Number.isFinite(value) ? money(value) + (id === "foodSales" ? " ريال" : "") : "—";
+  for (const [id, value] of [["foodNeed", stats?.need], ["foodProduction", stats?.production], ["foodGap", stats?.gap]]) {
+    const field = $(id), text = Number.isFinite(value) ? money(value) : "—";
     if (field.textContent !== text) field.textContent = text;
   }
   $("foodAlert").classList.toggle("food-short", stats?.gap > 0);
@@ -76,6 +76,7 @@ function jmSales(data) {
   const cards = Object.entries(data.items).filter(([id]) => FOOD_IDS.includes(id) === (JM.sellGroup === "food"));
   return `<section class="jm-card jm-picker"><h3>وش تبي تبيع؟</h3>
     <div class="jm-sell-tabs">${[["food", "🌾 أكل"], ["arms", "⚔️ تسليح"]].map(([id, name]) => `<button type="button" data-jm-group="${id}" aria-pressed="${JM.sellGroup === id}">${name}</button>`).join("")}</div>
+    ${isFood ? `<p class="jm-balance">بيع الأكل اليوم <bdi id="foodSales">${money(data.foodStats.sales)} ريال</bdi></p>` : ""}
     <div class="jm-wares">${cards.map(([id, def]) => `<button type="button" data-jm-item="${id}" aria-pressed="${JM.item === id}">
       <i aria-hidden="true">${def.icon}</i><b>${jmEsc(def.name)}</b><small>متاح ${ar(def.sellable + (data.own.find(o => o.id === id)?.n || 0))}</small></button>`).join("")}</div></section>
     <form class="jm-card jm-list-form" id="jmSell"><h3>${item.icon} ${jmEsc(item.name)}</h3>
