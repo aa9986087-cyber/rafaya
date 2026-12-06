@@ -12,6 +12,10 @@ const jmRatio = ({ total, need, support }) => need > support ? Math.floor(total 
 const jmTabs = () => `<div class="jm-tabs" aria-label="أقسام السوق">${[["food", "🌾 أكل السكان"], ["arms", "⚔️ التسليح"], ["sell", "🧾 عروضي"]].map(([id, label]) => `<button type="button" data-jm-page="${id}" aria-pressed="${JM.page === id}">${label}</button>`).join("")}</div>`;
 const jmBody = (body) => `<div class="jm-shell"><header class="jm-hero">${helpHeading("سوق الجوف", "trade", "سوق الجوف")}<p>تجارة المدن ومخزون أهلك</p></header>${jmTabs()}${body}</div>`;
 
+function jmBindTabs() {
+  $("sheetBody").querySelectorAll("[data-jm-page]").forEach(b => b.addEventListener("click", () => joufMarketSheet(b.dataset.jmPage)));
+}
+
 function jmFood(food) {
   const time = jmRatio(food), sum = FOOD_IDS.reduce((n, id) => n + food.production[id], 0);
   return `<section class="jm-card"><h3>مخزون مدينتك</h3><div class="jm-overview">
@@ -56,13 +60,14 @@ export async function joufMarketSheet(page = JM.page) {
   if (changed && page !== "sell") JM.filter = page === "food" ? "food" : "arms";
   const gen = ++JM.generation;
   sheet(jmBody('<div class="jm-card">نحمّل السوق…</div>'), "jouf-market");
+  jmBindTabs();
   await warSyncNow();
   const data = await warApi("trade", { act: "view", item: JM.filter });
   if (sheetFor !== "jouf-market" || gen !== JM.generation) return;
   sheet(jmBody(data.error ? `<p class="need">${jmEsc(data.error)}</p><button class="btn block" type="button" id="jmRetry">حاول مرة ثانية</button>`
     : `<p class="jm-balance">رصيدك المتاح <b>${money(data.money)} ريال</b></p>${page === "sell" ? jmSales(data) : jmShop(data)}`), "jouf-market");
   const sb = $("sheetBody");
-  sb.querySelectorAll("[data-jm-page]").forEach(b => b.addEventListener("click", () => joufMarketSheet(b.dataset.jmPage)));
+  jmBindTabs();
   $("jmRetry")?.addEventListener("click", () => joufMarketSheet());
   $("jmFactory")?.addEventListener("click", () => marketSheet());
   $("jmFilter")?.addEventListener("change", e => { JM.filter = e.target.value; joufMarketSheet(); });
