@@ -1,3 +1,4 @@
+import { helpButton, helpHeading } from "./ui-help.js";
 // «سوق صواريخ الدول» and «مصنع صواريخ الدولة» (the owner, 3 Dec 2026). The four state missiles (⚡ البرق، 👻 الشبح،
 // 💥 الرعد، 🎯 الحرّة) are made only in a state's factory. The ruler picks what it makes, sets each price between a
 // floor and a ceiling, and puts it up for sale; anyone in al-Jouf (other states too) buys from the market. Every
@@ -26,11 +27,11 @@ export async function marketSheet() {
   const list = r.market || [];
   const body = list.length ? list.map((s) => `<div class="arms-state"><div class="arms-seller">${flagSvg(s.flag, 34)}<span><b>${armsEsc(s.title)} «${armsEsc(s.town)}»</b><small>${s.me ? `مصنعك: تاخذ منه من صفحة المصنع${s.only ? " · 🎯 تبيع لمدن معينة" : ""}` : s.only ? "🎯 عرض خاص لك: تبيع لمدن معينة بس" : "دولة تبيع من مصنعها"}</small></span></div>
       ${s.items.map((it) => { const k = `${s.plot}:${it.w}`, n = Math.min(it.n, ARMS.n[k] || 1);
-        return `<div class="arms-item">${armsHead(it.w)}<div class="arms-buy"><span class="arms-price">${money(it.price)}${it.dinar ? ` <i class="arms-dn">+ ${ar(it.dinar)} ${DINAR.icon}</i>` : ""}<small>ريال${it.dinar ? ` و${ar(it.dinar)} دينار` : ""} للصاروخ · باقي ${ar(it.n)}</small></span>
+        return `<div class="arms-item ch-corner">${armsHead(it.w)}${helpButton("weapon", it.w, WEAPONS[it.w].name, { price: it.price, dinar: it.dinar || 0 })}<div class="arms-buy"><span class="arms-price">${money(it.price)}${it.dinar ? ` <i class="arms-dn">+ ${ar(it.dinar)} ${DINAR.icon}</i>` : ""}<small>ريال${it.dinar ? ` و${ar(it.dinar)} دينار` : ""} للصاروخ · باقي ${ar(it.n)}</small></span>
           ${s.me ? "" : `<span class="arms-step"><button type="button" data-armsn="${k}" data-d="-1" ${n <= 1 ? "disabled" : ""}>−</button><b>${ar(n)}</b><button type="button" data-armsn="${k}" data-d="1" ${n >= Math.min(12, it.n) ? "disabled" : ""}>+</button></span>
           <button class="btn go" type="button" data-armsbuy="${k}" data-price="${it.price}" data-n="${n}">اشترِ ${ar(n)} · ${money(it.price * n)}${it.dinar ? ` + ${ar(it.dinar * n)} ${DINAR.icon}` : ""}</button>`}</div></div>`; }).join("")}</div>`).join("")
     : `<div class="arms-empty"><b>🏭 ما فيه دولة تبيع الحين</b><small>الصواريخ الجديدة عند الدول اللي عندها مصنع. لما تعرض دولة صواريخها للبيع تطلع هنا.</small></div>`;
-  sheet(`<h2>🏭 سوق صواريخ الدول</h2><p class="hint">صواريخ ما تنباع بالمتجر: تبيعها الدول وتحدد سعرها. كل صاروخ له سعر بالريال ومعه دينار يروح للدولة. تحتاج منصة صواريخ مطوّرة ومكان بمخزنك.</p>${body}`, "arms-market");
+  sheet(`${helpHeading("🏭 سوق صواريخ الدول", "arsenal", "دليل أسلحة السوق")}<p class="hint">صواريخ ما تنباع بالمتجر: تبيعها الدول وتحدد سعرها. كل صاروخ له سعر بالريال ومعه دينار يروح للدولة. تحتاج منصة صواريخ مطوّرة ومكان بمخزنك.</p>${body}`, "arms-market");
   const sb = $("sheetBody");
   sb.querySelectorAll("[data-armsn]").forEach((b) => b.addEventListener("click", () => {
     sfx.tap(); const k = b.dataset.armsn, max = list.find((s) => `${s.plot}` === k.split(":")[0])?.items.find((i) => i.w === k.split(":")[1])?.n || 1;
@@ -57,7 +58,7 @@ export async function factorySheet() {
   // the owner (4 Dec 2026): nothing is made over time. The ruler fills the sale store at the shop price, sets its own
   // price (in limits, one dinar at least) and sells; for its own wars it buys in the arms shop like any weapon.
   const lines = f.makes.map((w) => { const r = f.range[w], dr = f.drange[w], keep = WEAPONS[w].noSell, c = f.cost[w], have = f.store[w] || 0;
-    return `<div class="arms-item ${have ? "on" : ""} ${WEAPONS[w].heavy ? "arms-heavy" : ""}">${armsHead(w)}
+    return `<div class="arms-item ch-corner ${have ? "on" : ""} ${WEAPONS[w].heavy ? "arms-heavy" : ""}">${armsHead(w)}${helpButton("weapon", w, WEAPONS[w].name)}
       ${keep ? `<div class="arms-fac-row"><small class="arms-keep">🔒 للدولة بس: ما ينباع ولا ينعرض بالسوق. اشتره لحروبك من التسليح.</small></div>` : `
       <div class="arms-fac-row"><small>بمخزن البيع <b>${ar(have)}</b> · السعر ${money(c.money)} و${ar(c.dinar)} دينار</small>
         <button type="button" class="btn go" data-armsstock="${w}" ${f.hurt || f.full ? "disabled" : ""}>+١ لمخزن البيع</button></div>
@@ -66,7 +67,7 @@ export async function factorySheet() {
         <small>الريال من ${money(r.min)} إلى ${money(r.max)} · الدنانير من ${ar(dr.min)} إلى ${ar(dr.max)}</small></div>
       <div class="arms-fac-row"><button type="button" class="arms-sell ${f.sell[w] ? "on" : ""}" data-armssell="${w}">${f.sell[w] ? "✓ معروض بالسوق" : "اعرضه للبيع"}</button>
         <button type="button" class="btn" data-armstake="${w}" ${have ? "" : "disabled"}>خذ واحد لترسانتك</button></div>`}</div>`; }).join("");
-  const locked = ["cruise", "thunder", "ghost", "hyper", "flood", "meteor"].filter((w) => !f.makes.includes(w)).map((w) => `<span class="arms-lock">${weaponIcon(w)} ${WEAPONS[w].name}: يفتح مع تطوير المصنع</span>`).join("");
+  const locked = ["cruise", "thunder", "ghost", "hyper", "flood", "meteor"].filter((w) => !f.makes.includes(w)).map((w) => `<span class="arms-lock ch-corner">${weaponIcon(w)} ${WEAPONS[w].name}: يفتح مع تطوير المصنع${helpButton("weapon", w, WEAPONS[w].name, { lock: "يفتح مع تطوير المصنع" })}</span>`).join("");
   sheet(`<h2>🏭 ${["مصنع الصواريخ", "مصنع الصواريخ المتقدم", "مجمّع الصناعات الصاروخية"][f.lvl]}</h2>
     <div class="arms-gauge"><div><b>${ar(f.held)}<small>/${ar(f.cap)}</small></b><span>بمخزن البيع</span></div><div><b>${ar(f.makes.length)}</b><span>صواريخ مفتوحة لك</span></div><div><b>${f.hurt ? "✕" : "✓"}</b><span>${f.hurt ? "متضرر: أصلحه" : "شغال"}</span></div></div>
     <p class="hint">المصنع يفتح لك الصواريخ الجديدة: لحروبك تشتريها من «التسليح» بسعرها وتجيك على طول. وللبيع حطها هنا بمخزن البيع بنفس السعر، وحدد سعرك.</p>
@@ -115,7 +116,7 @@ export async function fortSheet() {
   await warPoll(true);
   const st = WARX.st, have = st?.jouf?.fortUp || 0, forts = (st?.profile?.forts || []).length;
   const rows = FORT_UP.map((u, i) => { const done = have > i, next = have === i;
-    return `<div class="arms-item ${done ? "on" : ""}"><span class="arms-pic arms-fort">${u.icon}</span><span class="arms-name"><b>${u.name}</b><small>${u.text}</small></span>
+    return `<div class="arms-item ch-corner ${done ? "on" : ""}">${helpButton("fort", i, u.name)}<span class="arms-pic arms-fort">${u.icon}</span><span class="arms-name"><b>${u.name}</b><small>${u.text}</small></span>
       <div class="arms-buy"><span class="arms-price">${money(u.money)} <i class="arms-dn">+ ${ar(u.dinar)} ${DINAR.icon}</i><small>ريال و${ar(u.dinar)} دينار</small></span>
       ${done ? `<b class="arms-done">✓ مطوّرة</b>` : `<button class="btn go" type="button" data-fortup="${i + 1}" ${next && forts ? "" : "disabled"}>${next ? "طوّر" : "بعد اللي قبله"}</button>`}</div></div>`; }).join("");
   sheet(`<h2>🛡️ تطوير منظومة الحصن</h2><p class="hint">صاروخ «الطوفان» وصاروخ «النيزك» ما تقدر عليهم «منظومة الحصن» العادية: تحتاج التطوير اللي ضده، وكل محاولة اعتراض تاخذ صواريخ اعتراضية أكثر (الطوفان ٣، النيزك ٤).</p>

@@ -1,3 +1,4 @@
+import { bindCardHelp, helpButton, helpHeading } from "./ui-help.js";
 // الرافعية: the game loop, the controls, the main menu and every screen around the 3D town.
 import { feedSheet, rankSheet, ROOM, warRoom } from "./ui-warroom.js";
 import { VERSION, REQUIRED } from "./version.js";
@@ -802,7 +803,7 @@ export function inspect(x, y) {
   const d = B[t.b.id];
   const works = t.b.works !== false;
   const title = levelName(t.b), up = bizLevel(t.b);
-  let html = `<div class="ins-head"><img alt="" src="${thumbnail(modelKey(t.b.id, t.b.lvl), t.t)}"><div><h2>${title}</h2><p>${d.text}</p></div></div><div class="rows">`, repairBtn = "", houseFamilies = "";
+  let html = `<div class="ins-head ch-corner"><img alt="" src="${thumbnail(modelKey(t.b.id, t.b.lvl), t.t)}"><div><h2>${title}</h2><p>${d.text}</p></div>${helpButton("build", t.b.id, title, { plot: idx(x, y) })}</div><div class="rows">`, repairBtn = "", houseFamilies = "";
   if (repairCost(t.b) > 0 || t.b.ruin) {
     const c = Math.round(t.b.cond ?? 100), cost = repairCost(t.b);
     html += `<div class="row"><span>حالة المبنى</span><b class="${c < 40 ? "minus" : ""}">${ar(c)}٪</b></div><i class="prog cond"><i style="width:${c}%" class="${c < 40 ? "low" : ""}"></i></i>`;
@@ -1383,7 +1384,7 @@ export async function worldMapSheet(pick) {
           <div class="sheet-actions keep"><button class="btn go block" id="wmMove" type="button">🚚 انقل مدينتك هنا</button></div>` : id ? `<p class="hint">عندك مدينة. كل لاعب له مدينة وحدة بالعالم.</p>` : ""}</div>`;
     }
   }
-  sheet(`<h2>🌍 عالم الجوف</h2><p>${id ? `أهلًا <b>${id.name}</b> · ` : ""}${ar(plots.length)} مدينة بالعالم${fronts.filter((f) => f.state === "war").length ? ` · <b class="minus">🔥 ${ar(fronts.filter((f) => f.state === "war").length)} حروب</b>` : ""}</p>
+  sheet(`${helpHeading("🌍 عالم الجوف", "world", "خريطة الجوف")}<p>${id ? `أهلًا <b>${id.name}</b> · ` : ""}${ar(plots.length)} مدينة بالعالم${fronts.filter((f) => f.state === "war").length ? ` · <b class="minus">🔥 ${ar(fronts.filter((f) => f.state === "war").length)} حروب</b>` : ""}</p>
     <div class="wm-wrap"><svg class="wm-map" id="wmMap" viewBox="0 0 ${cols * cell} ${rows * cell}" role="img" aria-label="خريطة الجوف">${cells}${labels}</svg>
       <div class="wm-zoom"><button type="button" id="wmIn" aria-label="قرّب">＋</button><button type="button" id="wmOut" aria-label="بعّد">－</button></div></div>
     ${detail}
@@ -1805,14 +1806,14 @@ export function bankSheet() {
   A = analyze(S);
   const has = A.count.bank > 0, limit = creditLimit(S, A), loans = S.loans || [];
   const days = (h) => (h >= 24 ? `${ar(Math.ceil(h / 24))} يوم` : `${ar(h)} ساعة`);
-  sheet(`<h2>🏦 البنك</h2>
+  sheet(`${helpHeading("🏦 البنك", "bank", "البنك")}
     ${has ? `<p>تاخذ المبلغ الحين، وتسدده قسط كل ساعة مع فايدة. لو سددت بدري ما تدفع الفايدة الباقية.</p>
     <div class="rows">${row("يقدر البنك يعطيك لين", `${money(limit)} ريال`, "plus")}</div>
     <h3>القروض المتاحة</h3>
     <div class="rows">${LOANS.map((o) => {
       const why = loanBlocker(S, o.id, A), per = loanPer(o);
-      return `<div class="row"><span><b>${o.name}: ${money(o.amount)} ريال</b><small>فايدة ${ar(Math.round(o.rate * 100))}٪ · على ${ar(o.days)} أيام · ${money(per)} بالساعة · المجموع ${money(per * o.days * 24)}</small></span>
-        <button class="btn go" type="button" data-loan="${o.id}" ${why ? "disabled" : ""}>${why ? (/أكبر/.test(why) ? "فوق حدّك" : "—") : "خذه"}</button></div>`;
+      return `<div class="row ch-corner"><span><b>${o.name}: ${money(o.amount)} ريال</b><small>فايدة ${ar(Math.round(o.rate * 100))}٪ · على ${ar(o.days)} أيام · ${money(per)} بالساعة · المجموع ${money(per * o.days * 24)}</small></span>
+        <button class="btn go" type="button" data-loan="${o.id}" ${why ? "disabled" : ""}>${why ? (/أكبر/.test(why) ? "فوق حدّك" : "—") : "خذه"}</button>${helpButton("loan", o.id, o.name, { lock: why })}</div>`;
     }).join("")}
     ${(() => { const why = LOANS.map((o) => loanBlocker(S, o.id, A)).find((w) => w && !/أكبر/.test(w)); return why ? `<div class="need">${why}</div>` : ""; })()}</div>` : `<p>ما عندك بنك. ابنه من قسم «تجارة» وبعدها تقدر تاخذ قروض.</p>`}
     <h3>قروضك</h3>
@@ -1848,7 +1849,7 @@ function popSheet() {
   if (A.unemployment > 0.1) reasons.push({ t: `البطالة ${ar(Math.round(A.unemployment * 100))}٪: اللي ما يلقى شغل ما يجي`, fix: "افتح محلات ومزارع وورش" });
   if (A.unconnected) reasons.push({ t: `${ar(A.unconnected)} بيت بلا طريق: ما أحد يسكنها`, fix: "وصّلها بطريق" });
   if (A.dryHomes) reasons.push({ t: `${ar(A.dryHomes)} بيت ما يوصلها ماء`, fix: "ابنِ بئر قريب منها" });
-  sheet(`<h2>👨‍👩‍👧 السكان</h2>
+  sheet(`${helpHeading("👨‍👩‍👧 السكان", "pop", "السكان")}
     <div class="vote"><b>${money(S.pop)}</b><span>${going === "up" ? `يزيدون لين ${money(target)} تقريبًا` : going === "down" ? `ينقصون لين ${money(target)} تقريبًا` : "ثابتين"}</span></div>
     <div class="rows">
       ${row("السعة (كم تسع البيوت)", money(A.cap))}
@@ -1869,7 +1870,7 @@ function happySheet() {
   const r = (p) => `<div class="row"><span>${p.label}</span><b class="${p.v >= 0 ? "plus" : "minus"}">${p.v >= 0 ? "+" : "−"}${ar(Math.round(Math.abs(p.v)))}</b></div>`;
   const target = Math.round(A.happyTarget), now = Math.round(S.happy);
   const quarters = districtStats(S, A).sort((p, q) => p.happy - q.happy);
-  sheet(`<h2>😊 رضا الناس</h2>
+  sheet(`${helpHeading("😊 رضا الناس", "happy", "رضا الناس")}
     <div class="vote"><b class="${now >= 60 ? "plus" : now < 40 ? "minus" : ""}">${ar(now)}٪</b><span>${now === target ? "ثابت" : now < target ? `يرتفع شوي شوي لين ${ar(target)}٪` : `ينزل شوي شوي لين ${ar(target)}٪`}</span></div>
     ${minus.length ? `<h3>👎 اللي يزعلهم</h3><div class="rows">${minus.map((p) => r(p) + (p.fix ? `<div class="pfix">🛠️ ${p.fix}</div>` : "")).join("")}</div>` : `<div class="need ok">ما فيه شي يزعلهم الحين 👏</div>`}
     ${plus.length ? `<h3>👍 اللي يفرحهم</h3><div class="rows">${plus.map(r).join("")}</div>` : ""}
@@ -1901,7 +1902,7 @@ export function settingsSheet(fromMenu) {
   const id = me();
   if (pushStatus === "off" && id?.plot != null) pushKey().catch(() => {});
   const deviceCopy = id?.plot != null ? store.get(conflictCopyKey(id)) : null;
-  sheet(`<h2>الإعدادات</h2>
+  sheet(`${helpHeading("الإعدادات", "settings")}
     <details class="set-sec" open><summary>🎨 الرسوم والصوت</summary>
     <p>«عالية» فيها توهّج الانفجارات والأضواء وأعلى دقة. لو الجوال يسخن أو البطارية تخلص بسرعة، اختر «متوسطة» أو «خفيفة».</p>
     <div class="seg seg-wrap">${[["auto", "✨ تلقائي"], ["saver", "🔋 توفير"], ["low", "خفيفة"], ["medium", "متوازنة"], ["high", "عالية"], ["ultra", "فائقة"]].map(([k, n]) => `<button type="button" class="${q === k ? "on" : ""}" data-q="${k}">${n}</button>`).join("")}</div>
@@ -2269,6 +2270,7 @@ window.__tod = (t) => { tod = t; playing = false; };
 
 // ---------- start ----------
 
+bindCardHelp();
 renderCats();
 wheelUp(); // the side rail and the build bar turn like a wheel (js/ui-wheel.js)
 armsUp(); luxMenu(); luxPull(); // the state missiles market (js/ui-arms.js); the gold crest and dust on the main menu (js/ui-lux.js)

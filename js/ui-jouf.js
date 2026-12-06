@@ -1,3 +1,4 @@
+import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // The state update on the game's side (docs/STATE_PLAN.md): the «🪙 دينار الجوف» chip on the top bar, and one
 // sheet with four tabs: الدينار والأوسمة · التحالف · الدولة · مجلس دول الجوف. Everything here asks the server
 // (js/jouf-server.js); the game only shows what it answers.
@@ -41,7 +42,7 @@ export async function sovHub() {
   const j = jSt();
   if (!j) { sheet(`<h2>👑 السيادة</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "jouf-hub"); return; }
   const h = jHome(), a = j.ally, c = j.council || {};
-  const card = (tab, icon, title, line, dot, accent = "") => `<button type="button" class="sov-card ${accent}" data-sov="${tab}"><span class="sov-ic">${icon}</span><span class="sov-txt"><b>${title}</b><small>${line}</small></span>${dot ? '<i class="sov-dot"></i>' : ""}<span class="sov-go">‹</span></button>`;
+  const card = (tab, icon, title, line, dot, accent = "") => helpCard(`<button type="button" class="sov-card ${accent}" data-sov="${tab}"><span class="sov-ic">${icon}</span><span class="sov-txt"><b>${title}</b><small>${line}</small></span>${dot ? '<i class="sov-dot"></i>' : ""}<span class="sov-go">‹</span></button>`, "topic", tab === "ally" ? "alliance" : tab === "council" ? "state-council" : "state", title);
   const stateLine = j.state ? `${jEsc(j.state.title)} · ${ar(Object.values(SOV).filter((d, i) => h.tiles.some((t) => t.b?.id === SOV_IDS[i])).length)} من ${ar(SOV_IDS.length)} مبنى سيادي` : (h.era || 0) >= GREATER_CITY_STAGE ? "جاهز: أعلن مدينتك دولة" : `تفتح من «${ERAS[GREATER_CITY_STAGE].name}»`;
   const allyLine = a ? `${a.badge} «${jEsc(a.name)}» مع ${a.members.filter((m) => !m.me).map((m) => `«${jEsc(m.town)}»`).join(" و")}${a.wars.length ? ` · ⚔️ حليفك بحرب` : ""}` : (j.offers.in || []).length ? `🔔 ${ar(j.offers.in.length)} عرض تحالف ينتظرك` : "ما عندك تحالف: اعرضه من خريطة الجوف";
   const councilLine = `${c.open ? `🗳️ ${ar(c.open)} تصويت ينتظر صوتك` : "ما فيه تصويت ينتظرك"}${(c.effects || []).length ? ` · ${ar(c.effects.length)} قرار شغّال` : ""}`;
@@ -51,7 +52,7 @@ export async function sovHub() {
       ${card("ally", a ? `<span class="sov-ally" style="--ally:${a.color}">${a.badge}</span>` : "🤝", "التحالف", allyLine, (j.offers.in || []).length || a?.wars.some((w) => !w.joined) || a?.incoming.length, a ? "ally" : "")}
       ${card("council", "🏛️", "مجلس دول الجوف", councilLine, !!c.open && j.canVote)}
     </div>
-    <button type="button" class="sov-dinar" id="sovDinar">${DINAR.icon} رصيدك <b>${ar(j.dinar)}</b> ${DINAR.name} · الأوسمة والسجل</button>`, "jouf-hub");
+    ${helpCard(`<button type="button" class="sov-dinar" id="sovDinar">${DINAR.icon} رصيدك <b>${ar(j.dinar)}</b> ${DINAR.name} · الأوسمة والسجل</button>`, "topic", "dinar", DINAR.name)}`, "jouf-hub");
   $("sheetBody").querySelectorAll("[data-sov]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); joufSheet(b.dataset.sov); }));
   $("sovDinar").addEventListener("click", () => { sfx.tap(); joufSheet("dinar"); });
 }
@@ -88,7 +89,7 @@ export async function joufSheet(tab = JTAB) {
   else body = await j_councilTab(j);
   if (sheetFor && sheetFor !== "jouf" && JTAB !== tab) return;
   // the dinar opens alone (from the chip); the state, the alliance and the council open from «👑 السيادة», with a way back
-  const head = tab === "dinar" ? `<h2>${DINAR.icon} ${DINAR.name}</h2>` : `<div class="jf-head"><button type="button" class="jf-back" id="jfBack">→ السيادة</button><h2>${tab === "council" ? "🏛️ مجلس دول الجوف" : tab === "state" ? "👑 الدولة" : "🤝 التحالف"}</h2></div>`;
+  const head = tab === "dinar" ? helpHeading(`${DINAR.icon} ${DINAR.name}`, "dinar", DINAR.name) : `<div class="jf-head"><button type="button" class="jf-back" id="jfBack">→ السيادة</button><h2>${tab === "council" ? "🏛️ مجلس دول الجوف" : tab === "state" ? "👑 الدولة" : "🤝 التحالف"}</h2></div>`;
   sheet(`${head}${body}`, "jouf");
   $("jfBack")?.addEventListener("click", () => { sfx.tap(); sovHub(); });
   const sb = $("sheetBody");
@@ -235,7 +236,7 @@ function j_stateTab(j) {
     <details><summary>🚩 عدّل العلم والشعار</summary>${j_flagForm(st.flag, st.title, st.motto)}<button class="btn go block" type="button" id="jfEdit">احفظ</button></details>`;
 }
 function j_researchHtml(j) {
-  return `<h3>🔬 أبحاث الدولة</h3><div class="rows">${RESEARCH.map((r) => `<div class="row"><span><b>${r.name}</b><small>${r.text}</small></span>${j.research[r.id] ? `<b class="plus">✓ خلص</b>` : `<button class="btn go" type="button" data-research="${r.id}"><small>${jCost(r)}</small></button>`}</div>`).join("")}</div>`;
+  return `<h3>🔬 أبحاث الدولة</h3><div class="rows">${RESEARCH.map((r) => `<div class="row ch-corner">${helpButton("state-research", r.id, r.name)}<span><b>${r.name}</b><small>${r.text}</small></span>${j.research[r.id] ? `<b class="plus">✓ خلص</b>` : `<button class="btn go" type="button" data-research="${r.id}"><small>${jCost(r)}</small></button>`}</div>`).join("")}</div>`;
 }
 /** A sovereign building, or its next level: the dinars are paid on the server first (once), then fn() builds it. */
 export async function sovPay(id, lvl, fn) {

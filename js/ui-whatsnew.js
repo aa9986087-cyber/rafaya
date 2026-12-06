@@ -1,3 +1,4 @@
+import { helpButton, helpHeading } from "./ui-help.js";
 // «وش الجديد»: showing the release notes of js/whats-new.js.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { WHATS_NEW } from "./whats-new.js";
@@ -188,14 +189,14 @@ export function budget() {
   const loans = S.loans || [];
   const income = A.income + A.farmIncome + A.tax, cap = moneyCap(S);
   const nextNet = Math.min(A.net, Math.max(0, cap - S.money));
-  sheet(`<h2>الميزانية</h2>
+  sheet(`${helpHeading("الميزانية", "budget")}
     <div class="budget-balance"><span>الرصيد الحالي</span><strong><bdi>${money(S.money)}</bdi> <small>ريال</small></strong></div>
     <div class="rows budget-actions">
       <div class="row"><span><b>البنك</b><small>${loans.length ? `عليك ${ar(loans.length)} · الأقساط ${fine(loans.reduce((n, l) => n + l.per, 0))} ريال بالساعة` : "ما عليك قروض"}</small></span>
         <button class="btn" id="openBank" type="button">🏦 افتح البنك</button></div>
-      <div class="row"><span><b>صيانة المباني</b><small>${A.repairBill ? `كلفة التصليح ${money(A.repairBill)} ريال` : "كل المباني سليمة"}</small></span>
+      <div class="row ch-corner">${helpButton("topic", "repair", "صيانة المباني")}<span><b>صيانة المباني</b><small>${A.repairBill ? `كلفة التصليح ${money(A.repairBill)} ريال` : "كل المباني سليمة"}</small></span>
         <button class="btn go" id="repairAll" type="button" ${A.repairBill ? "" : "disabled"}>🔧 صلّح الكل</button></div>
-      <div class="row budget-tax">
+      <div class="row budget-tax ch-corner">${helpButton("topic", "tax", "الضريبة")}
         <div class="tax"><label for="taxIn"><b>الضريبة</b></label><input id="taxIn" type="range" min="0" max="25" step="1" value="${S.tax}"><b id="taxOut">${ar(S.tax)}٪</b></div>
         <small>رفع الضريبة يزيد الدخل ويقلّل الرضا.</small>
       </div>

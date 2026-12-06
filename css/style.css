@@ -1742,3 +1742,65 @@ body:not(.at-menu) .lux-dust { display: none; }
 .dn-pick { margin-top: 8px; }
 .dn-shot { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 #sheetBody .dn-shot img { max-width: 100%; max-height: 220px; object-fit: contain; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.25); }
+
+/* A separate hit area for help; clicking it never picks the build or spends from the card. */
+.ch-card, .ch-corner { position: relative; min-width: 0; }
+.cards .ch-card { flex: none; }
+.ch-card > .card, .ch-card > .tb-card { height: 100%; }
+.ch-card > .tb-card { width: 100%; padding-block-start: 15px; }
+.ch-trigger { width: 40px; height: 40px; margin: 0; padding: 0; display: inline-grid; place-items: center; flex: none;
+  border: 0; border-radius: 12px; background: transparent; color: #173d37; font: inherit; font-size: 16px; line-height: 1; font-weight: 800; touch-action: manipulation; }
+.ch-trigger > span { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; border: 1px solid #729185;
+  background: #fff8e5; color: #214b42; box-shadow: 0 2px 5px #30231733; }
+.ch-trigger:focus-visible, .ch-close:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+.ch-card > .ch-trigger, .ch-corner > .ch-trigger { position: absolute; inset-block-start: 1px; inset-inline-end: 1px; z-index: 1; }
+.ch-corner { padding-inline-end: 42px; }
+.ch-corner.locked { opacity: 1; }
+.ch-corner.locked > :not(.ch-trigger) { opacity: .62; }
+.ch-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.ch-heading h2, .ch-heading h3 { min-width: 0; }
+.ch-corner .ch-trigger > span { box-shadow: none; }
+.tb-step .ch-trigger { width: 35px; height: 31px; margin-inline-start: auto; }
+.tb-cards .ch-trigger { width: 34px; height: 34px; }
+.arr-tip:has(.ch-trigger) { display: flex; align-items: center; gap: 6px; padding-inline-end: 6px; }
+.arr-tip .ch-trigger { height: 31px; width: 34px; }
+.ch-corner.arms-item { padding-inline-end: 42px; }
+.ch-corner.wr-stock { padding-inline-end: 37px; }
+.ch-corner.wr-stock .ch-trigger { inset-block-start: 0; width: 33px; height: 31px; }
+.ch-corner.wr-stock .ch-trigger > span { width: 21px; height: 21px; }
+.ch-corner.war-arm { padding-inline-end: 42px; }
+#cardHelp { position: fixed; inset: auto 0 var(--view-bottom, 0px); z-index: 150; margin: 0 auto; width: min(520px, 100%);
+  max-width: 100%; max-height: min(84vh, calc(var(--view-height, 100dvh) - 20px)); border: 1px solid var(--line);
+  border-radius: 22px 22px 0 0; padding: 0; background: var(--paper); color: var(--ink);
+  box-shadow: 0 -14px 34px #251b1260; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; }
+#cardHelp::backdrop { background: #211c1590; }
+#cardHelp .ch-body { padding: 14px 15px calc(var(--visible-safe-bottom, 0px) + 17px); overflow-wrap: anywhere; }
+.ch-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.ch-head h2 { margin: 4px 0 0; font: 700 clamp(1.25rem, 5.5vw, 1.6rem)/1.4 var(--title); }
+.ch-close { width: 41px; height: 41px; border: 1px solid var(--line); border-radius: 50%; flex: none;
+  background: var(--paper-2); color: var(--ink); font: inherit; font-size: 24px; line-height: 1; font-weight: 700; cursor: pointer; }
+.ch-summary, .ch-note { margin: 8px 0 0; color: var(--ink-2); font-size: 1rem; line-height: 1.65; }
+.ch-note { border-inline-start: 3px solid #a98646; background: var(--paper-2); padding: 8px 11px; border-radius: 8px; font-size: .9rem; }
+.ch-stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin: 12px 0 0; }
+.ch-stats div { padding: 7px 9px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.ch-stats dt { font-size: .82rem; color: var(--ink-2); }
+.ch-stats dd { font-size: .95rem; margin: 4px 0 0; font-weight: 800; }
+.ch-levels { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.ch-levels summary { cursor: pointer; font-weight: 700; }
+.ch-levels ol { padding-inline-start: 1.4em; margin: .5em 0 0; }
+.ch-levels li { margin-block: 5px; }
+.ch-levels li span { display: block; color: var(--ink-2); font-size: .88rem; }
+.ch-index { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin-block: 10px; }
+.ch-index button { text-align: start; font: inherit; font-size: .9rem; font-weight: 700; color: var(--ink);
+  min-height: 42px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-2); padding: 6px 8px; }
+.ch-index button span { color: var(--teal); padding-inline-start: 4px; }
+@media (max-height: 510px) {
+  .cards .ch-card .card { padding-inline-end: 37px; }
+  #cardHelp { max-height: calc(var(--view-height, 100dvh) - 12px); }
+}
+
+.ch-card > .sov-card, .ch-card > .sov-dinar { width: 100%; padding-inline-end: 43px; }
+.wr-types .ch-corner { padding-block-start: 21px; }
+.wr-types .ch-trigger { width: 34px; height: 30px; }
+.wr-types .ch-trigger > span { width: 20px; height: 20px; }
+.arms-lock.ch-corner { min-height: 38px; padding-inline-end: 42px; }
