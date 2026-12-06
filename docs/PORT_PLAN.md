@@ -122,8 +122,8 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 - Missiles (only in a war):
   - «توماهوك» from the battleship: long-range cruise missile on the enemy's city (targeted from the war room in the game);
     hard to intercept. Shot: 1 pearl + 300,000; reload 6 h; power 70.
-  - «الكاسر» from the submarine (the owner wanted a name with more weight than «القرش»): anti-ship missile fired from
-    under water at the enemy's ships; damage «شديد» (4 h repair). Shot: half a pearl + 150,000; reload 4 h; power 60.
+  - «الكاسر» from the submarine (the owner wanted a name with more weight than «القرش»): ballistic cluster missile on
+    his ships or his town (see below); on a ship, damage «شديد» (4 h repair). Shot: half a pearl + 150,000; reload 4 h; power 60.
 - Every launch is from «القيادة» (the war room), never from the port (owner, 6 Dec 2026: «هذولي أدوات حرب فا تشوفهم
   بالقيادة وتطلق»). The room shows the battleship and the submarine as launchers (ready / reloading / being built), the
   pearls and money, a card per weapon, and the strikes on the enemy's fishing ships at sea. The port's «الحربي» tab only
@@ -131,6 +131,7 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 - Targets are always the player's choice (owner, 6 Dec 2026: «أنا أحدد بالمدينة»): from «القيادة» you open the enemy's
   town and tap. توماهوك: any place in the town (blast radius like the other missiles; mosques never). الكاسر: one of his
   fishing ships at sea, or any place in his town (see the strength below). The launch plays in your sea,
+  then a cut to his town where the missile comes in and lands on the chosen spot.
 - Strength (the owner, 6 Dec 2026): توماهوك hits a small spot (blast radius about 1.7 houses' spacing) but flattens
   everything in it, flies very low and weaves, so it is hard to intercept (the trial shows their air defence firing and
   missing). الكاسر covers a very wide area (radius about 4.6): the middle (about 2.7) goes down, the rest is damaged
@@ -143,12 +144,9 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 - Interception (the owner, 6 Dec 2026): توماهوك 10% to 20% by the enemy's defence, never above 25%; الكاسر 20% to 40%.
   His fishing ships count as part of his town: the same chances. Caught = it blows up in the air and does nothing.
 - توماهوك can also hit his fishing ships at sea (the owner, 6 Dec 2026), like الكاسر: severe damage, half the catch burns.
-  then a cut to his town where the missile comes in and lands on the chosen spot.
 - Launch looks, after the real ones:
   - توماهوك (Mk 41 VLS): the cell hatch opens, gas throws the missile out, the booster lights clear of the deck in a
     white cloud, it climbs steeply and pitches over, the booster falls into the sea, the wings and fins spring out and it
     cruises off low over the sea.
-  - الكاسر (like a sub-launched Harpoon): the submarine dives, a capsule runs out under water (a line of bubbles) and
-    breaks the surface in a column of spray, its caps blow off, the booster lights and it climbs out, drops to skim the
-    sea, pops up near the target and dives onto it; the submarine comes back up.
+  - الكاسر (ballistic, cluster): see above; the submarine comes back up after the launch.
 - Money above ~4.9M needs more central vaults or a state's central bank: the warships are a late-game goal.
