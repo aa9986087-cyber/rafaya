@@ -722,7 +722,7 @@ export function refresh() {
   const foodAlert = $("foodAlert");
   foodAlert.hidden = !worldMode || !!visiting || !A.foodEffects.mood;
   if (!foodAlert.hidden) {
-    const text = "🍽️ الأكل ما يكفي · غطّ العجز من سوق الجوف";
+    const text = "🍽️ نقص أكل آخر ساعة · افتح سوق الجوف";
     foodAlert.textContent = ar(text);
   }
   const goal = GOALS[S.goal];

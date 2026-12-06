@@ -24,6 +24,7 @@ export function foodDaily({ need, support, production }) {
   const local = FOOD_IDS.reduce((sum, id) => sum + (production[id] || 0), 0);
   return { need: need * HOURS, production: local * HOURS, support: support * HOURS, balance: (local + support - need) * HOURS };
 }
+export const foodDayGap = (daily, stock) => Math.max(0, -daily.balance - stock);
 export const foodReserve = (food) => Math.max(0, -foodDaily(food).balance) / 2;
 export const FOOD_FARMS = new Map(FOOD_IDS.flatMap(id => Object.entries(FOOD[id].farms).map(([farm, rate]) => [farm, { id, rate }])));
 export const FOOD_REGIONS = Object.fromEntries(FOOD_IDS.filter(id => FOOD[id].region).map(id => [FOOD[id].region, id]));

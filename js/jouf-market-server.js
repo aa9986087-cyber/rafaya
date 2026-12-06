@@ -1,5 +1,5 @@
 import { bizLevel } from "./data.js";
-import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_BALANCE_VERSION, foodRates, foodPlace, foodReserve, marketQuantityLimit } from "./jouf-market.js";
+import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_BALANCE_VERSION, foodRates, foodDaily, foodDayGap, foodPlace, foodReserve, marketQuantityLimit } from "./jouf-market.js";
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
 
 const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
@@ -187,7 +187,7 @@ export const marketMixin = {
       offer.rev = crypto.randomUUID();
       this.db.put("stall", key, offer, { k1: String(from), k2: id, at: this.now() });
     } else this.db.del("stall", key);
-    return { ok: true, cost };
+    return food ? { ok: true, cost, foodGap: foodDayGap(foodDaily(food), food.total + n) } : { ok: true, cost };
   },
   tradeMarket(body, me, hidden) {
     if (hidden?.has(me.plot)) return { error: "سوق الجوف غير متاح لهالمدينة حاليًا" };

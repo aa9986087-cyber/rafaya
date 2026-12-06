@@ -1,6 +1,6 @@
 import { $, A, ar, money, sheet, sheetFor, worldMode, visiting, openMarketFarms } from "./main.js";
 import { HOURS } from "./data.js";
-import { FOOD, FOOD_IDS, foodEffects, foodDaily, marketQuantityLimit, FOOD_PEOPLE_PER_UNIT } from "./jouf-market.js";
+import { FOOD, FOOD_IDS, foodDaily, foodDayGap, marketQuantityLimit, FOOD_PEOPLE_PER_UNIT } from "./jouf-market.js";
 import { helpButton, helpHeading } from "./ui-help.js";
 import { marketSheet } from "./ui-arms.js";
 import { warApi, warReq, warSyncNow, warPoll } from "./ui-war.js";
@@ -16,13 +16,7 @@ function jmBindTabs() {
   $("sheetBody").querySelectorAll("[data-jm-page]").forEach(b => b.addEventListener("click", () => joufMarketSheet(b.dataset.jmPage)));
 }
 
-function jmFood(food, daily, request, quote) {
-  const reserve = daily.balance < 0 ? Math.floor(food.total * HOURS / -daily.balance) : null;
-  const supply = reserve == null ? "الإمداد اليومي يكفي أهلك" : reserve === 0 ? "المخزون ما يغطي العجز"
-    : reserve < HOURS
-    ? "يغطي العجز " + ar(reserve) + " ساعة"
-    : "يغطي العجز " + ar(Math.floor(reserve / HOURS)) + " يوم";
-  const effects = foodEffects(food.coverage);
+function jmFood(food, daily, gap, request, quote) {
   const local = food.specialty ? FOOD[food.specialty].name : "محاصيل أساسية";
   const ask = request && !request.done ? `<section class="jm-card jm-local"><small>طلب الأهالي · باقي ${ar(request.left)} ساعة باللعبة</small>
     <b>${FOOD[request.item].icon} ${FOOD[request.item].name} · الكمية ${money(request.quantity)}</b>
@@ -31,14 +25,16 @@ function jmFood(food, daily, request, quote) {
     <button class="btn go" type="button" id="jmGiveFood" ${food.stock[request.item] < request.quantity ? "disabled" : ""}>وفّر الطلب</button></div></section>`
     : request?.done ? '<div class="jm-card jm-local">✓ وفّرت طلب الأهالي لهالفترة.</div>' : "";
   return `<section class="jm-card"><h3>أكل مدينتك في اليوم</h3>
-    <p class="jm-region">قرب ${jmEsc(food.region)} · ${jmEsc(local)}</p><div class="jm-overview">
-    <div><small>احتياج السكان يوميًا</small><strong data-jm-daily="need"><bdi>${money(daily.need)}</bdi></strong></div>
-    <div><small>إنتاج مدينتك يوميًا</small><strong data-jm-daily="production"><bdi>${money(daily.production)}</bdi></strong></div>
-    <div class="${daily.balance < 0 ? "jm-gap" : ""}"><small>${daily.balance < 0 ? "ينقصك يوميًا" : daily.balance ? "الفائض يوميًا" : "يكفي أهلك"}</small><strong data-jm-daily="balance"><bdi>${money(Math.abs(daily.balance))}</bdi></strong></div>
-    </div><p class="jm-stored">المخزون الحالي <b><bdi>${money(food.total)}</bdi></b> · ${supply}</p><div class="jm-stock">${FOOD_IDS.filter(id => !FOOD[id].region || food.stock[id] || id === food.specialty).map(id => `<span>${FOOD[id].icon} ${FOOD[id].name} <b>${money(food.stock[id])}</b></span>`).join("")}</div>
-    ${effects.mood ? `<p class="jm-shortage">آخر ساعة، الأكل غطّى ${ar(food.coverage)}٪ من الاحتياج. استمرار النقص ينزّل الرضا ومبيعات المحلات.</p>` : ""}
+    <p class="jm-region">قرب ${jmEsc(food.region)} · ${jmEsc(local)}</p>
+    <div class="jm-food-status${gap ? " jm-gap" : ""}"><span>${gap ? "باقي لأكل يوم كامل" : "أكل يوم كامل متوفّر"}</span><strong data-jm-daily="gap"><bdi>${money(gap)}</bdi></strong></div>
+    <div class="jm-overview">
+    <div><small>احتياج الأهالي باليوم</small><strong data-jm-daily="need"><bdi>${money(daily.need)}</bdi></strong></div>
+    <div><small>إنتاجك باليوم</small><strong data-jm-daily="production"><bdi>${money(daily.production)}</bdi></strong></div>
+    <div><small>بالمخزون الحين</small><strong data-jm-daily="stock"><bdi>${money(food.total)}</bdi></strong></div>
+    </div><div class="jm-stock">${FOOD_IDS.filter(id => !FOOD[id].region || food.stock[id] || id === food.specialty).map(id => `<span>${FOOD[id].icon} ${FOOD[id].name} <b>${money(food.stock[id])}</b></span>`).join("")}</div>
+    ${food.coverage < 100 ? gap ? `<p class="jm-shortage">الأكل ما كفى الأهالي الساعة اللي راحت. إذا استمر النقص، ينزل الرضا وتقل مبيعات المحلات.</p>` : '<p class="hint">أثر نقص الأكل على الرضا يخف تدريجيًا بعد ما وفّرت الأكل.</p>' : ""}
     ${A.shopMoodLoss >= 1 ? `<p class="hint">مبيعات المحلات أقل بـ${money(A.shopMoodLoss)} ريال بالساعة بسبب الرضا.</p>` : ""}
-    <details class="jm-food-math"><summary>كيف نحسب احتياج السكان؟</summary><p>نقسم عدد سكانك على ${ar(FOOD_PEOPLE_PER_UNIT)} ونقرّب الناتج للأعلى. نضربه في ٢٤ عشان يطلع احتياجك بيوم اللعبة.${daily.support ? ` العجز يحسب بعد إمداد البداية (${money(daily.support)} يوميًا).` : ""}</p></details>
+    <details class="jm-food-math"><summary>كيف نحسب أكل الأهالي؟</summary><p>كل ${ar(FOOD_PEOPLE_PER_UNIT)} ساكن يحتاجون ${ar(HOURS)} باليوم داخل اللعبة. نحسب إنتاج مزارعك والأكل اللي عندك بالمخزون. اللي يبقى هو اللي تحتاج توفّره.${daily.support ? " إمداد البداية محسوب تلقائيًا." : ""}</p></details>
     <div class="jm-actions"><button type="button" class="btn" id="jmFarms">🌱 ابنِ مصدر أكل</button>
     ${quote ? `<button type="button" class="btn go" id="jmCover" data-offer="${quote.i}" data-quantity="${quote.n}">${quote.n === quote.gap ? "جهّز أكل اليوم" : "غطّ جزء من العجز"}</button>` : ""}</div></section>${ask}`;
 }
@@ -46,14 +42,14 @@ function jmShop(data) {
   const food = JM.page === "food";
   const options = Object.entries(data.items).filter(([id]) => FOOD_IDS.includes(id) === food);
   const daily = food ? foodDaily(data.food) : null;
-  const gap = food ? Math.max(0, -daily.balance - data.food.total) : 0;
+  const gap = food ? foodDayGap(daily, data.food.total) : 0;
   let quote;
   if (gap) for (const [i, offer] of data.list.entries()) {
     const n = Math.min(gap, offer.n, marketQuantityLimit(offer.id), data.food.cap - data.food.stock[offer.id], Math.floor(data.money / offer.price));
     if (n > 0 && (!quote || n > quote.n)) quote = { i, n, gap };
     if (n === gap) break;
   }
-  return `${food ? jmFood(data.food, daily, data.request, quote) : '<button class="btn block" type="button" id="jmFactory">🏭 عروض مصانع صواريخ الدول</button>'}
+  return `${food ? jmFood(data.food, daily, gap, data.request, quote) : '<button class="btn block" type="button" id="jmFactory">🏭 عروض مصانع صواريخ الدول</button>'}
     <h3>عروض السوق</h3><div class="jm-filters" aria-label="تصفية العروض">
     ${[[food ? "food" : "arms", { name: "الكل" }], ...options].map(([id, item]) => `<button type="button" data-jm-filter="${id}" aria-pressed="${JM.filter === id}">${item.icon || ""} ${jmEsc(item.name)}</button>`).join("")}</div>
     ${data.list.length ? data.list.map((offer, i) => {
@@ -150,7 +146,10 @@ function jmRender(content, data, page, gen) {
       if (result.error) toast(result.error, "bad");
       else {
         sfx.tap();
-        toast(success, "goal");
+        const message = Number.isFinite(result.foodGap)
+          ? result.foodGap ? "وصل الأكل · باقي " + money(result.foodGap) + " لأكل يوم كامل" : "وصل الأكل · صار يكفي أهلك يوم كامل"
+          : success;
+        toast(message, "goal");
         if (request.act === "buy" || request.act === "supply") await warPoll(true);
       }
     } catch {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { newGame, pack, idx, analyze, cantBuild, step } from "../js/sim.js";
 import { B, GREATER_CITY_STAGE, MAP_SIZE, worldPlot } from "../js/data.js";
-import { FOOD, foodEffects, foodDaily, foodRates } from "../js/jouf-market.js";
+import { FOOD, foodEffects, foodDaily, foodDayGap, foodRates } from "../js/jouf-market.js";
 import { WarServer, memWarDb } from "../js/warserver.js";
 
 function marketWorld() {
@@ -178,6 +178,24 @@ test("daily dashboard uses one game day and accounts for free support in the bal
   assert.deepEqual(foodDaily({ ...foodRates(1200), production: { wheat: 32, vegetables: 10 } }),
     { need: 1152, production: 1008, support: 288, balance: 144 });
   assert.equal(foodDaily({ ...foodRates(95284), production: { wheat: 48 } }).balance, -90048);
+});
+
+test("repeated purchases of a food reduce the displayed gap until one day is covered", () => {
+  const { add, trade, war } = marketWorld();
+  const [seller] = add(10, 5000), [buyer] = add(20, 1200);
+  const { food } = trade(buyer, "view");
+  food.stock.wheat = 0;
+  war.saveMarketFood(food);
+  assert.ok(trade(seller, "list", { item: "wheat", n: 1000, price: 2, req: "daily-inventory" }).ok);
+  for (const [i, n, gap, stock] of [[0, 100, 764, 100], [1, 100, 664, 200], [2, 664, 0, 864], [3, 1, 0, 865]]) {
+    const view = trade(buyer, "view"), [offer] = view.list;
+    const payload = { item: "wheat", from: seller.plot, n, price: 2, rev: offer.rev, req: "restock-" + i };
+    assert.equal(trade(buyer, "buy", payload).foodGap, gap);
+    assert.equal(trade(buyer, "buy", payload).foodGap, gap);
+    const { food: updated } = trade(buyer, "view");
+    assert.equal(updated.stock.wheat, stock);
+    assert.equal(foodDayGap(foodDaily(updated), updated.total), gap);
+  }
 });
 
 test("large towns can trade a full day of food without splitting it into 2000-item orders", () => {
