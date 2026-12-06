@@ -128,6 +128,10 @@ everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
   بالقيادة وتطلق»). The room shows the battleship and the submarine as launchers (ready / reloading / being built), the
   pearls and money, a card per weapon, and the strikes on the enemy's fishing ships at sea. The port's «الحربي» tab only
   builds and upgrades, with a button that opens «القيادة».
+- Targets are always the player's choice (owner, 6 Dec 2026: «أنا أحدد بالمدينة»): from «القيادة» you open the enemy's
+  town and tap. توماهوك: any place in the town (blast radius like the other missiles; mosques never). الكاسر: one of his
+  fishing ships at sea, or any place in his town (a slightly smaller blast than توماهوك). The launch plays in your sea,
+  then a cut to his town where the missile comes in and lands on the chosen spot.
 - Launch looks, after the real ones:
   - توماهوك (Mk 41 VLS): the cell hatch opens, gas throws the missile out, the booster lights clear of the deck in a
     white cloud, it climbs steeply and pitches over, the booster falls into the sea, the wings and fins spring out and it
