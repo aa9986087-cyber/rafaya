@@ -1,6 +1,7 @@
+import { helpButton, helpHeading } from "./ui-help.js";
 // نشرة الرافعية (solo) and نشرة الجوف (the world bulletin).
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
-import { $, A, HOUR_MS, S, ar, arrange, closeSheet, inspect, money, quartersSheet, refresh, save, sheet, sheetFor, store, tool, visitTown, world, worldMapSheet, worldMode } from "./main.js";
+import { $, A, HOUR_MS, S, ar, arrange, closeSheet, inspect, money, quartersSheet, refresh, save, sheet, sheetFor, store, tool, visitTown, world, worldMapSheet, worldMode, worldNow } from "./main.js";
 import { showWhatsNewDot, wnMarkAll, wnUnseen } from "./ui-whatsnew.js";
 import { statePlotPay, withFlags, stateGuide } from "./ui-jouf.js";
 import { statePlotPrice } from "./jouf.js";
@@ -11,7 +12,11 @@ import { floatAt, row, toast } from "./ui-build.js";
 import { LIVE, api } from "./ui-online.js";
 import { WHATS_NEW } from "./whats-new.js";
 import { sfx } from "./sound.js";
+import { MEDALS } from "./war.js";
+import { medalSvg } from "./icons.js";
+import { warNow, fmtLeft, WARX, warPoll } from "./ui-war.js";
 import { regionSheet } from "./ui-region.js";
+import { wantedBoardHtml, onMeHtml, bindBounty } from "./ui-bounty.js";
 
 export function addPosts(posts) {
   if (!posts.length) return;
@@ -107,6 +112,7 @@ export function promisesHtml() {
 export function newsSheet() {
   if (WNEWS.tab === "updates") { updatesNewsSheet(); return; }
   if (worldMode && WNEWS.tab === "world") { worldNewsSheet(); return; }
+  if (worldMode && WNEWS.tab === "records") { recordsSheet(); return; }
   S.newsUnread = 0; showNewsCount();
   const posts = S.news || [];
   const trust = Math.round(moodOf(S, null));
@@ -139,7 +145,7 @@ export function newsTabs(on) {
   const mode = worldMode ? "world" : "solo", n = worldMode ? wnewsUnread() : 0, up = wnUnseen(mode).length;
   const tabs = [
     ["town", "📰", worldMode ? "مدينتي" : "القرية", S.newsUnread],
-    ...(worldMode ? [["world", "🌍", "الجوف", n]] : []),
+    ...(worldMode ? [["world", "🌍", "الجوف", n], ["records", "🏆", "السجلات", 0]] : []),
     ["updates", "✨", "التحديثات", up],
   ];
   return `<div class="wn-tabs" style="--news-tabs:${tabs.length}">${tabs.map(([key, icon, name, unread]) =>
@@ -172,7 +178,8 @@ export function worldForecast() {
     ${soon.length ? soon.map((e) => row(`${icon(e.id)} ${e.name}`, `بعد ${ar(e.in)} ساعة`)).join("") : `<p class="hint">ما فيه شي متوقع بالـ٤٨ ساعة الجاية.</p>`}`;
 }
 export function agoText(at) {
-  const m = Math.max(0, Math.round((Date.now() - at) / 60000));
+  // World bulletin timestamps use the server's clock, which pauses during maintenance.
+  const m = Math.max(0, Math.round((worldNow() - at) / 60000));
   return m < 1 ? "الحين" : m < 60 ? `قبل ${ar(m)} دقيقة` : m < 1440 ? `قبل ${ar(Math.round(m / 60))} ساعة` : `قبل ${ar(Math.round(m / 1440))} يوم`;
 }
 // ---------- the strikes of one war in one card (the owner, 28 Nov 2026): no line lost, the list kept short ----------
@@ -180,14 +187,16 @@ export function agoText(at) {
 const DIG = (t) => String(t).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
 /** A strike line of the bulletin: { a (attacker), b (hit), hit, dead, hurt } or null for any other news. */
 function strikeOf(x) {
-  const t = DIG(x.text);
+  const t = String(x.text);
   if (x.kind === "intercept") { const m = t.match(/دفاع «(.+?)» صدّ هجوم «(.+?)»/); return m ? { a: m[2], b: m[1], hit: 0 } : null; }
   if (x.kind !== "hit") return null;
   const m = t.match(/«(.+?)» (?:ضربت .+? في|سوّت .+? بالأرض في) «(.+?)»/); if (!m) return null;
-  const n = t.match(/(\d+) وفاة و(\d+) إصابة/);
+  const n = DIG(t).match(/(\d+) وفاة و(\d+) إصابة/);
   return { a: m[1], b: m[2], hit: 1, dead: n ? Number(n[1]) : 0, hurt: n ? Number(n[2]) : 0 };
 }
-const newsRow = (x) => `<div class="row wnews ${x.id > wnewsSeen() ? "new" : ""}"><span>${withFlags(ar(x.text))}</span><small>${agoText(x.at)}</small></div>`;
+// Localize the counts in the bulletin while leaving town names exactly as their owners wrote them.
+const worldNewsText = (text) => String(text).replace(/«[^»]*»|\d+/g, (part) => part.startsWith("«") ? part : ar(part));
+const newsRow = (x) => `<div class="row wnews ${x.id > wnewsSeen() ? "new" : ""}"><span>${withFlags(worldNewsText(x.text))}</span><small>${agoText(x.at)}</small></div>`;
 /** The bulletin's lines, newest first: every war's strikes gathered in one card where its newest strike stands. */
 export function newsRows(items) {
   const pairs = new Map();
@@ -223,31 +232,57 @@ function allyBoard() {
       : `<p class="wa-wait">🥇 المركز الأول ينتظر أول تحالف يدخل الحرب وينتصر.</p>`}
   </div>`;
 }
+/** «سجل الأوسمة» (the owner, 3 Dec 2026): who holds each medal right now (this cycle's race), how long until it closes,
+ * and the champions of the last cycles. When a cycle closes its champions take the medals and a new race starts. */
+function medalBoard() {
+  // simple (the owner, 4 Dec 2026: «حسيته معقد»): who holds each medal now, the time left, and who won before
+  const b = WNEWS.medals;
+  if (!b) return "";
+  const mine = S.world?.plot, town = (t) => `<button type="button" class="linkish" data-goplot="${t.plot}">${t.town}</button>`;
+  const cards = MEDALS.map((m) => {
+    const top = (b.now?.[m.id] || [])[0], ok = top && top.n >= m.min, me = ok && top.plot === mine;
+    return `<div class="mb-card ${ok ? "on" : ""} ${me ? "me" : ""}">${me ? `<i class="mb-tag">مدينتك</i>` : ""}${medalSvg(m.id, 46)}<b>${m.name}</b><small>${m.text}</small>
+      ${ok ? `<span class="mb-who">${town(top)}</span><em>${ar(top.n)}</em>` : `<span class="mb-who off">مفتوح</span><em class="off">يحتاج ${ar(m.min)}</em>`}</div>`;
+  }).join("");
+  const past = (b.past || []).slice(0, 3).map((c) => `<div class="mb-prow"><span class="mb-cyc">الدورة ${ar(c.id)}</span><div>${MEDALS.map((m) => { const ch = c.champs?.[m.id]; return `<span class="mb-pc">${medalSvg(m.id, 22)}${ch ? town(ch) : "<i>—</i>"}</span>`; }).join("")}</div></div>`).join("");
+  return `<div class="wn-board wn-medals"><div class="mb-top"><b class="wa-title">🏅 سجل الأوسمة</b><span class="mb-clock">🕒 باقي ${fmtLeft(b.end - warNow())}</span></div>
+    <p class="mb-left">كل ٣ أيام: اللي ماسك الوسام بالنهاية ياخذه، وبعدها تبدأ دورة جديدة.</p>
+    <div class="mb-grid">${cards}</div>${past ? `<div class="mb-hist"><b>🏆 فازوا قبل</b>${past}</div>` : ""}</div>`;
+}
+/** The map's tables (towns, alliances, medals) for the records tab: fetched with the news. */
+const loadWorldMap = () => api("/world/map").then((r) => { WNEWS.map = r.plots || []; WNEWS.allies = r.allies || []; WNEWS.medals = r.medals || null; WNEWS.wanted = r.wanted || []; }).catch(() => {});
+const goPlotLinks = () => { const mine = S.world?.plot; $("sheetBody").querySelectorAll("[data-goplot]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); const p = Number(b.dataset.goplot); if (p === mine) closeSheet(); else visitTown(p); })); };
+/** The Jouf tab: the weather, then the news (the records moved to their own tab: the owner, 4 Dec 2026, the list got too long). */
 export async function worldNewsSheet(refreshed) {
-  const top = (WNEWS.map || []).slice();
-  const big = top.sort((p, q) => q.pop - p.pop).slice(0, 5), happy = (WNEWS.map || []).filter((t) => t.pop >= 30).sort((p, q) => q.happy - p.happy).slice(0, 3);
-  const mine = S.world?.plot;
-  const town = (t) => `<button type="button" class="linkish" data-goplot="${t.plot}">«${t.town}»${t.plot === mine ? " (مدينتك)" : ""}</button>`;
-  // ordered (the owner, 28 Nov 2026): the weather and the two tables in short cards side by side, then the news
-  const mini = (list, val) => list.map((t, i) => `<li><span>${list.length > 1 ? `${ar(i + 1)}. ` : ""}${town(t)}</span><b>${val(t)}</b></li>`).join("");
-  sheet(`${newsTabs("world")}<div class="news-head"><h2>🌍 نشرة الجوف</h2><p>اللي يصير بأرض الجوف كلها: الأجواء، والمدن، والحروب.</p></div>
+  sheet(`${newsTabs("world")}<div class="news-head">${helpHeading("🌍 نشرة الجوف", "news", "النشرة")}<p>اللي يصير بأرض الجوف كلها: الأجواء، والمدن، والحروب.</p></div>
     <div class="wn-weather"><b>🌦️ أجواء الجوف</b><div class="rows">${worldForecast()}</div></div>
-    ${allyBoard()}
-    ${big.length || happy.length ? `<div class="wn-boards">
-      ${big.length ? `<div class="wn-board"><b>🏆 أكبر المدن</b><ol>${mini(big, (t) => `${money(t.pop)}<small>${ERAS[t.era]?.name || ""}</small>`)}</ol></div>` : ""}
-      ${happy.length ? `<div class="wn-board"><b>😊 أسعد المدن</b><ol>${mini(happy, (t) => `${ar(t.happy)}٪`)}</ol></div>` : ""}</div>` : ""}
     <h3>📰 الأخبار</h3>
     <div class="rows">${WNEWS.items.length ? newsRows(WNEWS.items.slice(0, WNEWS.show || 80)) : `<p class="hint">${refreshed ? "للحين ما صار شي بالجوف." : "نحمّل…"}</p>`}</div>
     ${WNEWS.items.length > (WNEWS.show || 80) ? `<button type="button" class="btn block" id="wnMore">📰 أخبار أقدم (${ar(WNEWS.items.length - (WNEWS.show || 80))})</button>` : ""}`, "wnews");
   $("wnMore")?.addEventListener("click", () => { sfx.tap(); WNEWS.show = (WNEWS.show || 80) + 80; worldNewsSheet(true); }); // the newest 80 first: the whole day at once was heavy on phones
-  bindNewsTabs();
-  $("sheetBody").querySelectorAll("[data-goplot]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); const p = Number(b.dataset.goplot); if (p === mine) closeSheet(); else visitTown(p); }));
+  bindNewsTabs(); goPlotLinks();
   if (WNEWS.items.length) store.set("rafaya-wnews-seen", String(WNEWS.items[0].id));
   showNewsCount();
   if (!refreshed) {
-    await Promise.all([wnewsPoll(true), api("/world/map").then((r) => { WNEWS.map = r.plots || []; WNEWS.allies = r.allies || []; }).catch(() => {})]);
+    await Promise.all([wnewsPoll(true), loadWorldMap()]);
     if (sheetFor === "wnews") worldNewsSheet(true);
   }
+}
+/** The records tab: the strongest alliances, the medal record, the biggest and happiest towns. */
+export async function recordsSheet(refreshed) {
+  const top = (WNEWS.map || []).slice();
+  const big = top.sort((p, q) => q.pop - p.pop).slice(0, 5), happy = (WNEWS.map || []).filter((t) => t.pop >= 30).sort((p, q) => q.happy - p.happy).slice(0, 3);
+  const mine = S.world?.plot;
+  const town = (t) => `<button type="button" class="linkish" data-goplot="${t.plot}">«${t.town}»${t.plot === mine ? " (مدينتك)" : ""}</button>`;
+  const mini = (list, val) => list.map((t, i) => `<li><span>${list.length > 1 ? `${ar(i + 1)}. ` : ""}${town(t)}</span><b>${val(t)}</b></li>`).join("");
+  const boards = `${onMeHtml(WARX.st?.jouf?.bounty)}${wantedBoardHtml(WNEWS.wanted, mine)}${allyBoard()}${medalBoard()}
+    ${big.length || happy.length ? `<div class="wn-boards">
+      ${big.length ? `<div class="wn-board"><b>🏆 أكبر المدن</b><ol>${mini(big, (t) => `${money(t.pop)}<small>${ERAS[t.era]?.name || ""}</small>`)}</ol></div>` : ""}
+      ${happy.length ? `<div class="wn-board"><b>😊 أسعد المدن</b><ol>${mini(happy, (t) => `${ar(t.happy)}٪`)}</ol></div>` : ""}</div>` : ""}`;
+  sheet(`${newsTabs("records")}<div class="news-head">${helpHeading("🏆 السجلات", "bounty", "المطلوبين وصيد الرؤوس")}<p>المطلوبين، وأقوى التحالفات، وسجل الأوسمة، وأكبر المدن وأسعدها.</p></div>
+    ${boards}`, "wrecords");
+  bindNewsTabs(); goPlotLinks(); bindBounty($("sheetBody"), () => recordsSheet(true));
+  if (!refreshed) { await Promise.all([loadWorldMap(), warPoll(true).catch(() => {})]); if (sheetFor === "wrecords") recordsSheet(true); }
 }
 /** The mayor answers a post with one of the offered replies. */
 export function answer(id, kind) {
@@ -312,9 +347,9 @@ export function council() {
   const list = Object.entries(TECH).map(([id, t], i) => {
     const done = S.tech[id], going = S.research?.id === id, locked = t.era > S.era;
     const pct = going ? Math.round((1 - S.research.left / t.days) * 100) : 0;
-    return `<div class="tech ${done ? "done" : going ? "going" : ""} ${locked ? "locked" : ""}" style="--i:${i}"><div class="tech-top"><b>${t.name}</b>
+    return `<div class="tech ch-corner ${done ? "done" : going ? "going" : ""} ${locked ? "locked" : ""}" style="--i:${i}"><div class="tech-top"><b>${t.name}</b>
       ${done ? "<span class='ok'>تم ✓</span>" : going ? `<span>باقي ${ar(S.research.left)} ساعة</span>` : locked ? `<span class="lock">يفتح في ${ERAS[t.era].name}</span>` : `<button class="btn go" data-tech="${id}" type="button" ${S.research || S.money < t.cost ? "disabled" : ""}>${money(t.cost)} ريال · ${ar(t.days)} ساعة</button>`}
-      </div><p>${t.text}</p>${going ? `<i class="prog"><i style="width:${pct}%"></i></i>` : ""}</div>`;
+      </div><p>${t.text}</p>${helpButton("research", id, t.name)}${going ? `<i class="prog"><i style="width:${pct}%"></i></i>` : ""}</div>`;
   }).join("");
   const vote = Math.round(voteShare(S) * 100), days = Math.ceil(hoursToElection(S) / 24), last = S.elections?.[S.elections.length - 1];
   const elect = S.pop >= 30 ? `<h3>🗳️ الانتخابات</h3><div class="rows">
@@ -323,7 +358,7 @@ export function council() {
       ${row("وعود وفيت فيها هالسنة", ar(S.record?.kept || 0), "plus")}${S.record?.broken ? row("وعود ما وفيت فيها", ar(S.record.broken), "minus") : ""}
       ${last ? row(`آخر انتخابات`, `${ar(last.share)}٪ ${last.won ? "فزت ✓" : "خسرت"}`, last.won ? "plus" : "minus") : ""}
       <p class="hint">الأصوات تجي من رضا الناس وثقتهم فيك والوعود اللي وفيت فيها. الفوز يجيب دعم ${money(ELECTION_GRANT[S.era])} ريال من المحافظة، والخسارة تضاعف رسوم المحافظة السنة الجاية.</p></div>` : "";
-  sheet(`<h2>المجلس البلدي</h2>${elect}
+  sheet(`${helpHeading("المجلس البلدي", "council")}${elect}
     <div class="sheet-actions"><button class="btn block" id="openQuarters" type="button">🏘️ حارات الرافعية</button></div>
     <h3>الأبحاث</h3><p>أبحاث تطوّر الرافعية. بحث واحد في كل مرة، ويبقى للأبد.</p><div class="rows">${list}</div>`, "council");
   $("openQuarters").addEventListener("click", () => { sfx.tap(); quartersSheet(); });
@@ -348,7 +383,7 @@ export function whenSheet() {
   const prayers = PRAYERS.map((p) => ({ ...p, h: p.at(D) % HOURS }));
   const upcoming = prayers.map((p) => ({ ...p, in: (p.h - h + HOURS) % HOURS || HOURS })).sort((a, b) => a.in - b.in)[0];
   const toElect = hoursToElection(S);
-  sheet(`<h2>🌤️ الوقت والموسم</h2>
+  sheet(`${helpHeading("🌤️ الوقت والموسم", "when")}
     <div class="vote"><b>${se.name}</b><span>اليوم ${ar(se.dayIn)} من ${ar(SEASON_DAYS)} · السنة ${ar(se.year)} · ${h < D ? "نهار ☀️" : "ليل 🌙"}</span></div>
     <h3>وش يصير ب${se.name}</h3>
     <div class="rows">${SEASON_NOTES[se.id].map((t) => `<div class="row"><span>• ${t}</span></div>`).join("")}</div>

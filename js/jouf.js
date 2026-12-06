@@ -91,9 +91,35 @@ export const SOV = {
   intel: { tier: 2, icon: "📡", span: 2, name: "مركز الاستخبارات والاتصالات", levels: ["مركز الاستخبارات", "مركز الاستخبارات المتقدم", "قيادة الاستخبارات والاتصالات"], text: "يوسّع كشف تحركات الجوف ويعطي إنذارًا أبكر وأوضح وقت الهجوم.", detect: [0.04, 0.06, 0.08], warn: [0.15, 0.25, 0.35] },
   grandmosque: { tier: 3, icon: "🕌", span: 3, name: "الجامع الكبير للدولة", levels: ["الجامع الكبير", "الجامع الكبير بساحاته", "جامع الدولة الكبير"], text: "مدى ديني ضخم يغطي أحياء واسعة ويرفع الرضا بقوة. محمي تمامًا من الضربات مثل باقي المساجد.", happy: [18, 22, 26], radius: 16 },
   research: { tier: 2, icon: "🔬", span: 2, name: "مركز أبحاث الدولة", levels: ["مركز أبحاث الدولة", "مركز الأبحاث المتقدم", "مدينة الأبحاث"], text: "يفتح ٥ أبحاث شاملة ترفع كفاءة المباني العادية دفعة وحدة." },
+  missilefac: { tier: 2, icon: "🏭", span: 2, name: "مصنع صواريخ الدولة", levels: ["مصنع الصواريخ", "مصنع الصواريخ المتقدم", "مجمّع الصناعات الصاروخية"], text: "يفتح لك صواريخ الدول بالتسليح: كروز «الحرّة» و«الرعد»، ومع التطوير «الشبح» و«البرق» و«الطوفان» و«النيزك». تشتريها بسعرها وتجيك على طول، وتبيعها لكل الجوف بالسعر اللي تحدده." },
   dinarmine: { tier: 0, icon: "⛏️", span: 2, name: "منجم دينار الجوف", levels: MINE.map((m) => m.name), text: "ينتج دينار الجوف على وقت السيرفر. يوقف لما يمتلي مخزنه لين تجمعه، ويوقف إذا تضرر بالحرب." }
 };
 export const SOV_IDS = Object.keys(SOV);
+/**
+ * «مصنع صواريخ الدولة» (the owner, 3 Dec 2026): the four state missiles are made only here. The factory makes one
+ * missile at a time of the kind the ruler picks, every so many hours (server time), paying its making cost when it is
+ * done; its store holds so many. The state fires them itself or sells them to anyone in al-Jouf (other states too)
+ * at a price it sets between a floor and a ceiling (× the base price).
+ */
+export const FACTORY = {
+  // the owner (4 Dec 2026): the factory opens the state missiles in the arms shop at their price (money and dinars,
+  // ready at once); its level opens stronger ones; the ruler sells from its sale store at a price of its own, in limits
+  makes: [["cruise", "thunder"], ["cruise", "thunder", "ghost"], ["cruise", "thunder", "ghost", "hyper", "flood", "meteor"]], // by level
+  store: [8, 14, 22], // the sale store holds …
+  pickMax: 20, // a private sale: at most this many towns picked
+  price: { min: 0.7, max: 2.5 }, // the selling price a ruler may set: × the missile's price
+  dinar: { min: 1, max: 2 } // the dinars a buyer pays the state: one at least, twice the missile's own at most
+};
+/**
+ * «صيد الرؤوس» (the owner, 4 Dec 2026): anyone puts dinars on a town's head, in secret (the name never shows to
+ * anyone). Others can add to it. Whoever WINS A WAR against it takes it all, on top of the war's prize (the owner,
+ * 4 Dec 2026), except the ones who put it, the town itself and its allies. Unclaimed after `ms` (and no war of it
+ * still running): if the town held a war (struck, not beaten) the pot is its own (the owner, 4 Dec 2026), else
+ * every dinar goes back. The wanted town can buy itself free, out of war only: `ransom` × the pot
+ * (the stakes go back to their owners, the rest is gone).
+ */
+export const BOUNTY = { min: 1, max: 500, ms: 3 * 24 * 3600 * 1000, ransom: 2, board: 10 };
+export const factoryMakes = (lvl) => FACTORY.makes[Math.max(0, Math.min(FACTORY.makes.length - 1, lvl))];
 export const sovMax = (id) => (id === "dinarmine" ? MINE.length : 3);
 /** What building (lvl 0) or reaching level lvl of a sovereign building costs: { money, dinar }. */
 export function sovCost(id, lvl) {

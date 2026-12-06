@@ -1,6 +1,7 @@
+import { helpHeading } from "./ui-help.js";
 // Names the owner asked to change, Google sign-in, the world map sheet, moving and renaming a town.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
-import { $, S, ar, arrange, closeSheet, gsi, leaveArrange, leaveWorld, loadClock, money, refresh, save, sheet, sheetFor, showMenu, store, visiting, worldMapSheet, worldMode } from "./main.js";
+import { $, S, ar, arrange, closeSheet, gsi, leaveArrange, leaveWorld, loadClock, money, refresh, save, sheet, sheetFor, showMenu, store, visiting, worldMapSheet, worldMode, worldNow } from "./main.js";
 import { FIX, row, toast } from "./ui-build.js";
 import { WORLD_ID, WORLD_SAVE, api, esc, handoffSheet, keepDeviceSave, makeWorldTown, me, onlineOk, prepareWorldSave } from "./ui-online.js";
 import { DEPUTY, pack, unpack } from "./sim.js";
@@ -9,7 +10,7 @@ import { menuBackdrop } from "./ui-whatsnew.js";
 import { WARX } from "./ui-war.js";
 import { ERAS, townNameKey } from "./data.js";
 
-export const fixLeft = (due) => { const m = Math.max(0, Math.round((due - Date.now()) / 60000)); return m >= 60 ? `${ar(Math.floor(m / 60))} ساعة${m % 60 ? ` و${ar(m % 60)} دقيقة` : ""}` : `${ar(m)} دقيقة`; };
+export const fixLeft = (due) => { const m = Math.max(0, Math.round((due - worldNow()) / 60000)); return m >= 60 ? `${ar(Math.floor(m / 60))} ساعة${m % 60 ? ` و${ar(m % 60)} دقيقة` : ""}` : `${ar(m)} دقيقة`; };
 export function namefixSheet(f) {
   if (sheetFor === "namefix" || sheetFor === "update") return;
   FIX.ask = f;
@@ -67,13 +68,12 @@ export function worldClosedSheet() {
     <p class="hint">إذا رجع العالم، يمسك نائب العمدة مدينتك عن الأيام اللي فاتت مثل العادة.</p>`, "world");
 }
 export async function worldIsClosed() {
-  try { await api("/world/clock"); return false; } catch (e) { return e.message === "maintenance"; }
+  return (await loadClock()) === "maintenance";
 }
 export async function openWorld() {
   if (!onlineOk()) { toast("عالم الجوف يشتغل من رابط اللعبة: rafaya.vamosx.workers.dev", "bad"); return; }
   if (me()) sheet(`<h2>🌍 عالم الجوف</h2><p class="hint">نحمّل الخريطة…</p>`, "world"); // something on screen at once, while the server answers
   if (await worldIsClosed()) { worldClosedSheet(); return; }
-  await loadClock();
   if (!me()) { worldJoinSheet(); return; }
   try { // a name the owner asked to change comes first; a town taken off the map is forgotten on this phone
     const id = me(), st = await api("/world/war/state", { name: id.name, secret: id.secret, since: 0, seq: 0 });
@@ -305,7 +305,7 @@ export function deputyReport(r) {
 /** Standing orders for the deputy mayor. */
 export function deputySheet() {
   const o = { ...DEPUTY, ...(S.deputy || {}) };
-  sheet(`<h2>🧑‍💼 نائب العمدة</h2><p>إذا طلعت من اللعبة، النائب يمسك مدينتك والعالم يكمل. هذي أوامرك له:</p>
+  sheet(`${helpHeading("🧑‍💼 نائب العمدة", "deputy", "نائب العمدة")}<p>إذا طلعت من اللعبة، النائب يمسك مدينتك والعالم يكمل. هذي أوامرك له:</p>
     <div class="rows">
       <label class="row toggle"><span>يرمم المباني اللي تخرب</span><input type="checkbox" id="dpRepair" ${o.repair ? "checked" : ""}></label>
       <label class="row toggle"><span>يرفع الضريبة شوي إذا قلّت الفلوس</span><input type="checkbox" id="dpTax" ${o.tax ? "checked" : ""}></label>

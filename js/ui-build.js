@@ -1,6 +1,5 @@
 // The build dock, the HUD, toasts and sheets (screens): the parts of main.js that draw them.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
-import { CASTLE_ON } from "./castle.js";
 import { HEAVY_ON } from "./war.js";
 import { ACHIEVEMENTS, B, CATS, ERAS, EVENTS, FILL_COST, GOALS, GREATER_CITY_STAGE, MAP_SIZE as N, milSlotsMax, milSlotsUsed, SUBSIDY, TECH, VAULT } from "./data.js";
 import { $, S, ar, money, openCat, scheduleLayout, setTool, sheet, sheetFor, speed, tool, world, worldMode } from "./main.js";
@@ -9,6 +8,7 @@ import { PLACE_STYLE, modelKey, setLandStyle } from "./models.js";
 import { thumbnail } from "./world3d.js";
 import { sfx } from "./sound.js";
 import { serviceInfo } from "./ui-arrange.js";
+import { helpCard } from "./ui-help.js";
 
 export const F = 'fill="currentColor" fill-opacity=".2"';
 export const toolsBar = [...CATS.map((c) => ({ id: c.id, name: c.name, worldOnly: c.worldOnly })), { id: "edit", name: "تعديل" }];
@@ -32,7 +32,7 @@ export function renderCards() {
   scheduleLayout();
   const box = $("cards");
   if (!openCat) { box.hidden = true; return; }
-  const ids = Object.keys(B).filter((k) => B[k].cat === openCat && (k !== "barracks" || CASTLE_ON) && (k !== "fortdef" || HEAVY_ON) && (B[k].era !== GREATER_CITY_STAGE || (worldMode && S.era >= GREATER_CITY_STAGE - 1)));
+  const ids = Object.keys(B).filter((k) => B[k].cat === openCat && (k !== "fortdef" || HEAVY_ON) && (B[k].era !== GREATER_CITY_STAGE || (worldMode && S.era >= GREATER_CITY_STAGE - 1)));
   box.hidden = false;
   const UP_CARDS = {
     home: { key: modelKey("house", 2), name: "تطوير البيوت", from: B.house.levels[1].cost, path: "خيمة ← طين ← شعبي ← فيلا ← عمارة" },
@@ -43,13 +43,13 @@ export function renderCards() {
   UP_CARDS.road = { key: modelKey("avenue", 0), name: "تطوير الطرق", from: B.asphalt.cost, path: "ترابي ← مسفلت ← شارع رئيسي", tool: "roadup" };
   UP_CARDS.util = { key: "rock", name: "ردم الوادي (مو السد)", from: FILL_COST, path: "يحمي من السيل · للمربع", tool: "fill" };
   const uc = UP_CARDS[openCat];
-  const upgradeCard = uc ? `<button type="button" class="card ${tool?.id === (uc.tool || "upgrade") && (uc.tool || tool.cat === openCat) ? "on" : ""}" data-build="${uc.tool || "upgrade"}" style="--i:0">
-      <img alt="" src="${thumbnail(uc.key)}"><b>${uc.name}</b><span class="price">من ${money(uc.from)} ريال</span><span class="hours">${uc.path}</span></button>` : "";
+  const upgradeCard = uc ? helpCard(`<button type="button" class="card ${tool?.id === (uc.tool || "upgrade") && (uc.tool || tool.cat === openCat) ? "on" : ""}" data-build="${uc.tool || "upgrade"}" style="--i:0">
+      <img alt="" src="${thumbnail(uc.key)}"><b>${uc.name}</b><span class="price">من ${money(uc.from)} ريال</span><span class="hours">${uc.path}</span></button>`, "tool", uc.tool || openCat, uc.name) : "";
   // houses already upgraded to a level: that level is a card of its own, to build straight away
   const levelCards = openCat === "home" ? Array.from({ length: houseTop(S) }, (_, k) => k + 1).map((lvl) => {
     const p = housePrice(S, lvl), L = B.house.levels[lvl], cap = Math.round(L.cap * (S.tech.concrete ? 1.25 : 1));
-    return `<button type="button" class="card ${tool?.id === "house" && tool.lvl === lvl ? "on" : ""} ${S.money < p.total ? "poor" : ""}" data-build="house" data-lvl="${lvl}">
-      <img alt="" src="${thumbnail(modelKey("house", lvl))}"><b>${L.name}</b><span class="price">${money(p.total)} ريال</span><span class="hours">جاهز على طول · يسكن ${ar(cap)}</span></button>`;
+    return helpCard(`<button type="button" class="card ${tool?.id === "house" && tool.lvl === lvl ? "on" : ""} ${S.money < p.total ? "poor" : ""}" data-build="house" data-lvl="${lvl}">
+      <img alt="" src="${thumbnail(modelKey("house", lvl))}"><b>${L.name}</b><span class="price">${money(p.total)} ريال</span><span class="hours">جاهز على طول · يسكن ${ar(cap)}</span></button>`, "build", "house", L.name, { lvl });
   }).join("") : "";
   // a sorting row when a part holds many buildings (the owner, 28 Nov 2026): all, the ones I can build now, the ones I have
   const owned = (id) => S.tiles.some((t) => t.b?.id === id), many = ids.length > 8, f = many ? CARD_FILTER[openCat] || "all" : "all";
@@ -59,14 +59,14 @@ export function renderCards() {
   box.innerHTML = filterRow + (f === "all" ? upgradeCard + levelCards : "") + shown.map((id, i) => {
     const lock = lockReason(id);
     const afford = S.money >= priceOf(S, id);
-    return `<button type="button" class="card ${tool?.id === id && !tool.lvl ? "on" : ""} ${lock ? "locked" : ""} ${!lock && !afford ? "poor" : ""}" data-build="${id}" style="--i:${i}">
+    return helpCard(`<button type="button" class="card ${tool?.id === id && !tool.lvl ? "on" : ""} ${lock ? "locked" : ""} ${!lock && !afford ? "poor" : ""}" data-build="${id}" style="--i:${i}">
       <img alt="" src="${thumbnail(modelKey(id, 0))}"><b>${B[id].name}</b>
       ${lock ? `<span class="lock">${lock}</span>` : `<span class="price">${B[id].fullCost ? `<s>${money(B[id].fullCost)}</s> ` : ""}${money(priceOf(S, id))} ريال</span>`}
       ${B[id].fullCost && !lock ? `<span class="hours">دعم الدولة −${ar(Math.round(SUBSIDY[B[id].cat] * 100))}٪</span>` : ""}
       ${B[id].buildHours && !lock ? `<span class="hours">يُبنى في ${ar(B[id].buildHours / 24)} أيام</span>` : ""}
       ${B[id].slot && !lock ? `<span class="hours">🎖️ عسكري ${ar(milSlotsUsed(S))} من ${ar(milSlotsMax(S))}</span>` : ""}
       ${id === "vault" ? `<span class="hours">+${money(VAULT[0].cap)} سعة · كل خزنة زيادة أغلى</span>` : ""}
-      ${!lock && (B[id].income || B[id].upkeep) ? `<span class="money-line">${B[id].income ? `<i class="plus">+${money(B[id].income)}</i>` : ""}${B[id].upkeep ? `<i class="minus">−${money(B[id].upkeep)}</i>` : ""}<small>بالساعة</small></span>` : ""}</button>`;
+      ${!lock && (B[id].income || B[id].upkeep) ? `<span class="money-line">${B[id].income ? `<i class="plus">+${money(B[id].income)}</i>` : ""}${B[id].upkeep ? `<i class="minus">−${money(B[id].upkeep)}</i>` : ""}<small>بالساعة</small></span>` : ""}</button>`, "build", id, B[id].name, { lock });
   }).join("");
   box.querySelectorAll("[data-cardf]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); CARD_FILTER[openCat] = b.dataset.cardf; renderCards(); box.scrollLeft = 0; }));
   box.querySelectorAll("[data-build]").forEach((b) => b.addEventListener("click", () => {
@@ -106,11 +106,11 @@ export function toast(text, kind = "") {
 }
 /** The town's own name in place of «الرافعية» (the default town's name) in what its people and council say. */
 // sheets that show what players wrote (al-Jouf's map, the chat, war screens): «الرافعية» there is a real name, never your town's
-export const NAME_KEEP = new Set(["wnews", "tg", "pause", "news-up", "whatsnew", "share-game", "settings", "settings-menu", "how", "region", "budget", "world", "chat", "developer-note", "war", "warroom", "war-rel", "war-strike", "war-report", "war-back", "online", "namefix", "removed"]);
+export const NAME_KEEP = new Set(["wnews", "wrecords", "jouf", "jouf-hub", "jouf-offer", "jouf-prop", "tg", "pause", "news-up", "whatsnew", "share-game", "settings", "settings-menu", "how", "region", "budget", "world", "chat", "developer-note", "war", "warroom", "war-rel", "war-strike", "war-report", "war-back", "online", "namefix", "removed", "cycle-win", "bounty", "war-card", "arms-market", "players", "rank", "feed"]);
 export function here(text) {
   const n = S?.name;
   // a landmark keeps its place's name (بوابة الرافعية is the gate of the place on al-Jouf's map, not of the town)
-  return n && n !== "الرافعية" && typeof text === "string" ? text.replace(/(?<!(?:بوابة|برج|أبراج|مطار|مهرجان|جامعة) )الرافعية/g, n) : text;
+  return n && n !== "الرافعية" && typeof text === "string" ? text.replace(/«[^»]*»|(?<!(?:بوابة|برج|أبراج|مطار|مهرجان|جامعة) )الرافعية/g, (match) => match === "الرافعية" ? n : match) : text;
 }
 /**
  * The landmarks carry the name of the place the town stands by on al-Jouf's map: a town by Sakaka builds

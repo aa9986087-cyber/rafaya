@@ -1,3 +1,4 @@
+import { bindCardHelp, helpButton, helpHeading } from "./ui-help.js";
 // الرافعية: the game loop, the controls, the main menu and every screen around the 3D town.
 import { feedSheet, rankSheet, ROOM, warRoom } from "./ui-warroom.js";
 import { VERSION, REQUIRED } from "./version.js";
@@ -5,19 +6,21 @@ import { WHATS_NEW } from "./whats-new.js";
 import { pendingSaveMatches, rememberPendingSave, townSaveWriter } from "./save-version.js";
 import { GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
 import { B, MIL, CATS, TECH, GOALS, ERAS, EVENTS, DECISIONS, ACHIEVEMENTS, MAP_SIZE as N, HOURS, SEASON_DAYS, SEASONS, PRAYERS, PLOTS, LOANS, SUBSIDY, BIZ_LEVELS, bizLevel, VAULT, DISTRICT_NAMES, ELECTION_GRANT, PROVINCE_FEES, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TERRAINS, SITES, REGION, WORLD, worldTerrain, worldPlace, worldXY, worldPlot, townNameKey } from "./data.js";
-import { newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy } from "./sim.js";
+import { stageAfterWar, onRoad, newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy, worldWallTime } from "./sim.js";
 import { World, thumbnail, ZOOM_MIN } from "./world3d.js";
 import { advise, ADVISOR_FEE, ADVISOR_HOURS } from "./advisor.js";
 import { WarFX } from "./warfx.js";
 import { watchIcons, ICON_PATHS, medalSvg } from "./icons.js";
-import { castleCrown } from "./ui-castle.js";
 import { findSheet } from "./ui-find.js";
+import { wheelUp } from "./ui-wheel.js";
+import { luxInk, luxMenu, luxPull, luxWatch } from "./ui-lux.js";
+import { armsUp } from "./ui-arms.js";
 import { medalId, WAR, WEAPONS, WEAPON_IDS, TARGETS, canTarget, milStat, weaponBlocker, damageState, warFactor, repairCostOf, repairMsOf, flightMs, relActions, REL_NAMES, REL_ICONS, THREATS, minutesText, kindSum, rubbleCostOf, rubbleMsOf } from "./war.js";
 import { modelKey, setLandStyle, PLACE_STYLE } from "./models.js";
 import { sfx, ambience, warSfx, warMusic, WAR_MUSIC_ON } from "./sound.js";
 import { writePosts, followUps, decisionReaction, replyOptions, answerPost, moodOf, FIX_HINT, topicName } from "./news.js";
 import { familiesAt, jobOf, wishOf, familyDay } from "./people.js";
-import { API, LIVE, PUSH, VISIT_OK, VISIT_SHEETS, WORLD_GEN_KEY, WORLD_ID, WORLD_SAVE, activePushWorker, api, b64, checkPush, conflictCopyKey, freshWorldTown, gunzipText, gzipText, handoffSheet, iosPrepareMove, keepDeviceSave, liveClose, liveOpen, makeWorldTown, me, moveCodeSheet, onlineOk, onlinePoll, ownsActiveSave, pendingSummary, prepareWorldSave, pushDeniedHelp, pushKey, pushOff, pushOffer, pushOn, pushState, registerPushEndpoint, registerPushWorker, saveWriters, takeMove, unb64, versionCheck, visitComments, worldHourNow, worldHours, worldSnapshot, worldSync } from "./ui-online.js";
+import { API, LIVE, PUSH, VISIT_OK, VISIT_SHEETS, WORLD_GEN_KEY, WORLD_ID, WORLD_SAVE, activePushWorker, api, b64, checkPush, conflictCopyKey, deviceId, freshWorldTown, gunzipText, gzipText, handoffSheet, iosPrepareMove, keepDeviceSave, liveClose, liveOpen, makeWorldTown, me, moveCodeSheet, onlineOk, onlinePoll, ownsActiveSave, pendingSummary, prepareWorldSave, pushDeniedHelp, pushKey, pushOff, pushOffer, pushOn, pushState, registerPushEndpoint, registerPushWorker, saveWriters, takeMove, unb64, versionCheck, visitComments, worldHourNow, worldHours, worldSnapshot, worldSync } from "./ui-online.js";
 import { idleClamp, perf, perfHud, perfWatch, runHour } from "./ui-idle.js";
 import { focusTown, howTo, pauseMenu, reachClose, reachView } from "./ui-settings.js";
 import { canDo, canTurn, hoverAt, isMulti, paintAt, paintStarts, pointers, reachLine, roadAim, roadAimStart, roadNext, roadUpWhy, showPending, tileCost, upFits, upgradeWhy, whyNot } from "./ui-tools.js";
@@ -27,11 +30,11 @@ import { F, FIX, NAME_KEEP, face, floatAt, here, nameLandmarks, renderCards, row
 import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, showNewsCount, whenSheet, wnewsPoll } from "./ui-news.js";
 import { googleResume, deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
-import { makeRoller } from "./ui-roller.js";
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
 import { SOV, joufMult } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
 import { setWarOpen, victoryScreen, zeroEnter } from "./ui-zero.js";
+import { warCardSheet } from "./ui-warcard.js";
 import { warGuide } from "./ui-warguide.js";
 import { MENU, budget, maybeWhatsNew, menuBackdrop, shareGameSheet, showWhatsNewDot, whatsNewSheet } from "./ui-whatsnew.js";
 import { noteNeighbours } from "./ui-region.js";
@@ -189,7 +192,7 @@ canvas.addEventListener("webglcontextrestored", () => {
 export const world = (() => { try { return new World(canvas, { quality: RENDER.world, ultra: !!RENDER.ultra }); } catch (e) { drawFailed(false); throw e; } })();
 // ?debug: the renderer's numbers for measuring (draw calls, triangles, memory, frame time); nothing changes in the game
 if (new URLSearchParams(location.search).has("debug")) globalThis.RAFAYA_DEBUG = { world, get perf() { return { ...perf, fpsBusy }; }, info: () => ({ ...world.renderer.info.render, ...world.renderer.info.memory, programs: world.renderer.info.programs?.length, dpr: world.renderer.getPixelRatio(), size: [world.w, world.h] }) };
-world.fx = new WarFX(world); // «صراع الجوف»: moving military parts, war damage and the war scenes
+world.fx = new WarFX(world, () => worldNow()); // «صراع الجوف»: moving military parts, war damage and the war scenes
 watchIcons(document.body); // every emoji in the page's text shows as its icon (js/icons.js)
 world.dayCycle = settings.daynight;
 // Only trust a saved 3D camera (saves from the old 2D map used other numbers).
@@ -208,25 +211,35 @@ restoreTownCamera(S.cam);
 world.sync(S);
 const hud = document.querySelector(".hud"), side = document.querySelector(".side"), dock = document.querySelector(".dock");
 const view = window.visualViewport;
-let layoutFrame = 0, resizeCanvas = false;
+let layoutFrame = 0, canvasResizeTimer = 0;
+let canvasWidth = canvas.clientWidth, canvasHeight = canvas.clientHeight;
 
 export function scheduleLayout() {
   if (layoutFrame) return;
   layoutFrame = requestAnimationFrame(() => {
     layoutFrame = 0;
-    if (resizeCanvas) { resizeCanvas = false; world.resize(); }
-    const visible = view && Math.abs(view.scale - 1) < 0.01;
+    const visible = view && Math.abs(view.scale - 1) < 0.01 && view.height > 0;
     const root = document.documentElement;
     const height = visible ? Math.round(view.height) : innerHeight;
+    const viewTop = visible ? Math.max(0, Math.round(view.offsetTop)) : 0;
+    const viewBottom = visible ? Math.max(0, root.clientHeight - height - viewTop) : 0;
     root.style.setProperty("--view-height", `${height}px`);
-    root.style.setProperty("--view-top", `${visible ? Math.round(view.offsetTop) : 0}px`);
+    root.style.setProperty("--view-top", `${viewTop}px`);
+    root.style.setProperty("--view-bottom", `${viewBottom}px`);
+    const width = canvas.clientWidth, canvasViewHeight = canvas.clientHeight;
+    if (width !== canvasWidth || canvasViewHeight !== canvasHeight) {
+      canvasWidth = width; canvasHeight = canvasViewHeight;
+      // Let Safari finish animating its bars or keyboard before resizing the WebGL buffer.
+      clearTimeout(canvasResizeTimer);
+      canvasResizeTimer = setTimeout(() => world.resize(), 120);
+    }
 
     const visit = $("visitBar"), dockHeight = dock.offsetHeight;
     const stats = hud.querySelector(".stats"), top = hud.offsetTop + stats.offsetTop + stats.offsetHeight + 6; // under the four cards: the time, goal and event banners keep clear of it (--rail-space)
     const toolHeight = $("toolChip").offsetHeight;
-    const bottom = (dockHeight ? dock.offsetTop : visit.offsetHeight ? visit.offsetTop : innerHeight) - (toolHeight ? toolHeight + 12 : 6);
+    const bottom = (dockHeight ? dock.offsetTop : visit.offsetHeight ? visit.offsetTop : viewTop + height) - (toolHeight ? toolHeight + 12 : 6);
     const available = Math.max(0, bottom - top);
-    const count = side.classList.contains("roller-v") ? 3 : [...side.children].filter((b) => getComputedStyle(b).display !== "none").length; // the wheel shows three
+    const count = [...side.children].filter((b) => getComputedStyle(b).display !== "none").length; // only those showing (the rest wait under «المزيد»)
     // one column, always all of it: on a short screen (a browser with its bars) the buttons and gaps shrink to fit
     const gap = count * 50 + (count - 1) * 6 > available ? 4 : 6;
     const size = Math.min(50, Math.max(30, Math.floor((available - (count - 1) * gap) / count)));
@@ -239,9 +252,7 @@ export function scheduleLayout() {
     root.style.setProperty("--hud-bottom", `${Math.round(hud.getBoundingClientRect().bottom) + 8}px`); // the war alert sits under the town's banners, never over them
   });
 }
-addEventListener("resize", () => { resizeCanvas = true; scheduleLayout(); });
-const sideRoller = makeRoller(side, { vertical: true }); // the side buttons turn like a wheel (three at a time)
-document.fonts?.ready.then(() => sideRoller?.refresh());
+addEventListener("resize", scheduleLayout);
 view?.addEventListener("resize", scheduleLayout);
 view?.addEventListener("scroll", scheduleLayout);
 if (window.ResizeObserver) {
@@ -455,7 +466,7 @@ function arrDown(e) {
   // laying road from the store, removing, lifting roads: nothing on touch-down. A lone finger's move does it (from where
   // it touched), a tap does it once, and a second finger takes the stroke back, so two fingers always just move the map.
   const h = arrange.held;
-  const mode = arrange.erase ? "erase" : arrange.del ? "del" : h && h.from < 0 && B[h.b.id].cat === "road" ? "paint" : null;
+  const mode = arrange.erase ? "erase" : arrange.del ? "del" : arrange.store ? "store" : h && h.from < 0 && B[h.b.id].cat === "road" ? "paint" : null;
   if (mode && i >= 0) { drag.mode = mode; drag.grab = -1; drag.start = t; drag.heldBefore = arrange.held; }
 }
 $("arrRot").addEventListener("click", () => {
@@ -467,7 +478,7 @@ $("arrErase").addEventListener("click", () => {
   if (!arrange) return;
   sfx.tap();
   if (arrange.held && arrange.held.from < 0) { arrange.tray.push(arrange.held.b); arrange.held = null; }
-  arrange.erase = !arrange.erase; arrange.del = false; arrange.sel = null;
+  arrange.erase = !arrange.erase; arrange.del = false; arrange.store = false; arrange.sel = null;
   arrRender();
 });
 // 🗑️: with a building chosen, it goes (↶ brings it back); with none, the removal mode (tap or drag over what goes)
@@ -476,7 +487,7 @@ $("arrDel").addEventListener("click", () => {
   if (arrange.held) arrDrop(null);
   if (arrange.sel != null && !arrange.del) { arrPush(); arrRemove(arrange.sel); arrange.sel = null; sfx.remove(); arrSync(); arrRender(); return; }
   sfx.tap();
-  arrange.del = !arrange.del; arrange.erase = false; arrange.sel = null;
+  arrange.del = !arrange.del; arrange.erase = false; arrange.store = false; arrange.sel = null;
   arrRender();
 });
 $("arrRedo").addEventListener("click", () => {
@@ -487,11 +498,18 @@ $("arrRedo").addEventListener("click", () => {
 $("arrAll").addEventListener("click", () => {
   if (!arrange) return;
   if (arrange.held) arrDrop(null);
-  arrPush();
   const one = arrange.sel != null && arrMovable(S.tiles[arrange.sel]?.b) ? arrange.sel : null; // one chosen: only it goes to the store
-  if (one != null) { arrange.tray.push(S.tiles[one].b); S.tiles[one].b = null; }
-  else S.tiles.forEach((t) => { if (arrMovable(t.b)) { arrange.tray.push(t.b); t.b = null; } });
-  arrange.sel = null; sfx.remove(); arrSync(); arrRender();
+  if (one != null) { arrPush(); arrange.tray.push(S.tiles[one].b); S.tiles[one].b = null; arrange.sel = null; sfx.remove(); arrSync(); arrRender(); return; }
+  // none chosen: the store mode, the finger sweeps buildings into the store (the owner, 4 Dec 2026)
+  sfx.tap(); arrange.store = !arrange.store; arrange.erase = false; arrange.del = false; arrange.sel = null; arrRender();
+});
+// «شيل الكل»: inside the store mode, every building at once
+$("arrAllNow").addEventListener("click", () => {
+  if (!arrange) return;
+  if (arrange.held) arrDrop(null);
+  arrPush();
+  S.tiles.forEach((t) => { if (arrMovable(t.b)) { arrange.tray.push(t.b); t.b = null; } });
+  arrange.sel = null; arrange.store = false; sfx.remove(); arrSync(); arrRender();
 });
 $("arrUndo").addEventListener("click", () => {
   if (!arrange?.hist.length) return;
@@ -578,7 +596,7 @@ function apply(x, y, quiet) {
     road ? sfx.road() : sfx.build();
     sync(road);
     clearPreview(quiet);
-    if (!road && !["util", "farm", "deco"].includes(B[tool.id].cat) && !nearRoad(x, y)) toast("يحتاج طريق لاصق فيه من جنب (مو بالزاوية) عشان يشتغل", "bad");
+    if (!road && !["util", "farm", "deco"].includes(B[tool.id].cat) && !onRoad(S, x, y)) toast("يحتاج طريق لاصق فيه من جنب (مو بالزاوية) عشان يشتغل", "bad");
   }
   refresh();
 }
@@ -604,7 +622,6 @@ const ICONS = {
   bulldoze: `<path ${F} d="M3 13h9v4H3zM5 9h5v4H5z"/><path d="M3 13h9v4H3zM5 9h5v4H5zM12 14l4-3 2 1-1 5h-5M18 12l3 5M4 19.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M9 19.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0"/>`
 };
  // moving, turning and removing: one mode (like the layout editors of the big city games)
-let catsRoller = null;
 function renderCats() {
   $("cats").innerHTML = toolsBar.filter((c) => !c.worldOnly || worldMode).map((c) => `<button type="button" class="cat ${c.id === "bulldoze" ? "danger" : ""} ${(openCat === c.id || tool?.id === c.id) ? "on" : ""}" data-cat="${c.id}"><svg viewBox="0 0 24 24">${ICONS[c.id]}</svg><span>${c.name}</span></button>`).join("");
   $("cats").querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => {
@@ -615,7 +632,6 @@ function renderCats() {
     openCat = openCat === id ? null : id;
     renderCats(); renderCards();
   }));
-  if (!catsRoller) catsRoller = makeRoller($("cats"), { vertical: false, keep: "cat" }); else catsRoller.refresh(); // the build bar turns like a wheel
 }
 
 
@@ -660,8 +676,9 @@ function awayTalk(hours) {
   if (!(hours >= 10) || visiting) return;
   try { addPosts(writePosts(S, A, seasonOf(S.day), Math.min(2, Math.ceil(hours / 12)))); } catch { /* the bulletin waits for the next morning */ }
 }
-export function refresh() {
-  A = analyze(S);
+/** fresh: the town already worked out this moment (the town hour passes its own), so it is not worked out again. */
+export function refresh(fresh) {
+  A = fresh || analyze(S);
   { const el = $("sMoney"), txt = money(S.money); // the budget always shows whole: a long sum gets a smaller font until it fits
     if (el.textContent !== txt || el.dataset.w !== String(el.clientWidth)) { el.textContent = txt; el.style.fontSize = ""; let f = parseFloat(getComputedStyle(el).fontSize) || 17; while (el.scrollWidth > el.clientWidth + 1 && f > 10) { f -= 0.5; el.style.fontSize = `${f}px`; } el.dataset.w = String(el.clientWidth); } }
   const cap = moneyCap(S), full = A.net > 0 && S.money >= cap;
@@ -674,6 +691,7 @@ export function refresh() {
   const gr = S.lastGrowth || 0;
   $("sGrow").textContent = gr ? `${gr > 0 ? "+" : "−"}${ar(Math.abs(gr))} آخر ساعة` : `السعة ${money(A.cap)}`;
   $("sGrow").className = gr > 0 ? "up" : gr < 0 ? "down" : "";
+  luxWatch(S, visiting); // money that came in flies to the budget as gold coins (js/ui-lux.js)
   $("sHappy").textContent = `${ar(Math.round(S.happy))}٪`;
   $("sFace").innerHTML = face(S.happy < 35 ? 0 : S.happy < 55 ? 1 : S.happy < 75 ? 2 : 3);
   const set = (el, r, show) => { el.style.width = `${Math.round((show ? r : 1) * 100)}%`; el.classList.toggle("low", show && r < 0.95); };
@@ -786,7 +804,7 @@ export function inspect(x, y) {
   const d = B[t.b.id];
   const works = t.b.works !== false;
   const title = levelName(t.b), up = bizLevel(t.b);
-  let html = `<div class="ins-head"><img alt="" src="${thumbnail(modelKey(t.b.id, t.b.lvl), t.t)}"><div><h2>${title}</h2><p>${d.text}</p></div></div><div class="rows">`, repairBtn = "", houseFamilies = "";
+  let html = `<div class="ins-head ch-corner"><img alt="" src="${thumbnail(modelKey(t.b.id, t.b.lvl), t.t)}"><div><h2>${title}</h2><p>${d.text}</p></div>${helpButton("build", t.b.id, title, { plot: idx(x, y) })}</div><div class="rows">`, repairBtn = "", houseFamilies = "";
   if (repairCost(t.b) > 0 || t.b.ruin) {
     const c = Math.round(t.b.cond ?? 100), cost = repairCost(t.b);
     html += `<div class="row"><span>حالة المبنى</span><b class="${c < 40 ? "minus" : ""}">${ar(c)}٪</b></div><i class="prog cond"><i style="width:${c}%" class="${c < 40 ? "low" : ""}"></i></i>`;
@@ -1001,7 +1019,7 @@ $("visitComments").addEventListener("click", () => { sfx.tap(); visitComments();
 const CLOCK_KEY = "rafaya-clock-v1";
 /** The world's clock as last read from the server (kept on the phone): with the server down, the game still counts hours at the world's real speed, never ahead of it. */
 const keptClock = (() => { try { const c = JSON.parse(store.get(CLOCK_KEY) || "null"); return c && Number.isFinite(c.epoch) && Number.isFinite(c.slowAt) && Number.isFinite(c.fastAt) ? c : null; } catch { return null; } })();
-export let worldClock = { epoch: Date.UTC(2026, 10, 1), offset: 0, slowAt: Date.UTC(2026, 10, 1), fastAt: Date.UTC(2026, 10, 1), ...(keptClock || {}), serverAt: 0, perfAt: 0 }, lastSync = 0, soloS = null;
+export let worldClock = { epoch: Date.UTC(2026, 10, 1), offset: 0, pauses: [], slowAt: Date.UTC(2026, 10, 1), fastAt: Date.UTC(2026, 10, 1), ...(keptClock || {}), serverAt: 0, perfAt: 0 }, lastSync = 0, soloS = null;
 /**
  * The world's time now: the server's clock when we last asked, plus the time that has really passed since,
  * measured by the browser's steady timer. Changing the phone's clock moves nothing (it used to give away
@@ -1009,17 +1027,29 @@ export let worldClock = { epoch: Date.UTC(2026, 10, 1), offset: 0, slowAt: Date.
  * stop while the phone sleeps).
  */
 export const worldNow = () => (worldClock.serverAt ? worldClock.serverAt + Math.max(0, performance.now() - worldClock.perfAt) : Date.now() + worldClock.offset);
+export function syncWorldTime(now) {
+  if (!Number.isFinite(now) || now <= 0) return;
+  worldClock.serverAt = now;
+  worldClock.perfAt = performance.now();
+  worldClock.offset = now - Date.now();
+}
+export const worldDate = (at) => new Date(worldWallTime(at, worldClock.pauses));
 export async function loadClock() {
   try {
-    const c = await api("/world/clock"); worldClock = { epoch: c.epoch, offset: c.now - Date.now(), slowAt: c.slowAt ?? c.epoch, fastAt: c.fastAt ?? c.slowAt ?? c.epoch, serverAt: c.now, perfAt: performance.now() };
-    try { store.set(CLOCK_KEY, JSON.stringify({ epoch: worldClock.epoch, offset: worldClock.offset, slowAt: worldClock.slowAt, fastAt: worldClock.fastAt })); } catch { /* fine */ }
+    const c = await api("/world/clock");
+    worldClock.epoch = c.epoch;
+    worldClock.slowAt = c.slowAt ?? c.epoch;
+    worldClock.fastAt = c.fastAt ?? c.slowAt ?? c.epoch;
+    worldClock.pauses = Array.isArray(c.pauses) ? c.pauses : [];
+    syncWorldTime(c.now);
+    try { store.set(CLOCK_KEY, JSON.stringify({ epoch: worldClock.epoch, offset: worldClock.offset, slowAt: worldClock.slowAt, fastAt: worldClock.fastAt, pauses: worldClock.pauses })); } catch { /* fine */ }
     setWarOpen(c.warOpenAt); // ساعة الصفر: the same moment for everyone
     // the world was wiped (a new generation): forget the old name and world town on this phone
     if (c.gen && String(c.gen) !== store.get(WORLD_GEN_KEY)) {
       try { localStorage.removeItem(WORLD_ID); localStorage.removeItem(WORLD_SAVE); } catch { /* fine */ }
       store.set(WORLD_GEN_KEY, String(c.gen));
     }
-  } catch { /* keep the local guess */ }
+  } catch (e) { return e.message; /* keep the local clock until a request succeeds */ }
 }
 // ---------- notifications on the phone (al-Jouf): attacks, war and being named in the chat, even with the game shut ----------
 export const canRegisterWorker = "serviceWorker" in navigator && onlineOk() && !globalThis.RAFAYA_PREVIEW && isSecureContext;
@@ -1168,15 +1198,14 @@ export async function sendWorldSave(mine, id, leaving) {
     let nextWrite = saveWriters.get(mine);
     if (!nextWrite) { nextWrite = townSaveWriter(); saveWriters.set(mine, nextWrite); }
     const saveWrite = nextWrite();
-    const body = JSON.stringify({ ...data, saveVersion: mine.world.saveVersion, saveWrite, pendingWrites });
+    const write = { ...data, saveVersion: mine.world.saveVersion, saveWrite, pendingWrites };
     mine.world.pendingWrites = rememberPendingSave(pendingWrites, saveWrite);
     store.set(WORLD_SAVE, pack(mine)); // remember a background request even if the app closes before it gets a reply
     if (leaving) {
       worldSync.backgroundAt = Date.now();
-      if (navigator.sendBeacon?.(API + "/world/sync", new Blob([body], { type: "application/json" }))) return;
+      if (navigator.sendBeacon?.(API + "/world/sync", new Blob([JSON.stringify({ ...write, device: deviceId() })], { type: "application/json" }))) return;
     }
-    const response = await fetch(API + "/world/sync", { method: "POST", headers: { "content-type": "application/json" }, body });
-    r = await response.json();
+    r = await api("/world/sync", write, { readError: true });
     if (r.ok && r.saveVersion === saveWrite) {
       mine.world.saveVersion = saveWrite;
       delete mine.world.pendingWrites;
@@ -1192,8 +1221,28 @@ addEventListener("online", () => worldSync(true));
 
 // ---------- «الدخول بحساب قوقل»: a Google account linked to the player, to sign in from any phone ----------
 let gsiLoad = null;
-export const gsi = () => (gsiLoad ||= new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; sc.onload = () => res(globalThis.google); sc.onerror = rej; document.head.appendChild(sc); }));
+export function gsi() {
+  return gsiLoad ||= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    const fail = () => {
+      clearTimeout(timer);
+      script.remove();
+      reject(new Error("Google Sign-In unavailable"));
+    };
+    const timer = setTimeout(fail, 12000);
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onload = () => {
+      if (!globalThis.google?.accounts?.id) { fail(); return; }
+      clearTimeout(timer);
+      resolve(globalThis.google);
+    };
+    script.onerror = fail;
+    document.head.appendChild(script);
+  }).catch((error) => { gsiLoad = null; throw error; });
+}
 let worldPick = null;
+let mapRequest = 0;
 /** How far the world map is zoomed in, kept while the sheet redraws. */
 let wmView = null, wmSeen = false;
 /**
@@ -1266,11 +1315,27 @@ function mapZoom(svg, W, H, onPick, focus = null) {
   $("wmOut")?.addEventListener("click", () => { sfx.tap(); mid(1 / 1.6); });
 }
 export async function worldMapSheet(pick) {
+  const request = ++mapRequest;
   worldPick = pick ?? worldPick;
   if (sheetFor !== "world") sheet(`<h2>🌍 عالم الجوف</h2><p class="hint">نحمّل الخريطة…</p>`, "world"); // something on screen at once (the map comes from the server)
+  const openedAt = sheetAt;
+  const stillOpen = () => request === mapRequest && sheetFor === "world" && sheetAt === openedAt;
   const id = me();
   let plots = [], fronts = [], tags = {};
-  try { const d = await api("/world/map"); plots = d.plots; fronts = d.fronts || []; tags = d.tags || {}; } catch (e) { if (e.message === "maintenance") worldClosedSheet(); else toast("ما قدرت أوصل للسيرفر", "bad"); return; }
+  try {
+    const d = await api("/world/map");
+    plots = d.plots || []; fronts = d.fronts || []; tags = d.tags || {};
+  } catch (e) {
+    if (stillOpen()) {
+      if (e.message === "maintenance") worldClosedSheet();
+      else {
+        sheet(`<h2>🌍 عالم الجوف</h2><p class="hint">ما قدرنا نحمّل الخريطة.</p><button type="button" class="btn go block" id="wmRetry">حاول مرة ثانية</button>`, "world");
+        $("wmRetry").addEventListener("click", () => worldMapSheet());
+      }
+    }
+    return;
+  }
+  if (!stillOpen()) return;
   const byPlot = new Map(plots.map((p) => [p.plot, p]));
   const { cols, rows } = WORLD, cell = 5;
   const colors = { mountain: "#b9a58a", plain: "#e6cf9c", bigwadi: "#c9b878", wadi: "#d8c38e", dunes: "#efc98a", meadow: "#b8c27a" };
@@ -1293,21 +1358,23 @@ export async function worldMapSheet(pick) {
     for (const [p0, tg] of Object.entries(tags)) {
       const p = Number(p0);
       if (tg.flag) { const [x, y] = fxy(p); cells += `<circle cx="${x}" cy="${y}" r="2.6" class="wm-state" style="stroke:${tg.flag.c1}"/>`; }
+      if (tg.wanted > 0) { const [x, y] = fxy(p); cells += `<circle cx="${x}" cy="${y}" r="3.4" class="wm-wanted"/><circle cx="${x}" cy="${y}" r="3.4" class="wm-wanted-pulse"/>`; } // «صيد الرؤوس»: a price on its head, in red for all
       for (const w of tg.ally ? tg.ally.withAll || [tg.ally.with] : []) if (!done.has([p, w].sort().join())) { done.add([p, w].sort().join()); const [ax, ay] = fxy(p), [bx, by] = fxy(w); cells += `<path d="M${ax},${ay} L${bx},${by}" class="wm-ally" style="stroke:${tg.ally.color}"/>`; }
     } }
   const sel = worldPick, t = sel != null ? byPlot.get(sel) : null;
   const warsOf = (p) => fronts.filter((f) => f.a === p || f.b === p).map((f) => { const o = f.a === p ? f.b : f.a, mine = f.a === p ? f.hitsA : f.hitsB, theirs = f.a === p ? f.hitsB : f.hitsA;
     return row(`${REL_ICONS[f.state] || "⚔️"} ${f.tribute ? "طلب جزية مع" : f.state === "truce" ? "هدنة مع" : f.state === "warning" ? "إنذار حرب مع" : "حرب مع"} «${byPlot.get(o)?.town || "مدينة"}»`, f.state === "war" ? `ضربات ${ar(mine)} مقابل ${ar(theirs)}` : ""); }).join("");
-  let detail = `<p class="hint">اضغط على أي أرض: المدن بالأخضر، ومدينتك بالذهبي.</p>`;
+  let detail = `<p class="hint">اضغط على أي أرض: المدن بالأخضر، ومدينتك بالذهبي، والمطلوبين بدائرة حمراء.</p>`;
   if (sel != null) {
     const terr = TERRAINS[worldTerrain(sel)];
     if (t) {
-      const mine = id?.plot === sel, ago = Math.max(0, Math.round((Date.now() - t.updated) / 60000));
+      const mine = id?.plot === sel, ago = Math.max(0, Math.round((worldNow() - t.updated) / 60000));
       const tg = tags[sel];
       detail = `<div class="rg-card"><div class="rg-top"><b>${townTagHtml(tg)}${t.town}</b><small>${tg?.flag ? `دولة${tg.title ? ` · ${tg.title} ${t.owner}` : ""}` : ERAS[t.era || 0].name} · قرب ${worldPlace(sel)} · أرض ${terr.name}</small></div>
         ${!mine && fronts.some((f) => (f.a === sel || f.b === sel) && f.state !== "truce") && !fronts.some((f) => (f.a === sel || f.b === sel) && (f.a === id?.plot || f.b === id?.plot)) ? `<button class="btn ${WARX.follow?.plot === sel ? "" : "go"} block wm-follow" id="wmFollow" type="button">${WARX.follow?.plot === sel ? "👁️ أوقف المتابعة" : "👁️ تابع حربها: تشوف كل ضربة تنزل عليها"}</button>` : ""}
         ${(WARX.st?.medals?.[sel] || []).length ? `<div class="medals">${WARX.st.medals[sel].map((x) => `<span>${medalSvg(medalId(x), 46)}<b>${x.name}<small>${x.text}</small></b></span>`).join("")}</div>` : ""}
         ${tg?.motto ? `<p class="hint">«${tg.motto.replace(/[<>]/g, "")}»</p>` : ""}
+        ${tg?.wanted > 0 ? `<div class="wm-wanted-row">🎯 مطلوب: على راسه ${ar(tg.wanted)} دينار<small>اللي يهزمه بحرب يقبضها فوق جائزة الحرب</small></div>` : ""}
         <div class="rows">${tg?.ally ? row(`${tg.ally.badge} تحالف «${tg.ally.name.replace(/[<>]/g, "")}»`, `مع ${(tg.ally.withAll || [tg.ally.with]).map((w) => `«${byPlot.get(w)?.town || "مدينة"}»`).join(" و")}`) : ""}${warsOf(sel)}${row("العمدة", t.owner)}${row("السكان", money(t.pop || 0))}${row("الرضا", `${ar(t.happy || 0)}٪`)}${row("آخر تحديث", ago < 1 ? "الحين" : ago < 60 ? `قبل ${ar(ago)} دقيقة` : ago < 1440 ? `قبل ${ar(Math.round(ago / 60))} ساعة` : `قبل ${ar(Math.round(ago / 1440))} يوم`)}</div>
         <div class="sheet-actions keep">${mine ? `<button class="btn go block" id="wmEnter" type="button">ادخل مدينتي</button>${t.renamed ? "" : `<button class="btn block" id="wmRename" type="button">✏️ غيّر اسم مدينتك (مرة وحدة بس)</button>`}` : `${warCardHtml(sel)}${worldMode && !tg?.ally && !WARX.st?.jouf?.ally?.full ? `<button class="btn block" id="wmAlly" type="button">${WARX.st?.jouf?.ally ? "🤝 ادعُها للتحالف" : "🤝 اعرض تحالف"}</button>` : ""}<button class="btn go block" id="wmVisit" type="button">ادخلها وشوفها</button><button class="btn block" id="wmReport" type="button">بلّغ عن اسم أو كلام مسيء</button>`}</div></div>`;
     } else {
@@ -1318,7 +1385,7 @@ export async function worldMapSheet(pick) {
           <div class="sheet-actions keep"><button class="btn go block" id="wmMove" type="button">🚚 انقل مدينتك هنا</button></div>` : id ? `<p class="hint">عندك مدينة. كل لاعب له مدينة وحدة بالعالم.</p>` : ""}</div>`;
     }
   }
-  sheet(`<h2>🌍 عالم الجوف</h2><p>${id ? `أهلًا <b>${id.name}</b> · ` : ""}${ar(plots.length)} مدينة بالعالم${fronts.filter((f) => f.state === "war").length ? ` · <b class="minus">🔥 ${ar(fronts.filter((f) => f.state === "war").length)} حروب</b>` : ""}</p>
+  sheet(`${helpHeading("🌍 عالم الجوف", "world", "خريطة الجوف")}<p>${id ? `أهلًا <b>${id.name}</b> · ` : ""}${ar(plots.length)} مدينة بالعالم${fronts.filter((f) => f.state === "war").length ? ` · <b class="minus">🔥 ${ar(fronts.filter((f) => f.state === "war").length)} حروب</b>` : ""}</p>
     <div class="wm-wrap"><svg class="wm-map" id="wmMap" viewBox="0 0 ${cols * cell} ${rows * cell}" role="img" aria-label="خريطة الجوف">${cells}${labels}</svg>
       <div class="wm-zoom"><button type="button" id="wmIn" aria-label="قرّب">＋</button><button type="button" id="wmOut" aria-label="بعّد">－</button></div></div>
     ${detail}
@@ -1507,6 +1574,23 @@ export function warApply(st) {
       if ((home.era || 0) > cap) { home.era = cap; changed = true; if (!WARX.scene) toast(`📉 مدينتك نزلت إلى «${ERAS[cap].name}» بسبب خراب الحرب. صلّح المعطّل وشيل الركام وترجع`, "bad"); }
     } else if (home.war.eraCap != null) { delete home.war.eraCap; changed = true; toast("📈 صلّحت خراب الحرب كله: مدينتك ترجع لدرجتها", "goal"); }
   }
+  // a war of ours just ended (by its time, a surrender, a tribute, a truce or a peace, won or lost): a town whose people fell
+  // below its stage drops to the stage its people fit (the owner, 5 Dec 2026); it rises again as they come back. A state never drops.
+  if (Array.isArray(st.rels)) {
+    // each war by its start: one that is over and started after the last one counted (so a war that ended while away counts too)
+    const over = st.rels.filter((r) => r.warStart && !["war", "warning"].includes(r.state)).map((r) => r.warStart), last = Math.max(0, ...over);
+    // the first time (the update of 5 Dec 2026): a town already below its stage drops now too (the owner)
+    const first = home.war.warSeen == null, ended = first ? [0] : over.filter((t) => t > home.war.warSeen);
+    if (first || last > home.war.warSeen) { home.war.warSeen = Math.max(home.war.warSeen || 0, last); changed = true; }
+    if (ended.length && !home.state && !(WARX.st?.jouf?.state)) {
+      const fit = stageAfterWar(home);
+      if (fit < (home.era || 0)) {
+        const from = home.era; home.era = fit; changed = true;
+        addPosts([{ id: `d-war-drop${home.day}-${fit}`, day: home.day, kind: "war", topic: "war", mood: -1, person: { name: "أبو عبدالله", role: "من الأهالي", area: "" }, text: `📉 ${first ? "مع التحديث الجديد: " : "خلصت الحرب و"}سكان مدينتك صاروا ${ar(Math.round(home.pop || 0))}: أقل من حد «${ERAS[from].name}». نزلنا إلى «${ERAS[fit].name}»، وأول ما يرجعون الناس ونوصل ${ar(ERAS[from].pop)} نرجع.` }]);
+        if (!WARX.scene) toast(`📉 ${first ? "سكانك أقل من حد مرحلتك" : "سكانك نقصوا بالحرب"}: مدينتك نزلت إلى «${ERAS[fit].name}». كبّرها وترجع`, "bad");
+      }
+    }
+  }
   // buildings given back (the owner's order): each on its empty land, once per notice
   for (const n of st.notes || []) {
     if (n.kind !== "rubbleback" || !Array.isArray(n.put) || (home.war.restored || 0) >= n.at) continue;
@@ -1540,7 +1624,9 @@ export function warApply(st) {
     store.set(warKey("seen"), String(fresh[fresh.length - 1].at));
     for (const n of fresh) if (n.kind === "apology" || n.kind === "gift" || n.kind === "miltrim") apologyBox(n); // our own mistake: said plainly, in the middle of the screen
     const won = fresh.find((n) => n.kind === "victory");
-    if (won) { home.happy = Math.min(100, (home.happy || 0) + 10); if (!visiting) { A = analyze(S); refresh(); save(); } victoryScreen(won.enemy); } // a war won: the town is proud
+    if (won) { home.happy = Math.min(100, (home.happy || 0) + 10); if (!visiting) { A = analyze(S); refresh(); save(); } victoryScreen(won.enemy, won.card); }
+    const ended = fresh.find((n) => (n.kind === "defeat" || n.kind === "draw") && n.card);
+    if (ended && !won) setTimeout(() => { if (!sheetFor && !WARX.scene) warCardSheet(ended.card); }, 2500); // the war's numbers, to share // a war won: the town is proud
     if (!WARX.quietNotes && !WARX.scene) {
       // the strikes on us: one message for each town striking (the owner, 28 Nov 2026), not one for every strike
       const STRIKE = new Set(["incoming", "hit", "intercept"]), byTown = new Map();
@@ -1577,9 +1663,10 @@ export function warApply(st) {
 // ---------- the public chat of al-Jouf (world only; it never shows who is online) ----------
 /** The messages of the chat, as HTML (the list only). */
 function chatListHtml(id) {
-  const when = (at) => { const d = new Date(at), today = new Date().toDateString() === d.toDateString(); return d.toLocaleString("ar-SA", today ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }); };
-  return CHAT.msgs.length ? CHAT.msgs.map((m) => `<div class="chat-msg ${m.name === id?.name ? "mine" : ""}">
-        <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.name}${castleCrown(m.plot)}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
+  const today = worldDate(worldNow()).toDateString();
+  const when = (at) => { const d = worldDate(at); return d.toLocaleString("ar-SA", today === d.toDateString() ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }); };
+  return CHAT.msgs.length ? CHAT.msgs.map((m) => `<div class="chat-msg ${m.name === id?.name ? "mine" : ""}" style="--c:${luxInk(m.name)}">
+        <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.name}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
         <p>${m.text}</p></div>`).join("") : `<p class="hint">ما أحد كتب للحين. ابدأ السالفة!</p>`;
 }
 /**
@@ -1610,9 +1697,9 @@ export function chatSheet(keep, draft = $("chatText")?.value || "", toBottom = f
     developerNoteSheet(id, $("chatText").value);
   });
   const send = async () => {
-    const button = $("chatGo");
+    const button = $("chatGo"), input = $("chatText");
     if (button.disabled) return;
-    const text = $("chatText").value.trim();
+    const text = input.value.trim();
     if (!text) return;
     if (!id) { toast("سجّل اسمك في عالم الجوف أول", "bad"); return; }
     button.disabled = true;
@@ -1620,16 +1707,14 @@ export function chatSheet(keep, draft = $("chatText")?.value || "", toBottom = f
     try { r = await api("/world/chat", { name: id.name, secret: id.secret, text }); } catch { r = { error: "ما وصلت الرسالة، جرّب بعد شوي" }; }
     if (r.error) {
       toast(r.error, "bad"); sfx.deny();
-      const go = $("chatGo");
-      if (go) go.disabled = false;
+      button.disabled = false;
       return;
     }
-    const input = $("chatText");
-    if (input?.value.trim() === text) input.value = "";
+    if (input.value.trim() === text) input.value = "";
     sfx.tap();
     try { await chatPoll(true); } catch { /* the list catches up on the next poll */ }
-    if (sheetFor === "chat") chatSheet(true, undefined, true); // the list only: the keyboard stays open for the next message
-    const go = $("chatGo"); if (go) go.disabled = false; // ready for the next message (it stayed locked after a message went)
+    if (input.isConnected) chatSheet(true, undefined, true); // the list only: the keyboard stays open for the next message
+    button.disabled = false;
   };
   $("chatGo").addEventListener("click", send);
   $("chatText").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
@@ -1687,7 +1772,6 @@ $("mContinue").addEventListener("click", async (e) => {
     if (globalThis.RAFAYA_PREVIEW_SAMPLE) { await enterWorldTown(); return; }
     if (!onlineOk()) { toast("عالم الجوف يشتغل من رابط اللعبة: rafaya.vamosx.workers.dev", "bad"); return; }
     if (await worldIsClosed()) { worldClosedSheet(); return; }
-    await loadClock();
     const id = me();
     if (!id) { worldJoinSheet(); return; }
     try { // the owner's name request comes first; a town taken off the map is forgotten
@@ -1723,14 +1807,14 @@ export function bankSheet() {
   A = analyze(S);
   const has = A.count.bank > 0, limit = creditLimit(S, A), loans = S.loans || [];
   const days = (h) => (h >= 24 ? `${ar(Math.ceil(h / 24))} يوم` : `${ar(h)} ساعة`);
-  sheet(`<h2>🏦 البنك</h2>
+  sheet(`${helpHeading("🏦 البنك", "bank", "البنك")}
     ${has ? `<p>تاخذ المبلغ الحين، وتسدده قسط كل ساعة مع فايدة. لو سددت بدري ما تدفع الفايدة الباقية.</p>
     <div class="rows">${row("يقدر البنك يعطيك لين", `${money(limit)} ريال`, "plus")}</div>
     <h3>القروض المتاحة</h3>
     <div class="rows">${LOANS.map((o) => {
       const why = loanBlocker(S, o.id, A), per = loanPer(o);
-      return `<div class="row"><span><b>${o.name}: ${money(o.amount)} ريال</b><small>فايدة ${ar(Math.round(o.rate * 100))}٪ · على ${ar(o.days)} أيام · ${money(per)} بالساعة · المجموع ${money(per * o.days * 24)}</small></span>
-        <button class="btn go" type="button" data-loan="${o.id}" ${why ? "disabled" : ""}>${why ? (/أكبر/.test(why) ? "فوق حدّك" : "—") : "خذه"}</button></div>`;
+      return `<div class="row ch-corner"><span><b>${o.name}: ${money(o.amount)} ريال</b><small>فايدة ${ar(Math.round(o.rate * 100))}٪ · على ${ar(o.days)} أيام · ${money(per)} بالساعة · المجموع ${money(per * o.days * 24)}</small></span>
+        <button class="btn go" type="button" data-loan="${o.id}" ${why ? "disabled" : ""}>${why ? (/أكبر/.test(why) ? "فوق حدّك" : "—") : "خذه"}</button>${helpButton("loan", o.id, o.name, { lock: why })}</div>`;
     }).join("")}
     ${(() => { const why = LOANS.map((o) => loanBlocker(S, o.id, A)).find((w) => w && !/أكبر/.test(w)); return why ? `<div class="need">${why}</div>` : ""; })()}</div>` : `<p>ما عندك بنك. ابنه من قسم «تجارة» وبعدها تقدر تاخذ قروض.</p>`}
     <h3>قروضك</h3>
@@ -1766,7 +1850,7 @@ function popSheet() {
   if (A.unemployment > 0.1) reasons.push({ t: `البطالة ${ar(Math.round(A.unemployment * 100))}٪: اللي ما يلقى شغل ما يجي`, fix: "افتح محلات ومزارع وورش" });
   if (A.unconnected) reasons.push({ t: `${ar(A.unconnected)} بيت بلا طريق: ما أحد يسكنها`, fix: "وصّلها بطريق" });
   if (A.dryHomes) reasons.push({ t: `${ar(A.dryHomes)} بيت ما يوصلها ماء`, fix: "ابنِ بئر قريب منها" });
-  sheet(`<h2>👨‍👩‍👧 السكان</h2>
+  sheet(`${helpHeading("👨‍👩‍👧 السكان", "pop", "السكان")}
     <div class="vote"><b>${money(S.pop)}</b><span>${going === "up" ? `يزيدون لين ${money(target)} تقريبًا` : going === "down" ? `ينقصون لين ${money(target)} تقريبًا` : "ثابتين"}</span></div>
     <div class="rows">
       ${row("السعة (كم تسع البيوت)", money(A.cap))}
@@ -1787,7 +1871,7 @@ function happySheet() {
   const r = (p) => `<div class="row"><span>${p.label}</span><b class="${p.v >= 0 ? "plus" : "minus"}">${p.v >= 0 ? "+" : "−"}${ar(Math.round(Math.abs(p.v)))}</b></div>`;
   const target = Math.round(A.happyTarget), now = Math.round(S.happy);
   const quarters = districtStats(S, A).sort((p, q) => p.happy - q.happy);
-  sheet(`<h2>😊 رضا الناس</h2>
+  sheet(`${helpHeading("😊 رضا الناس", "happy", "رضا الناس")}
     <div class="vote"><b class="${now >= 60 ? "plus" : now < 40 ? "minus" : ""}">${ar(now)}٪</b><span>${now === target ? "ثابت" : now < target ? `يرتفع شوي شوي لين ${ar(target)}٪` : `ينزل شوي شوي لين ${ar(target)}٪`}</span></div>
     ${minus.length ? `<h3>👎 اللي يزعلهم</h3><div class="rows">${minus.map((p) => r(p) + (p.fix ? `<div class="pfix">🛠️ ${p.fix}</div>` : "")).join("")}</div>` : `<div class="need ok">ما فيه شي يزعلهم الحين 👏</div>`}
     ${plus.length ? `<h3>👍 اللي يفرحهم</h3><div class="rows">${plus.map(r).join("")}</div>` : ""}
@@ -1819,7 +1903,7 @@ export function settingsSheet(fromMenu) {
   const id = me();
   if (pushStatus === "off" && id?.plot != null) pushKey().catch(() => {});
   const deviceCopy = id?.plot != null ? store.get(conflictCopyKey(id)) : null;
-  sheet(`<h2>الإعدادات</h2>
+  sheet(`${helpHeading("الإعدادات", "settings")}
     <details class="set-sec" open><summary>🎨 الرسوم والصوت</summary>
     <p>«عالية» فيها توهّج الانفجارات والأضواء وأعلى دقة. لو الجوال يسخن أو البطارية تخلص بسرعة، اختر «متوسطة» أو «خفيفة».</p>
     <div class="seg seg-wrap">${[["auto", "✨ تلقائي"], ["saver", "🔋 توفير"], ["low", "خفيفة"], ["medium", "متوازنة"], ["high", "عالية"], ["ultra", "فائقة"]].map(([k, n]) => `<button type="button" class="${q === k ? "on" : ""}" data-q="${k}">${n}</button>`).join("")}</div>
@@ -2187,7 +2271,10 @@ window.__tod = (t) => { tod = t; playing = false; };
 
 // ---------- start ----------
 
+bindCardHelp();
 renderCats();
+wheelUp(); // the side rail and the build bar turn like a wheel (js/ui-wheel.js)
+armsUp(); luxMenu(); luxPull(); // the state missiles market (js/ui-arms.js); the gold crest and dust on the main menu (js/ui-lux.js)
 refresh();
 showMenu();
 menuBackdrop();

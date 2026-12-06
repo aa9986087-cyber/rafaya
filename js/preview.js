@@ -4,7 +4,7 @@
 // shorter waits, and three rival towns played by simple bots. Nothing here is ever sent anywhere.
 const PV_KEY = "rafaya-visual-preview-v7"; // v7: the state update, everything open (v6: the 100 × 100 map)
 globalThis.RAFAYA_PREVIEW_STORAGE = "rafaya-visual-preview-v7:";
-const PV_CFG = { ...fastWar(20), marchMs: 60000, troopTime: 0.1, castleShield: 4 * 60000 }; // the trial: a one-minute march to the castle, quick training
+const PV_CFG = { ...fastWar(20) };
 Object.assign(WAR, PV_CFG); // the game shows the same short waits the trial server uses
 // The state update in the trial (the owner, 29 Nov 2026: "everything allowed"): its days are minutes.
 Object.assign(JOUF, { cycleMs: 10 * 60000, winAgainMs: 10 * 60000, allyCool: 2 * 60000, voteMs: 3 * 60000, runMs: 3 * 60000, electMs: 3 * 60000, termMs: 12 * 60000, hourMs: 5000, dayMs: 10 * 60000 });
@@ -229,6 +229,39 @@ const PV_SCENARIOS = [
     setTimeout(() => stateGuide(0), 300);
     return { msg: "📖 هذا اللي يشوفه اللاعب أول مرة", room: "none" };
   }],
+  ["jbounty", "🎯 صيد الرؤوس: المطلوبين", "«هجرة الشعيب» حطت على راسك مكافأة سرية، و«النبك» مطلوب عليه مكافأة كبيرة وأنت بحرب معه: اهزمه بالحرب واقبضها فوق جائزة الحرب، أو حط أنت مكافأة على أحد، أو ادفع فديتك.", () => {
+    const me = pvMe(), en = pvBot("enemy"), calm = pvBot("calm"), loud = pvBot("loud");
+    for (const p of [me, en, calm, loud]) pvWar.addDinar(p.plot, 300, "تجربة", null, false);
+    for (const b of pvDb.list("bounty", {})) pvDb.del("bounty", String(b.to));
+    pvWar.handle("bounty", { req: `pb${Date.now()}a`, sub: "put", to: me.plot, n: 45 }, en);
+    pvWar.handle("bounty", { req: `pb${Date.now()}b`, sub: "put", to: calm.plot, n: 90 }, loud);
+    pvWar.handle("bounty", { req: `pb${Date.now()}c`, sub: "put", to: calm.plot, n: 60 }, en);
+    pvSetRel(me, calm, "war");
+    pvArm(me.plot, { missile: 6, missile2: 3 });
+    setTimeout(() => { WNEWS.tab = "records"; recordsSheet(); }, 400);
+    return { msg: "🎯 على راسك مكافأة! و«" + calm.town + "» مطلوب بـ١٥٠ دينار: اهزمه بالحرب واقبضها", room: "none" };
+  }],
+  ["jmedals", "🏅 سجل الأوسمة وأبطال الدورة", "تخلص دورة الأوسمة الحين: يطلع لك مين فاز، وبعدها تشوف بالنشرة «سجل الأوسمة»: مين ماسك كل وسام للحين بالدورة الجديدة.", () => {
+    const me = pvMe(), en = pvBot("enemy"), calm = pvBot("calm"), give = (plot, st) => { const a = pvWar.acct(plot); for (const [k, n] of Object.entries(st)) pvWar.stat(a, k, n); pvWar.saveAcct(plot, a); };
+    give(me.plot, { hits: 6, wins: 2 }); give(en.plot, { defHits: 3, hits: 4 }); give(calm.plot, { intc: 5 });
+    const now = Date.now(), c = pvWar.cycleNow(); c.end = now - 1; pvDb.put("jmeta", "cycle", c, { at: now }); pvWar.closeCycle(now);
+    give(en.plot, { hits: 2, intc: 3 }); give(me.plot, { hits: 1, defHits: 2 }); give(calm.plot, { wins: 1 }); pvWar.medalCache = null;
+    try { store.set("rafaya-medal-cycle-seen", "0"); } catch { /* fine */ }
+    return { msg: "🏅 انتهت دورة الأوسمة: شوف الفائزين، وبعدها «📜 سجل الأوسمة»", room: "none" };
+  }],
+  ["jwarcard", "📊 بطاقة الحرب بعد نهاية الحرب", "حرب سريعة مع «هجرة الشعيب»: ضربات من الطرفين، وبعدها تخلص الحرب ويطلع لك النصر و«📊 بطاقة الحرب» تشاركها.", () => {
+    const me = pvMe(), en = pvBot("enemy");
+    pvSetRel(me, en, "war");
+    pvArm(me.plot, { missile: 6, missile2: 4, drone2: 4 });
+    const theirs = snapBuildings(pvState.plots[en.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id)).slice(0, 6);
+    const errs = [];
+    theirs.forEach((b, i) => { const ac = pvWar.acct(me.plot); ac.reload = {}; pvWar.saveAcct(me.plot, ac); const r = pvWar.handle("launch", { op: `wc${Date.now()}${i}`, to: en.plot, x: b.x, y: b.y, load: { [["missile", "missile2", "drone2"][i % 3]]: 1 } }, me); if (r.error) errs.push(r.error); pvLandAll(); });
+    pvSalvo(en, 2, "drone");
+    pvLandAll();
+    const r = pvWar.rel(me.plot, en.plot); r.warEnd = Date.now() - 1; r.warStart = Math.min(r.warStart, Date.now() - 60000); pvWar.saveRel(me.plot, en.plot, r);
+    pvWar.settle(); pvWar.rel(me.plot, en.plot); // its end is judged now
+    return { msg: errs.length ? `ما زبط: ${errs[0]}` : "⚔️ خلصت الحرب: شوف النتيجة و«📊 بطاقة الحرب»", room: "none" };
+  }],
   ["jdinar", "🪙 دينار الجوف والأوسمة", "يعطيك ٢٥ دينار، ويحط أرقام بسباق الأوسمة، والدورة تخلص بعد دقيقة: تشوف الأبطال ياخذون ٣ دنانير والعداد يتصفر.", () => {
     const me = pvMe(); pvWar.addDinar(me.plot, 25, "تجربة: دنانير للتجربة");
     const c = pvWar.cycleNow(); c.end = Date.now() + 60000; pvDb.put("jmeta", "cycle", c, { at: Date.now() });
@@ -256,6 +289,54 @@ const PV_SCENARIOS = [
     S.era = Math.max(S.era, 5); S.money = Math.max(S.money, 5000000); refresh(); save();
     setTimeout(() => worldSync(true), 50);
     return { msg: "👑 جاهز تعلن دولتك: صمم العلم تحت", room: "none", jouf: "state" };
+  }],
+  ["jfactory", "🏭 مصنع الصواريخ وسوق الدول", "تصير دولة ويتبنى لك «مجمّع الصناعات الصاروخية» ومخزنه فيه صواريخ، و«النبك» دولة تبيع من مصنعها. حدد أسعارك واعرضها، واشترِ من السوق، وبترسانتك واحد من كل نوع تجرب تطلقه.", () => {
+    const me = pvMe(), now = Date.now(), bot = pvBot("calm");
+    const mine = pvWar.acct(me.plot);
+    mine.state ||= { flag: { c1: "#0f5e3c", c2: "#d4a017", pat: "frame", em: "palm" }, title: "ملك", motto: "الجوف أولًا", at: now };
+    mine.fac = { store: { cruise: 3, thunder: 2, ghost: 2, hyper: 1, flood: 1 }, price: {}, sell: { cruise: true, flood: true } };
+    Object.assign(mine.arsenal, { cruise: 1, thunder: 1, ghost: 1, hyper: 1, flood: 1, meteor: 1 }); mine.reload = {};
+    pvWar.saveAcct(me.plot, mine);
+    S.era = Math.max(S.era, 5); S.money = Math.max(S.money, 3000000);
+    // the works stand in a free 2×2 spot near the middle; the launchers grow to the complex (the hypersonic one needs it)
+    S.tiles.forEach((t) => { if (t.b?.id === "missilepad") t.b.lvl = 2; });
+    if (!S.tiles.some((t) => t.b?.id === "missilefac")) {
+      const free = (x, y) => [0, 1].every((dx) => [0, 1].every((dy) => { const t = S.tiles[idx(x + dx, y + dy)]; return t && !t.b && t.t !== "water"; }));
+      const c = Math.floor(MAP_SIZE / 2); let at = null;
+      for (let r = 2; r < c && !at; r++) for (let y = c - r; y <= c + r && !at; y++) for (let x = c - r; x <= c + r && !at; x++) if (x > 0 && y > 0 && x < MAP_SIZE - 2 && y < MAP_SIZE - 2 && free(x, y)) at = [x, y];
+      if (at) globalThis.__PUT("missilefac", at[0], at[1], 2);
+    }
+    refresh(); save(); setTimeout(() => worldSync(true), 50);
+    // «النبك»: a state whose factory sells now
+    const a = pvWar.acct(bot.plot); a.state ||= { flag: { c1: "#1c3f94", c2: "#d4a017", pat: "frame", em: "falcon" }, title: "أمير", motto: "بالعز نبني", at: now };
+    a.fac = { store: { cruise: 6, thunder: 4, ghost: 3, flood: 2 }, price: { cruise: 140000, thunder: 290000, ghost: 230000, flood: 3400000 }, sell: { cruise: true, thunder: true, ghost: true, flood: true } };
+    pvWar.saveAcct(bot.plot, a);
+    const t = pvState.plots[bot.plot];
+    try { const o = JSON.parse(t.snapshot); if (!o.tiles.some((x) => String(x).split(":")[1] === "missilefac")) { const i = o.tiles.findIndex((x) => !String(x).split(":")[1]); if (i >= 0) o.tiles[i] = `sand:missilefac:2:0:0`; } t.snapshot = JSON.stringify(o); } catch { /* as it is */ }
+    setTimeout(() => factorySheet(), 1800);
+    return { msg: "🏭 مصنعك جاهز، و«النبك» تبيع بالسوق", room: "none" };
+  }],
+  ...["meteor", "flood"].map((w) => [`j${w}`, w === "meteor" ? "🌠 صاروخ النيزك عليك" : "🌊 صاروخ الطوفان عليك", `«هجرة الشعيب» (دولة) تطلق ${WEAPONS[w].name} على أزحم حارة بمدينتك. بدون تطوير «${w === "meteor" ? "درع النيزك" : "درع الطوفان"}» منظومة الحصن ما تقدر عليه: طوّرها من «غرفة العمليات ← الدفاع» وجرب مرة ثانية وشوفها تتصدى.`, () => {
+    const me = pvMe(), bot = pvBot("enemy"); pvSetEra(bot, 4); pvSetRel(bot, me, "war");
+    const ba = pvWar.acct(bot.plot); ba.state ||= { flag: { c1: "#b3132b", c2: "#ffffff", pat: "stripes", em: "swords" }, title: "سلطان", motto: "القوة للجوف", at: Date.now() }; ba.heavyLog = []; pvWar.saveAcct(bot.plot, ba);
+    for (const r of pvDb.list("op", { k2: String(me.plot) })) if (Object.keys(r.load || {}).some((k) => WEAPONS[k]?.heavy)) { r.launchAt = 0; pvDb.put("op", r.id, r, { k1: String(r.from), k2: String(r.to), at: 0 }); } // the trial: the daily cap starts over
+    pvArm(me.plot, { intc: 30 });
+    { const t = pvState.plots[bot.plot]; try { const o = JSON.parse(t.snapshot); o.money = Math.max(o.money || 0, 50000000); t.snapshot = JSON.stringify(o); } catch { /* as it is */ } } // a state's budget, for the launch fee
+    const up = pvWar.acct(me.plot).fortUp || 0, r = pvHeavy(bot, w);
+    return { plot: null, room: "none", msg: r.error ? `ما زبط: ${r.error}` : `${WEAPONS[w].icon} ${WEAPONS[w].name} جاي عليك: ${up >= WEAPONS[w].shield ? "منظومة الحصن مطوّرة وبتحاول تصده" : "منظومة الحصن ما تقدر عليه بدون تطوير"}` };
+  }]),
+  ["j4missiles", "🚀 الصواريخ الأربعة الجديدة عليك", "«هجرة الشعيب» تطلق عليك دفعة: ⚡ البرق، 👻 الشبح، 💥 الرعد، 🎯 الحرّة. كل واحد بشكله وصوته وطيرانه.", () => {
+    pvLandAll();
+    const me = pvMe(), bot = pvBot("enemy"); pvSetEra(bot, 4); pvSetRel(bot, me, "war");
+    const spots = snapBuildings(pvState.plots[me.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id)).sort(() => Math.random() - .5).slice(0, 4);
+    pvArm(bot.plot, { hyper: 1, ghost: 1, thunder: 1, cruise: 1 });
+    const t = pvState.plots[bot.plot];
+    try { const o = JSON.parse(t.snapshot); o.tiles = o.tiles.map((str) => { const q = String(str).split(":"); if (q[1] === "missilepad") q[2] = "2"; return q.join(":"); }); t.snapshot = JSON.stringify(o); } catch { /* as it is */ }
+    // a salvo of three (the most a salvo takes), and the cruise on its own path a moment later
+    const r = pvWar.handle("salvo", { op: `s4${Date.now()}`, to: me.plot, targets: spots.slice(0, 3).map((b, i) => ({ x: b.x, y: b.y, load: { [["hyper", "ghost", "thunder"][i]]: 1 } })) }, bot);
+    if (spots[3]) pvWar.handle("launch", { op: `s4c${Date.now()}`, to: me.plot, x: spots[3].x, y: spots[3].y, load: { cruise: 1 } }, bot);
+    pvFill(me);
+    return { plot: null, room: "none", msg: r.error ? `ما زبط: ${r.error}` : "🚀 أربعة صواريخ دول جاية عليك: البرق يوصل أول" };
   }],
   ["jcouncil", "🏛️ مجلس دول الجوف", "«هجرة الشعيب» و«النبك» يصيرون دول، وفيه قرار مطروح للتصويت، والترشح للرئاسة مفتوح، وكلام بقاعة النقاش.", () => {
     const me = pvMe(), now = Date.now();
@@ -407,11 +488,19 @@ const PV_SCENARIOS = [
     return { plot: null, msg: "رجع السلام مع الكل." };
   }],
 ];
+/** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
+const PV_NEW = { key: "bounty-1", ids: ["jbounty"], first: "jbounty" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
+  const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>
-    ${PV_SCENARIOS.map(([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`).join("")}`, "scenarios");
-  document.querySelectorAll("[data-sc]").forEach((b) => b.addEventListener("click", async () => {
-    const sc = PV_SCENARIOS.find(([id]) => id === b.dataset.sc);
+    <h3>🆕 آخر تحديث</h3>${PV_SCENARIOS.filter(([id]) => PV_NEW.ids.includes(id)).map(btn).join("")}
+    <h3>كل السيناريوهات</h3>${PV_SCENARIOS.filter(([id]) => !PV_NEW.ids.includes(id)).map(btn).join("")}`, "scenarios");
+  document.querySelectorAll("[data-sc]").forEach((b) => b.addEventListener("click", () => pvRun(b.dataset.sc)));
+};
+/** Put the owner into one scenario. */
+async function pvRun(scId) {
+  {
+    const sc = PV_SCENARIOS.find(([id]) => id === scId);
     let out;
     // a war scenario needs the war open (the live rule): it lifts the trial's countdown (one button brings it back)
     if (!["zero", "count100", "win", "peace"].includes(sc[0]) && pvState.zeroAt > Date.now()) { pvState.zeroAt = 0; pvState.zeroLock = false; setWarOpen(0); }
@@ -422,8 +511,22 @@ globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
     if (out.plot != null) { ROOM.sel = out.plot; ROOM.form = out.chat ? "chat" : ""; }
     if (out.follow) followTown(out.plot, pvState.plots[out.plot]?.town || "");
     if (out.room !== "none") setTimeout(() => warRoom(out.room || (out.plot != null ? "world" : "log")), 500); // every scenario lands in the war room
-  }));
-};
+  }
+}
+// the first time this trial opens after an update: straight into the newest thing, ready to try
+{
+  let calm = 0;
+  const go = setInterval(() => {
+    if (pvState.newSeen === PV_NEW.key) { clearInterval(go); return; }
+    try { store.set("rafaya-tg-seen", "1"); } catch { /* not ready yet */ } // the Telegram page stays out of the way of the new thing
+    // once the game is in and the start-up pages (the guide, the news) are closed for a moment
+    const busy = document.body.classList.contains("at-menu") || !worldMode || !pvMe() || !WARX.st || !document.getElementById("sheet")?.hidden || document.getElementById("introVid");
+    calm = busy ? 0 : calm + 1;
+    if (calm < 6) return;
+    clearInterval(go); pvState.newSeen = PV_NEW.key; pvSave();
+    pvRun(PV_NEW.first);
+  }, 1000);
+}
 
 /** The trial's zero hour: 100 days of al-Jouf from the first time the trial opens (as the live site does at release). */
 function pvZero() { if (pvState.zeroAt === undefined || pvState.zeroAt > Date.now()) { pvState.zeroAt = Date.now() - JOUF_DAY; pvSave(); } return pvState.zeroAt; } // the war is open in the live world: so in the trial too
@@ -442,25 +545,10 @@ async function pvApi(path, body) {
   await new Promise((r) => setTimeout(r, 60)); // a little like a network
   const p = path.split("/").filter(Boolean); // ["world", ...]
   if (p[0] !== "world") throw new Error("404");
-  pvMakeBots(); pvCastleBots();
+  pvMakeBots();
   const res = pvRoute(p.slice(1), body || null);
   pvSave();
   return res;
-}
-/** The trial's castle: now and then a bot town sends an army at «قلعة مارد» (they are seen on the way, and fight). */
-let pvCastleAt = 0;
-function pvCastleBots() {
-  if (!CASTLE_ON) return;
-  const now = Date.now(); if (now < pvCastleAt) return;
-  pvCastleAt = now + 70000 + Math.random() * 50000;
-  const bots = Object.values(pvState.plots).filter((t) => pvState.players[t.owner]?.bot);
-  if (!bots.length || pvDb.list("cmarch", {}).length >= 2) return;
-  const t = bots[Math.floor(Math.random() * bots.length)], c = pvWar.castleRow();
-  if (c.holder === t.plot || c.shieldUntil > now + (PV_CFG.marchMs || 60000)) return;
-  const units = { inf: 20 + Math.floor(Math.random() * 40), sf: Math.floor(Math.random() * 14), sn: Math.floor(Math.random() * 8) };
-  const id = `pvm${now.toString(36)}`, at = now + (PV_CFG.marchMs || 60000);
-  pvDb.put("cmarch", id, { id, from: t.plot, town: t.town, units, mode: "attack", sent: now, at }, { k1: String(t.plot), at });
-  pvNews("castle", `⚔️ جيش «${t.town}» زاحف على قلعة مارد (${units.inf + units.sf + units.sn} جندي)`, t.plot, 0);
 }
 function pvRoute(p, body) {
   const post = !!body;
@@ -477,7 +565,7 @@ function pvRoute(p, body) {
     return { items: (day.length >= 60 ? day : pvState.news.slice(-60)).slice().reverse(), now: Date.now() };
   }
   if (post && p[0] === "me") { const pl = pvState.players[body?.name]; return { name: body?.name, started: pl?.created || Date.now() - 3 * 86400000, played: pl?.played ?? 4 * 3600 + 25 * 60, renamed: !!pl?.renamed }; } // the trial: the player's own time
-  if (!post && p[0] === "map") return { plots: Object.values(pvState.plots).map(({ snapshot, ...t }) => t), fronts: pvWar.fronts(), flights: pvWar.flights(), tags: pvWar.mapTags(), allies: pvWar.allyBoard?.() || [] };
+  if (!post && p[0] === "map") return { plots: Object.values(pvState.plots).map(({ snapshot, ...t }) => t), fronts: pvWar.fronts(), flights: pvWar.flights(), tags: pvWar.mapTags(), allies: pvWar.allyBoard?.() || [], medals: pvWar.medalBoard?.() || null, wanted: pvWar.wantedBoard?.() || [] };
   if (!post && p[0] === "town") {
     const t = pvState.plots[Number(p[1])];
     if (!t) throw new Error("404");
@@ -538,8 +626,8 @@ function pvRoute(p, body) {
     const t = pvState.plots[me.plot];
     if (!t) throw new Error("400");
     if (t.restarted && (Number(body.restartAt) || 0) < t.restarted) return { ok: false, restarted: t.restarted, town: t.town };
-    if ((body.era || 0) > (t.era || 0) && ERAS[body.era]) pvNews("era", `🏙️ «${t.town}» صارت ${ERAS[body.era].name}!`, me.plot, body.era);
-    Object.assign(t, { pop: body.pop, happy: body.happy, money: body.money, era: body.era, updated: Date.now() });
+    if ((body.era || 0) > Math.max(t.era || 0, t.peakEra || 0) && ERAS[body.era]) pvNews("era", `🏙️ «${t.town}» صارت ${ERAS[body.era].name}!`, me.plot, body.era);
+    Object.assign(t, { pop: body.pop, happy: body.happy, money: body.money, era: body.era, peakEra: Math.max(t.peakEra || 0, t.era || 0, body.era || 0), updated: Date.now() });
     if (body.snapshot) t.snapshot = body.snapshot;
     return { ok: true, town: t.town };
   }
@@ -660,7 +748,7 @@ function pvReadyTown(s) {
     [34,47,"lantern"], [37,47,"themepark"], [40,47,"skyline"], [35,49,"mandi"], [37,49,"hotel",2],
     [38,49,"streetpalm"], [40,49,"fountain"],
     [48,44,"milhq",2], [50,44,"dronebase",2], [52,44,"radar",2],
-    [48,46,"armory"], [50,46,"airdef",2], [52,46,"missilepad",2], ...(HEAVY_ON ? [[52,48,"fortdef",1]] : []), ...(CASTLE_ON ? [[48,48,"barracks",1]] : [])
+    [48,46,"armory"], [50,46,"airdef",2], [52,46,"missilepad",2], ...(HEAVY_ON ? [[52,48,"fortdef",1]] : [])
   ].forEach((args) => put(...args));
   s.tiles[idx(47,34)].t = "rock";
   s.tiles[idx(44,40)].t = "wadi";
@@ -743,7 +831,7 @@ globalThis.RAFAYA_PREVIEW_RESET = () => {
 {
   document.body.classList.add("visual-preview");
   document.querySelector(".menu-eyebrow").textContent = "تجربة الرافعية الجديدة";
-  document.querySelector(".menu-sub").textContent = "تجربة الحاضرة الكبرى: لف وقرّب، وجرّب الليل والنهار";
+  document.querySelector(".menu-sub").textContent = "🆕 الجديد: صاروخ النيزك والطوفان، ومصانع صواريخ الدول";
   document.getElementById("mPlayLabel").dataset.start = "ادخل الحاضرة الكبرى";
   document.getElementById("mPlayHint").dataset.start = "مدينة جاهزة للاستكشاف والبناء • حفظ محلي";
   const scen = document.createElement("button");

@@ -174,6 +174,13 @@ function cloudTexture() {
   return t;
 }
 
+/** Everything about the town that its buildings and scenery are drawn from: when it is the same, nothing needs redrawing. */
+function buildKey(s) {
+  let k = `${seasonOf(s.day).i}|${Math.round(5 * springGreen(s))}|${s.state ? JSON.stringify(s.war?.jouf?.flag || {}) : ""}|`;
+  for (const t of s.tiles) { const b = t.b; k += b ? `${t.t[0]}${b.id},${b.lvl || 0},${b.build > 0 ? 1 : 0},${b.rot || 0},${b.wd || 0},${b.span || 0},${b.flat ? 1 : 0},${b.n || 0},${b.monument || ""};` : t.t[0]; }
+  return k;
+}
+
 export class World {
   constructor(canvas, { quality = "high", ultra = false } = {}) {
     this.ultra = ultra; // «فائقة»: high, with a sharper picture and finer shadows
@@ -1010,8 +1017,14 @@ export class World {
     else if (what.roads || what.tiles || what.buildings) this.rainPoolsDirty = true;
     if (what.buildings || what.roads) {
       const { wires } = powerNet(s), poles = polePoses(s, wires);
-      this.syncBuildings(s, poles); this.syncScenery(s); this.syncWires(wires, poles);
-      this.placeFlags(s.state ? s.war?.jouf?.flag : null);
+      // the town hour (what.ifChanged): most hours no building changes in a big town, and redrawing them all froze phones
+      const key = buildKey(s);
+      if (!what.ifChanged || what.tiles || what.roads || key !== this.buildKey) {
+        this.syncBuildings(s, poles); this.syncScenery(s);
+        this.placeFlags(s.state ? s.war?.jouf?.flag : null);
+      }
+      this.buildKey = key;
+      this.syncWires(wires, poles);
     }
     this.roads = [];
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (roadAt(s.tiles[idx(x, y)])) this.roads.push([x, y]);
@@ -1903,11 +1916,11 @@ export class World {
     this.night = 1 - day;
     this.waterWeather.day.value = day;
     this.sun.position.set(Math.cos(sunAngle) * 0.86, Math.max(0.22, elev * 0.8 + 0.23), 0.61).normalize().multiplyScalar(40);
-    this.sun.intensity = .45 + day * 1.78; // night: enough moonlight to read the town (players found it too dark); the day as before
+    this.sun.intensity = .54 + day * 1.69; // night: enough moonlight to read the town (players found it too dark); the day as before
     this.sun.color.set(day < 0.3 ? "#92b5ee" : golden > 0.2 ? "#ffc17c" : "#fff2db");
-    this.hemi.intensity = .62 + day * .28;
-    this.hemi.groundColor.copy(this.nightGround ||= new THREE.Color("#7f91ad")).lerp(this.dayGround ||= new THREE.Color("#c4b394"), day);
-    const sky = (this.skyColor ||= new THREE.Color()).set("#1b2c43").lerp(this.daySky ||= new THREE.Color("#ecd2ad"), day);
+    this.hemi.intensity = .86 + day * .04; // night: bright enough to read the town on a phone (iPhone players found it far too dark); the day as before
+    this.hemi.groundColor.copy(this.nightGround ||= new THREE.Color("#9aa8c0")).lerp(this.dayGround ||= new THREE.Color("#c4b394"), day);
+    const sky = (this.skyColor ||= new THREE.Color()).set("#263a55").lerp(this.daySky ||= new THREE.Color("#ecd2ad"), day);
     if (golden > 0.2) sky.lerp(new THREE.Color("#f3b77a"), golden * 0.5);
     const storm = this.waterWeather.rain.value;
     if (storm > 0.01) {
@@ -1920,10 +1933,10 @@ export class World {
     }
     // a dust storm: the sky goes ochre and the light dims
     if (this.dusty) { sky.lerp(new THREE.Color("#c9a46a"), 0.55); this.sun.intensity *= 0.6; this.sun.color.lerp(new THREE.Color("#e0b070"), 0.6); }
-    this.renderer.toneMappingExposure = 1.02 + 0.2 * this.night; // a little brighter by night
+    this.renderer.toneMappingExposure = 1.02 + 0.3 * this.night; // a little brighter by night
     this.scene.background = sky;
     this.scene.fog.color.copy(sky);
-    this.hemi.color.set(day > 0.5 ? (golden > 0.2 ? "#f2d9bd" : "#d6e4f2") : "#8fa0d8");
+    this.hemi.color.set(day > 0.5 ? (golden > 0.2 ? "#f2d9bd" : "#d6e4f2") : "#a9b8e4");
     const lights = THREE.MathUtils.smoothstep(this.night, .28, .94);
     this.mats.lights.opacity = lights * .93;
     this.mats.lights.visible = lights > .003;

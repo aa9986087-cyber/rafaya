@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { register } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { newGame, pack, unpack } from "../js/sim.js";
+import { newGame, pack, unpack, worldWallTime } from "../js/sim.js";
 import { rememberPendingSave, townSaveWriter } from "../js/save-version.js";
 import { CITY_MILESTONE } from "../js/data.js";
 
@@ -17,9 +17,14 @@ const workerLoader = `export function resolve(specifier, context, next) {
 register(`data:text/javascript,${encodeURIComponent(workerLoader)}`);
 const { Board } = await import("../src/worker.js");
 
-function worldFixture(t) {
+function worldFixture(t, clockMeta = {}) {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
+  if (Object.keys(clockMeta).length) {
+    db.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)");
+    const put = db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)");
+    for (const [key, value] of Object.entries(clockMeta)) put.run(key, String(value));
+  }
   const messages = [];
   const board = new Board({
     storage: {
@@ -198,6 +203,40 @@ test("the 80th eligible city credits all current towns once and announces it in 
   assert.equal((await request("news")).items.filter(hasAnnouncement).length, 1);
 });
 
+test("maintenance pauses world ages and deadlines but keeps calendar timestamps and push expiry correct", async (t) => {
+  const frozenFor = 53 * 3600000, reopenAt = Date.now() - frozenFor - 180000;
+  const { board, db, request } = worldFixture(t, {
+    frozen_total: frozenFor, calm_reopen_v1: reopenAt + 86400000
+  });
+  const clock = await request("clock");
+  assert.deepEqual(clock.pauses, [[reopenAt, frozenFor]]);
+  assert.ok(Math.abs(Date.now() - clock.now - frozenFor) < 2000);
+  assert.equal(worldWallTime(reopenAt - 1, clock.pauses), reopenAt - 1);
+  assert.equal(worldWallTime(reopenAt + 60000, clock.pauses), reopenAt + frozenFor + 60000);
+  assert.equal(worldWallTime(reopenAt + 180000, [...clock.pauses, [reopenAt + 120000, frozenFor + 3600000]]), reopenAt + 180000 + frozenFor + 3600000);
+  assert.ok(board.calmAt - clock.now > 23 * 3600000);
+
+  board.news("admin", "Test world bulletin", null, null, false);
+  const feed = await request("news");
+  const latest = feed.items.find((item) => item.text === "Test world bulletin");
+  assert.ok(feed.now - latest.at < 2000, "the bulletin measures the news against world time");
+
+  const token = "test-owner-session";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const panel = await board.fetch(new Request("https://example.test/api/admin/stats", { headers: { "x-admin": token } }));
+  assert.equal(panel.status, 200);
+  assert.deepEqual(JSON.parse(panel.headers.get("x-rafaya-world-pauses")), clock.pauses);
+  assert.ok(Math.abs(Number(panel.headers.get("x-rafaya-world-now")) - clock.now) < 2000);
+
+  const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+  t.mock.method(board, "vapid", async () => ({ key: keys.privateKey, pub: "test-key" }));
+  const deliver = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 201 }));
+  assert.equal(await board.wake({ endpoint: "https://push.example.test/subscription", k: "test" }, {}, null, "60"), 201);
+  const jwt = deliver.mock.calls[0].arguments[1].headers.Authorization.split(/[ .]/)[2];
+  const { exp } = JSON.parse(Buffer.from(jwt, "base64url").toString());
+  assert.ok(Math.abs(exp - Math.floor(Date.now() / 1000) - 12 * 3600) < 2, "the push token expires in 12 real hours");
+});
+
 test("a phone clock pushed ahead does not pay the hours the world has not reached", async (t) => {
   const { request } = worldFixture(t);
   const plot = 23, name = "clockMayor", town = "Clock town";
@@ -219,6 +258,19 @@ test("a phone clock pushed ahead does not pay the hours the world has not reache
   assert.equal(await sync(5000, hourNow), 5000, "a normal sync keeps its money");
   assert.equal(await sync(15000, hourNow + 500), 5000, "hours ahead of the world earn nothing");
   assert.equal(await sync(5600, hourNow + 1), 5600, "back on the world's time, it earns again");
+});
+
+test("the owner's word from the heart goes to the chat and the bulletin once", async (t) => {
+  const { db, board } = worldFixture(t);
+  db.prepare("INSERT INTO players (name, secret, created, plot) VALUES ('a', 's', 1, 5)").run();
+  db.prepare("DELETE FROM meta WHERE key = 'friends_msg_v1'").run();
+  const before = db.prepare("SELECT COUNT(*) n FROM chat").get().n;
+  board.friendsMsg("friends_msg_v1");
+  board.friendsMsg("friends_msg_v1"); // once only
+  const chat = db.prepare("SELECT name, text FROM chat ORDER BY id").all().slice(before);
+  assert.equal(chat.length, 5);
+  assert.ok(chat.every((r) => r.name === "📢 الإدارة" && r.text.length <= 200));
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM wnews WHERE kind = 'admin' AND text LIKE '%كلمة من الإدارة%'").get().n, 1);
 });
 
 test("the clock cheaters' accounts are deleted once, and the bulletin names them", async (t) => {
@@ -321,4 +373,50 @@ test("an alliance offer goes through the live server (its name never takes the p
   }
   assert.equal((await request("war/ally", { ...a, req: "o1", act: "offer", to: 41, allyName: "عيال الحصان", color: "#3d3d3d", badge: "🐎" })).ok, true);
   assert.equal((await request("war/ally", { ...b, req: "o2", act: "accept", from: 40 })).ok, true);
+});
+
+test("the owner's panel: «شيلها» reaches the server (bountycancel) and answers in Arabic, never «not found»", async (t) => {
+  const { board, db, request } = worldFixture(t, {});
+  const clock = await request("clock");
+  const token = "test-owner-session-b";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const r = await board.fetch(new Request("https://example.test/api/admin/bountycancel", { method: "POST", headers: { "x-admin": token, "content-type": "application/json" }, body: JSON.stringify({ plot: 5 }) }));
+  const j = await r.json();
+  console.log("BC", r.status, JSON.stringify(j));
+  assert.notEqual(j.error, "not found");
+});
+
+test("a developer note can carry a picture; only the owner's panel sees it", async (t) => {
+  const { board, db, request } = worldFixture(t, {});
+  const clock = await request("clock");
+  const id = await request("join", { name: "picMayor" });
+  const pic = "data:image/jpeg;base64," + "A".repeat(2000);
+  assert.equal((await request("feedback", { ...id, text: "", img: pic })).ok, true);
+  assert.ok((await request("feedback", { ...id, text: "x", img: "data:text/html;base64,AAAA" })).error, "only pictures");
+  assert.ok((await request("feedback", { ...id, text: "x", img: "data:image/png;base64," + "A".repeat(1000001) })).error, "not too big");
+  const token = "test-owner-session-img";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const admin = async (path) => (await board.fetch(new Request("https://example.test/api/admin/" + path, { headers: { "x-admin": token } }))).json();
+  const { list } = await admin("feedback");
+  assert.equal(list.length, 1);
+  assert.equal(list[0].img, 1);
+  assert.equal((await admin("feedbackimg?id=" + list[0].id)).data, pic);
+  const plain = await board.fetch(new Request("https://example.test/api/admin/feedbackimg?id=" + list[0].id));
+  assert.equal(plain.status, 401);
+});
+
+test("the owner's panel shows hours played (today, 7 days, all) and who is online, to the owner only", async (t) => {
+  const { board, db, request } = worldFixture(t, {});
+  const clock = await request("clock");
+  const id = await request("join", { name: "hoursMayor" });
+  db.prepare("UPDATE players SET played = 7200 WHERE name = ?").run(id.name);
+  board.playDay(id.name, 1800);
+  board.playDay(id.name, 600);
+  const token = "test-owner-session-play";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const r = await (await board.fetch(new Request("https://example.test/api/admin/playtime?sort=today", { headers: { "x-admin": token } }))).json();
+  const me = r.list.find((p) => p.name === id.name);
+  assert.equal(me.today, 2400); assert.equal(me.week, 2400); assert.equal(me.total, 7200);
+  assert.equal(r.todayPlayers, 1); assert.ok(Array.isArray(r.online));
+  assert.equal((await board.fetch(new Request("https://example.test/api/admin/playtime"))).status, 401);
 });

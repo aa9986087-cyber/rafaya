@@ -351,6 +351,23 @@ test("a town that moves to other land takes its war with it", () => {
   assert.equal(war.inFlight(20), true);
 });
 
+test("a late alarm counts impacts due before the war deadline before awarding victory", () => {
+  const W = makeWorld(), a = W.addTown(10, "أ", { mil: BASE }), b = W.addTown(30, "ب", { mil: BASE });
+  atWar(W, a, b);
+  const relation = W.war.rel(a.plot, b.plot);
+  const flight = (id, at) => {
+    W.db.put("op", id, { id, from: a.plot, to: b.plot, x: 22, y: 20, bname: "قاعدة", load: { drone: 1 }, status: "flying", launchAt: W.now(), arriveAt: at }, { k1: "10", k2: "30", at: W.now() });
+    W.db.put("fly", id, { id, at }, { at });
+  };
+  flight("before", relation.warEnd - 1000);
+  flight("after", relation.warEnd + 1000);
+  W.tick(relation.warEnd + MIN - W.now());
+  W.war.settle();
+  assert.ok(W.db.get("op", "before").result.dmg > 0);
+  assert.equal(W.db.get("op", "after").result.blocked, "truce");
+  assert.equal(W.war.rel(a.plot, b.plot).result.winner, a.plot);
+});
+
 test("near size only: two stages apart, neither starts a war; a war already going on (a town grew) is fought to its end", () => {
   const W = makeWorld();
   const big = W.addTown(1, "الكبيرة", { era: 4, mil: BASE }), small = W.addTown(2, "الصغيرة", { era: 2, mil: BASE });
@@ -480,6 +497,36 @@ test("zero hour: before it no war, tribute, threats, talk or strike; building is
   assert.equal(W.war.handle("rel", { req: "z5", other: 30, act: "war" }, a).ok, true);
 });
 
+test("general truce (after a maintenance): no new war, tribute or strike; a running war keeps its clock and ends as it stands", () => {
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2]] }), b = W.addTown(30, "صفان", { mil: BASE }), c = W.addTown(50, "طبرجل", { mil: BASE });
+  W.war.handle("buy", { req: "m", kind: "missile", n: 6 }, a);
+  atWar(W, a, b);
+  let calm = W.now() + 24 * HOUR;
+  W.war.world.calmUntil = () => calm;
+  assert.match(W.war.handle("rel", { req: "c1", other: 50, act: "war" }, a).error, /هدنة عامة/);
+  assert.match(W.war.handle("rel", { req: "c2", other: 50, act: "tribute", amount: 1000 }, a).error, /هدنة عامة/);
+  assert.match(W.war.handle("launch", { op: "c3", to: 30, x: 30, y: 30, load: { missile: 1 } }, a).error, /هدنة عامة/);
+  assert.equal(W.war.handle("state", {}, a).rels.find((r) => r.other === 30 || r.b === 30 || r.a === 30)?.state, "war", "the war is still there");
+  calm = W.now() - 1;
+  const r = W.war.handle("launch", { op: "c4", to: 30, x: 30, y: 30, load: { missile: 1 } }, a);
+  assert.doesNotMatch(r.error || "", /هدنة عامة/, "the truce is over");
+});
+
+test("«هدنة عامة» until the owner lifts it: no new war or tribute; a running war goes on, strikes and all", () => {
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2]] }), b = W.addTown(30, "صفان", { mil: BASE }), c = W.addTown(50, "طبرجل", { mil: BASE });
+  W.war.handle("buy", { req: "m", kind: "missile", n: 6 }, a);
+  atWar(W, a, b);
+  let on = true; W.war.world.truceAll = () => on;
+  for (const act of ["war", "tribute", "threat", "hostile"]) assert.match(W.war.handle("rel", { req: "t" + act, other: 50, act, amount: 1000 }, a).error || "", /هدنة عامة/, act);
+  assert.equal(W.war.handle("state", {}, a).truceAll, true);
+  const r = W.war.handle("launch", { op: "t1", to: 30, x: 30, y: 30, load: { missile: 1 } }, a);
+  assert.doesNotMatch(r.error || "", /هدنة عامة/, "the running war still fights");
+  on = false;
+  assert.doesNotMatch(W.war.handle("rel", { req: "t2", other: 50, act: "war" }, a).error || "", /هدنة عامة/, "lifted");
+});
+
 test("rewards: spoils from economic buildings, medals for the leaders, an official victory when the war ends", () => {
   const W = makeWorld();
   const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2]] });
@@ -504,6 +551,13 @@ test("rewards: spoils from economic buildings, medals for the leaders, an offici
   const st = W.war.handle("state", { seq: 0 }, a);
   assert.ok(st.notes.some((n) => n.kind === "victory"));
   assert.ok(W.war.handle("state", {}, b).notes.some((n) => n.kind === "defeat"));
+  { // «بطاقة الحرب»: both end notes carry the war's numbers for both sides
+    const card = st.notes.find((n) => n.kind === "victory").card, mine = card.side[10], theirs = card.side[30];
+    assert.equal(card.winner, 10); assert.equal(card.a.town === "الرافعية" || card.b.town === "الرافعية", true);
+    assert.equal(mine.fired, 3); assert.equal(mine.weapons.missile, 3); assert.equal(mine.landed + mine.stopped, 3);
+    assert.ok(mine.bhit > 0); assert.equal(theirs.fired, 0); assert.ok(theirs.hurtPct > 0); assert.equal(mine.hurtPct, 0);
+    assert.equal(W.war.handle("state", {}, b).notes.find((n) => n.kind === "defeat").card.winner, 10);
+  }
   const prize = -st.charges.find((c) => /جائزة النصر/.test(c.why)).amount;
   assert.equal(prize, 40000, "20% of صفان's 200,000");
   assert.equal(W.war.handle("state", { seq: 0 }, b).charges.find((c) => /خسارة الحرب/.test(c.why)).amount, prize);
@@ -857,3 +911,4 @@ test("the military HQ: fixed at once for money, priced by its level and the town
   W.tick(1000); W.war.settle();
   assert.equal(W.war.handle("state", {}, b).damage.some((d) => d.x === 20 && d.y === 20), false);
 });
+

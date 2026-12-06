@@ -12,3 +12,16 @@ Open assets used by the game (all free to use):
   permission notice appear in all copies.
 - vendor/sound/: the rain and thunder recordings given by the game's owner for the game (rain.mp3 cut from the owner's
   rain recording; thunder-near.mp3 from the owner's thunder clip; thunder-far*.mp3 from the rain recording's own rumbles).
+- vendor/sound/war-*.mp3: real war sounds from OpenGameArt.org, all CC0 (public domain), trimmed and levelled for the game:
+  war-siren.mp3 from "Sirens and Alarm Noise" (aquinn); war-radar.mp3 from "Sonar Ping" (spiceman);
+  war-launch.mp3 from "Missile sound" (mikeask); war-roar.mp3 from "Rocket Engine" (theminesareshakin);
+  war-thump.mp3 from "Battle at sea" (thimras: cannon fire); war-blast-air.mp3 from
+  "Tiny Naval Battle Sounds Set" (qubodup, made from US military and other public domain recordings).
+- vendor/sound/war-l-<weapon>.mp3 (each weapon's launch) and war-b-<weapon>.mp3 (each weapon's blast): each one mixed
+  (layered, pitched, filtered) from these CC0 recordings on OpenGameArt.org: "Helicopter Sounds" (aquinn),
+  "Helicopter SFX" (wuxiascrub), "Propeller (Cartoon) Loop" (mish7913), "Thruster" and "Boost or Launch or
+  Thruster Sound Effect" and "Explosions" (ezduzziteh), "25 CC0 bang / firework SFX" (rubberduck),
+  "underwater or space engine rumble" (gmason), "Muffled Distant Explosion" (NenadSimic), "Battle at sea"
+  (thimras: cannon fire, cannon hit, ship destroyed), "Chunky Explosion" (joth), "Rocket launch" and
+  "Tiny Naval Battle Sounds Set" (qubodup), "Missile sound" (mikeask), "Rocket Engine" (theminesareshakin);
+  the heavy ones also carry the owner's own thunder recordings (above).

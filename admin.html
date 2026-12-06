@@ -35,6 +35,8 @@
   .login { max-width: 360px; margin: 60px auto; text-align: center; }
   .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .feedback-text { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .play-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; } .play-table th, .play-table td { padding: 8px 6px; border-bottom: 1px solid rgba(127,127,127,.25); text-align: start; } .play-table td:nth-child(n+3), .play-table th:nth-child(n+3) { white-space: nowrap; }
+  .feedback-img { display: block; max-width: 100%; max-height: 420px; margin-top: 8px; border-radius: 10px; cursor: zoom-in; }
   #stmt { position: fixed; inset: 0; z-index: 9; background: #fff; overflow: auto; padding: 16px; display: none; }
   #stmt table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
   #stmt th, #stmt td { border-bottom: 1px solid #e3d6bd; padding: 6px 4px; text-align: start; vertical-align: top; }
@@ -54,12 +56,25 @@ const $ = (id) => document.getElementById(id);
 const n = (v) => Number(v || 0).toLocaleString("ar-SA");
 const esc = (t) => String(t ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
 const purgeButton = (name) => `<button class="btn bad" data-purge="${esc(name)}">حظر وحذف المحتوى</button>`;
-const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? "الحين" : m < 60 ? `قبل ${n(m)} د` : m < 1440 ? `قبل ${n(Math.round(m / 60))} س` : `قبل ${n(Math.round(m / 1440))} يوم`; };
+let worldTime = null, worldPauses = [];
+const adminWorldNow = () => worldTime ?? Date.now();
+const adminWorldDate = (at) => {
+  for (let i = worldPauses.length - 1; i >= 0; i--) {
+    if (at >= worldPauses[i][0]) return new Date(at + worldPauses[i][1]);
+  }
+  return new Date(at);
+};
+const ago = (at) => { const m = Math.round((adminWorldNow() - at) / 60000); return m < 1 ? "الحين" : m < 60 ? `قبل ${n(m)} د` : m < 1440 ? `قبل ${n(Math.round(m / 60))} س` : `قبل ${n(Math.round(m / 1440))} يوم`; };
 const ERAS = ["قرية", "بلدة", "مدينة", "محافظة", "حاضرة", "الحاضرة الكبرى"];
 let token = localStorage.getItem("rafaya-admin") || "", tab = "home", lastQ = ""; // lastQ: the players search stays after an action
 function toast(t) { const el = $("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.display = "none"; }, 2500); }
 async function api(path, body) {
   const r = await fetch("/api/admin/" + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", "x-admin": token }, body: body ? JSON.stringify(body) : undefined });
+  const at = Number(r.headers.get("x-rafaya-world-now"));
+  if (at > 0) {
+    worldTime = at;
+    worldPauses = JSON.parse(r.headers.get("x-rafaya-world-pauses") || "[]");
+  }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { token = ""; localStorage.removeItem("rafaya-admin"); login(); throw new Error("login"); }
   return j;
@@ -74,7 +89,7 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["players", "👥 اللاعبين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["players", "👥 اللاعبين"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
 function frame(inner) {
   $("app").innerHTML = `<header><h1>🛠️ لوحة تحكم الجوف</h1><button id="out">خروج</button></header>
     <nav>${TABS.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav><main>${inner}</main>`;
@@ -84,7 +99,7 @@ function frame(inner) {
 async function show() {
   if (!token) return login();
   frame(`<p class="muted">نحمّل…</p>`);
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, players, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, players, play, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
@@ -126,9 +141,19 @@ async function feedback(before = 0) {
   if (error || !list) throw new Error(error || "تعذّر تحميل الملاحظات");
   frame(`<div class="row"><h2>ملاحظات اللاعبين الخاصة</h2>
     <button class="btn" id="feedbackLatest" type="button">${before ? "أحدث الملاحظات" : "حدّث الملاحظات"}</button></div>
-    ${list.map((m) => `<article class="card"><div class="row"><span><b>${esc(m.name)}</b> <small>${esc(m.town)}</small></span><small>${ago(m.at)}</small></div><p class="feedback-text" dir="auto">${esc(m.text)}</p></article>`).join("") || '<p class="muted">ما وصلت أي ملاحظات للحين.</p>'}
+    ${list.map((m) => `<article class="card"><div class="row"><span><b>${esc(m.name)}</b> <small>${esc(m.town)}</small></span><small>${ago(m.at)}</small></div><p class="feedback-text" dir="auto">${esc(m.text)}</p>${m.img ? `<button class="btn" type="button" data-fimg="${m.id}">📷 شف الصورة</button>` : ""}</article>`).join("") || '<p class="muted">ما وصلت أي ملاحظات للحين.</p>'}
     ${nextBefore ? '<button class="btn block" id="feedbackOlder" type="button">ملاحظات أقدم</button>' : ""}`);
   $("feedbackLatest").onclick = () => show();
+  document.querySelectorAll("[data-fimg]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const r = await api("feedbackimg?id=" + b.dataset.fimg);
+      if (!r.data) { toast(r.error || "ما فيه صورة"); b.disabled = false; return; }
+      const img = document.createElement("img"); img.src = r.data; img.className = "feedback-img"; img.alt = "صورة اللاعب";
+      img.onclick = () => { const w = window.open(); if (w) w.document.write(`<body style="margin:0;background:#000"><img src="${r.data}" style="width:100%">`); };
+      b.replaceWith(img);
+    } catch (e) { b.disabled = false; if (e.message !== "login") toast("ما قدرنا نحمّل الصورة"); }
+  }));
   if (nextBefore) $("feedbackOlder").onclick = async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -136,6 +161,26 @@ async function feedback(before = 0) {
     catch (e) { if (e.message !== "login") toast("ما قدرنا نحمّل الملاحظات الأقدم"); }
     finally { button.disabled = false; }
   };
+}
+let playSort = "total";
+const hrs = (secs) => { const m = Math.round((secs || 0) / 60); if (!m) return "—"; return m < 60 ? `${n(m)} د` : `${n(Math.floor(m / 60))} س ${m % 60 ? n(m % 60) + " د" : ""}`.trim(); };
+async function play(sort = playSort) {
+  playSort = sort;
+  const r = await api("playtime?sort=" + sort);
+  if (tab !== "play") return;
+  if (r.error || !r.list) throw new Error(r.error || "تعذّر التحميل");
+  const since = (at) => hrs(Math.max(0, (r.now - at) / 1000));
+  frame(`<div class="row"><h2>🟢 المتصلين الحين (${n(r.online.length)})</h2><button class="btn" id="playRefresh" type="button">حدّث</button></div>
+    ${r.online.length ? r.online.map((o) => `<div class="card row"><span><b>${esc(o.name)}</b> <small>${esc(o.town || "بدون مدينة")}${o.era != null && ERAS[o.era] ? " · " + ERAS[o.era] : ""}</small></span><small>متصل من ${since(o.since)}</small></div>`).join("") : '<p class="muted">ما فيه أحد متصل الحين.</p>'}
+    <h2>⏱️ ساعات اللعب</h2>
+    <p class="muted">اليوم لعب ${n(r.todayPlayers)} لاعب، ومجموع لعبهم ${hrs(r.todayTotal)}. (اليوم بتوقيت السعودية، ويُحسب وقت اللعب واللعبة مفتوحة قدامهم بس)</p>
+    <div class="acts">${[["total", "الكل"], ["week", "آخر ٧ أيام"], ["today", "اليوم"]].map(([k, t]) => `<button class="btn${k === r.sort ? " go" : ""}" data-psort="${k}" type="button">رتّب: ${t}</button>`).join("")}</div>
+    <table class="play-table"><thead><tr><th>#</th><th>اللاعب</th><th>اليوم</th><th>٧ أيام</th><th>الكل</th></tr></thead><tbody>
+    ${r.list.map((p, i) => `<tr><td>${n(i + 1)}</td><td><b>${esc(p.name)}</b><br><small>${esc(p.town || "-")}</small></td><td>${hrs(p.today)}</td><td>${hrs(p.week)}</td><td>${hrs(p.total)}</td></tr>`).join("")}
+    </tbody></table>
+    <p class="muted">«اليوم» و«٧ أيام» تبدأ من الحين، و«الكل» من أول ما بدأ الحساب.</p>`);
+  $("playRefresh").onclick = () => play();
+  document.querySelectorAll("[data-psort]").forEach((b) => (b.onclick = () => play(b.dataset.psort)));
 }
 async function players(q = lastQ) {
   lastQ = q;
@@ -155,7 +200,7 @@ async function players(q = lastQ) {
 }
 const FIX_REASONS = [["person", "اسم شخص حقيقي غير اسمه"], ["tribe", "اسم أو رمز عائلة أو فخذ أو قبيلة"], ["bad", "كلام ما يصلح"], ["fake", "يوهم إنه من الإدارة"]];
 const WHAT = { both: "اسمه واسم مدينته", name: "اسمه بس", town: "اسم مدينته بس" };
-const left = (due) => { const m = Math.round((due - Date.now()) / 60000); return m <= 0 ? "خلصت المهلة" : m >= 60 ? `باقي ${n(Math.floor(m / 60))} س ${n(m % 60)} د` : `باقي ${n(m)} د`; };
+const left = (due) => { const m = Math.round((due - adminWorldNow()) / 60000); return m <= 0 ? "خلصت المهلة" : m >= 60 ? `باقي ${n(Math.floor(m / 60))} س ${n(m % 60)} د` : `باقي ${n(m)} د`; };
 async function names() {
   const [{ list }, { rules, matches }] = await Promise.all([api("namefix"), api("name-rules")]);
   frame(`<form class="card" id="nameRules">
@@ -206,7 +251,7 @@ function fixForm(name, what = "both") {
 const MOVES = { hour: "تشغيل المدينة (دخل وصرف الساعة)", away: "تشغيل المدينة وقت الغياب", build: "بناء", upgrade: "تطوير", materials: "شراء مواد بناء", land: "شراء أرض", fill: "ردم الوادي", rock: "إزالة صخر", move: "نقل مبنى", remove: "مبلغ رجع من إزالة مبنى", repair: "ترميم", insurance: "تعويض التأمين", shield: "درع الغياب سدّد الدين", loan: "مبلغ قرض", payoff: "سداد قرض", research: "بحث", decision: "قرار البلدية", investment: "عائد استثمار", goal: "مكافأة مهمة", election: "دعم الانتخابات", grant: "دعم المحافظ", fee: "رسوم المحافظة السنوية", cleaning: "تنظيف الطرق", gift: "هدية من الإدارة", refund: "مبلغ رجّعته الإدارة", worldBill: "عملية في عالم الجوف (حرب، إصلاح، شراء)", transfer: "تحويل بين المدن", awayLimit: "خصم كسب الغياب الزايد", idleLimit: "كسب فوق حد الخمول", idleCover: "تغطية مصروف من كسب الخمول" };
 const COSTS = { staff: "رواتب البلدية", cleaning: "النظافة", waterNet: "شبكة الماء", roads: "الطرق والإنارة", services: "الخدمات", utilities: "تشغيل الماء والكهرباء", business: "تشغيل المحلات والمزارع والمصانع", military: "القوة العسكرية", sites: "مواقع الإنشاء", loan: "أقساط القروض", insurance: "التأمين", health: "علاج التلوث", theft: "سرقات" };
 const signed = (v) => `<span class="${v > 0 ? "plus" : v < 0 ? "minus" : ""}" dir="ltr">${v > 0 ? "+" : v < 0 ? "−" : ""}${n(Math.abs(Math.round(v)))}</span>`;
-const when = (at) => new Date(at).toLocaleString("ar-SA", { dateStyle: "medium", timeStyle: "short" });
+const when = (at, calendar = false) => (calendar ? new Date(at) : adminWorldDate(at)).toLocaleString("ar-SA", { dateStyle: "medium", timeStyle: "short" });
 async function reviewAccess() {
   const session = token;
   const result = await api("review-access");
@@ -266,7 +311,7 @@ async function statement(plot) {
   const byKind = {}; for (const e of log) (byKind[e.kind] ||= 0), (byKind[e.kind] += e.amount);
   const box = $("stmt");
   box.innerHTML = `<div class="noprint acts"><button class="btn go" onclick="print()">🖨️ اطبع</button><button class="btn" onclick="document.getElementById('stmt').style.display='none'">✕ سكّر</button></div>
-    <h2>🧾 كشف حساب «${esc(d.town)}»</h2><p class="muted">العمدة: ${esc(d.owner)} · ${n(d.pop)} ساكن · آخر دخول ${when(d.updated)} · طُبع ${when(Date.now())}</p>
+    <h2>🧾 كشف حساب «${esc(d.town)}»</h2><p class="muted">العمدة: ${esc(d.owner)} · ${n(d.pop)} ساكن · آخر دخول ${when(d.updated)} · طُبع ${when(Date.now(), true)}</p>
     <div class="card"><b>الرصيد الحين: ${signed(d.money)} ريال</b>${d.money < 0 ? `<br><small class="minus">الحساب بالسالب</small>` : ""}</div>
     ${L?.hour ? `<h3>الساعة الواحدة باللعبة (آخر ما شافه السيرفر)</h3><table><tr><th>البند</th><th>المبلغ</th></tr>
       <tr><td>ضريبة الأهالي</td><td>${signed(L.hour.tax)}</td></tr><tr><td>المحلات</td><td>${signed(L.hour.shops)}</td></tr><tr><td>المزارع والمصانع</td><td>${signed(L.hour.farms)}</td></tr>
@@ -311,11 +356,18 @@ async function jouf() {
   const d = await api("jouf");
   frame(`<div class="card"><h3>👑 الدول (${n(d.states.length)})</h3>${d.states.length ? d.states.map((s) => `<div class="row"><span>${flagBox(s.flag)} <b>${esc(s.town)}</b> <small>${esc(s.title)} ${esc(s.owner)}${s.motto ? ` · «${esc(s.motto)}»` : ""} · ${ago(s.at)}</small></span><b>🪙 ${n(s.dinar)}</b></div>`).join("") : `<p class="muted">ما فيه دول للحين.</p>`}</div>
     <div class="card"><h3>🤝 التحالفات (${n(d.allies.length)})</h3>${d.allies.length ? d.allies.map((a) => `<div class="row"><span><span style="color:${esc(a.color)}">●</span> ${esc(a.badge)} <b>«${esc(a.name)}»</b> <small>${esc(a.townA)} + ${esc(a.townB)} · ${ago(a.since)}</small></span><small>💬 ${n(a.chat)}</small></div>`).join("") : `<p class="muted">ما فيه تحالفات للحين.</p>`}</div>
+    <div class="card"><h3>🎯 صيد الرؤوس: مين حط على مين (سر، لك بس)</h3>${(d.bounties?.live || []).length ? d.bounties.live.map((x) => `<div class="row"><span><b>على راس «${esc(x.town)}»</b> <small>${esc(x.owner)} · باقي ${n(Math.max(0, Math.round((x.until - adminWorldNow()) / 3600000)))} س</small><br><small>${x.by.map((y) => `${esc(y.town)} (${esc(y.owner)}): ${n(y.n)}`).join("، ")}</small></span><span><b>🪙 ${n(x.pot)}</b> <button class="btn" data-bcancel="${x.plot}" data-btown="${esc(x.town)}">شيلها</button></span></div>`).join("") : `<p class="muted">ما على أحد مكافأة الحين.</p>`}
+      ${(d.bounties?.past || []).length ? `<details><summary class="muted">اللي خلصت (${n(d.bounties.past.length)})</summary>${d.bounties.past.map((x) => `<div class="row"><span><b>«${esc(x.town)}»</b> <small>${x.how === "claim" ? `صادها ${esc(x.hunter)}` : x.how === "ransom" ? "دفع فديته" : x.how === "held" ? "صمد بحرب وقبضها" : x.how === "expired" ? "نجا ورجعت" : x.how === "admin" ? "شلتها أنت ورجعت" : "المدينة راحت"} · ${when(x.end)}</small><br><small>حطها: ${x.by.map((y) => `${esc(y.town)} (${esc(y.owner)}): ${n(y.n)}`).join("، ")}</small></span><b>🪙 ${n(x.pot)}</b></div>`).join("")}</details>` : ""}</div>
     <div class="card"><h3>🏛️ المجلس</h3><p class="muted">الرئيس: ${esc(d.pres?.president || "ما فيه")}${d.pres?.cands?.length ? ` · المترشحين: ${d.pres.cands.map(esc).join("، ")}` : ""}</p>
       ${d.props.length ? d.props.map((p) => `<div class="row"><span><b>${DEC[p.kind] || esc(p.kind)}</b>${p.target ? ` على ${esc(p.target)}` : ""} <small>من ${esc(p.by)} · ${ago(p.at)}</small></span><span><small>✅ ${n(p.yes)} ❌ ${n(p.no)}</small> <span class="tag">${STATUS[p.status] || esc(p.status)}</span></span></div>`).join("") : `<p class="muted">ما انطرح شي.</p>`}</div>
-    <div class="card"><h3>🪙 الدينار: كل اللي عندهم وسجلهم كامل</h3>${d.cycle ? `<p class="muted">دورة الأوسمة ${n(d.cycle.id)} تخلص ${new Date(d.cycle.end).toLocaleString("ar-SA")}</p>` : ""}
+    <div class="card"><h3>🪙 الدينار: كل اللي عندهم وسجلهم كامل</h3>${d.cycle ? `<p class="muted">دورة الأوسمة ${n(d.cycle.id)} تخلص ${adminWorldDate(d.cycle.end).toLocaleString("ar-SA")}</p>` : ""}
       ${d.dinars.length ? d.dinars.map((x) => `<details class="row" open><summary><b>${esc(x.town)}</b> · 🪙 ${n(x.dinar)}</summary>${x.log.map((l) => `<small>${l.n > 0 ? "+" : ""}${n(l.n)} · ${esc(l.why)} · ${when(l.at)}</small>`).join("<br>")}</details>`).join("") : `<p class="muted">ما أحد عنده دنانير للحين.</p>`}
       <p class="muted">تعطي أو تخصم دنانير من «👥 اللاعبين» ← زر 🪙 دينار.</p></div>`);
+  document.querySelectorAll("[data-bcancel]").forEach((b) => (b.onclick = async () => {
+    if (!confirm(`تشيل المكافأة عن راس «${b.dataset.btown}» وترجع الدنانير للي حطوها؟`)) return;
+    const r = await api("bountycancel", { plot: Number(b.dataset.bcancel) });
+    toast(r.error || "انشالت ورجعت الدنانير لأصحابها"); jouf();
+  }));
 }
 const ARM_NAMES = { drone: "مسيّرة شاهين", drone2: "مسيّرة متطورة", missile: "صاروخ", missile2: "صاروخ متقدم", quake: "🌋 صاروخ الزلزال", storm: "🌪️ صاروخ الإعصار", intc: "🛡️ صواريخ اعتراضية" };
 /** One town's military (the owner only): what it has now, its military buildings, and what it bought. */

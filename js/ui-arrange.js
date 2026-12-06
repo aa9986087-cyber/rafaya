@@ -8,6 +8,7 @@ import { canTurn, roadAim, roadAimStart } from "./ui-tools.js";
 import { lockReason, row, toast } from "./ui-build.js";
 import { modelKey } from "./models.js";
 import { thumbnail } from "./world3d.js";
+import { helpButton } from "./ui-help.js";
 
 // Touch a building and drag it; drop it on an empty tile, or on another building to swap them.
 // A tap selects one (↻ turns it). «شيل الكل» lifts every building into the tray at the bottom (with one chosen, only it: «شيله للمخزن»); a tap
@@ -124,15 +125,28 @@ export function arrDrop(t) {
     else { S.tiles[i].b = there; back(); toast("ما يصير يتبادلون: واحد منهم ما يناسب المكان الثاني", "bad"); sfx.deny(); }
   } else {
     const why = layoutBlocker(S, t.x, t.y, h.b);
-    if (why) { back(); toast(why, "bad"); sfx.deny(); }
+    if (why) { if (h.from < 0) arrange.held = h; else back(); toast(why, "bad"); sfx.deny(); } // from the store: still in hand, tap another place
+    else if (h.from < 0) { S.tiles[i].b = h.b; arrange.sel = null; sfx.build(); arrNext(h.b.id); } // the next of its kind is in hand at once (the owner, 4 Dec 2026)
     else { S.tiles[i].b = h.b; arrange.sel = i; sfx.build(); }
   }
   arrSync(); arrRender();
+}
+/** «📦 شيل للمخزن» by finger (the owner, 4 Dec 2026): every building the finger passes over goes to the store. */
+export function arrStore(t) {
+  let any = false;
+  for (const c of arrLine(t)) {
+    if (!inMap(c.x, c.y)) continue;
+    const i = idx(c.x, c.y), b = S.tiles[i].b;
+    if (!arrMovable(b) || B[b.id].cat === "road") continue;
+    arrange.tray.push(b); S.tiles[i].b = null; any = true;
+  }
+  if (any) { sfx.remove(); arrSync(); arrRender(); }
 }
 /** One step of the editor's finger tools at tile t (the stroke has begun). */
 export function arrStroke(t) {
   if (drag.mode === "erase") { arrErase(t); return; }
   if (drag.mode === "paint") { arrPaint(t); return; }
+  if (drag.mode === "store") { arrStore(t); return; }
   let any = false;
   for (const c of arrLine(t)) if (inMap(c.x, c.y) && arrRemove(idx(c.x, c.y))) any = true;
   if (any) { sfx.remove(); arrSync(); arrRender(); }
@@ -196,14 +210,18 @@ export function arrRender() {
   arrange.tray.forEach((b, k) => { const key = modelKey(b.id, b.lvl); if (!groups.has(key)) groups.set(key, { b, list: [] }); groups.get(key).list.push(k); });
   $("arrTray").innerHTML = [...groups.entries()].map(([key, g]) => `<button type="button" class="arr-item ${arrange.held && arrange.held.from < 0 && modelKey(arrange.held.b.id, arrange.held.b.lvl) === key ? "on" : ""}" data-k="${g.list[0]}"><img alt="" src="${thumbnail(key)}"><b>${levelName(g.b)}</b><i>${ar(g.list.length)}</i></button>`).join("");
   $("arrTray").hidden = !arrange.tray.length && !(arrange.held && arrange.held.from < 0);
-  $("arrTip").textContent = arrange.held && arrange.held.from < 0 ? (B[arrange.held.b.id].cat === "road" ? `اسحب إصبعك على الأرض وترصف «${B[arrange.held.b.id].name}» (باقي ${ar(1 + arrange.tray.filter((b) => b.id === arrange.held.b.id).length)})` : `اضغط على الأرض وين تبي «${levelName(arrange.held.b)}»`)
-    : arrange.tray.length ? `باقي ${ar(arrange.tray.length)} ${arrange.tray.length >= 3 && arrange.tray.length <= 10 ? "مباني" : "مبنى"} بالمخزن: اضغط واحد ثم اضغط مكانه`
+  const same = arrange.held && arrange.held.from < 0 ? 1 + arrange.tray.filter((b) => modelKey(b.id, b.lvl) === modelKey(arrange.held.b.id, arrange.held.b.lvl)).length : 0;
+  $("arrTip").textContent = arrange.held && arrange.held.from < 0 ? (B[arrange.held.b.id].cat === "road" ? `اسحب إصبعك على الأرض وترصف «${B[arrange.held.b.id].name}» (باقي ${ar(1 + arrange.tray.filter((b) => b.id === arrange.held.b.id).length)})` : `اضغط على الأرض وين تبي «${levelName(arrange.held.b)}»${same > 1 ? `: كل ضغطة تحط واحد (باقي ${ar(same)})` : ""}`)
+    : arrange.store ? "📦 وضع الشيل: اسحب إصبعك على المباني وكل مبنى تمر عليه ينحط بالمخزن. خلصت؟ اضغط 📦 مرة ثانية."
+    : arrange.tray.length ? `باقي ${ar(arrange.tray.length)} ${arrange.tray.length >= 3 && arrange.tray.length <= 10 ? "مباني" : "مبنى"} بالمخزن: اضغط واحد ثم اضغط مكانه، أو اسحبه من المخزن للأرض`
     : arrange.erase ? "اسحب إصبعك على الطرق وتنشال للمخزن. بعدها اختر الطريق من المخزن وارسمه بإصبعك."
     : arrange.del ? "🗑️ وضع الإزالة: اضغط أو اسحب إصبعك على اللي تبي تشيله (مباني، طرق، صخور). تقدر ترجعه بـ↶، وما ينحسب إلا إذا ضغطت ✓."
     : sel != null ? (arrMovable(S.tiles[sel].b) ? `«${levelName(S.tiles[sel].b)}»: اسحبه لمكان ثاني، أو ↻ تلفه، أو 📦 تحطه بالمخزن وترجعه بعدين، أو 🗑️ تشيله نهائي` : `«${levelName(S.tiles[sel].b)}»: ما ينقل${S.tiles[sel].b.build > 0 ? " (تحت الإنشاء)" : S.tiles[sel].b.wd > 0 ? " (فيه ضرر عسكري)" : ""}، بس تقدر 🗑️ تشيله`)
     : "اضغط على مبنى عشان تختاره، بعدها اسحبه بإصبعك لمكانه أو شيله بـ🗑️. حطه على مبنى ثاني ويتبادلون مكانهم.";
   const one = sel != null && arrMovable(S.tiles[sel]?.b); // «شيل الكل» becomes «للمخزن» for the chosen one
-  $("arrAll").innerHTML = one ? "📦<small>شيله للمخزن</small>" : "📦<small>شيل الكل</small>";
+  $("arrAll").innerHTML = one ? "📦<small>شيله للمخزن</small>" : "📦<small>شيل للمخزن</small>";
+  $("arrAll").classList.toggle("on", !!arrange.store);
+  $("arrAllNow").hidden = !arrange.store;
   $("arrRot").disabled = sel == null || !arrMovable(S.tiles[sel]?.b) || !canTurn(S.tiles[sel]?.b?.id);
   $("arrUndo").disabled = !arrange.hist.length;
   $("arrRedo").disabled = !arrange.future.length;
@@ -214,12 +232,48 @@ export function arrRender() {
     $("arrSum").textContent = `${n ? `🗑️ بتشيل ${ar(n)} · يرجع لك ${money(bill.back)} ريال` : ""}${n && bill.rocks ? " · " : ""}${bill.rocks ? `🪨 ${ar(arrange.rocks.length)} صخر بـ${money(bill.rocks)}` : ""}`; }
   $("arrErase").classList.toggle("on", !!arrange.erase);
   $("arrTray").querySelectorAll("[data-k]").forEach((el) => el.addEventListener("click", () => {
-    if (arrange.held && arrange.held.from < 0) arrange.tray.push(arrange.held.b);
-    const k = Number(el.dataset.k), b = arrange.tray[k];
-    arrange.tray.splice(k, 1);
-    arrange.held = { b, from: -1 }; arrange.dragging = false; arrange.sel = null; arrange.erase = false;
-    sfx.tap(); arrRender();
+    if (trayDrag.done) { trayDrag.done = false; return; } // it was dragged out onto the land
+    arrTake(Number(el.dataset.k)); sfx.tap(); arrRender();
   }));
+  bindTrayDrag();
+}
+/** Take tray item k into the hand (what was in the hand goes back to the store). */
+function arrTake(k) {
+  if (arrange.held && arrange.held.from < 0) arrange.tray.push(arrange.held.b);
+  const b = arrange.tray[k];
+  if (!b) return;
+  arrange.tray.splice(arrange.tray.indexOf(b), 1);
+  arrange.held = { b, from: -1 }; arrange.dragging = false; arrange.sel = null; arrange.erase = false; arrange.store = false; arrange.del = false;
+}
+// a finger on a tray item that goes up out of the tray carries it onto the land, and lets go where it goes
+const trayDrag = { el: null, x: 0, y: 0, out: false, done: false, bound: false };
+function bindTrayDrag() {
+  if (trayDrag.bound) return;
+  trayDrag.bound = true;
+  const tray = $("arrTray");
+  tray.addEventListener("pointerdown", (e) => { const el = e.target.closest("[data-k]"); Object.assign(trayDrag, { el, x: e.clientX, y: e.clientY, out: false, id: e.pointerId }); });
+  addEventListener("pointermove", (e) => {
+    if (!arrange || !trayDrag.el || e.pointerId !== trayDrag.id) return;
+    if (!trayDrag.out) {
+      const dy = trayDrag.y - e.clientY;
+      if (dy < 26 || dy < Math.abs(e.clientX - trayDrag.x)) return;
+      trayDrag.out = true; arrTake(Number(trayDrag.el.dataset.k)); arrRender();
+    }
+    const h = arrange.held, t = world.pick(e.clientX, e.clientY);
+    if (!h || !inMap(t.x, t.y)) return;
+    const ok = !layoutBlocker(S, t.x, t.y, h.b);
+    world.setHover(t, ok); world.setGhost(t, modelKey(h.b.id, h.b.lvl), ok, S.tiles[idx(t.x, t.y)].t, canTurn(h.b.id) ? world.faceAngle(S, t.x, t.y) + (h.b.rot || 0) * Math.PI / 2 : 0);
+  }, { passive: true });
+  const up = (e) => {
+    if (!arrange || !trayDrag.el || e.pointerId !== trayDrag.id) return;
+    const out = trayDrag.out; trayDrag.el = null;
+    if (!out) return;
+    trayDrag.done = true; setTimeout(() => { trayDrag.done = false; }, 400);
+    const over = document.elementFromPoint(e.clientX, e.clientY);
+    if (over && over.closest("#arrange")) { arrRender(); return; } // let go over the tray or the bar: it stays in the hand
+    arrDrop(world.pick(e.clientX, e.clientY));
+  };
+  addEventListener("pointerup", up); addEventListener("pointercancel", (e) => { if (e.pointerId === trayDrag.id) trayDrag.el = null; });
 }
 export function showMove() {
   const from = tool.from, to = pending[0];
@@ -288,7 +342,7 @@ export const mosqueMap = () => needMap("mosque");
 /** A service's card in the build dock: what it does, what it costs and how far it reaches, then build it or see its reach. */
 export function serviceInfo(id) {
   const d = B[id], lock = lockReason(id), cover = needCover(id), gaps = needGaps(id, cover), mine = S.tiles.filter((t) => t.b && sameNeed(id, t.b.id)).length;
-  sheet(`<div class="ins-head"><img alt="" src="${thumbnail(modelKey(id, 0), "sand")}"><div><h2>${d.name}</h2><p>${d.text}</p></div></div>
+  sheet(`<div class="ins-head ch-corner"><img alt="" src="${thumbnail(modelKey(id, 0), "sand")}"><div><h2>${d.name}</h2><p>${d.text}</p></div>${helpButton("build", id, d.name, { lock })}</div>
     <div class="rows">
       ${row("السعر", `${money(d.cost)} ريال`)}
       ${d.upkeep ? row("المصروف بالساعة", `${money(d.upkeep)} ريال`, "minus") : ""}

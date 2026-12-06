@@ -1,13 +1,18 @@
+import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // «صراع الجوف» on the game's side: the command, relations, targeting, scenes, war damage.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge } from "./ui-warroom.js";
 import { LIVE, api, me, worldSync } from "./ui-online.js";
-import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, setTool, sheet, sheetFor, store, visitTown, visiting, warApply, world, worldMode } from "./main.js";
+import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, setTool, sheet, sheetFor, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
 import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee } from "./war.js";
 import { sfx, warSfx } from "./sound.js";
 import { namefixSheet, townRemoved } from "./ui-account.js";
 import { FIX, floatAt, row, toast } from "./ui-build.js";
-import { addPosts } from "./ui-news.js";
+import { addPosts, recordsSheet, WNEWS } from "./ui-news.js";
+import { MEDALS } from "./war.js";
+import { medalSvg } from "./icons.js";
+import { JOUF } from "./jouf.js";
+import { warCardSheet } from "./ui-warcard.js";
 import { B, CITY_MILESTONE, ERAS, MAP_SIZE as N, MIL, WORLD, worldXY } from "./data.js";
 import { idx, levelName } from "./sim.js";
 
@@ -24,7 +29,7 @@ export const warSeen = () => Number(store.get(warKey("seen")) || 0);
 export const warPlayed = () => new Set(JSON.parse(store.get(warKey("played")) || "[]"));
 export const markPlayed = (id) => { const s = warPlayed(); s.add(id); store.set(warKey("played"), JSON.stringify([...s].slice(-80))); };
 export const warReq = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e8).toString(36)}`;
-export const warNow = () => Date.now() + (WARX.offset || 0);
+export const warNow = () => worldNow();
 export const fmtLeft = (ms) => minutesText(Math.max(1000, ms));
 export const secLeft = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 90 ? minutesText(s * 1000) : `${ar(s)} ث`; };
 /** A war request to the server (always as you, with your secret). Returns the answer ({ error } when refused). */
@@ -95,16 +100,33 @@ export async function warPoll(force) {
   if (force) await warSyncNow(false);
   const st = await warApi("state", { since: warSeen(), seq: (visiting ? visiting.home : S).war?.seq || 0 });
   WARX.busy = false;
+  syncWorldTime(st.now);
   if (st.noTown && worldMode) { townRemoved(st.namefix); return WARX.st; }
   if (st.namefix) namefixSheet(st.namefix);
   else if (FIX.ask && !st.error) { FIX.ask = null; if (sheetFor === "namefix") closeSheet(); } // the owner took the request back
   if (st.error) return WARX.st;
-  WARX.offset = st.now - Date.now();
-  world.fx && (world.fx.clockOffset = WARX.offset);
   WARX.st = st;
   if (!(visiting?.home ?? S).world?.syncConflict) warApply(st);
+  cycleWinners(st.cycleDone);
   if (WARX.again) { WARX.again = false; setTimeout(() => warPoll(true), 50); }
   return st;
+}
+/** A medal cycle has closed (every 3 days): each phone shows its champions once, then the new race is on. */
+function cycleWinners(c) {
+  if (!c?.id || !worldMode || visiting) return;
+  const key = "rafaya-medal-cycle-seen";
+  if (Number(store.get(key) || 0) >= c.id) return;
+  if (arrange || sheetFor || WARX.scene || WARX.targeting || document.querySelector(".zero-ann") || $("introVid")) return; // shown at the next poll, when nothing else is on
+  store.set(key, String(c.id));
+  const mine = me()?.plot, won = MEDALS.filter((m) => c.champs?.[m.id]?.plot === mine);
+  const list = MEDALS.map((m) => { const ch = c.champs?.[m.id]; return `<div class="cw-row ${ch?.plot === mine ? "me" : ""}">${medalSvg(m.id, 40)}<span><small>${m.name}</small><b>${ch ? ch.town : "ما أحد أخذه"}</b></span>${ch?.plot === mine ? `<i class="mb-tag">مدينتك</i>` : ""}</div>`; }).join("");
+  (won.length ? sfx.era : sfx.event)();
+  sheet(`<div class="cycle-win"><div class="cw-crown">${medalSvg("wins", 64)}</div><h2>فايزين الأوسمة</h2>
+    <p>${won.length ? `مبروك! مدينتك أخذت ${won.length === 1 ? "وسام" : `${ar(won.length)} أوسمة`} و${ar(JOUF.medalDinar * won.length)} 🪙 دينار.` : "انتهت الدورة، وهذولي اللي أخذوا الأوسمة."}</p>
+    <div class="cw-list">${list}</div>
+    <p class="hint">بدأت دورة جديدة الحين: ٣ أيام.</p>
+    <div class="sheet-actions"><button class="btn go block" type="button" id="cwLog">📜 سجل الأوسمة</button></div></div>`, "cycle-win");
+  $("cwLog")?.addEventListener("click", () => { sfx.tap(); WNEWS.tab = "records"; recordsSheet(); });
 }
 /** Results to show: an attack on us that just landed (played here if the mayor is home), our own that just landed. */
 export function warWatch(st) {
@@ -112,10 +134,10 @@ export function warWatch(st) {
   for (const o of st.ops || []) {
     if (o.status !== "done" || played.has(o.id) || WARX.watched.has(o.id)) continue;
     if (o.salvo && (st.ops || []).some((x) => x.salvo === o.salvo && x.status === "flying")) continue; // a salvo plays once all of it has landed
-    if (Date.now() - (o.doneAt - WARX.offset) > 15 * 60000) { markPlayed(o.id); continue; } // old news: in the log only
+    if (warNow() - o.doneAt > 15 * 60000) { markPlayed(o.id); continue; } // old news: in the log only
     if (WARX.scene || sheetFor === "war-report") continue; // a scene or its report is on: this one plays after (next poll)
     // another attack on us lands within half a minute: wait for it, so they play together (but never more than 45 s)
-    if (o.side === "in" && Date.now() - (o.doneAt - WARX.offset) < 45000 && (st.ops || []).some((x) => x.side === "in" && x.status === "flying" && x.arriveAt - warNow() < 30000)) { clearTimeout(WARX.gatherT); WARX.gatherT = setTimeout(() => warPoll(true), 4000); continue; }
+    if (o.side === "in" && warNow() - o.doneAt < 45000 && (st.ops || []).some((x) => x.side === "in" && x.status === "flying" && x.arriveAt - warNow() < 30000)) { clearTimeout(WARX.gatherT); WARX.gatherT = setTimeout(() => warPoll(true), 4000); continue; }
     // it plays at once, wherever the mayor is (the report then has the way back to the war room); only choosing targets,
     // a decision to answer or another scene make it wait (it plays right after them)
     if (WARX.targeting || WARX.scene || sheetFor === "decision") continue;
@@ -197,13 +219,13 @@ export async function warSheet(tab = "home") {
       ${!p.airdefs.length ? `<div class="need">💡 مدينتك بلا دفاع جوي: أي هجوم يوصل. ابنِ بطارية دفاع جوي ورادار، واشترِ صواريخ اعتراضية.</div>` : !ars.intc ? `<div class="need">💡 الدفاع الجوي بلا ذخيرة: اشترِ صواريخ اعتراضية من «الدفاع».</div>` : ""}
       <p class="hint">للهجوم: افتح خريطة الجوف، اختر مدينة بينك وبينها حرب، واضغط «🎯 استهداف المدينة».</p>`;
   } else if (tab === "arms") {
-    body = `<p class="hint">الأسعار من ميزانية مدينتك. المسيّرات تنحفظ بالقاعدة، والصواريخ على المنصات.</p><div class="rows">` + WEAPON_IDS.map((w) => {
+    body = `${helpHeading("التسليح", "arsenal")}<p class="hint">الأسعار من ميزانية مدينتك. المسيّرات تنحفظ بالقاعدة، والصواريخ على المنصات.</p><button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: الطوفان، البرق، الشبح، الرعد، الحرّة</button><div class="rows">` + WEAPON_IDS.filter((w) => !WEAPONS[w].state || st.jouf?.fac?.makes?.includes(w)).map((w) => { // the state missiles: a state with its factory (the owner, 4 Dec 2026)
       const W = WEAPONS[w], why = weaponBlocker(p, w), kind = W.kind === "drone" ? "drones" : "missiles", room = caps[kind] - (W.kind === "drone" ? drones : missiles);
-      return `<div class="war-arm ${why ? "locked" : ""}"><b class="ic">${weaponIcon(w)}</b><span><b>${W.name}</b><small>${W.text}</small><small>القوة ${ar(W.power)} · السعر ${money(weaponPrice(w, home.era))} ريال · تشغيل ${money(weaponFee(w, home.era))} · عندك <b>${ar(ars[w])}</b></small>${why ? `<small class="minus">${why}</small>` : ""}</span>
+      return `<div class="war-arm ch-corner ${why ? "locked" : ""}">${helpButton("weapon", w, W.name, { lock: why })}<b class="ic">${weaponIcon(w)}</b><span><b>${W.name}</b><small>${W.text}</small><small>القوة ${ar(W.power)} · السعر ${money(weaponPrice(w, home.era))} ريال${W.state ? ` و${ar(W.dinar)} دينار` : ""} · تشغيل ${money(weaponFee(w, home.era))} · عندك <b>${ar(ars[w])}</b></small>${why ? `<small class="minus">${why}</small>` : ""}</span>
         ${why ? "" : `<button class="btn go" type="button" data-buy="${w}" ${room <= 0 || home.money < weaponPrice(w, home.era) ? "disabled" : ""}>+١</button>`}</div>`;
     }).join("") + `</div><p class="hint">${caps.open ? "⚔️ الحرب مفتوحة: خزّن اللي تبي من المسيّرات والصواريخ. المنصة والقاعدة تحددان كم ينطلق بكل تجهيز." : `مكان للمسيّرات: ${ar(Math.max(0, caps.drones - drones))} · للصواريخ: ${ar(Math.max(0, caps.missiles - missiles))}`}</p>`;
   } else if (tab === "def") {
-    body = `<div class="rows">${list(p.airdefs, "airdef") || row("بطاريات الدفاع الجوي", "✕ ما فيه")}${list(p.radars, "radar") || row("الرادار", "✕ ما فيه")}
+    body = `${helpHeading("الدفاع الجوي", "defense")}<div class="rows">${list(p.airdefs, "airdef") || row("بطاريات الدفاع الجوي", "✕ ما فيه")}${list(p.radars, "radar") || row("الرادار", "✕ ما فيه")}
         ${row("صواريخ اعتراضية", `${ar(ars.intc)} من ${ar(caps.intc)}`)}
         ${row("ضد المسيّرة الأساسية", `${ar(Math.round(st.intercept.drone * 100))}٪`)}${row("ضد المسيّرة المتطورة", `${ar(Math.round(st.intercept.drone2 * 100))}٪`)}
         ${row("ضد الصاروخ العادي", `${ar(Math.round(st.intercept.missile * 100))}٪`)}${row("ضد الصاروخ المتقدم", `${ar(Math.round(st.intercept.missile2 * 100))}٪`)}
@@ -214,7 +236,7 @@ export async function warSheet(tab = "home") {
       <p class="hint">كل محاولة اعتراض تستهلك صاروخ اعتراضي. الرادار يرفع الدقة ويعطيك إنذار قبل الوصول، وبدونه الدفاع شبه أعمى. والضرر على الرادار أو البطارية يضعف الحماية.</p>`;
   } else if (tab === "ops") {
     body = st.ops.length ? `<div class="rows">${st.ops.map((o) => {
-      const r = o.result, out = o.side === "out", when = new Date(o.launchAt - WARX.offset).toLocaleTimeString("ar-SA", { hour: "numeric", minute: "2-digit" });
+      const r = o.result, out = o.side === "out", when = worldDate(o.launchAt).toLocaleTimeString("ar-SA", { hour: "numeric", minute: "2-digit" });
       const what = o.status === "flying" ? `بالجو · يوصل بعد ${secLeft(o.arriveAt - warNow())}` : r.blocked ? "ما أصابت" : r.dmg ? `إصابة ${ar(r.dmg)}٪` : "انعترضت";
       return `<button class="row link" type="button" data-op="${o.id}"><span><b>${out ? "➡️ على" : "⬅️ من"} «${out ? o.toTown : o.fromTown}»</b><small>${o.bname} · ${weaponsText(o.load)} · ${when}</small></span><b class="${o.status === "flying" ? "" : r.dmg ? (out ? "plus" : "minus") : out ? "minus" : "plus"}">${what}</b></button>`;
     }).join("")}</div>` : `<p class="hint">ما فيه عمليات للحين.</p>`;
@@ -223,7 +245,7 @@ export async function warSheet(tab = "home") {
       : `<p class="hint">ما بينك وبين أحد شي. من خريطة الجوف اضغط أي مدينة وتشوف «⚔️ العلاقات العسكرية».</p>`;
   } else if (tab === "log") {
     const notes = (st.notes || []).slice(0, 40);
-    body = notes.length ? `<div class="rows">${notes.map((n) => `<div class="row ol-com"><span><small>${new Date(n.at - WARX.offset).toLocaleString("ar-SA", { weekday: "short", hour: "numeric", minute: "2-digit" })}</small></span><p>${n.text}</p></div>`).join("")}</div>` : `<p class="hint">السجل فاضي.</p>`;
+    body = notes.length ? `<div class="rows">${notes.map((n) => `<div class="row ol-com"><span><small>${worldDate(n.at).toLocaleString("ar-SA", { weekday: "short", hour: "numeric", minute: "2-digit" })}</small></span><p>${n.text}</p>${n.card ? `<button class="btn" type="button" data-wcard="${n.at}">📊 بطاقة الحرب</button>` : ""}</div>`).join("")}</div>` : `<p class="hint">السجل فاضي.</p>`;
   } else if (tab === "deputy") {
     const o = st.settings;
     body = `<p>وأنت طالع، النائب يتصرف بالدفاع بس: ما يعلن حرب ولا يهاجم ولا يشتري أسلحة هجومية.</p>
@@ -234,6 +256,7 @@ export async function warSheet(tab = "home") {
   }
   sheet(`<h2>⚔️ القيادة العسكرية — عالم الجوف</h2>${tabs}${body}`, "war");
   $("sheetBody").querySelectorAll("[data-wtab]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); warSheet(b.dataset.wtab); }));
+  $("sheetBody").querySelectorAll("[data-wcard]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); const n = (st.notes || []).find((x) => String(x.at) === b.dataset.wcard); if (n?.card) warCardSheet(n.card); }));
   $("sheetBody").querySelectorAll("[data-buy]").forEach((b) => b.addEventListener("click", async () => {
     const kind = b.dataset.buy === "intcfill" ? "intc" : b.dataset.buy, n = b.dataset.buy === "intcfill" ? caps.intc - ars.intc : 1;
     b.disabled = true;
@@ -278,7 +301,7 @@ export async function relSheet(plot) {
       ${r.state === "war" ? `<button class="btn go block" type="button" id="relTarget">🎯 استهداف المدينة</button>` : ""}
     </div>
     <h3>تاريخ النزاع</h3>
-    ${r.hist?.length ? `<div class="rows">${r.hist.slice().reverse().map((h) => `<div class="row"><span>${h.by === mine ? "أنت" : `«${info.town}»`}: ${h.text}</span><b><small>${new Date(h.at - (WARX.offset || 0)).toLocaleDateString("ar-SA", { month: "short", day: "numeric" })}</small></b></div>`).join("")}</div>` : `<p class="hint">ما بينكم شي للحين.</p>`}
+    ${r.hist?.length ? `<div class="rows">${r.hist.slice().reverse().map((h) => `<div class="row"><span>${h.by === mine ? "أنت" : `«${info.town}»`}: ${h.text}</span><b><small>${worldDate(h.at).toLocaleDateString("ar-SA", { month: "short", day: "numeric" })}</small></b></div>`).join("")}</div>` : `<p class="hint">ما بينكم شي للحين.</p>`}
     <p class="hint">${WAR.T.warning > 0 ? `بعد إعلان الحرب فيه إنذار ${minutesText(WAR.T.warning)}، و` : "بعد إعلان الحرب الضربات تبدأ على طول، و"}الحرب تدوم ${minutesText(WAR.T.war)}. للجزية والمحادثة ابنِ مركز القيادة العسكرية.</p>`, "war-rel");
   $("relTarget")?.addEventListener("click", () => startTargeting(plot));
   $("sheetBody").querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", async () => {
@@ -319,10 +342,23 @@ export async function startTargeting(plot) {
   toast("🎯 اضغط أي مكان بالمدينة: الضربة تنزل عليه وعلى اللي حوله (المساجد محمية)", "");
 }
 /** The weapons ready for this town's attack, best first (missiles before drones). */
-const readyWeapons = () => { const st = WARX.st, p = st?.profile; return p ? ["storm", "quake", "missile2", "missile", "drone2", "drone"].filter((w) => !weaponBlocker(p, w) && st.arsenal[w] > 0) : []; };
+const readyWeapons = () => { const st = WARX.st, p = st?.profile; return p ? ["meteor", "flood", "storm", "quake", "hyper", "thunder", "ghost", "cruise", "missile2", "missile", "drone2", "drone"].filter((w) => !weaponBlocker(p, w) && st.arsenal[w] > 0) : []; };
 
 /** Each weapon drawn in its own shape (inline SVG, coloured by the button it sits in). */
 const WEAPON_SVG = {
+  // «الطوفان»: a long deep-blue body, a white wave band and a teal warhead
+  flood: `<svg viewBox="0 0 64 24" aria-hidden="true"><defs><linearGradient id="wgF" x1="0" x2="1"><stop offset="0" stop-color="#0d2f4a"/><stop offset="1" stop-color="#1b6f8f"/></linearGradient></defs><path d="M6 12 L13 3 H44 L63 12 L44 21 H13 Z" fill="url(#wgF)"/><path d="M44 3 L63 12 L44 21 Z" fill="#7fe0e6"/><path d="M20 12 q3 -4 6 0 t6 0 t6 0" stroke="#fff" stroke-width="2.2" fill="none"/><path d="M6 12 L2 4 H10 Z M6 12 L2 20 H10 Z" fill="#0a2236"/></svg>`,
+  // «النيزك»: black and gold, a burning nose, a fiery tail
+  meteor: `<svg viewBox="0 0 64 24" aria-hidden="true"><defs><radialGradient id="wgM" cx=".2" cy=".5" r=".9"><stop offset="0" stop-color="#fff1b8"/><stop offset=".4" stop-color="#ff9a2a"/><stop offset="1" stop-color="#b3261e"/></radialGradient></defs><path d="M2 12 L12 7 L10 12 L12 17 Z" fill="#ff7a1a" opacity=".85"/><path d="M10 12 L16 3 H44 L63 12 L44 21 H16 Z" fill="#17181b"/><path d="M44 3 L63 12 L44 21 Z" fill="url(#wgM)"/><rect x="24" y="3" width="3" height="18" fill="#d9a540"/><rect x="36" y="3" width="2" height="18" fill="#d9a540"/></svg>`,
+  // the state missiles (the owner, 3 Dec 2026): each its own look
+  // كروز «الحرّة»: long and slim, small straight wings, a tail fin, sand with a gold band
+  cruise: `<svg viewBox="0 0 64 24" aria-hidden="true"><path d="M4 12 L10 9 H52 Q60 10 62 12 Q60 14 52 15 H10 Z" fill="#d8c9a3"/><path d="M52 9 Q60 10 62 12 Q60 14 52 15 Z" fill="#6b5a3a"/><path d="M26 15 L34 15 L30 21 L24 21 Z M26 9 L34 9 L30 3 L24 3 Z" fill="#a88f5c"/><path d="M4 12 L9 5 H12 L10 9 Z M4 12 L9 19 H12 L10 15 Z" fill="#8a7448"/><rect x="40" y="9" width="3" height="6" fill="#d9a540"/><path d="M14 12 H48" stroke="#fff6" stroke-width="1"/></svg>`,
+  // صاروخ «الرعد»: thick and dark, its warhead glowing red, two orange bands
+  thunder: `<svg viewBox="0 0 64 24" aria-hidden="true"><defs><radialGradient id="wgT" cx=".3" cy=".5" r=".8"><stop offset="0" stop-color="#ffd27a"/><stop offset=".5" stop-color="#e2542b"/><stop offset="1" stop-color="#7a1a10"/></radialGradient></defs><path d="M8 12 L14 3 H44 L62 12 L44 21 H14 Z" fill="#2f2c2a"/><path d="M44 3 L62 12 L44 21 Z" fill="url(#wgT)"/><rect x="34" y="3" width="3" height="18" fill="#e2802b"/><rect x="28" y="3" width="2" height="18" fill="#e2802b"/><path d="M8 12 L3 2 H10 L14 8 Z M8 12 L3 22 H10 L14 16 Z" fill="#4a4440"/><path d="M16 7 H42" stroke="#fff3" stroke-width="1.2"/></svg>`,
+  // صاروخ «الشبح»: faceted and flat, matte black, edges catching the light
+  ghost: `<svg viewBox="0 0 64 24" aria-hidden="true"><path d="M4 12 L14 5 L40 4 L62 12 L40 20 L14 19 Z" fill="#23272b"/><path d="M14 5 L40 4 L62 12 L40 12 Z" fill="#33393f"/><path d="M4 12 L14 5 L40 4 L62 12 L40 20 L14 19 Z" fill="none" stroke="#8fa3b3" stroke-width=".8" stroke-opacity=".7"/><path d="M20 12 L12 2 H18 L28 10 Z M20 12 L12 22 H18 L28 14 Z" fill="#2b3035" stroke="#8fa3b3" stroke-width=".6" stroke-opacity=".6"/><path d="M44 12 L54 12" stroke="#7fd3ff" stroke-width="1" stroke-opacity=".6"/></svg>`,
+  // صاروخ «البرق»: a white-gold wedge, its nose glowing blue-hot
+  hyper: `<svg viewBox="0 0 64 24" aria-hidden="true"><defs><linearGradient id="wgH" x1="0" x2="1"><stop offset="0" stop-color="#f4ead2"/><stop offset=".7" stop-color="#e9c46a"/><stop offset="1" stop-color="#fff"/></linearGradient><radialGradient id="wgH2" cx=".9" cy=".5" r=".5"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#8fe3ff"/><stop offset="1" stop-color="#8fe3ff00"/></radialGradient></defs><path d="M4 9 L52 10 L63 12 L52 14 L4 15 L8 12 Z" fill="url(#wgH)"/><path d="M6 9 L14 3 L22 9 Z M6 15 L14 21 L22 15 Z" fill="#c9a24e"/><path d="M10 12 H50" stroke="#a8741c" stroke-width=".8"/><circle cx="60" cy="12" r="6" fill="url(#wgH2)"/></svg>`,
   // صاروخ طويق: a slim missile, pointed nose, four fins
   missile: `<svg viewBox="0 0 64 24" aria-hidden="true"><path d="M6 12 L16 7 H50 L60 12 L50 17 H16 Z" fill="#e9e4d6"/><path d="M50 7 L60 12 L50 17 Z" fill="#c8463a"/><rect x="22" y="7" width="3" height="10" fill="#8a7a55"/><path d="M8 12 L2 3 L12 7 Z M8 12 L2 21 L12 17 Z" fill="#8a8f8c"/><path d="M6 10 H0 V14 H6 Z" fill="#ffb347"/></svg>`,
   // صاروخ النفود: heavy, thick body, red band, big fins
@@ -350,7 +386,7 @@ function strikeView() {
 /** Counts said the Arabic way: one, two, then the number. */
 const spotsText = (n) => (n === 1 ? "مكان واحد" : n === 2 ? "مكانين" : `${ar(n)} ${n <= 10 ? "أماكن" : "مكان"}`);
 const hitsText = (n) => (n === 1 ? "ضربة وحدة" : n === 2 ? "ضربتين" : `${ar(n)} ${n <= 10 ? "ضربات" : "ضربة"}`);
-const W_POWER = { drone: "ضرر خفيف", drone2: "ضرر متوسط", missile: "ضرر قوي", missile2: "ضرر كبير", quake: "يخليها ركام", storm: "يمسح حارة ركام" };
+const W_POWER = { flood: "أقوى من الإعصار", meteor: "الأقوى بالجوف", drone: "ضرر خفيف", drone2: "ضرر متوسط", missile: "ضرر قوي", missile2: "ضرر كبير", quake: "يخليها ركام", storm: "يمسح حارة ركام", cruise: "دقيق وواطي", thunder: "انفجار ضخم", ghost: "بدون إنذار", hyper: "فرط صوتي" };
 /**
  * The attack panel, in two plain steps: pick the weapon (big cards with what is left), then tap the town where
  * it falls. Every spot is a row (what is there, how many buildings it reaches, how many weapons) with − + and a
@@ -381,8 +417,8 @@ export function targetBar() {
   }
   bar.innerHTML = `<div class="tb-strike">
     <div class="tb-head"><button type="button" class="tb-fold" id="tbFold" aria-label="صغّر القائمة">▾</button><b>🎯 الهجوم على «${tg.town}»</b><button type="button" class="tb-close" id="tbX" aria-label="إلغاء الهجوم">✕</button></div>
-    <div class="tb-step"><i>١</i><b>اختر السلاح</b></div>
-    ${weapons.length ? `<div class="tb-cards">${weapons.map((w) => { const l = (ars[w] || 0) - used(w, sel); return `<button type="button" class="tb-card ${w === brush ? "on" : ""} ${l < 1 ? "out" : ""}" data-tw="${w}">${weaponIcon(w)}<b>${WEAPONS[w].name}</b><small>${W_POWER[w]} · عندك ${ar(Math.max(0, l))}</small></button>`; }).join("")}</div>`
+    <div class="tb-step"><i>١</i><b>اختر السلاح</b>${helpButton("topic", "targeting", "اختيار السلاح والهدف")}</div>
+    ${weapons.length ? `<div class="tb-cards">${weapons.map((w) => { const l = (ars[w] || 0) - used(w, sel); return helpCard(`<button type="button" class="tb-card ${w === brush ? "on" : ""} ${l < 1 ? "out" : ""}" data-tw="${w}">${weaponIcon(w)}<b>${WEAPONS[w].name}</b><small>${W_POWER[w]} · عندك ${ar(Math.max(0, l))}</small></button>`, "weapon", w, WEAPONS[w].name, { plot: tg.plot }); }).join("")}</div>`
       : `<div class="tb-empty">ما عندك ذخيرة جاهزة. اشترِ من «غرفة العمليات ← الدفاع والدرع».</div>`}
     <div class="tb-step ${tg.points.length ? "" : "now"}"><i>٢</i><b>${tg.points.length ? `أماكن الضربة (${ar(tg.points.length)} من ٦)` : "اضغط على المدينة مكان الضربة"}</b></div>
     ${tg.points.length ? `<div class="tb-list">${tg.points.map((p, i) => { const sp = spotName(p); return `<div class="tb-row ${i === tg.sel ? "on" : ""}" data-pt="${i}"><span class="tb-num">${ar(i + 1)}</span>
@@ -482,7 +518,7 @@ export function banner(text, cls = "") {
   b.textContent = text; b.className = `war-banner ${cls}`; b.hidden = false;
   clearTimeout(banner.t); banner.t = setTimeout(() => { b.hidden = true; }, 2600);
 }
-export const fxSfx = () => ({ prep: () => warSfx.prep(), launch: () => warSfx.launch(), drone: () => warSfx.drone(), whoosh: () => warSfx.whoosh(), intercept: () => warSfx.intercept(), airBurst: () => warSfx.airBurst(), boom: () => warSfx.boom(), alarm: () => warSfx.alarm() });
+export const fxSfx = () => ({ prep: () => warSfx.prep(), launch: (w) => warSfx.launch(w), drone: (w) => warSfx.drone(w), whoosh: (w) => warSfx.whoosh(w), intercept: () => warSfx.intercept(), airBurst: () => warSfx.airBurst(), boom: (w) => warSfx.boom(w), alarm: () => warSfx.alarm(), radar: () => warSfx.radar() });
 /** Where the attack comes from, as a direction on the ground of the target town. */
 export function dirFrom(from, to) { const [ax, ay] = worldXY(from), [bx, by] = worldXY(to); const d = Math.hypot(ax - bx, ay - by) || 1; return { x: (ax - bx) / d, z: (ay - by) / d }; }
 /** The al-Jouf map with the operation's path and a moving marker, until it arrives (or is skipped). */
@@ -728,8 +764,8 @@ async function followPoll() {
   if (!f.seen) f.seen = new Set(done.map((o) => o.id)); // what landed before you started following is not played again
   const fresh = done.filter((o) => !f.seen.has(o.id) && !(o.salvo && flying.some((x) => x.salvo === o.salvo)));
   // the countdown runs every second on the phone's own clock (the server is asked only every 20 s)
-  f.arrive = flying.length ? Date.now() + (flying[0].arriveAt - r.now) : 0; f.n = flying.length; f.war = r.war;
-  const show = () => { if (WARX.follow !== f) return; const left = f.arrive - Date.now(); followPill(f.arrive ? (left > 500 ? `${f.n > 1 ? `${ar(f.n)} ضربات` : "ضربة"} توصلها بعد ${secLeft(left)}` : "💥 توصل الحين") : f.war ? "بانتظار الضربة الجاية" : ""); };
+  f.arrive = flying.length ? performance.now() + (flying[0].arriveAt - r.now) : 0; f.n = flying.length; f.war = r.war;
+  const show = () => { if (WARX.follow !== f) return; const left = f.arrive - performance.now(); followPill(f.arrive ? (left > 500 ? `${f.n > 1 ? `${ar(f.n)} ضربات` : "ضربة"} توصلها بعد ${secLeft(left)}` : "💥 توصل الحين") : f.war ? "بانتظار الضربة الجاية" : ""); };
   show();
   clearInterval(f.tick); f.tick = f.arrive ? setInterval(show, 1000) : 0;
   if (fresh.length && !WARX.scene && !WARX.targeting && sheetFor !== "decision") { fresh.forEach((o) => f.seen.add(o.id)); spectateScene(fresh); }
@@ -838,7 +874,7 @@ function watchReport(ops) {
   const o = ops[0], dead = ops.reduce((n, x) => n + (x.result?.dead || 0), 0), hurt = ops.reduce((n, x) => n + (x.result?.hurt || 0), 0);
   const stopped = ops.reduce((n, x) => n + (x.result?.hits || []).filter((h) => h.intercepted).length, 0), sent = ops.reduce((n, x) => n + (x.result?.hits || []).length, 0);
   const flat = ops.reduce((n, x) => n + (x.result?.flat || 0), 0), area = ops.reduce((n, x) => n + (x.result?.area?.length || 0), 0);
-  const when = new Date(o.launchAt - (WARX.offset || 0)).toLocaleString("ar-SA", { weekday: "long", hour: "numeric", minute: "2-digit" });
+  const when = worldDate(o.launchAt).toLocaleString("ar-SA", { weekday: "long", hour: "numeric", minute: "2-digit" });
   sheet(`<h2>🎬 «${o.fromTown}» ← «${o.toTown}»</h2>
     <div class="war-grid"><div><b>${ar(ops.length)}</b><span>📍 أماكن</span></div><div><b>${ar(area)}</b><span>🏚️ مباني تضررت</span></div><div><b>${ar(stopped)}<small>/${ar(sent)}</small></b><span>🛡️ انعترض</span></div><div><b>${ar(flat)}</b><span>🧱 ركام</span></div></div>
     ${dead || hurt ? `<div class="war-toll"><span>⚰️ <b>${ar(dead)}</b> وفاة</span><span>🤕 <b>${ar(hurt)}</b> إصابة</span></div>` : ""}
@@ -851,7 +887,7 @@ function watchReport(ops) {
 export function opReport(op, fresh) {
   WARX.lastReport = op;
   const r = op.result, out = op.side === "out" || op.from === me()?.plot;
-  const when = new Date(op.launchAt - (WARX.offset || 0)).toLocaleString("ar-SA", { weekday: "long", hour: "numeric", minute: "2-digit" });
+  const when = worldDate(op.launchAt).toLocaleString("ar-SA", { weekday: "long", hour: "numeric", minute: "2-digit" });
   const verdict = !r ? `بالجو · يوصل بعد ${secLeft(op.arriveAt - warNow())}` : r.blocked ? "ما أصابت" : r.dmg ? "إصابة ناجحة" : "انعترضت";
   sheet(`<h2>📋 تقرير العملية العسكرية</h2>
     <div class="rows">${row("المدينة المهاجمة", `«${op.fromTown}»`)}${row("المدينة المستهدفة", `«${op.toTown}»`)}${row("السلاح", weaponsText(op.load))}${row("الهدف", op.bname)}
@@ -886,24 +922,33 @@ export function warDamageHtml(b) {
 /** A building a destructive weapon flattened: only rubble is left, to clear (paid on the server) before building again. */
 export function warRubbleHtml(b) {
   const clr = world.fx?.clearing?.get(WARX.inspectAt), cost = rubbleCostOf(b.id, b.lvl, WAR, S.era), ms = rubbleMsOf();
-  let html = `<div class="ins-head rubble-head"><b class="rubble-ic">🧱</b><div><h2>ركام ${levelName(b)}</h2><p>هذا المبنى انهدم بالحرب: ما يشتغل ولا يتصلح. شيل الركام، وبعدها الأرض تفضى وتبنيه من جديد من أول مستوى.</p></div></div>`;
+  let html = `<div class="ins-head rubble-head ch-corner"><b class="rubble-ic">🧱</b><div><h2>ركام ${levelName(b)}</h2><p>هذا المبنى انهدم بالحرب: ما يشتغل ولا يتصلح. شيل الركام، وبعدها الأرض تفضى وتبنيه من جديد من أول مستوى.</p></div>${helpButton("topic", "rubble", "إزالة الركام", { price: cost })}</div>`;
   if (visiting) return html;
   if (clr) html += `<div class="need ok">🧹 يتشال الركام الحين: يخلص بعد ${fmtLeft(clr.end - warNow())}</div><i class="prog"><i style="width:${Math.round(Math.min(1, Math.max(0, (warNow() - clr.start) / Math.max(1, clr.end - clr.start))) * 100)}%"></i></i>`;
   else html += `<div class="sheet-actions"><button class="btn go block" id="warClear" type="button" ${S.money < cost ? "disabled" : ""}>🧹 شيل الركام (${money(cost)} ريال)</button></div>
     <p class="hint">ياخذ ${fmtLeft(ms)}، وبعدها الأرض فاضية.</p>`;
   return html;
 }
+/** A sheet's button while its request is on the way: it can not be pressed twice and says so; back as it was after. */
+function warBusy(id, text) {
+  const b = document.getElementById(id); if (!b) return () => {};
+  if (b.dataset.busy) return null;
+  const was = b.innerHTML; b.dataset.busy = "1"; b.disabled = true; b.textContent = text;
+  return () => { delete b.dataset.busy; b.disabled = false; b.innerHTML = was; };
+}
 export async function warClearAt(x, y) {
+  const done = warBusy("warClear", "⏳ نشيل الركام…"); if (!done) return { error: "busy" };
   const r = await warApi("clear", { req: warReq(), x, y });
-  if (r.error) { toast(r.error, "bad"); sfx.deny(); return r; }
+  if (r.error) { done(); toast(r.error, "bad"); sfx.deny(); return r; }
   sfx.build(); toast(`🧹 بدأ شيل الركام (${money(r.charge?.amount || 0)} ريال)`, "goal");
   await warPoll(true);
   inspect(x, y);
   return r;
 }
 export async function warRepairAt(x, y, quiet = false) {
+  const done = quiet ? () => {} : warBusy("warRepair", "⏳ نبدأ الإصلاح…"); if (!done) return { error: "busy" };
   const r = await warApi("repair", { req: warReq(), x, y });
-  if (r.error) { toast(r.error, "bad"); sfx.deny(); return r; }
+  if (r.error) { done(); toast(r.error, "bad"); sfx.deny(); return r; }
   sfx.build(); toast(`🔧 بدأ الإصلاح (${money(r.charge?.amount || 0)} ريال)`, "goal");
   await warPoll(true);
   if (!quiet) inspect(x, y); // from the war room the row changes in place instead (no other screen opens)
@@ -917,7 +962,7 @@ export function milHtml(b) {
   if (st.cap && b.id === "dronebase") lines.push(row("سعة المسيّرات", ar(st.cap)), row("مسيّرات بالعملية", ar(st.salvo)), row("وقت التجهيز", reloadText(st.reload)));
   if (st.cap && b.id === "missilepad") lines.push(row("صواريخ عليها", ar(st.cap)), row("وقت التجهيز", reloadText(st.reload)));
   if (st.detect) lines.push(row("يرفع دقة الدفاع", `×${ar(st.detect)}`));
-  if (st.vsHeavy) lines.push(row("ضد صاروخ الزلزال والإعصار", `${ar(Math.round(st.vsHeavy * 100))}٪`), row("صواريخ اعتراضية", ar(st.intc)), row("كل محاولة اعتراض", `${ar(WAR.heavyIntc)} صواريخ اعتراضية`));
+  if (st.vsHeavy) lines.push(row("ضد صاروخ الزلزال والإعصار", `${ar(Math.round(st.vsHeavy * 100))}٪`), row("صواريخ اعتراضية", ar(st.intc)), row("كل محاولة اعتراض", `${ar(WAR.heavyIntc)} صواريخ اعتراضية`), row("ضد الطوفان والنيزك", (WARX.st?.jouf?.fortUp || 0) >= 2 ? "مطوّرة للاثنين" : (WARX.st?.jouf?.fortUp || 0) === 1 ? "الطوفان بس" : "تحتاج تطوير"));
   if (st.vsDrone) lines.push(row("ضد المسيّرات", `${ar(Math.round(st.vsDrone * 100))}٪`), row("ضد الصواريخ", `${ar(Math.round(st.vsMissile * 100))}٪`), row("صواريخ اعتراضية", ar(st.intc)));
   if (st.store) lines.push(row("يزيد التخزين", "٥٠٪"));
   return lines.join("");

@@ -2190,6 +2190,107 @@ function missileParts(b, adv) {
     if (adv) b.plate([[0, 0], [0.18, 0], [0.16, 0.012], [0.02, 0.012]], 0.004, "#b8b7b0", { x: Math.cos(a) * R, y: Math.sin(a) * R, z: -0.05, rz: a, ry: -Math.PI / 2 }, "paint");
   }
 }
+/**
+ * The four state missiles (js/jouf.js FACTORY), each its own look along +z: ⚡ «البرق» a long black hypersonic glider
+ * with a gold edge and a blue engine; 💥 «الرعد» a fat heavy warhead with a black-and-yellow band and big fins;
+ * 👻 «الشبح» a faceted matte charcoal body with no light at all; 🎯 «الحرّة» a cruise missile with folded-out wings.
+ */
+function stateMissileParts(b, kind) {
+  const X = { rx: Math.PI / 2 };
+  /** A fin standing straight out of the body (radius R) at angle a: how far out, how long, where along it. */
+  const fin = (R, a, out, len, z, color, set = "paint", th = 0.006) => b.box(th, out, len, color, { x: Math.cos(a) * (R + out / 2 - 0.004), y: Math.sin(a) * (R + out / 2 - 0.004), z, rz: a - Math.PI / 2 }, set);
+  if (kind === "flood" || kind === "meteor") {
+    // the state's destructive ones: big and heavy. «الطوفان» deep blue with white wave bands and a sea-green nose;
+    // «النيزك» black with gold bands and a nose that glows like a burning stone
+    const fl = kind === "flood", L = 0.84, R = 0.068, h = L / 2;
+    const body = fl ? "#123a55" : "#151619", fins = fl ? "#0b2537" : "#0e0f11";
+    b.lathe([[0, -h], [R * 0.75, -h], [R * 0.95, -h + 0.05], [R, -h + 0.12], [R, h - 0.24], [R * 0.9, h - 0.15], [R * 0.62, h - 0.07], [R * 0.28, h - 0.02], [0, h]], body, X, 22, "paint");
+    if (fl) {
+      b.lathe([[0, h - 0.15], [R * 0.91, h - 0.15], [R * 0.62, h - 0.07], [R * 0.28, h - 0.02], [0, h + 0.002]], "#5fd0d6", X, 22, "shiny");
+      for (const z of [-0.06, 0.02, 0.1]) b.add(new THREE.TorusGeometry(R * 1.005, 0.006, 6, 24), "#f2f6f7", { z, ...X, rx: 0 }, "paint");
+    } else {
+      b.lathe([[0, h - 0.15], [R * 0.93, h - 0.15], [R * 0.65, h - 0.07], [R * 0.3, h - 0.02], [0, h + 0.003]], "#ff8a2a", X, 22, "glow");
+      for (const z of [-0.1, 0.04]) b.add(new THREE.CylinderGeometry(R * 1.02, R * 1.02, 0.022, 22), SOVC.gold, { z, ...X }, "metal");
+    }
+    b.add(new THREE.CylinderGeometry(R * 1.02, R * 1.02, 0.012, 22), SOVC.gold, { z: h - 0.25, ...X }, "metal");
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; fin(R, a, 0.1, 0.16, -h + 0.09, fins, "paint", 0.01); fin(R, a, 0.035, 0.06, -h + 0.03, SOVC.gold, "metal", 0.0105); }
+    b.add(new THREE.CylinderGeometry(R * 0.62, R * 0.82, 0.05, 18, 1, true), MC.steelDark, { z: -h - 0.02, ...X }, "metal");
+    b.add(new THREE.CylinderGeometry(R * 0.55, R * 0.5, 0.012, 18), fl ? "#7fe0ff" : "#ffb347", { z: -h - 0.04, ...X }, "glow");
+    return;
+  }
+  if (kind === "hyper") {
+    const L = 0.72, R = 0.036, h = L / 2;
+    b.lathe([[0, -h], [R * 0.9, -h], [R, -h + 0.04], [R, 0], [R * 0.8, h * 0.45], [R * 0.45, h * 0.8], [R * 0.12, h - 0.01], [0, h]], "#1c1e22", X, 18, "paint");
+    b.add(new THREE.CylinderGeometry(R * 1.02, R * 1.02, 0.02, 18), SOVC.gold, { z: -0.02, ...X }, "metal");
+    b.add(new THREE.CylinderGeometry(R * 1.02, R * 1.02, 0.008, 18), SOVC.gold, { z: h * 0.5, ...X }, "metal");
+    for (const a of [0, Math.PI]) { fin(R, a, 0.05, 0.3, -h + 0.19, "#26282d"); fin(R, a, 0.075, 0.08, -h + 0.06, "#26282d"); } // long strakes, then the wings at the tail
+    fin(R, Math.PI / 2, 0.06, 0.08, -h + 0.06, SOVC.gold, "metal"); fin(R, -Math.PI / 2, 0.035, 0.06, -h + 0.05, "#26282d");
+    b.add(new THREE.CylinderGeometry(R * 0.7, R * 0.6, 0.02, 16), "#7fd8ff", { z: -h - 0.006, ...X }, "glow");
+    return;
+  }
+  if (kind === "thunder") {
+    const L = 0.66, R = 0.06, h = L / 2;
+    b.lathe([[0, -h], [R * 0.7, -h], [R * 0.95, -h + 0.05], [R, -h + 0.1], [R, h - 0.18], [R * 0.9, h - 0.1], [R * 0.6, h - 0.04], [R * 0.25, h - 0.01], [0, h]], "#4c5138", X, 20, "paint");
+    for (let i = 0; i < 6; i++) b.add(new THREE.CylinderGeometry(R * 1.015, R * 1.015, 0.018, 20), i % 2 ? MC.black : MC.yellow, { z: h - 0.2 - i * 0.018, ...X }, "paint");
+    b.add(new THREE.CylinderGeometry(R * 1.02, R * 1.02, 0.012, 20), "#b3261e", { z: -h + 0.16, ...X }, "paint");
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4;
+      fin(R, a, 0.085, 0.13, -h + 0.075, "#3c4030", "paint", 0.009); fin(R, a, 0.03, 0.05, -h + 0.03, MC.yellow, "paint", 0.0095); }
+    b.add(new THREE.CylinderGeometry(R * 0.6, R * 0.8, 0.05, 16, 1, true), MC.steelDark, { z: -h - 0.02, ...X }, "metal");
+    return;
+  }
+  if (kind === "ghost") {
+    // four-sided: a diamond cross-section turned so its flat faces scatter the radar; no light anywhere
+    const L = 0.6, R = 0.05, h = L / 2;
+    b.lathe([[0, -h], [R * 0.8, -h], [R, -h + 0.06], [R, h - 0.2], [R * 0.55, h - 0.08], [0, h]], "#2e3236", { ...X, ry: Math.PI / 4 }, 4, "matte");
+    b.add(new THREE.CylinderGeometry(R * 1.02, R * 1.02, 0.012, 4), "#1d2023", { z: h - 0.2, ...X, ry: Math.PI / 4 }, "matte"); // a seam where the nose joins
+    for (const a of [0, Math.PI]) fin(R * 0.7, a, 0.11, 0.16, -h + 0.13, "#2a2d31", "matte", 0.005); // flat swept wings
+    for (const a of [Math.PI / 2 - 0.6, Math.PI / 2 + 0.6]) fin(R * 0.6, a, 0.06, 0.07, -h + 0.05, "#2a2d31", "matte", 0.005); // the V tail
+    return;
+  }
+  // cruise: a long body, folded-out straight wings in the middle, a small intake under it, a cross tail
+  const L = 0.62, R = 0.032, h = L / 2;
+  b.lathe([[0, -h], [R * 0.8, -h], [R, -h + 0.03], [R, h - 0.08], [R * 0.85, h - 0.04], [R * 0.5, h - 0.01], [0, h]], "#c8c4b4", X, 18, "paint");
+  b.lathe([[0, h - 0.035], [R * 0.7, h - 0.035], [R * 0.45, h - 0.012], [0, h + 0.002]], MC.black, X, 14, "paint");
+  b.add(new THREE.CylinderGeometry(R * 1.01, R * 1.01, 0.014, 18), MC.flag, { z: h - 0.12, ...X }, "paint");
+  b.plate([[-0.22, 0], [0.22, 0], [0.2, 0.045], [-0.2, 0.045]], 0.005, "#b5b1a2", { y: R * 0.6, z: 0.01, rx: Math.PI / 2 }, "paint");
+  b.rbox(0.03, 0.022, 0.07, 0.008, "#3a3c3f", { y: -R * 0.95, z: -h + 0.08 }, "paint");
+  for (let k = 0; k < 4; k++) fin(R, k * Math.PI / 2 + Math.PI / 4, 0.04, 0.05, -h + 0.03, "#8e8a7c", "paint", 0.005);
+}
+/**
+ * The launch rail each state missile goes up on (seen in the launch scene, on the erector of «منصة الصواريخ»):
+ * sized to that missile, so it sits on it instead of poking out of a canister made for a smaller one.
+ * L, R: the missile's length and radius; at: where along it the clamps hold it (clear of its wings); y: its axis height.
+ */
+export const LAUNCH_RIG = {
+  meteor: { L: 0.84, R: 0.068, at: [0.14, 0.5, 0.8], frame: "#2b2c2e", trim: "#c8962f", heavy: true },
+  flood: { L: 0.84, R: 0.068, at: [0.14, 0.5, 0.8], frame: "#1d3445", trim: "#e9eef0", heavy: true },
+  thunder: { L: 0.66, R: 0.06, at: [0.15, 0.5, 0.82], frame: MC.olive, trim: "#b3261e", heavy: true },
+  hyper: { L: 0.72, R: 0.036, at: [0.12, 0.45, 0.78], frame: "#3c4248", trim: "#6fc8f0" },
+  ghost: { L: 0.6, R: 0.05, at: [0.45, 0.8], frame: "#2a2d31", trim: "#3a3e43" },
+  cruise: { L: 0.62, R: 0.032, at: [0.2, 0.82], frame: MC.olive, trim: MC.flag }
+};
+for (const r of Object.values(LAUNCH_RIG)) r.y = 0.03 + r.R + 0.012;
+function launchRigParts(b, kind) {
+  const { L, R, at, frame, trim, heavy, y } = LAUNCH_RIG[kind];
+  const len = L + 0.08, z0 = len / 2 - 0.04, w = 0.05 + R * 1.3;
+  b.rbox(w, 0.03, len, 0.006, frame, { z: z0 }, "paint");                                                     // the beam
+  for (const x of [-1, 1]) b.box(0.008, 0.012, len - 0.02, MC.steel, { x: x * R * 0.65, y: 0.03, z: z0 }, "metal"); // the guide rails it slides on
+  for (let k = 0; k <= 4; k++) b.box(w + 0.012, 0.012, 0.016, MC.steelDark, { y: -0.012, z: -0.03 + (k / 4) * (len - 0.02) }, "metal");
+  for (const k of at) { // the clamps: an arch over the body on two posts
+    const z = k * L;
+    b.add(new THREE.TorusGeometry(R + 0.009, 0.0055, 6, 20, Math.PI), MC.steelDark, { y, z }, "metal");
+    for (const x of [-1, 1]) b.box(0.01, y - 0.03, 0.014, MC.steelDark, { x: x * (R + 0.009), y: 0.03, z }, "metal");
+    b.box(0.03, 0.006, 0.016, trim, { y: y + R + 0.009, z }, "paint");
+  }
+  b.rbox(0.05, 0.045, 0.06, 0.008, frame, { x: w / 2 + 0.02, z: 0.02 }, "paint");                              // the cable box at its back
+  b.cyl(0.004, 0.004, 0.09, MC.black, { x: w / 2 + 0.005, y: 0.02, z: 0.08, rx: Math.PI / 2 }, 6, "matte");    // the umbilical
+  b.cyl(0.013, 0.013, 0.3, MC.steel, { y: -0.2, z: 0.24, rx: 0.95 }, 10, "metal");                             // the hydraulic ram
+  if (heavy) {
+    for (const x of [-1, 1]) b.box(0.006, 0.045, len * 0.62, frame, { x: x * (w / 2 + 0.004), y: -0.005, z: z0 - len * 0.12 }, "paint"); // side armour
+    for (const x of [-1, 1]) b.box(0.007, 0.012, len * 0.5, trim, { x: x * (w / 2 + 0.008), y: 0.012, z: z0 - len * 0.12 }, "paint");
+  }
+  b.box(0.012, 0.012, 0.012, "#ff3b30", { x: -w / 2 - 0.004, y: 0.03, z: len - 0.06 }, "glow");               // the arming light
+}
 function interceptorParts(b) {
   const L = 0.34, R = 0.02, h = L / 2;
   b.lathe([[0, -h], [R, -h], [R, h - 0.07], [R * 0.6, h - 0.025], [0, h]], MC.white, { rx: Math.PI / 2 }, 12, "paint");
@@ -2412,26 +2513,6 @@ Object.assign(MAKERS, {
     flag(b, -0.36, 0.34, 0.55);
   },
 
-  barracks(b) {
-    pad(b);
-    // the barracks hall: long, low, sand-coloured, with a flat roof and a row of windows
-    b.rbox(0.62, 0.2, 0.3, 0.012, MC.concrete, { z: -0.16 }, "paint");
-    b.box(0.64, 0.02, 0.32, MC.steelDark, { y: 0.2, z: -0.16 }, "metal");
-    for (let k = 0; k < 6; k++) b.box(0.05, 0.05, 0.006, MC.glass, { x: -0.25 + k * 0.1, y: 0.11, z: -0.007 }, "glass");
-    b.box(0.09, 0.13, 0.008, MC.steel, { x: 0.27, y: 0.0, z: -0.004 }, "metal");
-    // the drill yard: a sand square with a running track and an obstacle wall
-    b.box(0.62, 0.006, 0.36, "#c9b083", { z: 0.2 }, "matte");
-    b.box(0.5, 0.008, 0.02, "#a8916a", { y: 0.004, z: 0.06 }, "matte"); b.box(0.5, 0.008, 0.02, "#a8916a", { y: 0.004, z: 0.34 }, "matte");
-    b.box(0.2, 0.08, 0.025, MC.concrete, { x: -0.12, y: 0.0, z: 0.22 }, "paint");
-    for (let k = 0; k < 3; k++) b.cyl(0.006, 0.006, 0.1, MC.steelDark, { x: 0.12 + k * 0.05, y: 0.0, z: 0.22 }, 6, "metal");
-    b.box(0.17, 0.006, 0.006, MC.steelDark, { x: 0.17, y: 0.1, z: 0.22 }, "metal");
-    // sandbags and a watch post
-    for (let k = 0; k < 4; k++) b.rbox(0.06, 0.035, 0.04, 0.01, MC.earth, { x: 0.3, y: k * 0.03, z: 0.36 - (k % 2) * 0.01 }, "matte");
-    b.cyl(0.012, 0.012, 0.32, MC.steelDark, { x: -0.36, y: 0.0, z: 0.36 }, 6, "metal");
-    b.rbox(0.09, 0.05, 0.09, 0.01, MC.olive, { x: -0.36, y: 0.32, z: 0.36 }, "paint");
-    flag(b, 0.36, -0.36, 0.55);
-  },
-
   // the moving parts and what flies (placed and moved by js/warfx.js)
   radarDish(b) { radarDishParts(b, 0.8); }, radarDish1(b) { radarDishParts(b, 0.92); }, radarDish2(b) { radarDishParts(b, 1.04); },
   airdefTurret(b) { airdefTurretParts(b, 0); }, airdefTurret1(b) { airdefTurretParts(b, 1); }, airdefTurret2(b) { airdefTurretParts(b, 2); },
@@ -2440,7 +2521,12 @@ Object.assign(MAKERS, {
   wMissile(b) { missileParts(b, false); }, wMissile2(b) { missileParts(b, true); },
   wDrone(b) { droneParts(b, false); }, wDrone2(b) { droneParts(b, true); },
   wRotor(b) { rotorParts(b, false); }, wRotor2(b) { rotorParts(b, true); },
-  wInterceptor(b) { interceptorParts(b); }
+  wInterceptor(b) { interceptorParts(b); },
+  wHyper(b) { stateMissileParts(b, "hyper"); }, wThunder(b) { stateMissileParts(b, "thunder"); },
+  wGhost(b) { stateMissileParts(b, "ghost"); }, wCruise(b) { stateMissileParts(b, "cruise"); },
+  rig_meteor(b) { launchRigParts(b, "meteor"); }, rig_flood(b) { launchRigParts(b, "flood"); }, rig_thunder(b) { launchRigParts(b, "thunder"); },
+  rig_hyper(b) { launchRigParts(b, "hyper"); }, rig_ghost(b) { launchRigParts(b, "ghost"); }, rig_cruise(b) { launchRigParts(b, "cruise"); },
+  wFlood(b) { stateMissileParts(b, "flood"); }, wMeteor(b) { stateMissileParts(b, "meteor"); }
 });
 const MIL_MODELS = ["milhq", "dronebase", "missilepad", "radar", "airdef", "fortdef"];
 /** The base of a military building without its moving parts, when it has them (else the full model). */
@@ -3354,6 +3440,27 @@ const SOV_MAKERS = {
     for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; b.box(.004, .2, .004, "#cfd8dc", { x: .22 + Math.cos(a) * .2, z: .14 + Math.sin(a) * .2, y: .03, rx: Math.sin(a) * .5, rz: -Math.cos(a) * .5 }, "metal"); }
     b.box(.03, .03, .03, "#8fe0ff", { x: .22, z: .14, y: .3 + lvl * .02 }, "glow");
     for (const [x, z] of [[-.4, .3], [-.25, .38]]) sovPalm(b, x, z, .9);
+  },
+  missilefac(b, lvl = 0) {
+    // a walled works: a long saw-tooth hall, a test stand with a missile standing in it, fuel tanks and a gold crest
+    b.box(.98, .025, .98, "#a39d8d", {}, "stone");
+    b.box(.96, .06, .02, "#8d8778", { y: .025, z: .47 }, "stone"); b.box(.96, .06, .02, "#8d8778", { y: .025, z: -.47 }, "stone");
+    b.box(.02, .06, .96, "#8d8778", { x: .47, y: .025 }, "stone"); b.box(.02, .06, .96, "#8d8778", { x: -.47, y: .025 }, "stone");
+    const H = .2 + lvl * .04;
+    b.box(.62, H, .36, "#d8d3c4", { x: -.12, y: .025, z: -.22 }, "plaster");
+    for (let i = 0; i < 4 + lvl; i++) b.plate([[0, 0], [.36, 0], [.36, .08], [0, .02]], .006, "#7d8a91", { x: -.42 + i * (.6 / (4 + lvl)) + .05, y: .025 + H, z: -.04, ry: Math.PI / 2 }, "metal");
+    b.box(.16, .12, .012, "#3b4146", { x: -.12, y: .025, z: -.036 }, "metal"); // the hall door
+    b.box(.18, .02, .014, SOVC.gold, { x: -.12, y: .16 + lvl * .02, z: -.034 }, "metal");
+    // the test stand: four legs, a frame, and the factory's own missile standing nose up
+    for (const [x, z] of [[.22, .12], [.38, .12], [.22, .28], [.38, .28]]) b.box(.016, .42 + lvl * .06, .016, "#5c6366", { x, z, y: .025 }, "metal");
+    b.box(.18, .012, .18, "#5c6366", { x: .3, z: .2, y: .2 }, "metal");
+    b.lathe([[0, 0], [.03, 0], [.03, .32 + lvl * .05], [.018, .38 + lvl * .05], [0, .42 + lvl * .05]], lvl >= 2 ? "#1c1e22" : "#e2dfd5", { x: .3, z: .2, y: .03 }, 14, "paint");
+    b.add(new THREE.CylinderGeometry(.031, .031, .014, 14), SOVC.gold, { x: .3, z: .2, y: .3 + lvl * .05 }, "metal");
+    for (const [x, z] of [[.3, -.3], [.18, -.36]]) { b.cyl(.06, .06, .16, "#e9e8e2", { x, z, y: .025 }, 16, "paint"); b.dome(.06, "#e9e8e2", { x, z, y: .185 }, "paint"); }
+    b.box(.1, .012, .04, MC.yellow, { x: -.3, z: .3, y: .03 }, "paint"); b.box(.1, .012, .04, MC.yellow, { x: -.1, z: .3, y: .03 }, "paint");
+    b.box(.03, .03, .03, "#ff5a3a", { x: .3, z: .2, y: .45 + lvl * .06 }, "glow");
+    flag(b, -.4, .4, .45);
+    sovLamp(b, .44, .44, .14); sovLamp(b, -.44, -.44, .14);
   },
   dinarmine(b, lvl = 0) {
     b.box(.98, .025, .98, "#a68a63", {}, "stone");

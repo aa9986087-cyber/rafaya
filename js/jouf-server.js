@@ -6,10 +6,10 @@
 // Tables (same store as the war): ally (an alliance, by the pair), aoffer (an offer from → to), jmeta (one-off rows:
 // the medal cycle, the council's chat and presidency), cprop (a council decision put to the vote).
 import { B, ERAS, GREATER_CITY_STAGE, PLOTS } from "./data.js";
-import { MEDALS, relNow, conflictBlocker, eraGap, minutesText, capacity, milProfile } from "./war.js";
+import { MEDALS, relNow, conflictBlocker, eraGap, minutesText, capacity, milProfile, WEAPONS, weaponBlocker, kindSum, FORT_UP, weaponPrice, priceRange, dinarRange } from "./war.js";
 import {
   JOUF, DINAR, allyFee, ALLY_MIN_ERA, ALLY_COLORS, ALLY_BADGES, cleanFlag, RULER_TITLES, SOV, sovCost, sovMax, MINE, RESEARCH,
-  statePlotPrice, COUNCIL_DECISIONS, canVoteEra, allyIntcDay
+  statePlotPrice, COUNCIL_DECISIONS, canVoteEra, allyIntcDay, FACTORY, factoryMakes, BOUNTY
 } from "./jouf.js";
 
 const jPair = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
@@ -17,7 +17,7 @@ const jNf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, 
 const jClean = (v, n) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
 const jDay = (now) => Math.floor(now / JOUF.dayMs);
 
-export const JOUF_ACTIONS = new Set(["ally", "jstate", "spend", "mine", "council", "councilview", "dinarlog"]);
+export const JOUF_ACTIONS = new Set(["bounty", "ally", "jstate", "spend", "mine", "council", "councilview", "dinarlog", "fac", "market", "mbuy", "fortup"]);
 
 export const joufMixin = {
   // ---------- the dinar ----------
@@ -79,11 +79,41 @@ export const joufMixin = {
     this.medalCache = null;
     return true;
   },
+  /** An awarded medal follows the town when it moves and cannot be inherited on a vacant plot. */
+  updateMedalPlot(from, to = null) {
+    const c = this.db.get("jmeta", "cycle");
+    if (!c) return;
+    const refs = [c, ...(c.past || [])];
+    let changed = false;
+    for (const cycle of refs) for (const [id, medal] of Object.entries(cycle.champs || {})) {
+      if (medal.plot !== from) continue;
+      if (to == null) delete cycle.champs[id];
+      else medal.plot = to;
+      changed = true;
+    }
+    if (changed) this.db.put("jmeta", "cycle", c, { at: this.now() });
+    this.medalCache = null;
+  },
   /** Every town's medals: the champions of the last cycle (the first cycle: as they stood). */
   cycleMedals() {
     const c = this.cycleNow(), map = {};
     for (const m of MEDALS) { const ch = c.champs?.[m.id]; if (ch) (map[ch.plot] ||= []).push({ id: m.id, icon: m.icon, name: m.name, text: m.text, n: ch.n }); }
     return map;
+  },
+
+  /** «سجل الأوسمة» (the owner, 3 Dec 2026): who holds each medal right now in this cycle, and the champions of the
+   * last cycles. Town names only (the same as the bulletin's boards); hidden towns are left out. */
+  medalBoard(hidden = new Set()) {
+    const c = this.cycleNow(), race = this.raceOf(c), named = (ch) => (ch && !hidden.has(ch.plot) ? { plot: ch.plot, town: this.townName(ch.plot), n: ch.n } : null);
+    const now = Object.fromEntries(MEDALS.map((m) => [m.id, (race[m.id] || []).filter((t) => !hidden.has(t.plot)).slice(0, 3)]));
+    const past = (c.past || []).slice(-4).reverse().map((p) => ({ id: p.id, end: p.end, champs: Object.fromEntries(MEDALS.map((m) => [m.id, named(p.champs?.[m.id])]).filter(([, v]) => v)) }));
+    return { id: c.id, start: c.start, end: c.end, now, past };
+  },
+  /** The last closed cycle's champions (each phone shows them once, when it sees a new one). */
+  lastCycle() {
+    const c = this.cycleNow(), p = (c.past || []).at(-1);
+    if (!p) return null;
+    return { id: p.id, champs: Object.fromEntries(Object.entries(p.champs || {}).map(([k, v]) => [k, { plot: v.plot, town: this.townName(v.plot), n: v.n }])) };
   },
 
   // ---------- after a war is judged ----------
@@ -312,6 +342,7 @@ export const joufMixin = {
     if (this.allyOf(enemy)?.members.includes(me.plot)) return { error: "هذا حليفك" };
     if (this.shieldUntil(them, now)) return { error: `«${them.town}» عليها درع حماية` };
     if (this.notOpen(now)) return { error: this.notOpen(now) };
+    if (this.truceAll?.()) return { error: this.truceAll() };
     const block = conflictBlocker({ ...mine, era: mine.snap.era || mine.era, created: me.created || mine.created }, { ...them, era: them.snap.era || them.era }, now, this.cfg, null);
     const sBlock = this.stateBlock(me.plot, enemy);
     let half = false;
@@ -439,7 +470,7 @@ export const joufMixin = {
       return { ok: true, paid: c.dinar };
     }
     if (kind === "plot") {
-      const id = Math.round(Number(body.id)), p = PLOTS.find((x) => x.id === id);
+      const id = String(body.id ?? ""), p = PLOTS.find((x) => x.id === id); // the ids are names like «n4a» (a number never matched one: no state could buy land)
       if (!p?.state) return { error: "هالأرض مو من أراضي الدولة" };
       a.plots ||= [];
       if (a.plots.includes(id)) return { ok: true, paid: 0 };
@@ -490,6 +521,159 @@ export const joufMixin = {
     this.addDinar(me.plot, n, "من منجم الدينار", a, false);
     this.saveAcct(me.plot, a);
     return { ok: true, n };
+  },
+  // ---------- «مصنع صواريخ الدولة» and its market (the owner, 3 Dec 2026) ----------
+  /** The factory of a state (the owner, 4 Dec 2026): it unlocks the state missiles in the arms shop at their shop price
+   * (money and dinars, ready at once: nothing is made over time), and holds a sale store the ruler fills the same way
+   * and sells from at a price of its own, within limits. Only what the ruler put in this store is ever for sale: what
+   * anyone holds in an arsenal (bought here, from a market, or from the shop) never goes back on sale.
+   * Returns its view, or null without a state or a finished factory. */
+  facTick(plot, a) {
+    const info = this.townInfo(plot), b = a.state && info?.snap.list.find((x) => x.id === "missilefac" && !(x.build > 0));
+    a.fac ||= { store: {}, price: {}, sell: {} };
+    const f = a.fac; f.store ||= {}; f.price ||= {}; f.dprice ||= {}; f.sell ||= {}; f.to ||= { mode: "all", plots: [] };
+    if (!b) return null;
+    const lvl = Math.min(FACTORY.makes.length - 1, b.lvl || 0), makes = factoryMakes(lvl), cap = FACTORY.store[lvl], era = info.snap.era || info.era || 0;
+    const d = this.damage(plot).get(`${b.x}:${b.y}`), hurt = !!d && (d.flat || d.wd >= 85);
+    const held = Object.values(f.store).reduce((n, k) => n + (k || 0), 0);
+    const per = (fn) => Object.fromEntries(makes.map((w) => [w, fn(w)]));
+    return { lvl, makes, store: { ...f.store }, held, cap, full: held >= cap, hurt,
+      cost: per((w) => ({ money: weaponPrice(w, era), dinar: WEAPONS[w].dinar || 0 })),
+      price: per((w) => this.facPrice(f, w)), dprice: per((w) => this.facDinar(f, w)), sell: per((w) => !!f.sell[w] && !WEAPONS[w].noSell),
+      range: per((w) => priceRange(w)), drange: per((w) => dinarRange(w)),
+      to: { mode: f.to.mode, plots: f.to.plots.map((p) => ({ plot: p, town: this.townName(p) })) } };
+  },
+  facPrice(f, w) { const r = priceRange(w); return Math.max(r.min, Math.min(r.max, Math.round(f.price?.[w] || WEAPONS[w].price))); },
+  facDinar(f, w) { const r = dinarRange(w); return Math.max(r.min, Math.min(r.max, Math.round(f.dprice?.[w] || WEAPONS[w].dinar || 1))); },
+  /** Can this state buy weapon w from the shop (its factory unlocks it)? "" if so. */
+  stateShopBlocker(plot, a, w) {
+    if (!a.state) return "هذا الصاروخ للدول اللي عندها «مصنع صواريخ الدولة»: غيرها يشتريه من سوق الدول";
+    const v = this.facTick(plot, a);
+    if (!v) return "ابنِ «مصنع صواريخ الدولة» أول (من البناء ← الدولة)";
+    return v.makes.includes(w) ? "" : "طوّر «مصنع صواريخ الدولة» عشان ينفتح هالصاروخ";
+  },
+  /** The ruler: the sale prices, what is for sale and to whom; fill the sale store; or take from it for itself. */
+  facAct(body, me) {
+    const a = this.acct(me.plot);
+    if (!a.state) return { error: "هذا للدول بس" };
+    const v = this.facTick(me.plot, a);
+    if (!v) { this.saveAcct(me.plot, a); return { error: "ابنِ «مصنع صواريخ الدولة» أول" }; }
+    const f = a.fac, sub = String(body.sub || "");
+    if (sub === "set") {
+      for (const w of v.makes) {
+        if (body.price?.[w] != null) { const r = priceRange(w), p = Math.round(Number(body.price[w]) || 0); if (p < r.min || p > r.max) return { error: `سعر ${WEAPONS[w].name} لازم يكون بين ${jNf(r.min)} و${jNf(r.max)}` }; f.price[w] = p; }
+        if (body.dprice?.[w] != null) { const r = dinarRange(w), p = Math.round(Number(body.dprice[w]) || 0); if (p < r.min || p > r.max) return { error: `دنانير ${WEAPONS[w].name} لازم تكون بين ${jNf(r.min)} و${jNf(r.max)}` }; f.dprice[w] = p; }
+        if (body.sell?.[w] != null) f.sell[w] = !!body.sell[w] && !WEAPONS[w].noSell; // «النيزك» is never sold
+      }
+      if (body.to != null) { // who may buy (the owner, 4 Dec 2026): everyone, or only the towns the ruler picks
+        const mode = body.to.mode === "pick" ? "pick" : "all", plots = [];
+        for (const x of Array.isArray(body.to.plots) ? body.to.plots : []) {
+          const p = Math.round(Number(x));
+          if (!Number.isFinite(p) || p === me.plot || plots.includes(p)) continue;
+          if (!this.townRow(p)) return { error: "هالمدينة مو موجودة" };
+          plots.push(p);
+        }
+        if (plots.length > FACTORY.pickMax) return { error: `أكثر شي ${jNf(FACTORY.pickMax)} مدينة` };
+        f.to = { mode, plots };
+      }
+      this.saveAcct(me.plot, a);
+      return { ok: true, fac: this.facTick(me.plot, a) };
+    }
+    if (sub === "stock") { // into the sale store, at the shop price (money and dinars), ready at once
+      const w = String(body.w || ""), n = Math.max(1, Math.min(30, Math.round(Number(body.n) || 1)));
+      if (!v.makes.includes(w)) return { error: "المصنع ما يفتح هالصاروخ للحين: طوّره" };
+      if (WEAPONS[w].noSell) return { error: "هالصاروخ للدولة بس: ما ينباع" };
+      if (v.hurt) return { error: "المصنع متضرر: أصلحه أول" };
+      if (v.held + n > v.cap) return { error: v.cap > v.held ? `مخزن البيع يكفي ${jNf(v.cap - v.held)} بس` : "مخزن البيع مليان: طوّر المصنع أو بع اللي فيه" };
+      const info = this.townInfo(me.plot), cost = v.cost[w].money * n, dn = v.cost[w].dinar * n;
+      if (this.available(info, a) < cost) return { error: "ما يكفي المال" };
+      if ((a.dinar || 0) < dn) return { error: `تحتاج ${jNf(dn)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` };
+      this.charge(me.plot, a, cost, `${jNf(n)} ${WEAPONS[w].name} لمخزن البيع`);
+      if (dn) this.addDinar(me.plot, -dn, `${jNf(n)} ${WEAPONS[w].name} لمخزن البيع`, a, false);
+      f.store[w] = (f.store[w] || 0) + n;
+      this.saveAcct(me.plot, a);
+      return { ok: true, fac: this.facTick(me.plot, a), dinar: a.dinar || 0 };
+    }
+    if (sub === "take") { // from the sale store into the state's own arsenal (one way: an arsenal never goes back on sale)
+      const w = String(body.w || ""), n = Math.max(1, Math.min(30, Math.round(Number(body.n) || 1)));
+      if (!WEAPONS[w]?.state || (f.store[w] || 0) < n) { this.saveAcct(me.plot, a); return { error: "ما فيه بالمخزن هالعدد" }; }
+      const info = this.townInfo(me.plot), why = this.armsRoom(info, a, w, n);
+      if (why) { this.saveAcct(me.plot, a); return { error: why }; }
+      f.store[w] -= n; a.arsenal[w] = (a.arsenal[w] || 0) + n;
+      this.saveAcct(me.plot, a);
+      return { ok: true, fac: this.facTick(me.plot, a), arsenal: a.arsenal };
+    }
+    this.saveAcct(me.plot, a);
+    return { ok: true, fac: v };
+  },
+  /** Can this town hold n more of weapon w (its command centre up, the launchers it needs, room in its store)? "" if so. */
+  armsRoom(info, a, w, n) {
+    if (!info?.snap.list.length) return "زامن مدينتك أول (افتحها شوي)";
+    const p = this.profileOf(info);
+    if (!p.hq) return "ابنِ مركز القيادة العسكرية أول";
+    if (p.hq.wd >= 85) return "مركز القيادة متعطل: أصلحه أول";
+    const why = weaponBlocker(p, w); if (why) return why;
+    const caps = capacity(p), room = caps.missiles - kindSum(a.arsenal, "missile");
+    return room < n ? (room > 0 ? `المكان يكفي ${jNf(room)} بس` : "مخزن الصواريخ مليان: طوّر المنصات أو ابنِ مستودع ذخائر") : "";
+  },
+  /** Every state selling now: its flag, and each missile it sells with how many and the price (all of al-Jouf sees it). */
+  market(me) {
+    const now = this.now(), out = [];
+    for (const row of this.db.list("acct", {})) {
+      if (!row.state || row.plot == null || !row.fac) continue;
+      const a = this.acct(row.plot), v = this.facTick(row.plot, a);
+      if (!v) continue;
+      const items = v.makes.filter((w) => v.sell[w] && !WEAPONS[w].noSell && (v.store[w] || 0) > 0).map((w) => ({ w, n: v.store[w], price: v.price[w], dinar: v.dprice[w] }));
+      const only = a.fac.to?.mode === "pick", mine = row.plot === me.plot;
+      if (only && !mine && !a.fac.to.plots.includes(me.plot)) continue; // a private sale: only the towns it picked see it
+      if (items.length) out.push({ plot: row.plot, town: this.townName(row.plot), flag: a.state.flag, title: a.state.title, items, me: mine, only });
+    }
+    return { market: out.sort((x, y) => Math.min(...x.items.map((i) => i.price)) - Math.min(...y.items.map((i) => i.price))) };
+  },
+  /** Buy n of a state missile from a state: the buyer pays the state's price, the state is paid, the missiles move. */
+  mbuy(body, me) {
+    const now = this.now(), from = Math.round(Number(body.from)), w = String(body.w || ""), n = Math.max(1, Math.min(12, Math.round(Number(body.n) || 1)));
+    if (!WEAPONS[w]?.state) return { error: "طلب غير معروف" };
+    if (from === me.plot) return { error: "هذا مصنعك: خذ من مخزنه مباشرة" };
+    const sa = this.acct(from);
+    if (!sa.state) return { error: "هذي مو دولة" };
+    const v = this.facTick(from, sa);
+    if (!v || !v.sell[w] || WEAPONS[w].noSell) { this.saveAcct(from, sa); return { error: "الدولة ما تبيع هالصاروخ" }; }
+    if (sa.fac.to?.mode === "pick" && !sa.fac.to.plots.includes(me.plot)) { this.saveAcct(from, sa); return { error: "هالدولة تبيع لمدن معينة بس" }; }
+    if ((v.store[w] || 0) < n) { this.saveAcct(from, sa); return { error: v.store[w] ? `باقي عندهم ${jNf(v.store[w])} بس` : "خلص من مخزنهم" }; }
+    const price = v.price[w], cost = price * n;
+    if (body.price != null && Math.round(Number(body.price)) !== price) { this.saveAcct(from, sa); return { error: `تغيّر السعر: صار ${jNf(price)} للصاروخ`, price }; }
+    const info = this.townInfo(me.plot), a = this.acct(me.plot), why = this.armsRoom(info, a, w, n);
+    if (why) { this.saveAcct(from, sa); return { error: why }; }
+    if (this.available(info, a) < cost) { this.saveAcct(from, sa); return { error: "ما يكفي المال" }; }
+    const dn = v.dprice[w] * n; // each also costs dinars (one at least): they go to the state
+    if ((a.dinar || 0) < dn) { this.saveAcct(from, sa); return { error: `تحتاج ${jNf(dn)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` }; }
+    sa.fac.store[w] -= n;
+    const seller = this.townName(from), buyer = info.town;
+    this.charge(from, sa, -cost, `بيع ${jNf(n)} ${WEAPONS[w].name} لـ«${buyer}»`);
+    if (dn) this.addDinar(from, dn, `بيع ${jNf(n)} ${WEAPONS[w].name} لـ«${buyer}»`, sa, false);
+    this.saveAcct(from, sa);
+    a.arsenal[w] = (a.arsenal[w] || 0) + n;
+    const c = this.charge(me.plot, a, cost, `شراء ${jNf(n)} ${WEAPONS[w].name} من «${seller}»`);
+    if (dn) this.addDinar(me.plot, -dn, `شراء ${jNf(n)} ${WEAPONS[w].name} من «${seller}»`, a, false);
+    this.saveAcct(me.plot, a);
+    this.note(from, "sale", `🏭 «${buyer}» اشترت ${jNf(n)} ${WEAPONS[w].name} من مصنعك بـ${jNf(cost)} ريال${dn ? ` و${jNf(dn)} ${DINAR.name}` : ""}.`);
+    return { ok: true, charge: c, arsenal: a.arsenal, dinar: a.dinar || 0 };
+  },
+  /** «منظومة الحصن»'s next upgrade against «الطوفان» then «النيزك»: money and dinars, a working fort needed. */
+  fortUp(body, me) {
+    const a = this.acct(me.plot), cur = a.fortUp || 0, up = FORT_UP[cur];
+    if (!up) return { error: "منظومة الحصن مطوّرة لآخر تطوير" };
+    if (body.lvl != null && Number(body.lvl) !== cur + 1) return { error: "طوّر اللي قبله أول" };
+    const info = this.townInfo(me.plot);
+    if (!info || !info.snap.list.some((b) => b.id === "fortdef" && !(b.build > 0))) return { error: "ابنِ «منظومة الحصن» أول" };
+    if (this.available(info, a) < up.money) return { error: "ما يكفي المال" };
+    if ((a.dinar || 0) < up.dinar) return { error: `تحتاج ${jNf(up.dinar)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` };
+    this.charge(me.plot, a, up.money, `تطوير منظومة الحصن: ${up.name}`);
+    this.addDinar(me.plot, -up.dinar, `تطوير منظومة الحصن: ${up.name}`, a, false);
+    a.fortUp = cur + 1;
+    this.saveAcct(me.plot, a);
+    return { ok: true, fortUp: a.fortUp, dinar: a.dinar };
   },
   /** Repairs of war damage cost less and go faster with «هندسة الطوارئ» and the council's «دعم الإعمار». */
   repairFactor(plot) {
@@ -641,9 +825,176 @@ export const joufMixin = {
   },
 
   // ---------- what a town sees ----------
+  // ---------- «صيد الرؤوس»: secret bounties on a town's head ----------
+  /** The live bounties (one row a wanted town; who put what stays on the server, never sent to anyone else). */
+  bounties(now = this.now()) {
+    return this.db.list("bounty", {}).filter((b) => b.pot > 0 && (b.until > now || b.wins || this.bountyAtWar(b.to, now)));
+  },
+  /** The board of «المطلوبين» for everyone: the town, the pot, how many want it, until when. Never who. */
+  wantedBoard(hidden = new Set()) {
+    const now = this.now();
+    return this.bounties(now).filter((b) => !hidden.has(b.to)).sort((x, y) => y.pot - x.pot || x.at - y.at).slice(0, BOUNTY.board)
+      .map((b) => ({ plot: b.to, town: this.townName(b.to), pot: b.pot, hunters: Object.keys(b.by).length, until: b.until, at: b.at, waiting: !!b.wins || b.until <= now }));
+  },
+  /** What one town sees: the bounty on its own head (no names) and the ones it put (its own stakes only). */
+  bountyView(plot) {
+    const now = this.now(), active = this.bounties(now), on = active.find((b) => b.to === plot);
+    return {
+      onMe: on ? { pot: on.pot, hunters: Object.keys(on.by).length, until: on.until, ransom: on.pot * BOUNTY.ransom,
+        held: !!on.held, waiting: !!on.wins || on.until <= now, ransomOpen: !on.wins && on.until > now && !this.bountyAtWar(plot, now) } : null,
+      mine: active.filter((b) => b.by[plot]).map((b) => ({ to: b.to, town: this.townName(b.to), n: b.by[plot], pot: b.pot, until: b.until })),
+      min: BOUNTY.min, max: BOUNTY.max, ransomK: BOUNTY.ransom, ms: BOUNTY.ms
+    };
+  },
+  /** Why a town can not be put on the board by me (null: it can). */
+  bountyBlock(me, to) {
+    const t = this.townRow(to);
+    if (!t || to === me) return to === me ? "ما تقدر تحط مكافأة على راسك" : "ما لقيت المدينة";
+    if ((t.era || 0) < 1) return "القرى محمية: ما ينحط عليها مكافأة";
+    if (this.allyOf(me)?.members.includes(to)) return "هذا حليفك";
+    return null;
+  },
+  bountyAct(body, me) {
+    const now = this.now(), sub = body.sub;
+    if (sub === "put") {
+      const to = Math.round(Number(body.to)), n = Math.round(Number(body.n));
+      const no = this.bountyBlock(me.plot, to); if (no) return { error: no };
+      if (!(n >= BOUNTY.min && n <= BOUNTY.max)) return { error: `المكافأة من ${jNf(BOUNTY.min)} إلى ${jNf(BOUNTY.max)} ${DINAR.name}` };
+      const a = this.acct(me.plot);
+      if ((a.dinar || 0) < n) return { error: `دنانيرك ما تكفي (عندك ${jNf(a.dinar || 0)})` };
+      let b = this.db.get("bounty", String(to));
+      if (b?.wins) return { error: "هذا انهزم بحرب وراسه انصاد: المكافأة تنتظر تخلص حروبه" };
+      if (b?.pot > 0 && b.until <= now && this.bountyAtWar(to, now)) return { error: "مدة المكافأة خلصت وهي تنتظر نهاية الحرب" };
+      if (!(b?.pot > 0 && b.until > now)) b = { to, pot: 0, by: {}, at: now, until: now + BOUNTY.ms };
+      const fresh = !b.pot;
+      this.addDinar(me.plot, -n, `مكافأة سرية على راس «${this.townName(to)}»`, a); this.saveAcct(me.plot, a);
+      b.by[me.plot] = (b.by[me.plot] || 0) + n; b.pot += n;
+      this.db.put("bounty", String(to), b, { k1: String(to), at: b.at });
+      const town = this.townName(to);
+      this.note(to, "wanted", fresh
+        ? `🎯 أحد حاقد عليك وحط على راسك ${jNf(b.pot)} ${DINAR.name}. من هو؟ سر… والجوف كله يشوفك الحين: اللي يهزمك بحرب يقبضها. اصمد، ولا ادفع فديتك.`
+        : `🎯 المكافأة على راسك زادت وصارت ${jNf(b.pot)} ${DINAR.name}. ${Object.keys(b.by).length > 1 ? `فيه ${jNf(Object.keys(b.by).length)} حاقدين عليك الحين.` : "نفس الحاقد رجع وزاد."}`);
+      this.news("wanted", fresh ? `🎯 مطلوب: على راس «${town}» ${jNf(b.pot)} ${DINAR.name}. اللي حطها؟ سر. اللي يهزمه بحرب يقبضها`
+        : `🎯 المكافأة على راس «${town}» صارت ${jNf(b.pot)} ${DINAR.name}`, to);
+      return { ok: true, pot: b.pot };
+    }
+    if (sub === "ransom") {
+      const b = this.db.get("bounty", String(me.plot));
+      if (!(b?.pot > 0)) return { error: "ما على راسك شي" };
+      if (b.wins) return { error: "انهزمت بالحرب وانصاد راسك: المكافأة تنتظر تخلص حروبك وتروح لصاحب أكبر ضرر" };
+      if (this.bountyAtWar(me.plot, now)) return { error: "وأنت بحرب ما تقدر تفتدي نفسك: اصمد لين تخلص الحرب" };
+      if (b.until <= now) return { error: "انتهت مدة المكافأة" };
+      const cost = b.pot * BOUNTY.ransom, a = this.acct(me.plot);
+      if ((a.dinar || 0) < cost) return { error: `الفدية ${jNf(cost)} ${DINAR.name} (عندك ${jNf(a.dinar || 0)})` };
+      this.addDinar(me.plot, -cost, "فدية: شلت المكافأة عن راسك", a); this.saveAcct(me.plot, a);
+      const town = this.townName(me.plot);
+      this.bountyEnd(b, (p, n) => this.addDinar(p, n, `«${town}» دفع فديته: رجعت لك مكافأتك`), "ransom");
+      this.news("wanted", `💸 «${town}» دفع فديته ${jNf(cost)} ${DINAR.name} وشال المكافأة عن راسه`, me.plot);
+      return { ok: true, cost };
+    }
+    return { error: "طلب غير معروف" };
+  },
+  /** Close a bounty: each stake to `pay(plot, n)` (or nobody), the row gone. */
+  bountyEnd(b, pay = null, how = "gone", hunter = null) {
+    try { // the owner's panel only: the last bounties, with who put them (never sent to players)
+      const log = this.db.get("jmeta", "bountylog") || { list: [] };
+      log.list.unshift({ to: b.to, town: this.townName(b.to), pot: b.pot, by: b.by, at: b.at, end: this.now(), how, hunter });
+      log.list = log.list.slice(0, 60); this.db.put("jmeta", "bountylog", log);
+    } catch { /* the log never stops the bounty */ }
+    if (pay) for (const [p, n] of Object.entries(b.by)) { try { pay(Number(p), n); } catch { /* one stake never stops the rest */ } }
+    this.db.del("bounty", String(b.to));
+  },
+  /** Is the town in a war (or its warning) right now? Its bounty waits for the war's end. */
+  bountyAtWar(plot, now) { return this.db.list("rel", { either: String(plot) }).some((r) => ["war", "warning"].includes(relNow(r, now, this.cfg).state)); },
+  /** A war was won against the wanted town (called from judge): the winner takes the whole pot. */
+  /** The towns in a war with this one right now, or whose war with it ended and is not judged yet. */
+  bountyFoes(plot, now) {
+    return this.db.list("rel", { either: String(plot) }).filter((r) => ["war", "warning"].includes(relNow(r, now, this.cfg).state) || (r.warStart && r.warStart <= now && r.judged !== r.warStart))
+      .map((r) => (r.a === plot ? r.b : r.a));
+  },
+  /** A war was won against the wanted town (called from judge, `op.dmg` the harm the winner did it). The head goes to
+   *  the winner who harmed it the most (the owner, 4 Dec 2026), not the fastest: the first win closes the hunt to the
+   *  wars running at that moment, and once they all end the biggest harm takes the pot (equal harm: shared). */
+  bountyClaim(op, now) {
+    const b = this.db.get("bounty", String(op.to));
+    if (!(b?.pot > 0)) return null;
+    const hunter = op.from;
+    if (hunter === op.to || b.by[hunter] || this.allyOf(op.to)?.members.includes(hunter)) return null;
+    if (b.wins && !b.wait?.includes(hunter)) return null; // the hunt closed before this war: too late for this head
+    if (!b.wins) { b.wins = {}; b.wait = this.bountyFoes(op.to, now).filter((p) => p !== hunter); }
+    b.wins[hunter] = Math.max(b.wins[hunter] || 0, Math.round((op.dmg || 0) * 1e6) / 1e6);
+    b.wait = (b.wait || []).filter((p) => p !== hunter);
+    this.db.put("bounty", String(op.to), b, { k1: String(op.to), at: b.at });
+    if (b.wait.length) {
+      const town = this.townName(op.to);
+      this.note(hunter, "bounty", `🎯 هزمت «${town}» بالحرب! بس فيه حروب ثانية عليه للحين: لما تخلص، اللي ضرره أكبر ياخذ المكافأة ${jNf(b.pot)} ${DINAR.name}.`);
+    }
+    return this.bountyAward(b, now);
+  },
+  /** The hunt is over when none of the wars it waits for is still running: the biggest harm takes the pot. */
+  bountyAward(b, now) {
+    if (!b?.wins) return null;
+    const waiting = b.wait || [];
+    if (waiting.length && this.bountyFoes(b.to, now).some((p) => waiting.includes(p))) return null;
+    const ws = Object.entries(b.wins).map(([p, d]) => [Number(p), d]);
+    if (!ws.length) { delete b.wins; delete b.wait; this.db.put("bounty", String(b.to), b, { k1: String(b.to), at: b.at }); return null; }
+    const top = Math.max(...ws.map(([, d]) => d)), best = ws.filter(([, d]) => top - d < 1e-6).map(([p]) => p);
+    const pot = b.pot, town = this.townName(b.to), share = Math.floor(pot / best.length), names = best.map((p) => `«${this.townName(p)}»`).join(" و");
+    this.bountyEnd(b, null, "claim", best[0]);
+    best.forEach((p, k) => {
+      const n = share + (k === 0 ? pot - share * best.length : 0);
+      this.addDinar(p, n, `صدت راس «${town}»`, null, false);
+      this.note(p, "bounty", best.length > 1 ? `💰 صدت راس «${town}» مع ${names}: ضرركم متساوي، فتقاسمتوا المكافأة. نصيبك ${jNf(n)} ${DINAR.name} فوق جائزة الحرب!` : `💰 صدت راس «${town}»: ضربك عليه كان الأكبر، وقبضت المكافأة كلها ${jNf(n)} ${DINAR.name} فوق جائزة الحرب!`);
+    });
+    for (const [p] of ws) if (!best.includes(p)) this.note(p, "bounty", `🎯 فزت على «${town}» بس غيرك ضرره كان أكبر: راحت المكافأة لـ${names}.`);
+    this.note(b.to, "wanted", `💀 انصاد راسك: ${names} ${best.length > 1 ? "قبضوا" : "قبض"} ${jNf(pot)} ${DINAR.name} اللي كانت عليك.`);
+    for (const p of Object.keys(b.by)) this.note(Number(p), "bounty", `🎯 انصاد «${town}» اللي حطيت على راسه: ${names} ${best.length > 1 ? "هزموه وتقاسموا" : "هزمه وقبض"} المكافأة. ومحد يدري إنك أنت.`);
+    this.news("bounty", best.length > 1 ? `💀 ${names} هزموا «${town}» بنفس الضرر وتقاسموا المكافأة ${jNf(pot)} ${DINAR.name}` : `💀 ${names} صاد راس «${town}»: أكبر ضرر عليه بالحرب، وقبض ${jNf(pot)} ${DINAR.name} مكافأة فوق جائزة الحرب`, b.to);
+    return pot;
+  },
+  /** Unclaimed past their time: every dinar back to who put it. */
+  /** A war of a wanted town ended (judge) and it was struck but not beaten: it held, so the pot is its own when the time ends. */
+  bountyHeld(r, winner, hurt) {
+    for (const p of [r.a, r.b]) { // the town that fought a wanted town and did not win it (lost or a draw) never tries that head again
+      const o = p === r.a ? r.b : r.a, b = this.db.get("bounty", String(p));
+      if (b?.pot > 0 && winner !== o && !b.tried?.[o]) { b.tried = { ...(b.tried || {}), [o]: this.now() }; this.db.put("bounty", String(p), b, { k1: String(p), at: b.at }); }
+    }
+    for (const p of [r.a, r.b]) {
+      if (winner != null && winner !== p) continue; // it lost: bountyClaim took the pot
+      if (!((hurt?.[p] || 0) > 0)) continue; // never struck: a war in name only does not count
+      const b = this.db.get("bounty", String(p));
+      if (!(b?.pot > 0) || b.held || b.wins) continue; // beaten in another war: no holding
+      b.held = this.now(); this.db.put("bounty", String(p), b, { k1: String(p), at: b.at });
+      this.note(p, "wanted", `🛡️ صمدت بالحرب وما انهزمت! إذا خلصت مدة المكافأة وأنت ما انصدت، الـ${jNf(b.pot)} ${DINAR.name} اللي على راسك تصير لك.`);
+    }
+  },
+  /** «صيد الرؤوس»: I fought this wanted town and did not win: no new war on it while this bounty stands. */
+  bountyTried(me, other, now) {
+    const b = this.db.get("bounty", String(other));
+    if (!(b?.pot > 0) || !b.tried?.[me]) return null;
+    return `جربت حظك مع «${this.townName(other)}» وما صدته… المكافأة هذي مو لك. تقدر تعلن عليه بعد ما تخلص المكافأة اللي على راسه`;
+  },
+  settleBounties(now) {
+    for (const b of this.db.list("bounty", {})) {
+      if (b.wins) { this.bountyAward(b, now); continue; } // it lost a war: the hunt ends with its wars, never by its time
+      if (b.until > now || (b.pot > 0 && this.bountyAtWar(b.to, now))) continue; // a war of it still running: the bounty waits for its end
+      const town = this.townName(b.to);
+      if (b.pot > 0 && b.held) { // it held a war and was never beaten: the pot is its own, the haters lose it
+        this.bountyEnd(b, (p) => this.note(p, "wanted", `💸 «${town}» صمد ونجا: المكافأة اللي حطيتها عليه راحت له`), "held");
+        this.addDinar(b.to, b.pot, "صمدت ونجيت: المكافأة اللي على راسك صارت لك", null, false);
+        this.note(b.to, "wanted", `🏆 صمدت ونجيت! المكافأة اللي على راسك صارت لك: ${jNf(b.pot)} ${DINAR.name}`);
+        this.news("wanted", `🏆 «${town}» صمد بالحرب ونجا: قبض المكافأة اللي حطوها على راسه ${jNf(b.pot)} ${DINAR.name}… والحاقدين خسروها`, b.to);
+      } else if (b.pot > 0) {
+        this.bountyEnd(b, (p, n) => this.addDinar(p, n, `محد صاد «${town}»: رجعت لك مكافأتك`), "expired");
+        this.note(b.to, "wanted", `😮‍💨 نجيت! خلصت المكافأة اللي على راسك وما أحد قدر يصيدك.`);
+        this.news("wanted", `😮‍💨 «${town}» نجا: خلصت المكافأة اللي على راسه وما أحد صاده`, b.to);
+      } else this.db.del("bounty", String(b.to));
+    }
+  },
   joufState(me, now) {
     const a = this.acct(me.plot), c = this.cycleNow(now), al = this.allyOf(me.plot);
     const mine = this.mineTick(me.plot, a, now);
+    const fac = this.facTick(me.plot, a);
     // «قناة التلجرام» (the owner, 30 Nov 2026): 2 dinars once, a quarter of an hour after the link was opened
     if (a.tg?.at && !a.tg.paid && now >= a.tg.at + JOUF.tgWait) { a.tg.paid = now; this.addDinar(me.plot, JOUF.tgDinar, "شكراً لاشتراكك بقناة الرافعية بالتلجرام", a); }
     this.saveAcct(me.plot, a);
@@ -674,10 +1025,10 @@ export const joufMixin = {
       dinar: a.dinar || 0, dlog: (a.dlog || []).slice(-15).reverse(),
       cycle: { id: c.id, end: c.end, race: this.raceOf(c), champs: Object.fromEntries(Object.entries(c.champs || {}).map(([k, v]) => [k, { ...v, town: this.townName(v.plot) }])), mine: a.cyc?.id === c.id ? a.cyc : {} },
       ally, offers, allyCool: a.allyCool?.until > now ? a.allyCool : null,
-      state: a.state || null, perm: a.perm || {}, plots: a.plots || [], research: a.research || {}, mine,
+      state: a.state || null, perm: a.perm || {}, plots: a.plots || [], research: a.research || {}, mine, fac, fortUp: a.fortUp || 0,
       fm: this.sovLevel(me.plot, "foreignmin"),
       council: { effects, sanctioned: effects.some((e) => e.kind === "sanction" && e.target === me.plot), open: this.db.list("cprop", {}).filter((p) => p.status === "open" && !p.yes.includes(me.plot) && !p.no.includes(me.plot)).length, president: pr.president != null && pr.termEnd > now ? pr.president : null },
-      canVote: this.canVote(me.plot),
+      canVote: this.canVote(me.plot), bounty: this.bountyView(me.plot),
       tags: this.mapTags() // every state's flag and alliance's badge (the chat shows them by the names)
     };
   },
@@ -689,11 +1040,13 @@ export const joufMixin = {
     for (const r of this.db.list("ally", {})) if (r.members) for (const p of r.members) out[p] = { ...(out[p] || {}), ally: { with: r.members.find((x) => x !== p), withAll: r.members.filter((x) => x !== p), name: r.name, color: r.color, badge: r.badge } };
     const pr = this.db.get("jmeta", "pres");
     if (pr?.president != null && pr.termEnd > this.now()) out[pr.president] = { ...(out[pr.president] || {}), pres: true };
+    for (const b of this.bounties()) out[b.to] = { ...(out[b.to] || {}), wanted: b.pot };
     return out;
   },
   joufSettle(now) {
     try { this.closeCycle(now); } catch (e) { /* the next request settles it */ }
     try { this.settleCouncil(now); } catch (e) { /* the next request settles it */ }
+    try { this.settleBounties(now); } catch (e) { /* the next request settles it */ }
   },
   /** The owner's panel: every state (flag, title, dinars), every alliance, the council and who holds the most dinars. */
   /** The owner only: every alliance's chat, the live ones and the ended ones, newest talk first. */
@@ -726,7 +1079,20 @@ export const joufMixin = {
     const pr = this.db.get("jmeta", "pres");
     const dinars = accts.filter((a) => a.dinar || a.dlog?.length).sort((x, y) => (y.dinar || 0) - (x.dinar || 0)).map((a) => ({ plot: a.plot, town: this.townName(a.plot), dinar: a.dinar || 0, log: (a.dlog || []).slice().reverse() })); // the owner: everyone with dinars, the whole log
     const c = this.db.get("jmeta", "cycle");
-    return { states, allies, props, pres: pr ? { president: pr.president != null && pr.termEnd > now ? this.townName(pr.president) : "", cands: pr.cands.map((x) => this.townName(x)) } : null, dinars, cycle: c ? { id: c.id, end: c.end } : null };
+    const who = (by) => Object.entries(by || {}).map(([p, n]) => ({ town: this.townName(Number(p)), owner: this.townRow(Number(p))?.owner || "", n }));
+    const bounties = { live: this.bounties(now).map((b) => ({ plot: b.to, town: this.townName(b.to), owner: this.townRow(b.to)?.owner || "", pot: b.pot, at: b.at, until: b.until, by: who(b.by) })),
+      past: (this.db.get("jmeta", "bountylog")?.list || []).map((x) => ({ town: x.town, pot: x.pot, at: x.at, end: x.end, how: x.how, hunter: x.hunter != null ? this.townName(x.hunter) : "", by: who(x.by) })) };
+    return { states, allies, props, bounties, pres: pr ? { president: pr.president != null && pr.termEnd > now ? this.townName(pr.president) : "", cands: pr.cands.map((x) => this.townName(x)) } : null, dinars, cycle: c ? { id: c.id, end: c.end } : null };
+  },
+  /** The owner's panel: take a bounty off a town's head, every stake back to who put it (no names to anyone). */
+  adminBountyCancel(plot) {
+    const b = this.db.get("bounty", String(plot));
+    if (!(b?.pot > 0)) return { error: "ما على راسه مكافأة" };
+    const town = this.townName(plot);
+    this.bountyEnd(b, (p, n) => { this.addDinar(p, n, `الإدارة شالت المكافأة عن راس «${town}»: رجعت لك مكافأتك`); }, "admin");
+    this.note(plot, "wanted", `🛡️ الإدارة شالت المكافأة اللي كانت على راسك. ما عاد أحد يصيدك عليها.`);
+    this.news("wanted", `🛡️ الإدارة شالت المكافأة عن راس «${town}»، ورجعت الدنانير لأصحابها`, plot);
+    return { ok: true, pot: b.pot };
   },
   /** The owner's panel: give or take dinars (logged). */
   adminDinar(plot, n, why) {
@@ -742,6 +1108,11 @@ export const joufMixin = {
       case "mine": return this.once(me.plot, body.req, () => this.mineAct(body, me));
       case "council": return this.once(me.plot, body.req, () => this.councilAct(body, me));
       case "councilview": return { council: this.councilView(me) };
+      case "fac": return this.once(me.plot, body.req, () => this.facAct(body, me));
+      case "market": return this.market(me);
+      case "mbuy": return this.once(me.plot, body.req, () => this.mbuy(body, me));
+      case "fortup": return this.once(me.plot, body.req, () => this.fortUp(body, me));
+      case "bounty": return body.sub === "view" ? { bounty: this.bountyView(me.plot) } : this.once(me.plot, body.req, () => this.bountyAct(body, me));
       case "dinarlog": return { dlog: (this.acct(me.plot).dlog || []).slice().reverse() };
       case "tg": { // the Telegram channel was opened: the reward is due in a quarter of an hour (once a town)
         const a = this.acct(me.plot), now = this.now();

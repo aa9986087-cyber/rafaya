@@ -1,4 +1,4 @@
-import { SOV } from "./jouf.js";
+import { SOV, FACTORY } from "./jouf.js";
 // «صراع الجوف»: the rules of war in the world of al-Jouf. Pure functions and numbers only, so the
 // same rules run on the server (src/worker.js through js/warserver.js, which decides every result)
 // and in the game (to show prices, reasons and what an attack could do before asking the server).
@@ -11,6 +11,7 @@ export const JOUF_DAY = 24 * 50000;
 const warClamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Balance: every timing is in real milliseconds (the world runs on real time for everyone). */
+export const SURRENDER_AT = 0.3; // «🏳️ استسلم» (the owner, 5 Dec 2026): a town hurt this much in a war may give it up to its enemy
 export const WAR = {
   minEra: 1,                 // a village (قرية) can neither attack nor be attacked
   newPlayer: 24 * WAR_HOUR,      // a new player is protected this long after joining
@@ -84,6 +85,19 @@ export const WEAPONS = {
   drone2: { name: "مسيّرة صقر", kind: "drone", price: 2400, fee: 300, power: 26, evade: 0.8, blast: 0.95, needs: ["dronebase", 1], icon: "🦅", text: "أغلى وأذكى: تتهرب من الدفاع أكثر وضررها أكبر." },
   missile: { name: "صاروخ طويق", kind: "missile", price: 4500, fee: 500, power: 38, evade: 0.75, blast: 1.5, needs: ["missilepad", 0], icon: "🚀", text: "سريع وضرره متوسط. الدفاع المتوسط والمتقدم يقدرون عليه." },
   missile2: { name: "صاروخ النفود", kind: "missile", price: 11000, fee: 900, power: 56, evade: 0.55, blast: 2.1, needs: ["missilepad", 2], icon: "☄️", text: "الأقوى: ضرر كبير ويصعب اعتراضه. يحتاج مجمع صواريخ." },
+  // the state missiles (the owner, 3 Dec 2026): made only in a state's «مصنع صواريخ الدولة» (js/jouf.js FACTORY) and bought
+  // from a state, never from the shop. speed × the flight time; stealth: no radar sees it coming and the defence
+  // fights it without the radar's help; low: it flies under the radar (the radar helps less).
+  cruise: { name: "كروز «الحرّة»", kind: "missile", state: true, price: 120000, dinar: 1, fee: 6000, power: 64, evade: 0.6, blast: 1.1, speed: 1.6, low: true, needs: ["missilepad", 1], icon: "🎯", text: "صاروخ كروز يطير واطي بين الكثبان: الرادار يشوفه متأخر، ودقيق يركّز ضرره على هدفه. أبطأ من غيره." },
+  thunder: { name: "صاروخ «الرعد»", kind: "missile", state: true, price: 250000, dinar: 2, fee: 12000, power: 74, evade: 0.8, blast: 3.2, speed: 1, needs: ["missilepad", 1], icon: "💥", text: "انفجاره ضخم: يغطي مساحة واسعة ويصيب مباني كثيرة مرة وحدة (بدون ركام)." },
+  ghost: { name: "صاروخ «الشبح»", kind: "missile", state: true, price: 200000, dinar: 2, fee: 10000, power: 52, evade: 0.6, blast: 1.4, speed: 1, stealth: true, needs: ["missilepad", 1], icon: "👻", text: "خفي: الرادار ما يكشفه، فما يجي إنذار ولا صفارات، والدفاع يتصدى له بدون عون الرادار." },
+  hyper: { name: "صاروخ «البرق» الفرط صوتي", kind: "missile", state: true, price: 300000, dinar: 3, fee: 15000, power: 58, evade: 0.3, blast: 1.3, speed: 0.25, needs: ["missilepad", 2], icon: "⚡", text: "أسرع شي بالجوف: يوصل بربع الوقت، والدفاع الجوي بالكاد يلحق عليه. يحتاج مجمع صواريخ." },
+  // the state's destructive missiles (the owner, 3 Dec 2026): stronger than الإعصار and very dear, made only by a
+  // level-3 state factory. «الطوفان» is sold in the market; «النيزك», the strongest, is never sold (the state that
+  // makes it keeps it). shield: the «منظومة الحصن» upgrade (FORT_UP) a town needs before its fort can even try;
+  // intc: interceptors one try takes.
+  flood: { name: "صاروخ «الطوفان»", kind: "missile", state: true, heavy: true, price: 3000000, dinar: 10, fee: 150000, power: 100, evade: 0.7, blast: 3.2, speed: 1, intc: 3, shield: 1, needs: ["missilepad", 2], minEra: 4, icon: "🌊", text: "أقوى من الإعصار: يمسح مساحة أكبر ويخليها ركام. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع الطوفان»." },
+  meteor: { name: "صاروخ «النيزك»", kind: "missile", state: true, heavy: true, noSell: true, price: 8000000, dinar: 25, fee: 300000, power: 100, evade: 0.55, blast: 3.7, speed: 1, intc: 4, shield: 2, stopMax: 0.01, needs: ["missilepad", 2], minEra: 4, icon: "🌠", text: "أقوى سلاح بالجوف: ينزل من السما مثل النيزك ويمسح ضعف مساحة الإعصار. ما ينباع: للدولة بس تشتريه لحروبها. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع النيزك»، وحتى معها فرصة التصدي له ١٪ بس." },
   // the destructive weapons (the owner, 28 Nov 2026): every building they reach (never a mosque) falls to rubble,
   // to be cleared before anything is built there again. Only «منظومة الحصن» can stop them. Off until HEAVY_ON.
   ...(HEAVY_ON ? HEAVY_WEAPONS() : {})
@@ -92,8 +106,16 @@ function HEAVY_WEAPONS() { return {
   quake: { name: "صاروخ الزلزال", kind: "missile", heavy: true, price: 150000, fee: 10000, power: 100, evade: 1, blast: 1.6, needs: ["missilepad", 2], minEra: 4, icon: "🌋", text: "مدمّر: يسوّي كل المباني اللي حوله بالأرض ويخليها ركام. الدفاع الجوي العادي ما يقدر عليه، بس «منظومة الحصن»." },
   storm: { name: "صاروخ الإعصار", kind: "missile", heavy: true, price: 400000, fee: 25000, power: 100, evade: 0.8, blast: 2.6, needs: ["missilepad", 2], minEra: 4, icon: "🌪️", text: "أقوى سلاح بالجوف: يمسح حارة كاملة ويخليها ركام، وأصعب بالاعتراض حتى على «منظومة الحصن»." }
 }; }
+/** «منظومة الحصن»'s upgrades against the state's destructive missiles (the owner: priced near the missiles). In order. */
+export const FORT_UP = [
+  { name: "درع الطوفان", icon: "🌊", money: 2500000, dinar: 8, text: "منظومة الحصن تقدر تعترض صاروخ «الطوفان»." },
+  { name: "درع النيزك", icon: "🌠", money: 7000000, dinar: 20, text: "منظومة الحصن تقدر تعترض صاروخ «النيزك» بفرصة ١٪ بس (والطوفان بفرصتها العادية)." }
+];
 /** What a weapon costs a town of this stage (the destructive ones ×3 for a greater city: the owner, 28 Nov 2026). */
-export const stageMult = (wid, era) => (WEAPONS[wid]?.heavy && (era || 0) >= GREATER_CITY_STAGE ? 3 : 1);
+export const stageMult = (wid, era) => (WEAPONS[wid]?.heavy && !WEAPONS[wid].state && (era || 0) >= GREATER_CITY_STAGE ? 3 : 1);
+/** What a state may ask for one of its factory missiles: money (× its price) and dinars (one at least). */
+export const priceRange = (w) => ({ min: Math.round(WEAPONS[w].price * FACTORY.price.min), max: Math.round(WEAPONS[w].price * FACTORY.price.max) });
+export const dinarRange = (w) => ({ min: FACTORY.dinar.min, max: Math.max(FACTORY.dinar.min, Math.round((WEAPONS[w].dinar || 1) * FACTORY.dinar.max)) });
 export const weaponPrice = (wid, era) => WEAPONS[wid].price * stageMult(wid, era);
 export const weaponFee = (wid, era) => WEAPONS[wid].fee * stageMult(wid, era);
 /** A destructive weapon: what it reaches falls to rubble. */
@@ -130,7 +152,6 @@ export const TARGETS = {
   radar: "يقل الإنذار ودقة الدفاع الجوي",
   airdef: "تقل جاهزية الحماية من الهجمات",
   armory: "تقل سعة التخزين",
-  barracks: "يقل عدد الجنود ويوقف التدريب",
   generator: "ينقص إنتاج الكهرباء", powerplant: "ينقص إنتاج الكهرباء", solar: "ينقص إنتاج الكهرباء", windfarm: "ينقص إنتاج الكهرباء",
   tank: "ينقص الماء", desal: "ينقص الماء",
   workshop: "ينقص الإنتاج والدخل", factory: "ينقص الإنتاج والدخل", datefactory: "ينقص الإنتاج والدخل", dairy: "ينقص الإنتاج والدخل",
@@ -190,7 +211,7 @@ export function snapBuildings(snap) {
  */
 export function milProfile(snapOrList, dmg = new Map()) {
   const town = Array.isArray(snapOrList) ? { list: snapOrList, era: 0 } : snapBuildings(snapOrList);
-  const p = { era: town.era, hq: null, bases: [], pads: [], radars: [], airdefs: [], forts: [], armory: null, barracks: null };
+  const p = { era: town.era, hq: null, bases: [], pads: [], radars: [], airdefs: [], forts: [], armory: null };
   for (const b of town.list) {
     if (b.id === "defmin" && !(b.build > 0)) { const wd = dmg.get(`${b.x}:${b.y}`) || 0; if (wd < 85) p.defmin = (b.lvl || 0) + 1; continue; } // وزارة الدفاع of a state (js/jouf.js)
     if (!MIL[b.id] || b.build > 0) continue;
@@ -202,7 +223,6 @@ export function milProfile(snapOrList, dmg = new Map()) {
     else if (b.id === "airdef") p.airdefs.push(it);
     else if (b.id === "fortdef") p.forts.push(it);
     else if (b.id === "armory") p.armory = it;
-    else if (b.id === "barracks") p.barracks = it;
   }
   return p;
 }
@@ -235,18 +255,21 @@ export function weaponBlocker(p, wid) {
   return "";
 }
 
-/** The chance (0 … 0.85) that the town's air defence stops one weapon. 0 when it has no milWorks battery. */
+/** The chance (0 … 0.85, or the weapon's stopMax) that the town's air defence stops one weapon. 0 when it has no milWorks battery. */
 export function interceptChance(p, wid) {
   const w = WEAPONS[wid], ads = (w?.heavy ? p.forts || [] : p.airdefs).filter(milWorks).sort((a, b) => b.lvl - a.lvl || a.wd - b.wd);
   if (!ads.length || !w) return 0; // a destructive weapon: only «منظومة الحصن» tries
+  if ((w.shield || 0) > (p.fortUp || 0)) return 0; // «الطوفان»/«النيزك»: only a fort with the upgrade against it
   const best = ads[0], st = milStat(w.heavy ? "fortdef" : "airdef", best.lvl);
   let c = (w.heavy ? st.vsHeavy : w.kind === "drone" ? st.vsDrone : st.vsMissile) * (1 - best.wd * 0.008);
   c += Math.min(0.12, (ads.length - 1) * 0.06);
-  const radar = p.radars.filter(milWorks).sort((a, b) => b.lvl - a.lvl)[0];
-  c *= radar ? milStat("radar", radar.lvl).detect * (1 - radar.wd * 0.006) : 0.55;
+  const radar = w.stealth ? null : p.radars.filter(milWorks).sort((a, b) => b.lvl - a.lvl)[0]; // «الشبح»: no radar sees it
+  c *= radar ? milStat("radar", radar.lvl).detect * (1 - radar.wd * 0.006) * (w.low ? 0.8 : 1) : 0.55; // a cruise flies under it
   if (milWorks(p.hq)) c += milStat("milhq", p.hq.lvl).guard;
-  return warClamp(c * w.evade, 0, 0.85);
+  return warClamp(c * w.evade, 0, stopMax(wid));
 }
+/** The most any defence (with every bonus) can stop this weapon: «النيزك» only 1% (the owner, 3 Dec 2026). */
+export const stopMax = (wid, top = 0.85) => Math.min(top, WEAPONS[wid]?.stopMax ?? top);
 /** Does the town see an attack coming (a milWorks radar)? */
 export const detects = (p) => p.radars.some(milWorks);
 
@@ -254,7 +277,7 @@ export const detects = (p) => p.radars.some(milWorks);
 export function flightMs(fromPlot, toPlot, wid, cfg = WAR) {
   const [ax, ay] = worldXY(fromPlot), [bx, by] = worldXY(toPlot);
   const f = cfg.flight[WEAPONS[wid].kind], d = Math.hypot(ax - bx, ay - by);
-  return Math.round(f.base + d * f.perCell);
+  return Math.round((f.base + d * f.perCell) * (WEAPONS[wid].speed || 1)); // a state missile: its own speed
 }
 
 /** The damage one weapon does when it lands (before the caps), from a roll in 0 … 1. */
