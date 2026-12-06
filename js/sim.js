@@ -1,5 +1,5 @@
 // The town simulation: pure functions on a plain state object, so it saves as JSON and can be tested.
-import { foodEffects, foodPlace } from "./jouf-market.js";
+import { foodEffects, foodPlace, localSalesLoss } from "./jouf-market.js";
 import { B, TECH, EVENTS, DECISIONS, ACHIEVEMENTS, GOALS, ERAS, MAP_SIZE, START_MONEY, SEASONS, SEASON_DAYS, HOURS, OWN_START, RINGS, PLOTS, PLOT_PRICES, UPKEEP_RULES, PROVINCE_FEES, YEAR_HOURS, LOANS, BIZ_LEVELS, BIZ_UP, bizLevel, MIL, MIL_UP, VAULT, VAULT_MORE, BASE_VAULT, PRAYERS, DISTRICT_NAMES, ELECTION_GRANT, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TRAFFIC, TERRAINS, RAIN_NAMES, LIGHTNING } from "./data.js";
 import { SOV, sovCost, sovMax, joufMult, statePlotPrice } from "./jouf.js";
 import { milSlotsMax, milSlotsUsed, fortPrice, CENTRAL_VAULT_LEVEL, GREATER_CITY_PROJECTS, GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
@@ -1076,6 +1076,8 @@ export function analyze(s) {
   if (a.farmRaw > a.farmDemand) a.farmIncome = a.farmDemand + (a.farmRaw - a.farmDemand) * 0.4;
   // the alliance's trade line, the research, the council, and the express train (js/jouf.js)
   { const tr = a.jouf.trade + (a.sov.express ? SOV.express.shop[a.sov.express - 1] : 0); a.shopIncome *= tr; a.visitorIncome *= tr; a.industryIncome *= a.jouf.industry; }
+  a.shopMoodLoss = s.world && Number.isFinite(s.war?.foodCoverage) ? a.shopIncome * localSalesLoss(s.happy) : 0;
+  a.shopIncome -= a.shopMoodLoss;
   a.income = a.shopIncome + a.visitorIncome + a.industryIncome;
   // Thefts: in a big town, shops in quarters no police reaches lose part of their takings.
   if (s.pop >= 300) {

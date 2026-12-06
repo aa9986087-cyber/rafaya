@@ -220,6 +220,7 @@ export function budget() {
     <div class="rows">
       ${row("الضرائب على الأهالي", `+${fine(A.tax)}`, "plus")}
       ${row("مبيعات المحلات", `+${fine(A.shopIncome)}`, "plus")}
+      ${A.shopMoodLoss >= 1 ? `<div class="need">مبيعات المحلات أقل بـ${fine(A.shopMoodLoss)} ريال بالساعة بسبب الرضا.</div>` : ""}
       ${A.shopRaw > A.shopDemand * 1.02 ? `<div class="need">السوق مشبع: الأهالي يصرفون ${fine(A.shopDemand)} بالساعة بس، والمحلات تقدر تبيع ${fine(A.shopRaw)}. محلات زيادة ما تجيب دخل، تحتاج ناس أكثر.</div>` : A.shopRaw > 0 ? `<div class="need ok">السوق فيه مجال: الأهالي يصرفون ${fine(A.shopDemand)} والمحلات تبيع ${fine(A.shopRaw)}.</div>` : ""}
       ${A.visitorIncome ? row("الزوار والمشاريع الكبرى", `+${fine(A.visitorIncome)}`, "plus") : ""}
       ${A.industryIncome ? row("الورش والمصانع", `+${fine(A.industryIncome)}`, "plus") : ""}

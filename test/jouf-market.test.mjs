@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newGame, pack, idx, analyze, cantBuild } from "../js/sim.js";
-import { B, worldPlot } from "../js/data.js";
+import { newGame, pack, idx, analyze, cantBuild, step } from "../js/sim.js";
+import { B, GREATER_CITY_STAGE, MAP_SIZE, worldPlot } from "../js/data.js";
 import { FOOD, foodEffects, foodDaily, foodRates } from "../js/jouf-market.js";
 import { WarServer, memWarDb } from "../js/warserver.js";
 
@@ -9,11 +9,11 @@ function marketWorld() {
   let now = Date.UTC(2026, 11, 6);
   const rows = new Map(), players = new Map(), db = memWarDb();
   const war = new WarServer(db, { town: p => rows.get(p), player: p => players.get(p) }, { now: () => now });
-  const add = (plot, pop, farms = []) => {
+  const add = (plot, pop, farms = [], era = 3) => {
     const name = "مدينة التجربة " + plot;
     const s = newGame(plot, { name, site: "world" });
-    s.world = { plot }; s.era = 3; s.money = 200000; s.pop = pop;
-    [["milhq", 0], ["missilepad", 2], ...farms].forEach(([id, lvl], n) => { s.tiles[idx(30 + n, 30)].b = { id, lvl, cond: 100 }; });
+    s.world = { plot }; s.era = era; s.money = 200000; s.pop = pop;
+    [["milhq", 0], ["missilepad", 2], ...farms].forEach(([id, lvl, build], n) => { s.tiles[idx(30 + n, 30)].b = { id, lvl, build, cond: 100 }; });
     const player = { name, plot, created: now - 86400000 * 4 };
     players.set(name, player);
     rows.set(plot, { plot, owner: name, town: name, pop, era: s.era, snapshot: pack(s) });
@@ -31,11 +31,59 @@ test("unattended food settles once; the first 300 residents are supplied, larger
   tick(48);
   assert.equal(trade(small, "view").food.coverage, 100);
   const food = trade(large, "view").food;
-  assert.ok(food.coverage < 100);
+  assert.equal(food.coverage, 25);
   assert.deepEqual(trade(large, "view").food, food);
   assert.equal(trade(grower, "view").food.coverage, 100);
   town.war = { foodCoverage: food.coverage };
   assert.ok(analyze(town).happyParts.find(p => p.id === "food").v < 0);
+});
+
+test("running out of food lowers happiness and local sales gradually, and feeding people reverses it", () => {
+  const { trade, add, tick } = marketWorld();
+  const [buyer, town] = add(10, 1200), [seller] = add(20, 5000);
+  const road = town.tiles.findIndex(t => t.b?.id === "road");
+  town.tiles[road - MAP_SIZE].b = { id: "grocery", lvl: 0, cond: 100 };
+  town.happy = 80;
+  const legacy = analyze(town);
+  assert.ok(legacy.shopIncome > 0);
+  assert.equal(legacy.shopMoodLoss, 0);
+  town.war = { foodCoverage: trade(buyer, "view").food.coverage };
+  const fed = analyze(town);
+  assert.ok(fed.shopMoodLoss > 0);
+  tick(48);
+  town.war.foodCoverage = trade(buyer, "view").food.coverage;
+  const hungry = analyze(town);
+  assert.equal(hungry.happyTarget, fed.happyTarget - 11);
+  assert.equal(hungry.shopIncome, fed.shopIncome);
+  const normal = structuredClone(town);
+  normal.war.foodCoverage = 100;
+  step(normal, () => .99); step(town, () => .99);
+  const normalHour = analyze(normal), hungryHour = analyze(town);
+  assert.ok(town.happy < normal.happy);
+  assert.ok(hungryHour.shopIncome < normalHour.shopIncome);
+  assert.equal(hungryHour.tax, normalHour.tax);
+  assert.equal(hungryHour.industryIncome, normalHour.industryIncome);
+  assert.equal(hungryHour.visitorIncome, normalHour.visitorIncome);
+  assert.ok(trade(seller, "list", { item: "wheat", n: 96, price: 2, req: "refeed-list" }).ok);
+  const [offer] = trade(buyer, "view").list;
+  assert.ok(trade(buyer, "buy", { item: "wheat", n: 96, price: 2, from: seller.plot, rev: offer.rev, req: "refeed-buy" }).ok);
+  tick(1);
+  assert.equal(trade(buyer, "view").food.coverage, 100);
+});
+
+test("larger farms open by stage, produce only when complete, and farms can sell surplus", () => {
+  const { trade, add, tick } = marketWorld();
+  const [province] = add(10, 7100, [["grainfarm", 0], ["grainestate", 0]]);
+  const [metro] = add(20, 23000, [["grainestate", 0], ["grainestate", 0, 2]], GREATER_CITY_STAGE);
+  const [grower] = add(30, 1200, [["grainfarm", 0]]);
+  assert.equal(trade(province, "view").food.production.wheat, 144);
+  assert.equal(trade(metro, "view").food.production.wheat, 480);
+  const initial = trade(grower, "view");
+  assert.equal(initial.items.wheat.sellable, initial.food.stock.wheat);
+  assert.ok(trade(grower, "list", { item: "wheat", n: initial.items.wheat.sellable, price: 2, req: "farm-stock" }).ok);
+  tick(24);
+  assert.equal(trade(grower, "view").food.coverage, 100);
+  assert.equal(B.grainestate.span, 2);
 });
 
 test("offers reserve stock, enforce price, protect provisions and transfer buyer and seller balances once", () => {

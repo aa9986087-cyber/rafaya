@@ -1,5 +1,5 @@
-import { bizLevel } from "./data.js";
-import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_BALANCE_VERSION, foodRates, foodPlace, marketQuantityLimit } from "./jouf-market.js";
+import { B, bizLevel } from "./data.js";
+import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_BALANCE_VERSION, foodRates, foodPlace, foodReserve, marketQuantityLimit } from "./jouf-market.js";
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
 
 const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
@@ -45,7 +45,7 @@ export const marketMixin = {
     const production = emptyFood(), damage = this.damage(plot), region = foodPlace(plot);
     for (const b of info.snap.list) {
       const farm = FOOD_FARMS.get(b.id);
-      if (!farm || (FOOD[farm.id].region && FOOD[farm.id].region !== region) || b.build > 0 || b.cond < 40) continue;
+      if (!farm || B[b.id].era > info.snap.era || (FOOD[farm.id].region && FOOD[farm.id].region !== region) || b.build > 0 || b.cond < 40) continue;
       const hurt = damage.get(b.x + ":" + b.y);
       if (hurt?.bid === b.id && (hurt.flat || hurt.wd >= 85)) continue;
       production[farm.id] += Math.round(farm.rate * bizLevel(b).income * (hurt?.bid === b.id && hurt.wd >= 30 ? 0.5 : 1));
@@ -53,15 +53,18 @@ export const marketMixin = {
     const cap = Math.max(240, need * 96);
     const hours = Math.max(0, Math.min(168, hour - food.hour));
     if (hours > 0) {
-      const wanted = (need - support) * hours;
-      let left = wanted;
+      const hourlyDemand = need - support;
+      const hourlyProduction = countFood(production);
+      const beforeLastHour = Math.max(0, countFood(food.stock) + (hourlyProduction - hourlyDemand) * (hours - 1));
+      const missedLastHour = Math.max(0, hourlyDemand - hourlyProduction - beforeLastHour);
+      let left = hourlyDemand * hours;
       for (const id of FOOD_IDS) {
         const before = food.stock[id], total = before + production[id] * hours;
         const eaten = Math.min(left, total);
         food.stock[id] = Math.min(total - eaten, Math.max(cap, before - eaten));
         left -= eaten;
       }
-      food.coverage = wanted ? Math.round((1 - left / (need * hours)) * 100) : 100;
+      food.coverage = need ? Math.round((1 - missedLastHour / need) * 100) : 100;
       food.hour = hour;
     }
     if (persist && (rebalanced || previous !== food.hour)) this.saveMarketFood(food);
@@ -86,7 +89,7 @@ export const marketMixin = {
     const request = food && this.marketFoodRequest(info, food);
     if (!request || request.done || request.round !== body.round || request.item !== body.item) return { error: "طلب الأهالي تغيّر أو تم توفيره" };
     if (food.stock[request.item] < request.quantity) return { error: "الكمية ما تكفي لتوفير طلب الأهالي" };
-    if (food.total - request.quantity < (food.need - food.support) * 12) return { error: "أمّن أكل المدينة أول. خل بالمخزون كفاية نص يوم" };
+    if (food.total - request.quantity < foodReserve(food)) return { error: "أمّن أكل المدينة أول. خل بالمخزون كفاية نص يوم" };
     food.stock[request.item] -= request.quantity;
     food.requested = request.round;
     food.bonusUntil = this.marketHour() + 24;
@@ -123,7 +126,12 @@ export const marketMixin = {
       .sort((x, y) => x.price - y.price || x.at - y.at)
       .slice(0, 45)
       .map(o => ({ ...o, town: this.townName(o.plot) }));
-    const items = Object.fromEntries([...FOOD_IDS, ...tradeArms].map(k => [k, { ...marketItem(k), have: FOOD_IDS.includes(k) ? food.stock[k] : a.arsenal[k] || 0 }]));
+    const surplus = Math.max(0, food.total - foodReserve(food));
+    const items = Object.fromEntries([...FOOD_IDS, ...tradeArms].map(k => {
+      const isFood = FOOD_IDS.includes(k);
+      const have = isFood ? food.stock[k] : a.arsenal[k] || 0;
+      return [k, { ...marketItem(k), have, sellable: isFood ? Math.min(have, surplus) : have }];
+    }));
     return { food, request: this.marketFoodRequest(info, food), own, list, items, money: this.available(info, a) };
   },
   tradeChange(body, me) {
@@ -140,7 +148,7 @@ export const marketMixin = {
     const n = cancel ? 0 : body.n, price = body.price;
     if (!cancel && (!validUnits(n) || n > marketQuantityLimit(id) || !validUnits(price) || price < item.min || price > item.max)) return { error: "راجع الكمية والسعر المسموح للصنف" };
     if ((stock[id] || 0) + prev < n) return { error: "المخزون ما يكفي لهالكمية" };
-    if (isFood && n > prev && countFood(stock) - (n - prev) < (food.need - food.support) * 12) return { error: "خل لمدينتك مخزون يكفي نص يوم باللعبة أول" };
+    if (isFood && n > prev && food.total - (n - prev) < foodReserve(food)) return { error: "خل لمدينتك مخزون يغطي نقص الأكل لنص يوم باللعبة" };
     if (!isFood && n < prev) {
       const why = this.tradeRoom(info, a, id, prev - n);
       if (why) return { error: why };

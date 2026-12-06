@@ -814,6 +814,24 @@ const MAKERS = {
       }
     }
   },
+  grainfarm(b) {
+    stoneApron(b, "#b49b6d");
+    for (const z of [-.34, -.22, -.10, .02, .14, .26]) {
+      b.box(.60, .016, .10, "#896d45", { x: -.10, z, y: .022 });
+      b.box(.56, .038, .028, z < 0 ? "#caa54f" : "#d5b465", { x: -.10, z, y: .038 });
+    }
+    b.box(.24, .14, .26, "#cbbfa5", { x: .27, z: .21, y: .021 }, "plaster");
+    b.box(.27, .025, .29, "#486b66", { x: .27, z: .21, y: .159 }, "metal");
+    b.cyl(.065, .078, .108, "#8eafa7", { x: .29, z: -.22, y: .022 }, 10, "metal");
+  },
+  grainestate(b) {
+    MAKERS.grainfarm(b);
+    for (const z of [-.30, -.10]) {
+      b.cyl(.072, .076, .19, "#b9c0b5", { x: .29, z, y: .028 }, 12, "metal");
+      b.cyl(.023, .074, .039, "#657d76", { x: .29, z, y: .218 }, 12, "metal");
+    }
+    b.box(.09, .036, .39, "#57726a", { x: .29, z: -.035, y: .182 }, "metal");
+  },
   potatofield(b) {
     stoneApron(b, "#9d845d");
     for (const z of [-.31, -.105, .105, .31]) {
