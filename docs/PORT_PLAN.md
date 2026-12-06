@@ -44,17 +44,19 @@ Expected pace (fish saved, not sold): active player (~7 rounds/day) full fleet ~
 everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 
 ## Fish and spoilage
-- Fish are NOT sold (owner, 2026-12-05: players have plenty of money). Fish only build ships, upgrade
-  ships and upgrade the port. Once the fleet and port are fully built, fish have no other use (owner: «ومايكون له شي»).
+- Fish build ships, upgrade ships and upgrade the port. UPDATE (owner, 6 Dec 2026): fish are sold in «سوق الجوف», the
+  market another agent builds on the branch `feature/jouf-market` (not on main yet). There fish is one food, «أسماك»
+  (🐟, 3–9 a unit, `js/jouf-market.js`), kept in the town's food store; the port moves its catch in with
+  `importMarketFish(plot, quantity, operation, withdraw)` (`js/jouf-market-server.js`), then the player lists it for sale.
 - A ship that finished and waits at sea more than 1 hour loses 10% of its load each hour, at most half.
   Fish in the warehouse never spoil.
 
 ## Protection (replaces the guard levels)
-- Bought by stage: محافظة 150,000 · حاضرة 400,000 · الحاضرة الكبرى 800,000 (prices are a proposal).
+- Bought by stage: محافظة 150,000 · حاضرة 400,000 · الحاضرة الكبرى 800,000 (approved by the owner, 6 Dec 2026).
 - Lasts 8 hours: nobody can rob your ships. Can be bought once every 24 hours.
 - A robbery (no protection): takes 30% of the ship's catch (up to the thief's hold) over 3 minutes.
 
-## Repairs after a missile (by stage, proposal)
+## Repairs after a missile (by stage, approved 6 Dec 2026)
 - Ship: 30,000 / 100,000 / 200,000. Port: 100,000 / 300,000 / 600,000.
 
 ## Robbery (real players)
