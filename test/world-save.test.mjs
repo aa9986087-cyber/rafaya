@@ -434,3 +434,16 @@ test("the owner gives a player who lost their number a new recovery number; the 
   assert.ok((await request("recover", { name: "lostMayor", recovery: r.recovery })).secret, "the new number opens the account");
   await assert.rejects(request("recover", { name: "lostMayor", recovery: id.recovery }), "the old one no longer does");
 });
+
+test("the owner makes a player a 6-digit entry code («كنت ألعب من سفاري»), good once (6 Dec 2026)", async (t) => {
+  const { board, db, request } = worldFixture(t, {});
+  const clock = await request("clock");
+  await request("join", { name: "safariMayor" });
+  const token = "test-owner-session-hand";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const r = await (await board.fetch(new Request("https://example.test/api/admin/handoffcode", { method: "POST", headers: { "x-admin": token, "content-type": "application/json" }, body: JSON.stringify({ name: "safariMayor" }) }))).json();
+  assert.equal(r.ok, true); assert.match(r.code, /^\d{6}$/);
+  const got = await request("handoff/claim", { code: r.code });
+  assert.equal(got.name, "safariMayor"); assert.ok(got.secret);
+  assert.ok((await request("handoff/claim", { code: r.code })).error, "once only");
+});

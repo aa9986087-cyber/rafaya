@@ -1278,6 +1278,14 @@ export class Board extends DurableObject {
       return json({ ok: true, hidden: [...hid] });
     }
     if (post && p[0] === "bountycancel") return json(this.war.adminBountyCancel(int(body.plot))); // «صيد الرؤوس»: the owner takes a bounty off, stakes back
+    if (post && p[0] === "handoffcode") { // «📱 رمز دخول» (the owner, 6 Dec 2026): the 6-digit code «كنت ألعب من سفاري (عندي رمز)» takes, for 24 hours, once
+      const name = clean(body.name, 40), now = vnow();
+      if (!this.sql.exec("SELECT 1 FROM players WHERE name = ?", name).toArray().length) return json({ error: "ما لقيت اللاعب" }, 404);
+      this.sql.exec("DELETE FROM handoff WHERE name = ? AND length(code) = 6", name);
+      let code; do { code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); } while (this.sql.exec("SELECT 1 FROM handoff WHERE code = ?", code).toArray().length);
+      this.sql.exec("INSERT INTO handoff (code, name, at) VALUES (?, ?, ?)", code, name, now);
+      return json({ ok: true, name, code });
+    }
     if (post && p[0] === "newcode") { // «🔑 رقم استرجاع جديد» (the owner, 6 Dec 2026): a player lost their number; the old one stops
       const name = clean(body.name, 40);
       if (!this.sql.exec("SELECT 1 FROM players WHERE name = ?", name).toArray().length) return json({ error: "ما لقيت اللاعب" }, 404);
