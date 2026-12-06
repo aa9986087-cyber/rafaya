@@ -1,6 +1,6 @@
 // The clock, asleep with the game open (the deputy), iPhone Safari leaving the page.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
-import { A, RENDER, S, lastTouch, money, openCat, perfSet, refresh, save, sheetFor, speed, sync, visiting, world, worldMode } from "./main.js";
+import { A, RENDER, S, lastTouch, money, openCat, perfSet, refresh, save, sheetFor, speed, visiting, world, worldMode } from "./main.js";
 import { hourEffects, renderCards, toast } from "./ui-build.js";
 import { AWAY_CAP, changeMoney, hourOf, prayerNow, seasonOf, step } from "./sim.js";
 import { council, hourNews } from "./ui-news.js";
@@ -42,7 +42,7 @@ export function idleClamp() {
 }
 export function runHour() {
   idleCheck();
-  const { msgs } = step(S);
+  const { msgs, now } = step(S), m0 = S.money;
   idleClamp();
   for (const m of msgs) {
     if (m.kind === "decision") continue; // its own sheet opens
@@ -62,7 +62,7 @@ export function runHour() {
     if (m.kind === "era" && openCat) renderCards();
     if (m.kind === "era" && S.era === REGION.unlockEra && (S.site || "main") === "main") setTimeout(() => toast("🗺️ انفتحت خريطة المنطقة: اضغط على مربع الوقت فوق وأسس الرديفة والأضارع وصفان", "era"), 2500);
   }
-  sync(false);
+  world.sync(S, { tiles: false, roads: false, buildings: true, ifChanged: true }); // redrawn only if a building changed
   // Rush hours: the first hours of the morning and the afternoon.
   { const h = hourOf(S.day), D = seasonOf(S.day).daylight * HOURS; world.rush = h <= 2 || (h >= Math.round(D * 0.75) && h <= Math.round(D * 0.75) + 1); world.trafficCong = A.trafficCong;
     // القايلة: in summer the streets empty at midday, everyone stays in from the heat
@@ -71,7 +71,7 @@ export function runHour() {
   const pr = prayerNow(S);
   world.prayer = pr;
   if (pr && speed <= 5) { toast(`🕌 حان وقت صلاة ${pr.name}${A.count.mosque + A.count.bigmosque ? "" : " · وما فيه مسجد بالرافعية"}`, ""); sfx.prayer(); }
-  refresh();
+  refresh(now && (S.money < 0) === (m0 < 0) ? now : undefined); // the hour's own sums, unless the deputy's cap moved the money across zero
   save();
   hourEffects();
   hourNews(msgs);

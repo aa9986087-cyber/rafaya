@@ -676,8 +676,9 @@ function awayTalk(hours) {
   if (!(hours >= 10) || visiting) return;
   try { addPosts(writePosts(S, A, seasonOf(S.day), Math.min(2, Math.ceil(hours / 12)))); } catch { /* the bulletin waits for the next morning */ }
 }
-export function refresh() {
-  A = analyze(S);
+/** fresh: the town already worked out this moment (the town hour passes its own), so it is not worked out again. */
+export function refresh(fresh) {
+  A = fresh || analyze(S);
   { const el = $("sMoney"), txt = money(S.money); // the budget always shows whole: a long sum gets a smaller font until it fits
     if (el.textContent !== txt || el.dataset.w !== String(el.clientWidth)) { el.textContent = txt; el.style.fontSize = ""; let f = parseFloat(getComputedStyle(el).fontSize) || 17; while (el.scrollWidth > el.clientWidth + 1 && f > 10) { f -= 0.5; el.style.fontSize = `${f}px`; } el.dataset.w = String(el.clientWidth); } }
   const cap = moneyCap(S), full = A.net > 0 && S.money >= cap;

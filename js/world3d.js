@@ -174,6 +174,13 @@ function cloudTexture() {
   return t;
 }
 
+/** Everything about the town that its buildings and scenery are drawn from: when it is the same, nothing needs redrawing. */
+function buildKey(s) {
+  let k = `${seasonOf(s.day).i}|${Math.round(5 * springGreen(s))}|${s.state ? JSON.stringify(s.war?.jouf?.flag || {}) : ""}|`;
+  for (const t of s.tiles) { const b = t.b; k += b ? `${t.t[0]}${b.id},${b.lvl || 0},${b.build > 0 ? 1 : 0},${b.rot || 0},${b.wd || 0},${b.span || 0},${b.flat ? 1 : 0},${b.n || 0},${b.monument || ""};` : t.t[0]; }
+  return k;
+}
+
 export class World {
   constructor(canvas, { quality = "high", ultra = false } = {}) {
     this.ultra = ultra; // «فائقة»: high, with a sharper picture and finer shadows
@@ -1010,8 +1017,14 @@ export class World {
     else if (what.roads || what.tiles || what.buildings) this.rainPoolsDirty = true;
     if (what.buildings || what.roads) {
       const { wires } = powerNet(s), poles = polePoses(s, wires);
-      this.syncBuildings(s, poles); this.syncScenery(s); this.syncWires(wires, poles);
-      this.placeFlags(s.state ? s.war?.jouf?.flag : null);
+      // the town hour (what.ifChanged): most hours no building changes in a big town, and redrawing them all froze phones
+      const key = buildKey(s);
+      if (!what.ifChanged || what.tiles || what.roads || key !== this.buildKey) {
+        this.syncBuildings(s, poles); this.syncScenery(s);
+        this.placeFlags(s.state ? s.war?.jouf?.flag : null);
+      }
+      this.buildKey = key;
+      this.syncWires(wires, poles);
     }
     this.roads = [];
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (roadAt(s.tiles[idx(x, y)])) this.roads.push([x, y]);

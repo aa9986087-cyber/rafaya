@@ -583,13 +583,20 @@ function netsOf(net, i) {
  */
 export function chainLinks(s, net = roadNets(s)) {
   const links = [], at = new Map();
+  // one pass over the map for every chain (it was one pass per chain)
+  const ends = new Map(CHAINS.map((c) => [c, { factories: [], producers: [] }]));
+  const byTo = new Map(), byFrom = new Map();
+  for (const c of CHAINS) { if (!byTo.has(c.to)) byTo.set(c.to, []); byTo.get(c.to).push(c); if (!byFrom.has(c.from)) byFrom.set(c.from, []); byFrom.get(c.from).push(c); }
+  s.tiles.forEach((t, i) => {
+    if (!t.b || t.b.build > 0 || t.b.ruin) return;
+    const to = byTo.get(t.b.id), from = byFrom.get(t.b.id);
+    if (!to && !from) return;
+    const nets = netsOf(net, i);
+    if (to) for (const c of to) ends.get(c).factories.push({ i, nets, got: 0 });
+    if (from) for (const c of from) if (c.to !== t.b.id) ends.get(c).producers.push({ i, nets });
+  });
   for (const c of CHAINS) {
-    const factories = [], producers = [], need = s.tech?.logistics ? Math.ceil(c.need * 0.7) : c.need;
-    s.tiles.forEach((t, i) => {
-      if (!t.b || t.b.build > 0 || t.b.ruin) return;
-      if (t.b.id === c.to) factories.push({ i, nets: netsOf(net, i), got: 0 });
-      else if (t.b.id === c.from) producers.push({ i, nets: netsOf(net, i) });
-    });
+    const { factories, producers } = ends.get(c), need = s.tech?.logistics ? Math.ceil(c.need * 0.7) : c.need;
     for (const p of producers) {
       const f = factories.find((f) => f.got < need && [...p.nets].some((n) => f.nets.has(n)));
       if (f) { f.got++; links.push({ from: p.i, to: f.i, chain: c.id, cargo: c.cargo }); }
@@ -875,15 +882,31 @@ export function sovLevels(s) {
   for (const t of s.tiles) if (t.b && SOV[t.b.id] && !(t.b.build > 0) && !(t.b.wd >= 85) && !t.b.flat) out[t.b.id] = (t.b.lvl || 0) + 1;
   return out;
 }
+/** Every tile within `r` steps (up, down, left, right) of x,y on the map: fn(index). */
+function diamond(x, y, r, fn) {
+  for (let yy = Math.max(0, y - r), y1 = Math.min(N - 1, y + r); yy <= y1; yy++) {
+    const w = r - Math.abs(yy - y), row = yy * N;
+    for (let xx = Math.max(0, x - w), x1 = Math.min(N - 1, x + w); xx <= x1; xx++) fn(row + xx);
+  }
+}
+// The services a tile gets (mosque, school, health, safety…) as bits; one shared Set per mix, so analyze makes
+// no Set per tile (it made 10,000 every hour and froze big towns on phones).
+const SVC_BITS = new Map(), SVC_SETS = new Map();
+const svcBit = (name) => { if (!SVC_BITS.has(name)) SVC_BITS.set(name, 1 << SVC_BITS.size); return SVC_BITS.get(name); };
+const svcSet = (mask) => {
+  let set = SVC_SETS.get(mask);
+  if (!set) { set = new Set([...SVC_BITS].filter(([, b]) => mask & b).map(([n]) => n)); SVC_SETS.set(mask, set); }
+  return set;
+};
 export function analyze(s) {
   const courtCut = s.world && s.state ? (() => { const l = sovLevels(s).court; return l ? SOV.court.police[l - 1] : 0; })() : 0; // المحكمة العليا: the police cost less
   const a = {
     count: Object.fromEntries(Object.keys(B).map((k) => [k, 0])), levels: B.house.levels.map(() => 0),
     waterSupply: 0, waterUse: 0, powerSupply: 0, powerUse: 0, cap: 0, jobs: 0, income: 0, farmIncome: 0,
     upkeep: 0, costs: { military: 0, services: 0, utilities: 0, business: 0, sites: 0, staff: 0, cleaning: 0, waterNet: 0, roads: 0, loan: 0, insurance: 0, health: 0, theft: 0 },
-    value: 0, repairBill: 0, homes: 0, connectedHomes: 0, local: new Float32Array(N * N), decor: new Float32Array(N * N), pollution: new Float32Array(N * N),
-    services: Array.from({ length: N * N }, () => new Set())
+    value: 0, repairBill: 0, homes: 0, connectedHomes: 0, local: new Float32Array(N * N), decor: new Float32Array(N * N), pollution: new Float32Array(N * N)
   };
+  const svc = new Uint16Array(N * N); // the services that reach each tile, one bit each (a.services below)
   const concrete = s.tech.concrete ? 1.25 : 1;
   const palms = [];
   const strike = s.events.some((e) => e.strike); // the council's staff are on strike
@@ -895,15 +918,13 @@ export function analyze(s) {
     if (isCivicProject(b.id) && !civicOperating(s, x, y, b)) continue;
     const mark = def.water > 0 ? a.watered : def.power > 0 && warWorks(b.wd) > 0 ? a.powered : null;
     if (!mark) continue;
-    for (let yy = y - def.reach; yy <= y + def.reach; yy++) for (let xx = x - def.reach; xx <= x + def.reach; xx++)
-      if (inMap(xx, yy) && Math.abs(xx - x) + Math.abs(yy - y) <= def.reach) mark[idx(xx, yy)] = 1;
+    diamond(x, y, def.reach, (i) => { mark[i] = 1; });
   }
   // Power poles carry the wires further: a pole near a source (or near a live pole) is live and lights its own reach.
   const net = powerNet(s);
   for (const i of net.live) {
     const x = i % N, y = Math.floor(i / N), r = B[s.tiles[i].b.id].reach || B.pole.reach;
-    for (let yy = y - r; yy <= y + r; yy++) for (let xx = x - r; xx <= x + r; xx++)
-      if (inMap(xx, yy) && Math.abs(xx - x) + Math.abs(yy - y) <= r) a.powered[idx(xx, yy)] = 1;
+    diamond(x, y, r, (i) => { a.powered[i] = 1; });
   }
   a.poles = net;
   a.dryHomes = 0; a.darkHomes = 0;
@@ -947,22 +968,22 @@ export function analyze(s) {
     const mon = t.b.monument && B[t.b.monument];
     if (mon) {
       a.costs.services += mon.upkeep || 0;
-      for (let yy = y - mon.radius; yy <= y + mon.radius; yy++) for (let xx = x - mon.radius; xx <= x + mon.radius; xx++)
-        if (inMap(xx, yy) && Math.abs(xx - x) + Math.abs(yy - y) <= mon.radius) a.decor[idx(xx, yy)] += mon.happy;
+      diamond(x, y, mon.radius, (i) => { a.decor[i] += mon.happy; });
     }
     // Services and nuisances spread over their radius.
     if (works && def.radius && (def.happy || def.pollute)) {
       const rad = def.radius + (up.radius || 0), cheer = (def.happy || 0) * (up.happy || 1) * many;
-      for (let yy = y - rad; yy <= y + rad; yy++) for (let xx = x - rad; xx <= x + rad; xx++) {
-        if (!inMap(xx, yy) || Math.abs(xx - x) + Math.abs(yy - y) > rad) continue;
-        const i = idx(xx, yy);
-        if (def.happy && def.cat === "deco") a.decor[i] += cheer * f; // decorations: a share of their own (below), so they still count in a well-served quarter
-        else if (def.happy) a.local[i] += (s.money < 0 && def.cat === "serv" ? cheer / 2 : cheer) * f;
-        if (def.pollute) a.pollution[i] += def.pollute;
-        if (def.service) a.services[i].add(def.service);
-      }
+      const deco = def.happy && def.cat === "deco" ? cheer * f : 0; // decorations: a share of their own (below), so they still count in a well-served quarter
+      const local = def.happy && def.cat !== "deco" ? (s.money < 0 && def.cat === "serv" ? cheer / 2 : cheer) * f : 0;
+      const dirt = def.pollute || 0, bit = def.service ? svcBit(def.service) : 0;
+      diamond(x, y, rad, (i) => {
+        if (deco) a.decor[i] += deco; else if (local) a.local[i] += local;
+        if (dirt) a.pollution[i] += dirt;
+        if (bit) svc[i] |= bit;
+      });
     }
   }
+  a.services = Array.from(svc, svcSet); // a Set per tile, shared between tiles that get the same services (read only)
   // Running the town, per hour: the council's own staff (more of them at each stage), cleaning and
   // rubbish for every resident, keeping the water network up, road repairs and street lights, loans.
   const c = a.costs;
@@ -1586,13 +1607,16 @@ export function step(s, r = Math.random) {
   // Goals.
   // The current goal and the two shown after it pay the moment they are done, in any order
   // (a research finished before the school still pays now); s.goalsEarly keeps the ones paid ahead.
+  // the town as it is now, worked out once for the goals and the achievements (each was its own full pass)
+  let now = null;
+  const fresh = () => (now ||= analyze(s));
   if (GOALS[s.goal]) {
-    const view = goalView(s, analyze(s));
+    const view = goalView(s, fresh());
     s.goalsEarly ||= [];
     for (let k = s.goal; k < Math.min(GOALS.length, s.goal + 3); k++) {
       const g = GOALS[k];
       if (s.goalsEarly.includes(k) || !g.test(view)) continue;
-      changeMoney(s, g.reward, "goal", g.text);
+      changeMoney(s, g.reward, "goal", g.text); now = null; // paid: the money changed
       msgs.push({ kind: "goal", text: `أنجزت: ${g.text} (+${g.reward} ريال)` });
       s.goalsEarly.push(k);
     }
@@ -1600,14 +1624,14 @@ export function step(s, r = Math.random) {
   }
   // Achievements, once each.
   s.ach ||= {};
-  const after = ACHIEVEMENTS.some((x) => !s.ach[x.id]) ? analyze(s) : null;
+  const after = ACHIEVEMENTS.some((x) => !s.ach[x.id]) ? fresh() : null;
   for (const x of ACHIEVEMENTS) if (!s.ach[x.id] && x.test(s, after)) { s.ach[x.id] = s.day; msgs.push({ kind: "ach", text: `🏆 إنجاز: ${x.name}` }); }
   s.history.push({ d: s.day, p: s.pop, m: Math.round(s.money), h: Math.round(s.happy), n: a.net });
   if (s.history.length > 60) s.history.shift();
   // the last 24 real hourly nets, so "per day" is what really came in, not this hour × 24
   s.netLog = (s.netLog || []).concat(a.net).slice(-24);
   s.lastGrowth = s.pop - before;
-  return { a, msgs };
+  return { a, msgs, now }; // now: the town after the hour, when it was worked out (the screen can use it)
 }
 
 /** What really came in over the last 24 hours (short logs are scaled up to a day). */
