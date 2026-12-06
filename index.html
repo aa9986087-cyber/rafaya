@@ -56,7 +56,13 @@
           <button type="button" data-speed="5" aria-label="سريع"><svg viewBox="0 0 24 24"><path d="M4 5l8 7-8 7zM12 5l8 7-8 7z"/></svg></button>
         </div>
       </div>
-      <button id="foodAlert" class="goal food-alert" type="button" hidden><span aria-hidden="true">🍽️</span> أكل السكان <small id="foodAlertStatus" hidden>· نقص آخر ساعة</small></button>
+      <button id="foodAlert" class="goal food-alert" type="button" hidden>
+        <span class="food-title">🍽️ أكل اليوم</span>
+        <span><small>الاحتياج</small><bdi id="foodNeed">—</bdi></span>
+        <span><small>الإنتاج</small><bdi id="foodProduction">—</bdi></span>
+        <span class="food-gap"><small>باقي</small><bdi id="foodGap">—</bdi></span>
+        <span><small>بيع الأكل</small><bdi id="foodSales">—</bdi></span>
+      </button>
       <button id="goal" class="goal" type="button"></button>
       <div id="event" class="event" hidden></div>
     </header>

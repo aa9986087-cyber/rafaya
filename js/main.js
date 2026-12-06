@@ -1,5 +1,5 @@
 import { bindCardHelp, helpButton, helpHeading } from "./ui-help.js";
-import { joufMarketSheet } from "./ui-jouf-market.js";
+import { joufMarketSheet, marketFoodHud } from "./ui-jouf-market.js";
 // الرافعية: the game loop, the controls, the main menu and every screen around the 3D town.
 import { feedSheet, rankSheet, ROOM, warRoom } from "./ui-warroom.js";
 import { VERSION, REQUIRED } from "./version.js";
@@ -181,7 +181,7 @@ function drawFailed(lost) {
 let glLost = 0, glWait = 0;
 function glReload() {
   if (!glLost) return;
-  if (sheetFor && !marketPreview) { glWait = setTimeout(glReload, 1500); return; } // reading a sheet: wait until it closes
+  if (sheetFor && (!marketPreview || sheetFor === "jouf-market")) { glWait = setTimeout(glReload, 1500); return; } // reading a sheet: wait until it closes
   let tries = [];
   try { tries = JSON.parse(sessionStorage.getItem("rafaya-gl") || "[]").filter((t) => Date.now() - t < 120000); } catch { /* none */ }
   if (tries.length >= 2) { drawFailed(true); return; }
@@ -730,8 +730,6 @@ export function refresh() {
   $("sSeasonBar").dataset.s = se.id;
   const foodAlert = $("foodAlert");
   foodAlert.hidden = !worldMode || !!visiting;
-  foodAlert.classList.toggle("food-short", !!A.foodEffects.mood);
-  $("foodAlertStatus").hidden = !A.foodEffects.mood;
   const goal = GOALS[S.goal];
   $("goal").innerHTML = S.world && S.era === GREATER_CITY_STAGE ? "مشاريع الحاضرة الكبرى" : goal ? `<i>المهمة</i> ${goal.text} <b>${money(goal.reward)}</b>` : here("<i>أنجزت كل المهام</i> كمّل تكبير الرافعية!");
   // The banner shows the main event, or else the strongest boost from a decision.
@@ -1504,6 +1502,7 @@ async function enterWorldTown() {
   worldMode = true; document.body.classList.add("world"); showWhatsNewDot();
   liveOpen(); lastTouch = Date.now();
   S = town;
+  marketFoodHud(null);
   if (!S.world.syncConflict) S.idle = null;
   if (globalThis.RAFAYA_PREVIEW_SAMPLE) S.day = worldHourNow();
   if (S.day > worldHourNow() + 6) S.day = Math.floor(worldHourNow()); // a town that ran ahead of the world (the phone's clock pushed forward) comes back to the world's hour
@@ -1516,10 +1515,10 @@ async function enterWorldTown() {
   restoreTownCamera(S.cam);
   startPlaying();
   save(); worldSync(true);
-  setTimeout(zeroEnter, 1200); // the war trailer the first time, then the countdown to zero hour (or its announcement)
+  if (!marketPreview) setTimeout(zeroEnter, 1200); // the war trailer the first time, then the countdown to zero hour (or its announcement)
   if (S.world.syncConflict) return;
   if (report && gap > 1) deputyReport(report);
-  warBack(!!report && gap > 1);
+  if (!marketPreview) warBack(!!report && gap > 1);
   if (!globalThis.RAFAYA_PREVIEW_SAMPLE) setTimeout(maybeWhatsNew, 1200); // after the deputy's report
   setTimeout(pushOffer, 6000); // waits for the report or any screen in front to close
   setTimeout(googleOffer, 20000); // after it: once, the Google link
@@ -1530,6 +1529,7 @@ async function enterWorldTown() {
 /** Charges, damage and repairs onto the own town (the server's numbers win over the town's own). */
 export function warApply(st) {
   if (st.openAt != null) setWarOpen(st.openAt);
+  if (st.foodStats) marketFoodHud(st.foodStats);
   const home = visiting ? visiting.home : S;
   home.war ||= { seq: 0 };
   let paid = 0, supportPaid = 0, posted = false;
@@ -1786,6 +1786,25 @@ $("mContinue").addEventListener("click", async (e) => {
   sfx.tap();
   const button = e.currentTarget; button.disabled = true;
   try {
+    if (marketPreview) {
+      const progress = document.createElement("div");
+      progress.className = "loading";
+      progress.setAttribute("role", "status");
+      progress.innerHTML = "<b>سوق الجوف</b><span>نفتح السوق…</span>";
+      document.body.append(progress);
+      try {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        await enterWorldTown();
+        if (worldMode && playing) {
+          globalThis.RAFAYA_MARKET_PREVIEW_PREPARE?.();
+          const opening = joufMarketSheet("food");
+          progress.remove();
+          await opening;
+        }
+      } catch { toast("ما قدرنا نفتح التجربة. جرّب مرة ثانية", "bad"); }
+      finally { progress.remove(); }
+      return;
+    }
     if (globalThis.RAFAYA_PREVIEW_SAMPLE) { await enterWorldTown(); return; }
     if (!onlineOk()) { toast("عالم الجوف يشتغل من رابط اللعبة: rafaya.vamosx.workers.dev", "bad"); return; }
     if (await worldIsClosed()) { worldClosedSheet(); return; }
@@ -2257,8 +2276,8 @@ function frame(now) {
     world.previewTod += (previewLight - world.previewTod) * (1 - Math.exp(-dt * 5));
     world.previewNight = world.previewTod > .81;
   }
-  if ((!marketPreview || !glLost) && ((marketPreview && !previewDrawReady) || !townCovered(now))) {
-    // Draw the preview's first real frame before showing the canvas or opening the market over it.
+  if ((!marketPreview || (!glLost && sheetFor !== "jouf-market")) && ((marketPreview && !previewDrawReady) || !townCovered(now))) {
+    // Reveal the town only after the first render. The preview market can open while drawing waits.
     try { world.frame(dt, world.previewTod ?? tod); }
     catch (error) { if (!marketPreview) throw error; drawFailed(true); return; }
     if (marketPreview && !previewDrawReady && !world.renderer.getContext().isContextLost()) {

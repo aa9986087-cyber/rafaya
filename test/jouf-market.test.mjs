@@ -91,7 +91,7 @@ test("larger farms open by stage, produce only when complete, and farms can sell
 });
 
 test("offers reserve stock, enforce price, protect provisions and transfer buyer and seller balances once", () => {
-  const { db, war, trade, add } = marketWorld();
+  const { db, war, trade, add, tick } = marketWorld();
   const [seller] = add(10, 500), [buyer] = add(20, 400), [other] = add(30, 400);
   const list = (n, price) => trade(seller, "list", { item: "wheat", req: "list-" + n + "-" + price, n, price });
   assert.ok(list(10, 100).error);
@@ -113,6 +113,10 @@ test("offers reserve stock, enforce price, protect provisions and transfer buyer
   assert.equal(trade(seller, "cancel", { item: "wheat", rev: remaining.rev, req: "cancel" }).ok, true);
   assert.equal(trade(seller, "view").food.stock.wheat, 460);
   assert.equal(war.acct(10).seq, 1);
+  assert.deepEqual(trade(seller, "view").foodStats, { need: 480, production: 0, gap: 0, sales: 60 });
+  assert.equal(war.state({}, seller).foodStats.sales, 60);
+  tick(24);
+  assert.equal(trade(seller, "view").foodStats.sales, 0);
 });
 
 test("ordinary missiles transfer from arsenal while state missiles stay in the existing factory market", () => {
@@ -125,6 +129,7 @@ test("ordinary missiles transfer from arsenal while state missiles stay in the e
   const [offer] = trade(buyer, "view", { item: "arms" }).list;
   assert.ok(trade(buyer, "buy", { item: "missile", from: 10, price: 4500, n: 2, req: "weapons-x", rev: offer.rev }).ok);
   assert.equal(war.acct(20).arsenal.missile, 2);
+  assert.equal(trade(seller, "view").foodStats.sales, 0);
 });
 
 test("the port can transfer edible fish once including a retried request", () => {
@@ -192,9 +197,10 @@ test("repeated purchases of a food reduce the displayed gap until one day is cov
     const payload = { item: "wheat", from: seller.plot, n, price: 2, rev: offer.rev, req: "restock-" + i };
     assert.equal(trade(buyer, "buy", payload).foodGap, gap);
     assert.equal(trade(buyer, "buy", payload).foodGap, gap);
-    const { food: updated } = trade(buyer, "view");
+    const { food: updated, foodStats } = trade(buyer, "view");
     assert.equal(updated.stock.wheat, stock);
     assert.equal(foodDayGap(foodDaily(updated), updated.total), gap);
+    assert.equal(foodStats.gap, gap);
   }
 });
 

@@ -12,6 +12,15 @@ const jmEsc = (text) => String(text).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">"
 const jmTabs = () => `<div class="jm-tabs" aria-label="أقسام السوق">${[["food", "🌾 أكل السكان"], ["arms", "⚔️ التسليح"], ["sell", "🧾 عروضي"]].map(([id, label]) => `<button type="button" data-jm-page="${id}" aria-pressed="${JM.page === id}">${label}</button>`).join("")}</div>`;
 const jmBody = () => `<div class="jm-shell"><header class="jm-hero">${helpHeading("سوق الجوف", "trade", "سوق الجوف")}<p>تجارة المدن ومخزون أهلك</p></header>${jmTabs()}<div class="jm-content" id="jmContent"><div class="jm-card">نحمّل السوق…</div></div></div>`;
 
+export function marketFoodHud(stats) {
+  if (!worldMode || visiting) return;
+  for (const [id, value] of [["foodNeed", stats?.need], ["foodProduction", stats?.production], ["foodGap", stats?.gap], ["foodSales", stats?.sales]]) {
+    const field = $(id), text = Number.isFinite(value) ? money(value) + (id === "foodSales" ? " ريال" : "") : "—";
+    if (field.textContent !== text) field.textContent = text;
+  }
+  $("foodAlert").classList.toggle("food-short", stats?.gap > 0);
+}
+
 function jmBindTabs() {
   $("sheetBody").querySelectorAll("[data-jm-page]").forEach(b => b.addEventListener("click", () => joufMarketSheet(b.dataset.jmPage)));
 }
@@ -101,6 +110,7 @@ export async function joufMarketSheet(page = JM.page) {
   }
   if (sheetFor !== "jouf-market" || gen !== JM.generation || $("jmContent") !== content) return;
   content.removeAttribute("aria-busy");
+  if (data.foodStats) marketFoodHud(data.foodStats);
   jmRender(content, data, page, gen);
 }
 

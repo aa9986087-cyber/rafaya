@@ -1,4 +1,5 @@
 import { bizLevel } from "./data.js";
+import { dayOf } from "./sim.js";
 import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_BALANCE_VERSION, foodRates, foodDaily, foodDayGap, foodPlace, foodReserve, marketQuantityLimit } from "./jouf-market.js";
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
 
@@ -16,6 +17,12 @@ const stallKey = (plot, id) => plot + ":" + id;
 
 export const marketMixin = {
   marketHour() { return Math.floor(this.world.foodHour?.(this.now()) ?? this.now() / 50000); },
+  foodStats(food, account) {
+    if (!food) return null;
+    const daily = foodDaily(food);
+    const sales = account.foodSales?.day === dayOf(this.marketHour()) ? account.foodSales.total : 0;
+    return { need: daily.need, production: daily.production, gap: foodDayGap(daily, food.total), sales };
+  },
   settleMarketFood(plot, info) {
     const stored = this.db.get("food", String(plot));
     if (stored?.version === FOOD_BALANCE_VERSION && stored.hour >= this.marketHour()) return stored.coverage;
@@ -132,7 +139,7 @@ export const marketMixin = {
       const have = isFood ? food.stock[k] : a.arsenal[k] || 0;
       return [k, { ...marketItem(k), have, sellable: isFood ? Math.min(have, surplus) : have }];
     }));
-    return { food, request: this.marketFoodRequest(info, food), own, list, items, money: this.available(info, a) };
+    return { food, foodStats: this.foodStats(food, a), request: this.marketFoodRequest(info, food), own, list, items, money: this.available(info, a) };
   },
   tradeChange(body, me) {
     const id = String(body.item || ""), item = marketItem(id);
@@ -180,6 +187,11 @@ export const marketMixin = {
     }
     this.charge(me.plot, a, cost, "سوق الجوف · شراء " + item.name + " من «" + this.townName(from) + "»");
     this.charge(from, seller, -cost, "سوق الجوف · بيع " + item.name + " لـ«" + info.town + "»");
+    if (food) {
+      const day = dayOf(this.marketHour());
+      const total = seller.foodSales?.day === day ? seller.foodSales.total : 0;
+      seller.foodSales = { day, total: total + cost };
+    }
     this.saveAcct(me.plot, a);
     this.saveAcct(from, seller);
     offer.n -= n;
