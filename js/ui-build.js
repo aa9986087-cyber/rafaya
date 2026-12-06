@@ -9,6 +9,7 @@ import { thumbnail } from "./world3d.js";
 import { sfx } from "./sound.js";
 import { serviceInfo } from "./ui-arrange.js";
 import { helpCard } from "./ui-help.js";
+import { foodPlace } from "./jouf-market.js";
 
 export const F = 'fill="currentColor" fill-opacity=".2"';
 export const toolsBar = [...CATS.map((c) => ({ id: c.id, name: c.name, worldOnly: c.worldOnly })), { id: "edit", name: "تعديل" }];
@@ -16,6 +17,7 @@ export function lockReason(id) {
   if (id === "upgrade" || id === "fill" || id === "roadup") return "";
   const d = B[id];
   if (d.worldOnly && !worldMode) return "بعالم الجوف بس";
+  if (d.foodRegion && foodPlace(S.world?.plot) !== d.foodRegion) return "ينبني قرب " + d.foodRegion;
   if (d.unique && S.tiles.some((t) => t.b?.id === id)) return "عندك واحد منه";
   if (d.hq && !S.tiles.some((t) => t.b?.id === "milhq")) return "ابنِ مركز القيادة أول";
   if (d.max && S.tiles.filter((t) => t.b?.id === id).length >= d.max) return `الحد ${ar(d.max)}`;

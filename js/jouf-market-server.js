@@ -1,5 +1,5 @@
 import { bizLevel } from "./data.js";
-import { FOOD, FOOD_IDS, FOOD_FARMS, MARKET_MAX_QUANTITY } from "./jouf-market.js";
+import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, foodPlace, MARKET_MAX_QUANTITY } from "./jouf-market.js";
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
 
 const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
@@ -36,10 +36,12 @@ export const marketMixin = {
       food = { plot, hour, stock: emptyFood(), coverage: 100 };
       food.stock.wheat = need * 24;
     }
-    const production = emptyFood(), damage = this.damage(plot);
+    // A save from the first market build only has the original pantry keys.
+    food.stock = { ...emptyFood(), ...food.stock };
+    const production = emptyFood(), damage = this.damage(plot), region = foodPlace(plot);
     for (const b of info.snap.list) {
       const farm = FOOD_FARMS.get(b.id);
-      if (!farm || b.build > 0 || b.cond < 40) continue;
+      if (!farm || (FOOD[farm.id].region && FOOD[farm.id].region !== region) || b.build > 0 || b.cond < 40) continue;
       const hurt = damage.get(b.x + ":" + b.y);
       if (hurt?.bid === b.id && (hurt.flat || hurt.wd >= 85)) continue;
       production[farm.id] += Math.round(farm.rate * bizLevel(b).income * (hurt?.bid === b.id && hurt.wd >= 30 ? 0.5 : 1));
@@ -60,10 +62,33 @@ export const marketMixin = {
       food.hour = hour;
     }
     if (persist && previous !== food.hour) this.saveMarketFood(food);
-    return { ...food, production, need, support, cap, total: countFood(food.stock) };
+    return { ...food, production, need, support, cap, total: countFood(food.stock), region, specialty: FOOD_REGIONS[region] ?? null };
   },
-  saveMarketFood({ plot, stock, hour, coverage }) {
-    this.db.put("food", String(plot), { plot, stock, hour, coverage }, { k1: String(plot), at: this.now() });
+  saveMarketFood({ plot, stock, hour, coverage, requested, bonusUntil }) {
+    this.db.put("food", String(plot), { plot, stock, hour, coverage, requested, bonusUntil }, { k1: String(plot), at: this.now() });
+  },
+  marketFoodBonus(plot) {
+    const food = this.db.get("food", String(plot));
+    return food?.bonusUntil > this.marketHour() ? 3 : 0;
+  },
+  marketFoodRequest(info, food) {
+    if (info.era < 2 || info.pop < 1200) return null;
+    const hour = this.marketHour(), round = Math.floor(hour / 48);
+    const types = Object.values(FOOD_REGIONS).filter(id => id !== food.specialty);
+    const item = types[(round + info.plot) % types.length];
+    return { round, item, quantity: Math.max(3, Math.min(18, Math.ceil(info.pop / 750))), left: 48 - hour % 48, done: food.requested === round, bonus: this.marketFoodBonus(info.plot) };
+  },
+  giveRequestedFood(body, me) {
+    const info = this.townInfo(me.plot), food = this.foodTown(info);
+    const request = food && this.marketFoodRequest(info, food);
+    if (!request || request.done || request.round !== body.round || request.item !== body.item) return { error: "طلب الأهالي تغيّر أو تم توفيره" };
+    if (food.stock[request.item] < request.quantity) return { error: "الكمية ما تكفي لتوفير طلب الأهالي" };
+    if (food.total - request.quantity < (food.need - food.support) * 12) return { error: "أمّن أكل المدينة أول. خل بالمخزون كفاية ١٢ ساعة" };
+    food.stock[request.item] -= request.quantity;
+    food.requested = request.round;
+    food.bonusUntil = this.marketHour() + 24;
+    this.saveMarketFood(food);
+    return { ok: true };
   },
   // The port calls this inside its transfer transaction with a stable catch id.
   importMarketFish(plot, quantity, operation, withdraw) {
@@ -91,12 +116,12 @@ export const marketMixin = {
     const a = this.acct(me.plot), own = this.db.list("stall", { k1: String(me.plot) });
     const kinds = id === "arms" ? tradeArms : marketItem(id) ? [id] : FOOD_IDS;
     const list = kinds.flatMap(k => this.db.list("stall", { k2: k }))
-      .filter(o => o.plot !== me.plot && !hidden?.has(o.plot) && (this.world.townLite ? this.world.townLite(o.plot) : this.world.town(o.plot)))
+      .filter(o => o.price >= marketItem(o.id)?.min && o.price <= marketItem(o.id)?.max && o.plot !== me.plot && !hidden?.has(o.plot) && (this.world.townLite ? this.world.townLite(o.plot) : this.world.town(o.plot)))
       .sort((x, y) => x.price - y.price || x.at - y.at)
       .slice(0, 45)
       .map(o => ({ ...o, town: this.townName(o.plot) }));
     const items = Object.fromEntries([...FOOD_IDS, ...tradeArms].map(k => [k, { ...marketItem(k), have: FOOD_IDS.includes(k) ? food.stock[k] : a.arsenal[k] || 0 }]));
-    return { food, own, list, items, money: this.available(info, a) };
+    return { food, request: this.marketFoodRequest(info, food), own, list, items, money: this.available(info, a) };
   },
   tradeChange(body, me) {
     const id = String(body.item || ""), item = marketItem(id);
@@ -128,7 +153,7 @@ export const marketMixin = {
     const id = String(body.item || ""), item = marketItem(id), from = body.from, n = body.n;
     if (!item || !Number.isSafeInteger(from) || from === me.plot || !validUnits(n) || n > MARKET_MAX_QUANTITY) return { error: "راجع العرض والكمية" };
     const key = stallKey(from, id), offer = this.db.get("stall", key);
-    if (!offer || hidden?.has(from) || !this.world.town(from)?.snapshot) return { error: "العرض انتهى" };
+    if (!offer || offer.price < item.min || offer.price > item.max || hidden?.has(from) || !this.world.town(from)?.snapshot) return { error: "العرض انتهى" };
     if (body.rev !== offer.rev || body.price !== offer.price || n > offer.n) return { error: "تغيّر العرض. حدّث السوق قبل الشراء" };
     const info = this.townInfo(me.plot), a = this.acct(me.plot), seller = this.acct(from), cost = offer.price * n;
     if (!info?.snapshot || this.available(info, a) < cost) return { error: "الرصيد المتاح ما يكفي" };
@@ -156,6 +181,7 @@ export const marketMixin = {
   tradeMarket(body, me, hidden) {
     if (hidden?.has(me.plot)) return { error: "سوق الجوف غير متاح لهالمدينة حاليًا" };
     if (body.act === "view") return this.tradeView(me, hidden, body.item);
+    if (body.act === "supply") return this.once(me.plot, body.req, () => this.giveRequestedFood(body, me));
     if (body.act === "buy") return this.once(me.plot, body.req, () => this.tradeBuy(body, me, hidden));
     if (body.act === "list" || body.act === "cancel") return this.once(me.plot, body.req, () => this.tradeChange(body, me));
     return { error: "طلب سوق غير معروف" };

@@ -5,7 +5,7 @@ import { BOUNTY, FACTORY, JOUF, MINE, RESEARCH, SOV, allyIntcDay, sovCost, trade
 import { FORT_UP, SURRENDER_AT, WAR, WEAPONS, WEAPON_IDS, flightMs, hitDamage, reloadText, shieldPrice, weaponFee, weaponPrice } from "./war.js";
 import { housePrice, levelName, loanPer, moneyCap, priceOf, upgradePrice } from "./sim.js";
 import { WARX } from "./ui-war.js";
-import { FOOD, FOOD_FARMS } from "./jouf-market.js";
+import { FOOD, FOOD_FARMS, foodPlace } from "./jouf-market.js";
 import { me } from "./ui-online.js";
 import { sfx } from "./sound.js";
 
@@ -68,10 +68,10 @@ function helpBuilding(id, data) {
   if (d.upkeep) rows.push(["تشغيل أساسي بالساعة", helpCash(d.upkeep * up.upkeep)]);
   if (d.jobs) rows.push(["وظائف", ar(Math.round(d.jobs * up.jobs))]);
   const farm = FOOD_FARMS.get(id);
-  if (worldMode && farm) {
+  if (worldMode && farm && (!FOOD[farm.id].region || FOOD[farm.id].region === foodPlace(h.world?.plot))) {
     rows.push(["إنتاج الأكل بالساعة", ar(Math.round(farm.rate * up.income)) + " حصة " + FOOD[farm.id].name]);
     notes.push("الإنتاج يروح لمخزون السكان. تقدر تبيع الفائض في سوق الجوف.");
-  }
+  } else if (worldMode && farm) notes.push("صنف السوق المحلي ينتج قرب " + FOOD[farm.id].region + ".");
   if (id === "house") {
     const { cap, needs } = d.levels[lvl];
     rows.push(["السعة", `${ar(Math.round(cap * (h.tech?.concrete ? 1.25 : 1)))} ساكن`]);

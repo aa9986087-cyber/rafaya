@@ -689,6 +689,7 @@ export class WarServer {
       openAt: (this.world?.shownOpenAt || this.world?.openAt)?.() || 0, truceAll: !!this.world?.truceAll?.(), medals: this.medals(), cycleDone: this.lastCycle?.() || null, rels, ops, notes, charges, damage: dmg, cleared, shield: info ? this.shieldUntil(info, now) : 0, shieldBuy: this.shieldView(info, a, now),
       cityMilestoneSeq: a.cityMilestoneSeq || 0,
       foodCoverage: this.settleMarketFood(me.plot, info),
+      foodBonus: this.marketFoodBonus(me.plot),
       size: info?.snap.n || 0, // the map the server's copy of the town is on: the game places damage only when it is the same
       demote: a.demote || null, ruin: info ? Math.round(this.ruinNow(me.plot).share * 1000) / 1000 : 0, ruinAt: this.cfg.ruin, prizeShare: this.cfg.prize,
       intercept: (() => { const plus = this.allyRadarBonus(me.plot) + this.intelBonus(me.plot); return Object.fromEntries(WEAPON_IDS.map((w) => [w, interceptChance(p, w) ? Math.min(stopMax(w, 0.97), interceptChance(p, w) + plus) : 0])); })(),

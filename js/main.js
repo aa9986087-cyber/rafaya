@@ -719,6 +719,12 @@ export function refresh() {
   $("sSeason").dataset.s = se.id;
   $("sSeasonBar").style.width = `${Math.round(se.progress * 100)}%`;
   $("sSeasonBar").dataset.s = se.id;
+  const foodAlert = $("foodAlert");
+  foodAlert.hidden = !worldMode || !!visiting || !A.foodEffects.mood;
+  if (!foodAlert.hidden) {
+    const text = "🍽️ نقص الأكل · الرضا −" + ar(A.foodEffects.mood) + " · " + (S.war?.foodCoverage ?? 100) + "٪ تغطية";
+    foodAlert.textContent = ar(text);
+  }
   const goal = GOALS[S.goal];
   $("goal").innerHTML = S.world && S.era === GREATER_CITY_STAGE ? "مشاريع الحاضرة الكبرى" : goal ? `<i>المهمة</i> ${goal.text} <b>${money(goal.reward)}</b>` : here("<i>أنجزت كل المهام</i> كمّل تكبير الرافعية!");
   // The banner shows the main event, or else the strongest boost from a decision.
@@ -1535,6 +1541,7 @@ export function warApply(st) {
   if (home === S && paid > 0) idleClamp(); // asleep: a war bill is paid from the income kept aside first (a refund is not)
   let changed = false;
   if (Number.isFinite(st.foodCoverage) && home.war.foodCoverage !== st.foodCoverage) { home.war.foodCoverage = st.foodCoverage; changed = true; }
+  if (Number.isFinite(st.foodBonus) && home.war.foodBonus !== st.foodBonus) { home.war.foodBonus = st.foodBonus; changed = true; }
   // the state update (js/jouf.js): what the server keeps of this town (dinars, alliance, state, research, council)
   if (st.jouf) {
     const j = st.jouf;
@@ -1891,6 +1898,13 @@ $("deputyBtn").addEventListener("click", () => { sfx.tap(); deputySheet(); });
 
 // ---------- المستشار المالي: a paid reading of the town (js/advisor.js), the first one free ----------
 $("advisorBtn").addEventListener("click", () => { sfx.tap(); advisorSheet(); });
+export function openMarketFarms() {
+  closeSheet();
+  openCat = "farm";
+  renderCats();
+  renderCards();
+}
+$("foodAlert").addEventListener("click", () => joufMarketSheet("food"));
 $("marketBtn").addEventListener("click", () => { sfx.tap(); joufMarketSheet("food"); });
 $("warBtn").addEventListener("click", async () => { sfx.tap(); warRoom(); }); // «غرفة العمليات»: the whole war in one screen
 $("findBtn").addEventListener("click", () => { sfx.tap(); findSheet(); }); // «بحث»: any building of the town, and fly to it

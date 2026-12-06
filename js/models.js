@@ -804,6 +804,26 @@ const MAKERS = {
     }
     b.box(.13,.1,.116,"#afae9b",{x:.32,y:.02,z:.303},"plaster");
   },
+  wheatfield(b) {
+    stoneApron(b, "#b29867");
+    for (const z of [-.34, -.17, 0, .17, .34]) {
+      b.box(.75, .024, .10, "#98754a", { z, y: .021 });
+      for (const x of [-.31, -.20, -.10, 0, .10, .20, .31]) {
+        b.box(.019, .125, .018, "#91824d", { x, z, y: .041 });
+        b.box(.043, .073, .039, "#cda653", { x, z, y: .113, rz: (x + z) * .24 });
+      }
+    }
+  },
+  potatofield(b) {
+    stoneApron(b, "#9d845d");
+    for (const z of [-.31, -.105, .105, .31]) {
+      b.box(.75, .028, .137, "#805333", { z, y: .022 });
+      for (const x of [-.30, -.18, -.06, .06, .18, .30]) {
+        b.add(new THREE.DodecahedronGeometry(.056, 0), "#58723b", { x, y: .064, z, sy: .63 });
+        b.add(new THREE.DodecahedronGeometry(.028, 0), "#bc9659", { x: x + .033, y: .042, z: z + .055, sy: .75 });
+      }
+    }
+  },
   veg(b) {
     stoneApron(b,"#aa8d63");
     for(let row=0;row<6;row++) {

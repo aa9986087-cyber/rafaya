@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newGame, pack, idx, analyze } from "../js/sim.js";
+import { newGame, pack, idx, analyze, cantBuild } from "../js/sim.js";
+import { B, worldPlot } from "../js/data.js";
+import { FOOD, foodEffects } from "../js/jouf-market.js";
 import { WarServer, memWarDb } from "../js/warserver.js";
 
 function marketWorld() {
@@ -83,4 +85,38 @@ test("the port can transfer edible fish once including a retried request", () =>
   assert.equal(war.importMarketFish(10, 25, "catch-1", withdraw).fish, 25);
   assert.equal(hold, 5);
   assert.equal(trade(town, "view").food.stock.fish, 25);
+});
+
+test("specialty crops follow the actual world plot, with staple wheat open anywhere", () => {
+  const { trade, add, tick } = marketWorld();
+  const [sakaka, s] = add(worldPlot(28, 12), 1800, [["palms", 0], ["potatofield", 0], ["wheatfield", 0]]);
+  const [qurayyat, q] = add(worldPlot(17, 8), 1800, [["potatofield", 0], ["palms", 0], ["wheatfield", 0]]);
+  assert.match(cantBuild(s, 35, 35, "potatofield"), /القريات/);
+  assert.doesNotMatch(cantBuild(q, 35, 35, "potatofield"), /القريات/);
+  assert.equal(B.wheatfield.cost, 180);
+  assert.equal(trade(sakaka, "view").food.production.dates, 24);
+  assert.equal(trade(sakaka, "view").food.production.potatoes, 0);
+  assert.equal(trade(qurayyat, "view").food.production.potatoes, 10);
+  assert.equal(trade(qurayyat, "view").food.production.wheat, 6);
+  tick(96);
+  assert.notEqual(trade(sakaka, "view").request.item, "dates");
+});
+
+test("a local request is optional, uses stock only once and gives a temporary satisfaction bonus", () => {
+  const { trade, tick, db, war, add } = marketWorld();
+  const [town] = add(worldPlot(25, 14), 1800);
+  const { request } = trade(town, "view");
+  const food = db.get("food", String(town.plot));
+  food.stock[request.item] = request.quantity + 3;
+  war.saveMarketFood(food);
+  const body = { item: request.item, round: request.round, req: "requested-food" };
+  assert.ok(trade(town, "supply", body).ok);
+  assert.ok(trade(town, "supply", body).ok);
+  assert.ok(trade(town, "supply", { ...body, req: "another-time" }).error);
+  assert.equal(trade(town, "view").food.stock[request.item], 3);
+  assert.equal(war.marketFoodBonus(town.plot), 3);
+  tick(24);
+  assert.equal(war.marketFoodBonus(town.plot), 0);
+  assert.deepEqual(foodEffects(0), { mood: 15, growth: 30 });
+  assert.equal(FOOD.wheat.price, 2);
 });
