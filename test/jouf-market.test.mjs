@@ -1,15 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newGame, pack, idx, analyze, cantBuild, step } from "../js/sim.js";
+import { newGame, pack, idx, analyze, cantBuild, step, worldVirtualTime } from "../js/sim.js";
 import { B, GREATER_CITY_STAGE, MAP_SIZE, worldPlot } from "../js/data.js";
-import { FOOD, foodEffects, foodDaily, foodDayGap, foodRates } from "../js/jouf-market.js";
+import { FOOD, foodEffects, foodDaily, foodDayGap, foodNeed, FOOD_BALANCE_VERSION, FOOD_STARTER_MS } from "../js/jouf-market.js";
 import { WarServer, memWarDb } from "../js/warserver.js";
 
 function marketWorld() {
   let now = Date.UTC(2026, 11, 6);
   const rows = new Map(), players = new Map(), db = memWarDb();
-  const war = new WarServer(db, { town: p => rows.get(p), player: p => players.get(p) }, { now: () => now });
-  const add = (plot, pop, farms = [], era = 3) => {
+  const clock = { pauses: [], frozenAt: 0 };
+  const virtualAt = at => worldVirtualTime(at, clock.pauses, clock.frozenAt);
+  const war = new WarServer(db, {
+    town: p => rows.get(p), player: p => players.get(p),
+    foodWallNow: () => now, foodWallHour: at => virtualAt(at) / 50000,
+    foodStarterUntil: (name, until) => {
+      const player = players.get(name);
+      if (player && until && !player.foodStarterUntil) player.foodStarterUntil = until;
+      return player?.foodStarterUntil || 0;
+    }
+  }, { now: () => virtualAt(now) });
+  const add = (plot, pop, farms = [], era = 3, stock = foodNeed(pop) * 24) => {
     const name = "مدينة التجربة " + plot;
     const s = newGame(plot, { name, site: "world" });
     s.world = { plot }; s.era = era; s.money = 200000; s.pop = pop;
@@ -17,21 +27,22 @@ function marketWorld() {
     const player = { name, plot, created: now - 86400000 * 4 };
     players.set(name, player);
     rows.set(plot, { plot, owner: name, town: name, pop, era: s.era, snapshot: pack(s) });
+    if (stock) war.saveMarketFood({ plot, hour: war.marketHour(), stock: { wheat: stock }, coverage: 100, version: FOOD_BALANCE_VERSION });
     return [player, s];
   };
   const trade = (me, act, data = {}, hidden) => war.tradeMarket({ act, ...data }, me, hidden);
-  return { rows, war, db, add, trade, tick: hours => { now += hours * 50000; } };
+  return { rows, war, db, add, trade, clock, advance: ms => { now += ms; }, tick: hours => { now += hours * 50000; } };
 }
 
-test("unattended food settles once; the first 300 residents are supplied, larger towns feel shortages", () => {
+test("unattended food settles once; cities that have farms can feed themselves", () => {
   const { war, trade, add, tick } = marketWorld();
-  const [large, town] = add(10, 1200), [small] = add(20, 200), [grower] = add(30, 1200, [["pivot", 0], ["pen", 0], ["veg", 0]]);
+  const [large, town] = add(10, 1200), [small] = add(20, 200, [["wheatfield", 0]]), [grower] = add(30, 1200, [["pivot", 0], ["pen", 0], ["veg", 0]]);
   assert.equal(trade(large, "view").food.total, 1152);
   trade(small, "view"); trade(grower, "view");
   tick(48);
   assert.equal(trade(small, "view").food.coverage, 100);
   const food = trade(large, "view").food;
-  assert.equal(food.coverage, 25);
+  assert.equal(food.coverage, 0);
   assert.deepEqual(trade(large, "view").food, food);
   assert.equal(trade(grower, "view").food.coverage, 100);
   town.war = { foodCoverage: food.coverage };
@@ -40,7 +51,7 @@ test("unattended food settles once; the first 300 residents are supplied, larger
 
 test("running out of food lowers happiness and local sales gradually, and feeding people reverses it", () => {
   const { trade, add, tick } = marketWorld();
-  const [buyer, town] = add(10, 1200), [seller] = add(20, 5000);
+  const [buyer, town] = add(10, 1200), [seller] = add(20, 5000, [["grainfarm", 0], ["grainfarm", 0]]);
   const road = town.tiles.findIndex(t => t.b?.id === "road");
   town.tiles[road - MAP_SIZE].b = { id: "grocery", lvl: 0, cond: 100 };
   town.happy = 80;
@@ -53,7 +64,7 @@ test("running out of food lowers happiness and local sales gradually, and feedin
   tick(48);
   town.war.foodCoverage = trade(buyer, "view").food.coverage;
   const hungry = analyze(town);
-  assert.equal(hungry.happyTarget, fed.happyTarget - 11);
+  assert.equal(hungry.happyTarget, fed.happyTarget - 15);
   assert.equal(hungry.shopIncome, fed.shopIncome);
   const normal = structuredClone(town);
   normal.war.foodCoverage = 100;
@@ -113,7 +124,7 @@ test("offers reserve stock, enforce price, protect provisions and transfer buyer
   assert.equal(trade(seller, "cancel", { item: "wheat", rev: remaining.rev, req: "cancel" }).ok, true);
   assert.equal(trade(seller, "view").food.stock.wheat, 460);
   assert.equal(war.acct(10).seq, 1);
-  assert.deepEqual(trade(seller, "view").foodStats, { need: 480, production: 0, stock: 460, gap: 0, sales: 60 });
+  assert.deepEqual(trade(seller, "view").foodStats, { need: 480, production: 0, stock: 460, gap: 20, sales: 60 });
   assert.equal(war.state({}, seller).foodStats.sales, 60);
   tick(24);
   assert.equal(trade(seller, "view").foodStats.sales, 0);
@@ -179,10 +190,10 @@ test("a local request is optional, uses stock only once and gives a temporary sa
   assert.equal(FOOD.wheat.price, 2);
 });
 
-test("daily dashboard uses one game day and accounts for free support in the balance", () => {
-  assert.deepEqual(foodDaily({ ...foodRates(1200), production: { wheat: 32, vegetables: 10 } }),
-    { need: 1152, production: 1008, support: 288, balance: 144 });
-  assert.equal(foodDaily({ ...foodRates(95284), production: { wheat: 48 } }).balance, -90048);
+test("daily dashboard uses one game day and includes only the remaining hours of temporary support", () => {
+  assert.deepEqual(foodDaily({ need: foodNeed(1200), production: { wheat: 32, vegetables: 10 }, starterHours: 3 }),
+    { need: 1152, production: 1008, support: 18, balance: -126 });
+  assert.equal(foodDaily({ need: foodNeed(95284), production: { wheat: 48 } }).balance, -90336);
 });
 
 test("repeated purchases of a food reduce the displayed gap until one day is covered", () => {
@@ -191,8 +202,8 @@ test("repeated purchases of a food reduce the displayed gap until one day is cov
   const { food } = trade(buyer, "view");
   food.stock.wheat = 0;
   war.saveMarketFood(food);
-  assert.ok(trade(seller, "list", { item: "wheat", n: 1000, price: 2, req: "daily-inventory" }).ok);
-  for (const [i, n, gap, stock] of [[0, 100, 764, 100], [1, 100, 664, 200], [2, 664, 0, 864], [3, 1, 0, 865]]) {
+  assert.ok(trade(seller, "list", { item: "wheat", n: 1500, price: 2, req: "daily-inventory" }).ok);
+  for (const [i, n, gap, stock] of [[0, 100, 1052, 100], [1, 100, 952, 200], [2, 952, 0, 1152], [3, 1, 0, 1153]]) {
     const view = trade(buyer, "view"), [offer] = view.list;
     const payload = { item: "wheat", from: seller.plot, n, price: 2, rev: offer.rev, req: "restock-" + i };
     assert.equal(trade(buyer, "buy", payload).foodGap, gap);
@@ -208,8 +219,8 @@ test("repeated purchases of a food reduce the displayed gap until one day is cov
 test("large towns can trade a full day of food without splitting it into 2000-item orders", () => {
   const { add, trade } = marketWorld();
   const [seller] = add(10, 197000), [buyer] = add(20, 88800);
-  const { need, support } = foodRates(88800);
-  const quantity = (need - support) * 24;
+  const need = foodNeed(88800);
+  const quantity = need * 24;
   assert.ok(trade(seller, "list", { item: "wheat", n: quantity, price: 2, req: "daily-sell" }).ok);
   const [offer] = trade(buyer, "view").list;
   assert.ok(trade(buyer, "buy", { item: "wheat", from: 10, n: quantity, price: 2, rev: offer.rev, req: "daily-buy" }).ok);
@@ -223,19 +234,47 @@ test("a pantry carried into the harder food balance keeps its stock and settles 
   assert.equal(war.settleMarketFood(10), 100);
   assert.equal(trade(town, "view").food.stock.wheat, 150);
   tick(1);
-  assert.equal(trade(town, "view").food.stock.wheat, 114);
+  assert.equal(trade(town, "view").food.stock.wheat, 102);
 });
 
-test("the reference price makes a full import noticeable without making starter food unaffordable", () => {
-  for (const pop of [12, 290, 300]) {
-    const { need, support } = foodRates(pop);
-    assert.equal(need, support);
-  }
-  for (const [pop, low, high] of [[1200, 22, 26], [2348, 30, 37], [12024, 40, 46], [95284, 42, 46]]) {
-    const town = newGame(17);
-    town.pop = pop;
-    const { need, support } = foodRates(pop);
-    const ratio = 100 * (need - support) * FOOD.wheat.price / analyze(town).tax;
-    assert.ok(ratio >= low && ratio <= high, `${pop} residents: ${ratio}% of default tax`);
-  }
+test("the 24-hour real-time food supply starts on first entry and stays with the account", () => {
+  const { add, trade, war, advance, tick } = marketWorld();
+  const [mayor] = add(10, 1200, [], 3, 0);
+  const initial = trade(mayor, "view").food;
+  assert.equal(initial.starterMs, 0);
+  tick(72);
+  assert.equal(war.state({}, mayor).foodCoverage, 0);
+  const initialState = war.state({ foodStarter: true }, mayor);
+  assert.equal(initialState.foodCoverage, 100);
+  assert.equal(initialState.foodStats.gap, 0);
+  const intro = trade(mayor, "view", { foodStarter: true });
+  assert.equal(intro.food.starterMs, FOOD_STARTER_MS);
+  assert.equal(intro.items.wheat.sellable, 0);
+  assert.equal(intro.food.total, 0);
+  advance(FOOD_STARTER_MS - 60000);
+  assert.equal(trade(mayor, "view", { foodStarter: true }).food.starterMs, 60000);
+  war.resetTown(mayor.plot);
+  advance(120000);
+  assert.equal(trade(mayor, "view", { foodStarter: true }).food.starterMs, 0);
+  tick(1);
+  assert.equal(trade(mayor, "view").food.coverage, 0);
+});
+
+test("the food grace period ends in real time during a maintenance pause", () => {
+  const { add, trade, war, clock, advance, tick } = marketWorld();
+  const [mayor] = add(10, 200, [], 0, 48);
+  assert.equal(trade(mayor, "view", { foodStarter: true }).food.starterMs, FOOD_STARTER_MS);
+  advance(FOOD_STARTER_MS - 200000);
+  const beforePause = war.now(), duration = 500000;
+  clock.frozenAt = beforePause;
+  advance(duration);
+  const paused = trade(mayor, "view").food;
+  assert.equal(paused.starterMs, 0);
+  assert.equal(paused.total, 48);
+  clock.pauses.push([beforePause, duration]);
+  clock.frozenAt = 0;
+  tick(1);
+  assert.equal(trade(mayor, "view").food.total, 40);
+  tick(6);
+  assert.equal(trade(mayor, "view").food.coverage, 0);
 });

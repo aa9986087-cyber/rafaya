@@ -1,6 +1,6 @@
 import { bizLevel } from "./data.js";
 import { dayOf } from "./sim.js";
-import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_BALANCE_VERSION, foodRates, foodDaily, foodDayGap, foodPlace, foodReserve, marketQuantityLimit } from "./jouf-market.js";
+import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_BALANCE_VERSION, FOOD_STARTER_MS, foodNeed, foodDaily, foodDayGap, foodPlace, foodReserve, marketQuantityLimit } from "./jouf-market.js";
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
 
 const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
@@ -16,7 +16,7 @@ const countFood = (stock) => FOOD_IDS.reduce((total, id) => total + stock[id], 0
 const stallKey = (plot, id) => plot + ":" + id;
 
 export const marketMixin = {
-  marketHour() { return Math.floor(this.world.foodHour?.(this.now()) ?? this.now() / 50000); },
+  marketHour(at = this.now()) { return Math.floor(this.world.foodHour?.(at) ?? at / 50000); },
   foodStats(food, account) {
     if (!food) return null;
     const daily = foodDaily(food);
@@ -32,16 +32,21 @@ export const marketMixin = {
     }
     return this.foodTown(info, true)?.coverage ?? 100;
   },
-  foodTown(info, persist = false) {
+  foodTown(info, persist = false, startStarter = false) {
     if (!info?.snap.n) return null;
     const plot = info.plot, key = String(plot);
     const hour = this.marketHour();
-    const { need, support } = foodRates(info.pop);
+    const need = foodNeed(info.pop);
+    const wallNow = this.world.foodWallNow?.() ?? this.now();
+    const until = this.world.foodStarterUntil?.(info.owner, startStarter ? wallNow + FOOD_STARTER_MS : undefined) || 0;
+    const starterMs = Math.max(0, until - wallNow);
+    const wallHour = (at) => Math.floor(this.world.foodWallHour?.(at) ?? this.marketHour(at));
+    const starterLast = until ? wallHour(until) : 0;
+    const starterHours = starterMs ? Math.max(0, starterLast - hour) : 0;
     let food = this.db.get("food", key);
     const previous = food?.hour, rebalanced = food?.version !== FOOD_BALANCE_VERSION;
     if (!food) {
       food = { plot, hour, stock: emptyFood(), coverage: 100 };
-      food.stock.wheat = need * 24;
     } else if (rebalanced) {
       // Start counting at the new rate now. Previously saved stock stays in the pantry.
       food.hour = hour;
@@ -60,11 +65,15 @@ export const marketMixin = {
     const cap = Math.max(240, need * 96);
     const hours = Math.max(0, Math.min(168, hour - food.hour));
     if (hours > 0) {
-      const hourlyDemand = need - support;
       const hourlyProduction = countFood(production);
-      const beforeLastHour = Math.max(0, countFood(food.stock) + (hourlyProduction - hourlyDemand) * (hours - 1));
-      const missedLastHour = Math.max(0, hourlyDemand - hourlyProduction - beforeLastHour);
-      let left = hourlyDemand * hours;
+      const shortfall = Math.max(0, need - hourlyProduction);
+      // The welcome supply covers only the hours inside the real-time window, including after returning offline.
+      const starterFirst = until ? wallHour(until - FOOD_STARTER_MS) : hour;
+      const coveredHours = Math.max(0, Math.min(hour, starterLast) - Math.max(hour - hours, starterFirst));
+      const coveredLastHour = hour > starterFirst && hour <= starterLast;
+      const beforeLastHour = Math.max(0, countFood(food.stock) + (hourlyProduction - need) * (hours - 1) + shortfall * (coveredHours - Number(coveredLastHour)));
+      const missedLastHour = coveredLastHour ? 0 : Math.max(0, shortfall - beforeLastHour);
+      let left = need * hours - shortfall * coveredHours;
       for (const id of FOOD_IDS) {
         const before = food.stock[id], total = before + production[id] * hours;
         const eaten = Math.min(left, total);
@@ -74,8 +83,10 @@ export const marketMixin = {
       food.coverage = need ? Math.round((1 - missedLastHour / need) * 100) : 100;
       food.hour = hour;
     }
-    if (persist && (rebalanced || previous !== food.hour)) this.saveMarketFood(food);
-    return { ...food, production, need, support, cap, total: countFood(food.stock), region, specialty: FOOD_REGIONS[region] ?? null };
+    const coverageChanged = starterMs && food.coverage < 100;
+    if (coverageChanged) food.coverage = 100;
+    if (persist && (rebalanced || previous !== food.hour || coverageChanged)) this.saveMarketFood(food);
+    return { ...food, production, need, starterMs, starterHours, cap, total: countFood(food.stock), region, specialty: FOOD_REGIONS[region] ?? null };
   },
   saveMarketFood({ plot, stock, hour, coverage, requested, bonusUntil, version }) {
     this.db.put("food", String(plot), { plot, stock, hour, coverage, requested, bonusUntil, version }, { k1: String(plot), at: this.now() });
@@ -123,8 +134,8 @@ export const marketMixin = {
     const kind = WEAPONS[id].kind, caps = capacity(p);
     return caps[kind === "drone" ? "drones" : "missiles"] - kindSum(account.arsenal, kind) >= n ? "" : "ما فيه مساحة كافية في الترسانة";
   },
-  tradeView(me, hidden, id) {
-    const info = this.townInfo(me.plot), food = this.foodTown(info, true);
+  tradeView(me, hidden, id, startStarter) {
+    const info = this.townInfo(me.plot), food = this.foodTown(info, true, startStarter === true);
     if (!food) return { error: "زامن مدينتك أول" };
     const a = this.acct(me.plot), own = this.db.list("stall", { k1: String(me.plot) });
     const kinds = id === "arms" ? tradeArms : marketItem(id) ? [id] : FOOD_IDS;
@@ -203,7 +214,7 @@ export const marketMixin = {
   },
   tradeMarket(body, me, hidden) {
     if (hidden?.has(me.plot)) return { error: "سوق الجوف غير متاح لهالمدينة حاليًا" };
-    if (body.act === "view") return this.tradeView(me, hidden, body.item);
+    if (body.act === "view") return this.tradeView(me, hidden, body.item, body.foodStarter);
     if (body.act === "supply") return this.once(me.plot, body.req, () => this.giveRequestedFood(body, me));
     if (body.act === "buy") return this.once(me.plot, body.req, () => this.tradeBuy(body, me, hidden));
     if (body.act === "list" || body.act === "cancel") return this.once(me.plot, body.req, () => this.tradeChange(body, me));

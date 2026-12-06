@@ -140,6 +140,17 @@ export function worldWallTime(at, pauses = []) {
   }
   return at;
 }
+
+/** Find the world's time at a real deadline, even when the deadline lands during maintenance. */
+export function worldVirtualTime(at, pauses = [], frozenAt = 0) {
+  let offset = 0;
+  for (const [start, total] of pauses) {
+    if (at < start + offset) break;
+    if (at < start + total) return start;
+    offset = total;
+  }
+  return (frozenAt && at >= frozenAt ? frozenAt : at) - offset;
+}
 /** Wall-clock time at the start of the numbered game day (the world began on hour 3). */
 export function joufDayStart(day, { epoch, slowAt, fastAt }) {
   const hours = (day - 1) * HOURS - 2;

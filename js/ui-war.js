@@ -3,7 +3,7 @@ import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge } from "./ui-warroom.js";
 import { LIVE, api, me, worldSync } from "./ui-online.js";
-import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, setTool, sheet, sheetFor, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
+import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, playing, setTool, sheet, sheetFor, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
 import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee } from "./war.js";
 import { sfx, warSfx } from "./sound.js";
 import { namefixSheet, townRemoved } from "./ui-account.js";
@@ -98,7 +98,7 @@ export async function warPoll(force) {
   if (!worldMode || WARX.busy || (!force && Date.now() - WARX.polled < (LIVE.ok ? 180000 : 25000))) return WARX.st; // live: pushed at once, this is only a safety net
   WARX.busy = true; WARX.polled = Date.now();
   if (force) await warSyncNow(false);
-  const st = await warApi("state", { since: warSeen(), seq: (visiting ? visiting.home : S).war?.seq || 0 });
+  const st = await warApi("state", { since: warSeen(), seq: (visiting ? visiting.home : S).war?.seq || 0, foodStarter: playing && !visiting && !S.world?.syncConflict });
   WARX.busy = false;
   syncWorldTime(st.now);
   if (st.noTown && worldMode) { townRemoved(st.namefix); return WARX.st; }

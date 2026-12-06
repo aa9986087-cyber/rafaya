@@ -11,21 +11,19 @@ export const FOOD = {
   olives: { name: "زيتون دومة الجندل", icon: "🫒", min: 2, max: 8, price: 4, region: "دومة الجندل", farms: { olive: 8 } }
 };
 export const FOOD_PEOPLE_PER_UNIT = 25;
-export const FOOD_SUPPORT_POPULATION = 300;
-export const FOOD_BALANCE_VERSION = 2;
-export function foodRates(population) {
-  const need = Math.max(0, Math.min(20000, Math.ceil((Number(population) || 0) / FOOD_PEOPLE_PER_UNIT)));
-  return { need, support: Math.min(need, FOOD_SUPPORT_POPULATION / FOOD_PEOPLE_PER_UNIT) };
-}
+export const FOOD_STARTER_MS = 24 * 60 * 60 * 1000;
+export const FOOD_BALANCE_VERSION = 3;
+export const foodNeed = (population) => Math.max(0, Math.min(20000, Math.ceil((Number(population) || 0) / FOOD_PEOPLE_PER_UNIT)));
 export const FOOD_IDS = Object.keys(FOOD);
 export const marketQuantityLimit = (id) => Object.hasOwn(FOOD, id) ? 200000 : 2000;
 /** All values use the same in-game day as the rest of the town. */
-export function foodDaily({ need, support, production }) {
+export function foodDaily({ need, production, starterHours = 0 }) {
   const local = FOOD_IDS.reduce((sum, id) => sum + (production[id] || 0), 0);
-  return { need: need * HOURS, production: local * HOURS, support: support * HOURS, balance: (local + support - need) * HOURS };
+  const support = Math.min(HOURS, starterHours) * Math.max(0, need - local);
+  return { need: need * HOURS, production: local * HOURS, support, balance: (local - need) * HOURS + support };
 }
 export const foodDayGap = (daily, stock) => Math.max(0, -daily.balance - stock);
-export const foodReserve = (food) => Math.max(0, -foodDaily(food).balance) / 2;
+export const foodReserve = ({ need, production }) => Math.max(0, -foodDaily({ need, production }).balance) / 2;
 export const FOOD_FARMS = new Map(FOOD_IDS.flatMap(id => Object.entries(FOOD[id].farms).map(([farm, rate]) => [farm, { id, rate }])));
 export const FOOD_REGIONS = Object.fromEntries(FOOD_IDS.filter(id => FOOD[id].region).map(id => [FOOD[id].region, id]));
 export const foodPlace = (plot) => Number.isSafeInteger(plot) ? worldPlace(plot) : "";

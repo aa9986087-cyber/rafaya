@@ -60,6 +60,32 @@ function worldFixture(t, clockMeta = {}) {
   return { db, board, messages, request };
 }
 
+test("market starter begins in the city and stays with the same player across device handoff", async (t) => {
+  const { db, request } = worldFixture(t);
+  const plot = 17, name = "starterMayor", town = "Starter town";
+  const first = await request("join", { name });
+  assert.ok((await request("claim", { ...first, plot, town })).ok);
+  const snapshot = newGame(5, { name: town, site: "world" });
+  snapshot.world = { plot, owner: name };
+  assert.ok((await request("sync", { ...first, pop: snapshot.pop, happy: snapshot.happy, era: 0, money: snapshot.money, snapshot: pack(snapshot) })).ok);
+  const deadline = () => db.prepare("SELECT food_starter_until AS until FROM players WHERE name = ?").get(name).until;
+  await request("war/state", first);
+  assert.equal(deadline(), 0);
+  const start = Date.now();
+  await request("war/state", { ...first, foodStarter: true });
+  const expires = deadline();
+  assert.ok(expires >= start + 86400000 && expires <= Date.now() + 86400000);
+  const { code } = await request("handoff", first);
+  const second = await request("handoff/claim", { code });
+  const market = () => request("war/trade", { ...second, act: "view", foodStarter: true });
+  assert.ok((await market()).food.starterMs > 0);
+  assert.equal(deadline(), expires);
+  const past = start - 1;
+  db.prepare("UPDATE players SET food_starter_until = ? WHERE name = ?").run(past, name);
+  assert.equal((await market()).food.starterMs, 0);
+  assert.equal(deadline(), past);
+});
+
 test("world saves preserve newer progress across device handoffs and retries", async (t) => {
   const { request } = worldFixture(t);
   const plot = 17, name = "auditMayor", town = "Audit town";

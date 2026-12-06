@@ -27,6 +27,7 @@ function jmBindTabs() {
 
 function jmFood(food, daily, gap, request, quote) {
   const local = food.specialty ? FOOD[food.specialty].name : "محاصيل أساسية";
+  const starterLeft = food.starterMs >= 3600000 ? `${ar(Math.ceil(food.starterMs / 3600000))} ساعة` : `${ar(Math.ceil(food.starterMs / 60000))} دقيقة`;
   const ask = request && !request.done ? `<section class="jm-card jm-local"><small>طلب الأهالي · باقي ${ar(request.left)} ساعة باللعبة</small>
     <b>${FOOD[request.item].icon} ${FOOD[request.item].name} · الكمية ${money(request.quantity)}</b>
     <p>وفّر الطلب ويزيد الرضا ٣ نقاط ليوم باللعبة.</p><div class="jm-actions">
@@ -35,6 +36,7 @@ function jmFood(food, daily, gap, request, quote) {
     : request?.done ? '<div class="jm-card jm-local">✓ وفّرت طلب الأهالي لهالفترة.</div>' : "";
   return `<section class="jm-card"><h3>أكل مدينتك في اليوم</h3>
     <p class="jm-region">قرب ${jmEsc(food.region)} · ${jmEsc(local)}</p>
+    ${food.starterMs ? `<p class="hint"><b>إمداد البداية شغّال</b> · باقي ${starterLeft} بالوقت الحقيقي. جهّز إنتاجك أو مخزونك قبل ينتهي.</p>` : ""}
     <div class="jm-food-status${gap ? " jm-gap" : ""}"><span>${gap ? "باقي لأكل يوم كامل" : "أكل يوم كامل متوفّر"}</span><strong data-jm-daily="gap"><bdi>${money(gap)}</bdi></strong></div>
     <div class="jm-overview">
     <div><small>احتياج الأهالي باليوم</small><strong data-jm-daily="need"><bdi>${money(daily.need)}</bdi></strong></div>
@@ -105,7 +107,7 @@ export async function joufMarketSheet(page = JM.page) {
   let data;
   try {
     await warSyncNow();
-    data = await warApi("trade", { act: "view", item });
+    data = await warApi("trade", { act: "view", item, foodStarter: true });
   } catch {
     data = { error: "ما قدرت أوصل للسوق. جرّب بعد شوي" };
   }

@@ -21,6 +21,11 @@ const pvDb = memWarDb(pvState.war);
 const pvWorld = {
   town: (plot) => { const t = pvState.plots[plot]; return t ? { ...t } : null; },
   player: (name) => pvState.players[name] || null,
+  foodStarterUntil: (name, until) => {
+    const player = pvState.players[name];
+    if (player && until && !player.foodStarterUntil) player.foodStarterUntil = until;
+    return player?.foodStarterUntil || 0;
+  },
   news: (kind, text, plot) => pvNews(kind, text, plot),
   shownOpenAt: () => pvZero(), // what the countdown shows
   openAt: () => (pvState.zeroLock ? pvState.zeroAt || 0 : 0) // the trial shows the countdown but keeps the war open for its scenarios (only «ساعة الصفر» locks it)

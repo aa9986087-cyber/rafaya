@@ -29,7 +29,7 @@ import { DurableObject } from "cloudflare:workers";
 import { WarServer, sqlWarDb } from "../js/warserver.js";
 import { fastWar, milTrimPlan, milValue, relNow, snapBuildings, stockTrimPlan, WEAPONS } from "../js/war.js";
 import { B, CITY_MILESTONE, ERAS, WORLD, WELCOME, worldPlace, townNameKey, MAP_SIZE } from "../js/data.js";
-import { AWAY_CAP, dayOf, joufHours, joufDayStart, pack, unpack } from "../js/sim.js";
+import { AWAY_CAP, dayOf, joufHours, joufDayStart, worldVirtualTime, pack, unpack } from "../js/sim.js";
 import { VERSION, REQUIRED } from "../js/version.js";
 import { pendingSaveMatches } from "../js/save-version.js";
 import { encryptPush, pushKeys } from "./web-push.js";
@@ -175,6 +175,7 @@ export class Board extends DurableObject {
     try { this.sql.exec("ALTER TABLE plots ADD COLUMN ledger TEXT"); } catch { /* already there */ } // the town's money moves, as its phone keeps them (the owner's statement)
     try { this.sql.exec("ALTER TABLE players ADD COLUMN banned INTEGER DEFAULT 0"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE players ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ } // the welcome gift, once per player
+    try { this.sql.exec("ALTER TABLE players ADD COLUMN food_starter_until INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE players ADD COLUMN renamed INTEGER DEFAULT 0"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE players ADD COLUMN device TEXT"); } catch { /* already there */ } // the phone's own random number, hashed: a ban keeps the phone out (no name, no number)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS banned_devices (device TEXT PRIMARY KEY, name TEXT, at INTEGER)`); // the player changed their own name (once only) // stopped by the owner
@@ -244,12 +245,21 @@ export class Board extends DurableObject {
       this.sql.exec("DELETE FROM pushsubs"); this.sql.exec("DELETE FROM pushq"); this.sql.exec("DELETE FROM handoff"); this.sql.exec("DELETE FROM keys");
       this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('world_gen', ?)", String(WORLD_GEN));
     }
+    const foodHour = (now) => {
+      const timings = Object.fromEntries(this.sql.exec("SELECT key, value FROM meta WHERE key IN ('slow_at','fast_at')").toArray().map(r => [r.key, Number(r.value)]));
+      return joufHours(now, { epoch: WORLD_EPOCH, slowAt: timings.slow_at || now, fastAt: timings.fast_at || now });
+    };
     this.war = new WarServer(warDb, {
       town: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated, snapshot FROM plots WHERE plot = ?", plot).toArray()[0] || null,
       townLite: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated FROM plots WHERE plot = ?", plot).toArray()[0] || null, // names and stages, without the save
-      foodHour: (now) => {
-        const timings = Object.fromEntries(this.sql.exec("SELECT key, value FROM meta WHERE key IN ('slow_at','fast_at')").toArray().map(r => [r.key, Number(r.value)]));
-        return joufHours(now, { epoch: WORLD_EPOCH, slowAt: timings.slow_at || now, fastAt: timings.fast_at || now });
+      foodHour,
+      foodWallNow: Date.now,
+      foodWallHour: (at) => foodHour(worldVirtualTime(at, FROZEN.pauses, FROZEN.at)),
+      foodStarterUntil: (name, until) => {
+        const prior = this.sql.exec("SELECT food_starter_until AS until FROM players WHERE name = ?", name).toArray()[0];
+        if (!prior || prior.until || !until) return prior?.until || 0;
+        this.sql.exec("UPDATE players SET food_starter_until = ? WHERE name = ? AND food_starter_until = 0", until, name);
+        return until;
       },
       news: (kind, text, plot) => this.news(kind, text, plot),
       badText: (t) => badText(t) || this.moderation.blockedChat(t), // the talk between two mayors goes through the chat's own filter
