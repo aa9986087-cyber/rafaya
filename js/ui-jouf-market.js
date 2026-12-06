@@ -6,7 +6,7 @@ import { warApi, warReq, warSyncNow, warPoll } from "./ui-war.js";
 import { toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
 
-const JM = { generation: 0, page: "food", filter: "food", item: "wheat", busy: false };
+const JM = { generation: 0, page: "food", filter: "food", item: "wheat", busy: false, queuedPage: null };
 const jmEsc = (text) => String(text).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
 const jmRatio = ({ total, need, support }) => need > support ? Math.floor(total / (need - support)) : null;
 const jmTabs = () => `<div class="jm-tabs" aria-label="أقسام السوق">${[["food", "🌾 أكل السكان"], ["arms", "⚔️ التسليح"], ["sell", "🧾 عروضي"]].map(([id, label]) => `<button type="button" data-jm-page="${id}" aria-pressed="${JM.page === id}">${label}</button>`).join("")}</div>`;
@@ -49,7 +49,8 @@ function jmSales(data) {
 }
 
 export async function joufMarketSheet(page = JM.page) {
-  if (!worldMode || visiting || JM.busy) return;
+  if (!worldMode || visiting) return;
+  if (JM.busy) { JM.queuedPage = page; return; }
   const changed = page !== JM.page;
   JM.page = page;
   if (changed && page !== "sell") JM.filter = page === "food" ? "food" : "arms";
@@ -72,21 +73,25 @@ export async function joufMarketSheet(page = JM.page) {
     JM.busy = true;
     submit.disabled = true;
     const action = { ...request, req: warReq() };
-    if (request.act === "buy") await warSyncNow();
-    const pending = await warApi("trade", action);
-    const result = pending.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي" ? await warApi("trade", action) : pending;
     try {
+      if (request.act === "buy") await warSyncNow();
+      const pending = await warApi("trade", action);
+      const result = pending.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي" ? await warApi("trade", action) : pending;
       if (result.error) toast(result.error, "bad");
       else {
         sfx.tap();
         toast(success, "goal");
         if (request.act === "buy") await warPoll(true);
       }
+    } catch {
+      toast("ما قدرت أوصل للسوق. جرّب بعد شوي", "bad");
     } finally {
+      const next = JM.queuedPage ?? JM.page;
+      JM.queuedPage = null;
       JM.busy = false;
       submit.disabled = false;
+      if (sheetFor === "jouf-market" && gen === JM.generation) joufMarketSheet(next);
     }
-    if (sheetFor === "jouf-market" && gen === JM.generation) joufMarketSheet();
   };
   sb.querySelectorAll("[data-jm-buy]").forEach(form => {
     const offer = data.list[Number(form.dataset.jmBuy)], q = form.elements.quantity;
