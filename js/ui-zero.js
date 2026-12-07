@@ -27,6 +27,30 @@ export function setWarOpen(at) {
   ZERO.at = at;
   zeroChip();
 }
+/** «نهاية الهدنة» (the owner, 7 Dec 2026): a small countdown in the town until the general truce ends. */
+const TRUCE = { at: 0, timer: 0 };
+export function setTruceEnd(at) {
+  at = Number(at) || 0;
+  if (at === TRUCE.at) return;
+  TRUCE.at = at; truceChip();
+}
+function truceChip() {
+  let el = $("truceChip");
+  clearInterval(TRUCE.timer);
+  if (!(TRUCE.at > worldNow())) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement("div"); el.id = "truceChip"; el.className = "zero-chip truce-chip";
+    const goal = document.getElementById("goal");
+    if (goal) goal.after(el); else document.body.append(el);
+  }
+  const draw = () => {
+    const ms = TRUCE.at - worldNow();
+    if (ms <= 0) { TRUCE.at = 0; truceChip(); return; }
+    el.hidden = !worldMode;
+    el.innerHTML = `<i>🕊️</i><span><small>نهاية الهدنة</small><b>${clock(left(ms))}</b></span>`;
+  };
+  draw(); TRUCE.timer = setInterval(draw, 1000);
+}
 /** Right after entering one's town: the trailer (first time only), then the countdown or the announcement. */
 export function zeroEnter() {
   if (!worldMode) return;

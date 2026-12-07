@@ -73,6 +73,9 @@ const CITIZEN5_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة �
 // or a state's war); the wars already running go on to their end. It stays on until the owner
 // says «فك الهدنة»: then set it to false.
 const TRUCE_ALL = true;
+// The owner, 7 Dec 2026: the truce ends by itself 7 hours from then (3:45 UTC = 6:45 in Saudi Arabia, 8 Dec), with a countdown in every town.
+const TRUCE_END = Date.UTC(2026, 11, 8, 3, 45);
+const truceOn = () => TRUCE_ALL && vnow() < TRUCE_END;
 const FREEZE = false; // reopened 3 Dec 2026 (the owner: «افتح اللعبة وارسل لهم اشعارات»); frozen for maintenance from 1 Dec
 const FROZEN = { at: 0, total: 0, pauses: [] }; // at: when the freeze began (0: running); total: all the frozen time so far
 const vnow = () => (FROZEN.at || Date.now()) - FROZEN.total;
@@ -251,7 +254,8 @@ export class Board extends DurableObject {
       badText: (t) => badText(t) || this.moderation.blockedChat(t), // the talk between two mayors goes through the chat's own filter
       openAt: () => this.warOpenAt(), // ساعة الصفر: no war, tribute or strike before it
       calmUntil: () => this.calmAt || 0, // a truce for everyone (after a maintenance): no new war and no strike until then
-      truceAll: () => TRUCE_ALL, // «هدنة عامة» until the owner lifts it: no new war, the running ones end as they stand
+      truceAll: () => truceOn(), // «هدنة عامة» until TRUCE_END: no new war, the running ones end as they stand
+      truceEnd: () => (truceOn() ? TRUCE_END : 0),
       ping: (plot) => this.live({ t: "war" }, plot), // a war note for this town: its game asks for the state now
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
@@ -277,7 +281,8 @@ export class Board extends DurableObject {
     this.clockChat();
     this.friendsMsg("friends_msg_v1"); // the owner, 5 Dec 2026: a word from the heart, the game stays in the game
     this.calmStart("calm_reopen_v1");
-    if (TRUCE_ALL) this.chatOnce("truce_all_v1", "🕊️ هدنة عامة: من الحين ما فيه إعلان حرب ولا جزية ولا تهديد على أحد. الحروب المفتوحة تكمل لين تخلص، وبعدها الجوف كلها بهدنة لين نعلن نهايتها."); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
+    if (truceOn()) this.chatOnce("truce_all_v1", "🕊️ هدنة عامة: من الحين ما فيه إعلان حرب ولا جزية ولا تهديد على أحد. الحروب المفتوحة تكمل لين تخلص، وبعدها الجوف كلها بهدنة لين نعلن نهايتها."); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
+    if (truceOn()) this.chatOnce("truce_timer_v1", "🕊️ الهدنة العامة تنتهي بعد ٧ ساعات: الساعة ٦:٤٥ الفجر بتوقيت السعودية. بعدها تنفتح الحرب، بالقوانين الجديدة: حربين بالكثير، و«الصامد»، وجائزة النصر ٣ دنانير. تشوف العداد بمدينتك.");
     if (!FREEZE) this.pushAllOnce("reopen_push_v2", "🎮 رجعت الرافعية!", "خلصت الصيانة واللعبة رجعت ✨ شكل جديد فخم، دولاب للقوائم، ومركز القيادة يتصلح على طول. ومعها هدنة عامة ٢٤ ساعة 🕊️ ادخل وشوف الجديد");
     // «التحالفات موقوفة» (the owner, 6 Dec 2026): every alliance ends once, its towns told, and the world told in the chat
     if (!FREEZE) { try { this.war.allySweep?.(true); } catch { /* the next settle ends them */ } this.chatOnce("ally_off_v1", "🤝 إيقاف التحالفات: قررنا نوقف التحالفات باللعبة بالوقت الحالي، لأنها غيّرت موازين القوى بين المدن، وكثر بسببها الكلام والمشاكل. ما فيه تحالف جديد من الحين، والتحالفات اللي ما عندها حرب انتهت. واللي حلفاؤه بحرب الحين تبقى له مميزات تحالفه لين تخلص حروبه، وبعدها ينتهي تحالفه. وإذا رجّعناها بنعلن لكم 🤍"); }
@@ -1459,7 +1464,8 @@ export class Board extends DurableObject {
       }
       const citizenSupport = this.sql.exec("SELECT day, due, paid_at, recipients FROM citizen_support ORDER BY day")
         .toArray().map(({ day, due, paid_at, recipients }) => ({ day, due, paidAt: paid_at, credited: recipients > 0 }));
-      return json({ ...clock, now, pauses: FROZEN.pauses, gen: WORLD_GEN, citizenSupport, worldVersion: VERSION, warOpenAt: this.warOpenAt() });
+      if (TRUCE_ALL && !truceOn()) this.chatOnce("truce_end_v1", "⚔️ انتهت الهدنة العامة! الحرب مفتوحة الحين بالقوانين الجديدة: حربين بالكثير، و«الصامد» للي تهجم عليه مدينتين، وجائزة النصر ٣ دنانير.");
+      return json({ ...clock, now, pauses: FROZEN.pauses, gen: WORLD_GEN, citizenSupport, worldVersion: VERSION, warOpenAt: this.warOpenAt(), truceEnd: truceOn() ? TRUCE_END : 0 });
     }
     if (!post && p[0] === "chat") {
       const after = int(new URL(request.url).searchParams.get("after"));
