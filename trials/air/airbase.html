@@ -234,6 +234,7 @@ buildTown();
 // R: { c: [x, y] the middle of the chosen spots, p: [[x, y]] the spots, b: [[x, y, kind, level, span]] }
 // kinds: h home, s shop, v service, u utility, x military, p project, f farm, d decoration, g park, m mosque, r road, a asphalt
 const realSpots = [];
+let tileXZ = null; // a tile of his town → where it stands in this scene (set by buildReal / buildSnap)
 function buildReal(R) {
   while (town.children.length) town.remove(town.children[0]);
   blds.length = 0; realSpots.length = 0;
@@ -251,14 +252,15 @@ function buildReal(R) {
       const m = M("#f4f1ea"), h = 0.16, b = box(w, h, w, m, town, px, h / 2, pz);
       mesh(new THREE.SphereGeometry(w * 0.3, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), M("#3f8f6b"), b, 0, h / 2, 0);
       cyl(0.018, 0.022, 0.42, m, b, w * 0.38, 0.13, w * 0.38, 8);
-      blds.push({ b, m, h, x: px, z: pz, w, hp: 1, c0: m.color.clone(), safe: true }); continue; }
+      blds.push({ b, m, h, x: px, z: pz, w, hp: 1, c0: m.color.clone(), safe: true, tx: x, ty: y, sp }); continue; }
     const h = k === "p" ? 0.55 + 0.1 * l : k === "x" ? 0.12 : k === "u" ? 0.2 : k === "v" ? 0.2 + 0.03 * l : k === "s" ? 0.15 + 0.05 * l : 0.1 + 0.05 * l + hs * 0.06;
     const pal = COL[k] || COL.h, m = new THREE.MeshStandardMaterial({ color: pal[(x + y) % pal.length], roughness: 0.9 });
     const b = box(w, h, w, m, town, px, h / 2, pz);
     for (let f = 0; f < Math.floor(h / 0.1); f++) box(w + 0.004, 0.018, w * 0.7, M("#5b4a36"), b, 0, -h / 2 + 0.06 + f * 0.1, 0, false);
     box(w + 0.02, 0.02, w + 0.02, M("#bfa985"), b, 0, h / 2 + 0.01, 0);
-    blds.push({ b, m, h, x: px, z: pz, w, hp: 1, c0: m.color.clone() });
+    blds.push({ b, m, h, x: px, z: pz, w, hp: 1, c0: m.color.clone(), tx: x, ty: y, sp });
   }
+  tileXZ = (x, y) => { const [px, pz] = at(x, y); return V(px, 0, pz); };
   for (const [x, y] of R.p) { // the spots he chose, marked on the ground
     const [px, pz] = at(x, y); realSpots.push(V(px, 0, pz));
     const r = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.27, 40), glow("#ff3b30", 0.85)); r.rotation.x = -Math.PI / 2; r.position.set(px, 0.03, pz); town.add(r);
@@ -302,8 +304,9 @@ function buildSnap(R) {
     const parts = byTile.get(y * N2 + x); if (!parts?.length) continue;
     const [px, pz] = film(x - Sn.half + 0.5 + (sp - 1) / 2, y - Sn.half + 0.5 + (sp - 1) / 2);
     const h = Math.max(0.05, ...parts.map((q) => q.hy)) * TOWN_S;
-    blds.push({ inst: parts, b: { scale: { y: 1 }, position: { y: 0 } }, h, x: px, z: pz, w: TOWN_S * 0.9 * sp, hp: k === "f" || k === "d" || k === "g" ? 0.4 : 1, safe: k === "m" });
+    blds.push({ inst: parts, b: { scale: { y: 1 }, position: { y: 0 } }, h, x: px, z: pz, w: TOWN_S * 0.9 * sp, hp: k === "f" || k === "d" || k === "g" ? 0.4 : 1, safe: k === "m", tx: x, ty: y, sp });
   }
+  tileXZ = (x, y) => { const [px, pz] = film(x - Sn.half + 0.5, y - Sn.half + 0.5); return V(px, 0, pz); };
   for (const [x, y] of R.p) {
     const [px, pz] = film(x - Sn.half + 0.5, y - Sn.half + 0.5); realSpots.push(V(px, 0, pz));
     const r = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.32, 40), glow("#ff3b30", 0.85)); r.rotation.x = -Math.PI / 2; r.position.set(px, 0.03, pz); town.add(r);
@@ -393,17 +396,87 @@ function explode(p, k = 1, opt = {}) {
   sfx.boom(k);
 }
 function hitArea(p, r, power = 1) {
+  if (REAL.on) { realNear(p, r); return; } // inside the game the server's result decides what falls
   for (const b of blds) {
     const d = Math.hypot(b.x - p.x, b.z - p.z);
     if (d > r || b.hp <= 0 || b.safe) continue;
-    b.hp -= power * (1 - d / r * 0.6);
-    const fall = b.hp <= 0 ? 0.18 : 0.62;
-    const s0 = b.b.scale.y; tween(0.6, (t) => { b.b.scale.y = lerp(s0, fall, ease(t)); if (b.inst) squash(b); else b.b.position.y = b.h * b.b.scale.y / 2; });
-    if (b.inst) shade(b, b.hp <= 0 ? 0.28 : 0.6); else b.m.color.copy(b.c0).multiplyScalar(b.hp <= 0 ? 0.28 : 0.6);
-    for (let i = 0; i < 18; i++) smoke.emit(V(b.x + rnd(b.w / 2), 0.05, b.z + rnd(b.w / 2)), { v: rv(0.6, 0.3), s: 0.2, s1: 0.6, life: 2, c: "#bfa985", c1: "#d9c9a8", a: 0.8 });
-    fires.push({ p: V(b.x, b.h * fall, b.z), until: clock + 9 + Math.random() * 4, big: b.hp <= 0 ? 1 : 0.5 });
+    hurt(b, b.hp - power * (1 - d / r * 0.6));
   }
 }
+/** One building takes its damage: hp 1 untouched … 0 or less down to its rubble. */
+function hurt(b, hp) {
+  b.hp = hp;
+  const k = clamp((1 - hp) / 0.6, 0, 1), fall = hp <= 0 ? 0.18 : lerp(1, 0.62, k), dark = hp <= 0 ? 0.28 : lerp(0.85, 0.6, k);
+  const s0 = b.b.scale.y; tween(0.6, (t) => { b.b.scale.y = lerp(s0, fall, ease(t)); if (b.inst) squash(b); else b.b.position.y = b.h * b.b.scale.y / 2; });
+  if (b.inst) shade(b, dark); else b.m.color.copy(b.c0).multiplyScalar(dark);
+  for (let i = 0; i < 18; i++) smoke.emit(V(b.x + rnd(b.w / 2), 0.05, b.z + rnd(b.w / 2)), { v: rv(0.6, 0.3), s: 0.2, s1: 0.6, life: 2, c: "#bfa985", c1: "#d9c9a8", a: 0.8 });
+  fires.push({ p: V(b.x, b.h * fall, b.z), until: clock + 9 + Math.random() * 4, big: hp <= 0 ? 1 : 0.3 + 0.4 * k });
+}
+
+// ---------- the real strike (inside the game): the server decides, the film shows it ----------
+// REAL.at: when (performance.now) the strike really reaches his town; REAL.res: the server's result, one entry per spot,
+// { x, y, blocked, stop, sent, area: [[x, y, after, flat]] }; REAL.lost: it never came (the report tells it later).
+// Weapons are held back until then (the plane circles, the stick's fire button waits), then each one either falls on
+// what the server says it hit or is shot down in the air if his defence stopped it.
+const REAL = { on: false, at: 0, res: null, lost: false, done: new Set(), icp: {}, flushed: false, flushAt: 0, wait: "", readyAt: 0, after: null };
+const realLeft = () => Math.max(0, REAL.at - performance.now());
+const realReady = () => !REAL.on || (realLeft() <= 0 && !!(REAL.res || REAL.lost));
+const bldAt = (x, y) => blds.find((b) => b.tx != null && x >= b.tx && x < b.tx + (b.sp || 1) && y >= b.ty && y < b.ty + (b.sp || 1));
+/** Every weapon aimed at this spot stopped (or it never got there: a shield, a truce, the building gone). */
+const realStopped = (i) => { const r = REAL.res?.[i]; return !!r && (!!r.blocked || (r.sent > 0 && r.stop >= r.sent)); };
+const spotXZ = (i) => { const r = REAL.res?.[i]; return r && tileXZ ? tileXZ(r.x, r.y) : (realSpots[i] || T).clone(); };
+function realSpotOf(p) { let best = 0, bd = 1e9; (REAL.res || []).forEach((r, i) => { const q = spotXZ(i), d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; best = i; } }); return best; }
+/** Is this weapon (aimed at spot i) one his defence stops? All of a fully stopped spot; the extra ones of a partly stopped spot. */
+function realShotDown(i, nth) { const r = REAL.res?.[i]; if (!r) return false; if (realStopped(i)) return true; const used = REAL.icp[i] || 0; if (nth > 0 && used < r.stop) { REAL.icp[i] = used + 1; return true; } return false; }
+/** A weapon landed at p: the buildings around it that the server says were hit take their real damage. */
+function realNear(p, r) {
+  if (!REAL.res || !tileXZ) return;
+  REAL.res.forEach((s, i) => { if (realStopped(i)) return; s.area.forEach((a, j) => {
+    const key = i + ":" + j; if (REAL.done.has(key)) return;
+    const q = tileXZ(a[0], a[1]); if (Math.hypot(q.x - p.x, q.z - p.z) > r * 1.4 + 0.15) return;
+    REAL.done.add(key); realWreck(a);
+  }); });
+}
+function realWreck([x, y, after, flat]) { const b = bldAt(x, y); if (!b || b.safe) return; hurt(b, flat || after >= 100 ? 0 : Math.min(b.hp, 1 - after / 100)); }
+/** After the weapons: whatever the server says was hit and no blast reached yet goes now (its own small blast), then the sum. */
+function realFlush() {
+  if (!REAL.on || REAL.flushed) return; REAL.flushed = true; REAL.wait = "";
+  if (run && run.segs[run.i]?.phase !== "manual") { cam("orbitT"); REAL.hold = clock + 7; setTimeoutG(7.1, () => { if (run && run.segs[run.i]?.phase !== "manual") cam(run.segs[run.i]?.phase === "approach" ? "landing" : "chase"); }); } // the town, while its sum is read
+  let n = 0;
+  (REAL.res || []).forEach((s, i) => { if (realStopped(i)) return; s.area.forEach((a, j) => {
+    const key = i + ":" + j; if (REAL.done.has(key)) return; REAL.done.add(key);
+    const q = tileXZ ? tileXZ(a[0], a[1]) : T.clone(); setTimeoutG(0.18 * n++, () => { explode(q.setY(0.05), 0.4); realWreck(a); });
+  }); });
+  setTimeoutG(0.18 * n + 1, () => { banner(realSum(), REAL.lost ? "" : "bad"); setTimeoutG(3.2, () => REAL.after?.()); });
+}
+const realWaitText = () => { const sec = Math.ceil(realLeft() / 1000); return sec > 0 ? `توصل الضربة بعد ${ar(sec)} ث` : "ننتظر التأكيد"; };
+function realSum() {
+  if (!REAL.res) return "⏳ النتيجة تتأخر: تلقاها بالسجل";
+  const R = REAL.res, hit = R.reduce((n, s, i) => n + (realStopped(i) ? 0 : s.area.length), 0), stop = R.reduce((n, s) => n + (s.stop || 0), 0), sent = R.reduce((n, s) => n + (s.sent || 0), 0);
+  const why = R.length && R.every((s) => s.blocked) ? { gone: "الهدف ما عاد موجود", shield: "المدينة دخلت درع الحماية", truce: "دخلت الهدنة قبل الوصول" }[R[0].blocked] || "ما أصابت" : "";
+  if (why) return "🛡️ " + why;
+  return `💥 ${hit ? `${ar(hit)} ${hit === 1 ? "مبنى تضرر" : hit === 2 ? "مبنيين تضرروا" : "مباني تضررت"}` : "ولا مبنى تضرر"}${stop ? ` · 🛡️ انعترض ${ar(stop)} من ${ar(sent)}` : ""}`;
+}
+/** His defence fires from the ground and the weapon bursts in the air before it lands. */
+function airBurst(o) {
+  o.icp = true;
+  const from = V(o.p.x + rnd(1.4), 0.05, o.p.z + rnd(1.4)), dot = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), glow("#ffe9b0")); scene.add(dot);
+  sfx.whoosh();
+  tween(0.45, (k) => { dot.position.lerpVectors(from, o.p, ease(k)); smoke.emit(dot.position, { s: 0.03, s1: 0.12, life: 1.3, c: "#ece8de", a: 0.65 }); }).then(() => {
+    scene.remove(dot); o.alive = false; scene.remove(o.m); o.motor?.stop();
+    const p = o.p.clone();
+    fire.emit(p, { s: 0.8, s1: 1.3, life: 0.2, c: "#fff2c8", a: 1 });
+    for (let i = 0; i < 30; i++) fire.emit(p.clone(), { v: rv(1.3, 0.4), s: 0.035, s1: 0.015, life: 0.8, c: "#ffd27a", c1: "#ff7a2a", drag: 0.8, g: 2 });
+    for (let i = 0; i < 16; i++) smoke.emit(p.clone().add(rv(0.05)), { v: rv(0.25), s: 0.16, s1: 0.55, life: 2.4, c: "#4a4038", c1: "#9a8d7c", a: 0.7, drag: 1.2 });
+    sfx.boom(0.6); banner(REAL.res?.[o.strike]?.blocked ? "🛡️ " + ({ shield: "درع الحماية صدّها", truce: "الهدنة بدت قبل توصل", gone: "الهدف ما عاد موجود" }[REAL.res[o.strike].blocked] || "ما أصابت") : "🛡️ دفاعاتهم اعترضتها بالجو", "dark");
+    REAL.flushAt = clock + 2.2;
+  });
+}
+setInterval(() => { // while it waits for the moment it really arrives
+  if (!REAL.on || !REAL.wait || REAL.flushed) return;
+  const sec = Math.ceil(realLeft() / 1000);
+  banner(sec > 0 ? (REAL.wait === "navy" ? `🚀 الصاروخ بالطريق لـ«${REAL.foe}»… يوصل بعد ${ar(sec)} ث` : `⏳ تحوم قريب من «${REAL.foe}»… توصل الضربة بعد ${ar(sec)} ث`) : "⏳ ننتظر تأكيد الإصابة…", "");
+}, 1000);
 
 // ---------- the three aircraft ----------
 const AIRCRAFT = {
@@ -612,7 +685,21 @@ const sfx = (() => {
     },
     impact() { play("boomM", { vol: 1, rate: 0.55, lp: 900 }); play("sub", { vol: 1, rate: 0.8 }); },
     mega() { play("boomL", { vol: 1, rate: 0.78 }); play("sub", { vol: 1, rate: 0.62 }); setTimeout(() => play("boomL", { vol: 0.7, rate: 0.55, lp: 600 }), 260); },
-    whoosh() { play("whoosh", { vol: 0.9, rate: 0.75 }); play("far", { vol: 0.5, rate: 1.4, lp: 5000 }); }
+    whoosh() { play("whoosh", { vol: 0.9, rate: 0.75 }); play("far", { vol: 0.5, rate: 1.4, lp: 5000 }); },
+    // a missile's rocket motor (a jet's full-power roar, recorded): it follows the missile, nearer louder and brighter
+    motor() {
+      const a = ctx(); if (!a || !buf.jFull) return null; const b = buf.jFull, [s0, s1] = edges(b);
+      const src = a.createBufferSource(); src.buffer = b; src.loop = true; src.loopStart = s0; src.loopEnd = s1;
+      const f = a.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 12000; const g = a.createGain(); g.gain.value = 0;
+      src.connect(f).connect(g).connect(out); src.start(a.currentTime, s0 + Math.random() * (s1 - s0) * 0.8);
+      let prev = null;
+      return {
+        set(d, dt = 0.016) { const n = a.currentTime, vr = prev == null ? 0 : (d - prev) / Math.max(dt, 0.001); prev = d;
+          g.gain.setTargetAtTime(1.2 / (1 + d * 0.22), n, 0.06); f.frequency.setTargetAtTime(Math.max(700, 15000 / (1 + d * 0.12)), n, 0.08);
+          src.playbackRate.setTargetAtTime(Math.min(1.15, Math.max(0.85, 1 - vr * 0.02)), n, 0.08); },
+        stop(t = 0.06) { const n = a.currentTime; g.gain.setTargetAtTime(0, n, t); try { src.stop(n + t * 8); } catch (e) {} }
+      };
+    }
   };
 })();
 
@@ -651,7 +738,7 @@ function makeRoute(k) {
     const climb = C3([...CLIMB, [8.2, 1.75, 0.9]]);
     segs.push({ phase: "air", curve: climb, v0: A.V, v1: A.V, air: 1, events: [{ f: 0.05, fn: () => gear(k, true) }, { f: 0.12, fn: () => cam("chase") }] });
     segs.push({ phase: "manual" });
-  } else segs.push({ phase: "air", curve: airC, v0: A.V, v1: A.V, air: 1, events });
+  } else segs.push({ phase: "air", curve: airC, v0: A.V, v1: A.V, air: 1, events, gate: Math.max(0.03, near(airC, V(...(k === "prop" ? [10.3, 2.3, 3.9] : k === "f15" ? [7.4, 1.75, 0.6] : [7.3, 2.0, 0.6]))) - 0.02) }); // the strike waits here for the real moment
   segs.push({ phase: "approach", curve: C3([HOME[1], [-6, 0.45, -1.2], [-3.4, 0.15, -1.2], [-1.3, 0, -1.2]]), v0: A.V * 0.75, v1: A.Vland, air: 1, events: [{ f: 0, fn: () => { gear(k, false); cam("landing"); } }] });
   segs.push({ phase: "rollout", curve: new THREE.LineCurve3(V(-1.3, 0, -1.2), V(1.0, 0, -1.2)), v0: A.Vland, v1: 0.3, ground: 1, events: [{ f: 0, fn: () => { for (let i = 0; i < 30; i++) smoke.emit(planes[k].root.position.clone().add(rv(0.05, 0.02)), { v: rv(0.4, 0.15), s: 0.08, s1: 0.4, life: 1.4, c: "#e8e4dc", a: 0.7 }); } }] });
   segs.push({ phase: "taxi", curve: rounded(G([[1.0, -1.2], [1.35, -1.2], [1.35, -0.7], [hx, -0.7], [hx, 0.26]])), v0: 0.5, v1: 0.2, ground: 1, events: [{ f: 0, fn: () => cam("taxi") }] });
@@ -662,7 +749,7 @@ function makeRoute(k) {
 
 // ---------- the director ----------
 const camS = { pos: V(2.2, 2.1, -4.8), look: V(0, 0, 0), mode: "overview", k: 2.2, a: 0.6, o: {} };
-const cam = (mode, o = {}) => { if (mode === "orbitT" && run?.segs[run.i]?.phase === "manual") setTimeoutG(2.6, () => { if (run?.segs[run.i]?.phase === "manual" && camS.mode === "orbitT") cam("chase"); }); camS.mode = mode; camS.o = o; camS.k = { chase: 5, missile: 6, bomb: 4, orbitT: 3.5, overview: 1.4 }[mode] || 2.4; };
+const cam = (mode, o = {}) => { if (REAL.hold > clock && mode !== "orbitT" && mode !== "fixed") return; if (mode === "orbitT" && run?.segs[run.i]?.phase === "manual") setTimeoutG(2.6, () => { if (run?.segs[run.i]?.phase === "manual" && camS.mode === "orbitT") cam("chase"); }); camS.mode = mode; camS.o = o; camS.k = { chase: 5, missile: 6, bomb: 4, orbitT: 3.5, overview: 1.4 }[mode] || 2.4; };
 let run = null, ovYaw = 0.45, dragging = null;
 function camTarget(dt) {
   const P = run ? run.P.root.getWorldPosition(V()) : V();
@@ -701,6 +788,10 @@ function dropBombs(k) {
       const side = V(-vel.z, 0, vel.x).normalize();
       const v = vel.clone().multiplyScalar(0.95).addScaledVector(side, k === "prop" ? (i === 0 ? 0 : i === 1 ? 0.55 : -0.55) : 0).add(V(0, -0.1, 0));
       const o = { m, p, vel: v, alive: true, kind: k === "b2" ? "pen" : "bomb", t: 0 };
+      if (REAL.on && REAL.res?.length) { // in the game: it falls on the spot it was sent to (guided), the spots in turn
+        const n = REAL.res.length, sp = i % n, q = spotXZ(sp).addScaledVector(side, k === "prop" && i >= n ? (i % 2 ? 0.18 : -0.18) : 0), tt = (v.y + Math.sqrt(v.y * v.y + 8 * Math.max(0.01, p.y - 0.02))) / 4;
+        v.x = (q.x - p.x) / tt; v.z = (q.z - p.z) / tt; o.strike = sp; o.nth = Math.floor(i / n); o.down = realShotDown(sp, o.nth);
+      }
       ordnance.push(o);
       if (i === 0) cam("bomb", { b: o });
       if (i === 0) sfx.fall(k === "b2");
@@ -712,6 +803,7 @@ function dropBombs(k) {
 const nT = (n) => (n === 1 ? "هدف واحد" : n === 2 ? "هدفين" : ar(n) + " أهداف");
 function lockOn() {
   const pick = [], pool = blds.filter((b) => b.hp > 0 && !b.safe);
+  if (REAL.on) { run.targets = realTargets(); banner("🎯 قفل على " + nT(run.targets.length), "bad"); run.targets.forEach((b, i) => setTimeoutG(0.35 * i, () => { addLock(b, i + 1); sfx.tone(1500, 1500, 0.12, "square", 0.05); })); return; }
   if (realSpots.length) for (const q of realSpots) { // the game's chosen spots: the building nearest each
     const near = pool.filter((b) => !pick.includes(b)).sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z))[0];
     if (near && pick.length < 3) pick.push(near);
@@ -721,6 +813,13 @@ function lockOn() {
   run.targets = pick;
   banner("🎯 قفل على " + nT(pick.length), "bad");
   pick.forEach((b, i) => setTimeoutG(0.35 * i, () => { addLock(b, i + 1); sfx.tone(1500, 1500, 0.12, "square", 0.05); }));
+}
+/** Inside the game: the building at (or nearest) each spot he chose, in his order (an empty spot: a marker on the ground). */
+function realTargets() {
+  return (REAL.res || realSpots.map(() => null)).slice(0, 3).map((r, i) => {
+    const q = spotXZ(i), b = (r && bldAt(r.x, r.y)) || blds.filter((x) => !x.safe).sort((a, c) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(c.x - q.x, c.z - q.z))[0];
+    return b && Math.hypot(b.x - q.x, b.z - q.z) < 0.6 ? b : { x: q.x, z: q.z, h: 0.02, w: 0.2, hp: 1, b: { scale: { y: 1 } } };
+  });
 }
 const locks = [];
 function addLock(b, n) { const d = document.createElement("div"); d.className = "lock"; d.dataset.n = ar(n); $("hud").appendChild(d); requestAnimationFrame(() => d.classList.add("on")); locks.push({ d, b }); }
@@ -733,7 +832,8 @@ function fireMissiles() {
     const m = g.clone(); m.visible = true; m.position.copy(p); scene.add(m);
     const v0 = run.vel.clone().multiplyScalar(0.9).add(V(0, -0.5, 0));
     const o = { m, p, vel: v0, alive: true, kind: "missile", t: 0, target: b, to: V(b.x, b.h * b.b.scale.y, b.z) };
-    ordnance.push(o); sfx.whoosh();
+    if (REAL.on && REAL.res?.length) { o.strike = i % REAL.res.length; o.nth = Math.floor(i / REAL.res.length); o.down = realShotDown(o.strike, o.nth); }
+    ordnance.push(o); sfx.whoosh(); if (i === 0) o.motor = sfx.motor(); // the one the camera follows is heard all the way
     if (i === 0) setTimeoutG(0.1, () => cam("missile", { m: o }));
   }));
   run.throttleBoost = 2.5;
@@ -741,9 +841,12 @@ function fireMissiles() {
 const timers = [];
 const setTimeoutG = (s, fn) => timers.push({ at: clock + s, fn });
 function stepOrdnance(dt) {
+  if (REAL.on && REAL.flushAt && clock > REAL.flushAt && !ordnance.some((o) => o.alive && o.t < 8)) { REAL.flushAt = 0; realFlush(); }
   for (const o of ordnance) {
     if (!o.alive) continue; o.t += dt;
+    if (o.down && !o.icp && (o.kind === "missile" ? o.t > 0.3 && o.to.distanceTo(o.p) < 3.2 : o.t > 0.12)) airBurst(o);
     if (o.kind === "missile") {
+      o.motor?.set(camera.position.distanceTo(o.p), dt);
       if (o.t > 0.22) { // the motor lights: steer hard onto the target, faster and faster
         const want = o.to.clone().sub(o.p); const dist = want.length(); want.normalize();
         const sp = Math.min(7, o.vel.length() + dt * 9);
@@ -751,7 +854,7 @@ function stepOrdnance(dt) {
         const back = o.p.clone().addScaledVector(o.vel.clone().normalize(), -0.06);
         fire.emit(back, { s: 0.09, s1: 0.04, life: 0.08, c: "#fff0c0", c1: "#ff8a2a" });
         smoke.emit(back, { v: rv(0.05), s: 0.05, s1: 0.32, life: 2.4, c: "#f3efe6", c1: "#d9d3c7", a: 0.75, drag: 1.5 });
-        if (dist < 0.12) { o.alive = false; scene.remove(o.m); explode(o.to, 0.85); hitArea(o.to, 0.5, 1.1); if (camS.mode === "missile") setTimeoutG(0.6, () => cam("orbitT")); continue; }
+        if ((dist < 0.12 || o.t > 5) && !o.icp) { o.alive = false; scene.remove(o.m); o.motor?.stop(); explode(o.to, 0.85); hitArea(o.to, 0.5, 1.1); REAL.flushAt = clock + 1.2; if (camS.mode === "missile") setTimeoutG(0.6, () => cam("orbitT")); continue; }
       } else o.vel.y -= 3 * dt;
       o.p.addScaledVector(o.vel, dt); o.m.position.copy(o.p); o.m.lookAt(o.p.clone().add(o.vel));
     } else {
@@ -759,10 +862,12 @@ function stepOrdnance(dt) {
       o.m.position.copy(o.p); o.m.lookAt(o.p.clone().add(o.vel)); if (o.kind === "pen") o.m.rotateZ(o.t * 4);
       if (o.kind === "pen" && Math.random() < 0.6) smoke.emit(o.p, { s: 0.02, s1: 0.08, life: 0.5, c: "#d9d4ca", a: 0.35 });
       const hitB = blds.find((b) => b.hp > 0 && Math.abs(o.p.x - b.x) < b.w / 2 && Math.abs(o.p.z - b.z) < b.w / 2 && o.p.y < b.h * b.b.scale.y);
+      if (o.icp) { o.p.y = Math.max(0.06, o.p.y); o.m.position.copy(o.p); continue; } // shot down: it bursts before it lands
       if (o.p.y <= 0.02 || hitB) {
         o.alive = false; scene.remove(o.m);
         const at = o.p.clone(); at.y = Math.max(0.02, at.y);
         if (o.kind === "pen") penetrate(at); else { explode(at, 0.75); hitArea(at, 0.45, 0.8); }
+        REAL.flushAt = clock + (o.kind === "pen" ? 2.4 : 1.2);
         if (camS.mode === "bomb" && !ordnance.some((x) => x.alive && x !== o)) setTimeoutG(o.kind === "pen" ? 1.6 : 0.9, () => cam("orbitT"));
       }
     }
@@ -826,20 +931,23 @@ function stepManual(dt) {
     const flat = V(dir.x, 0, dir.z).normalize(), seen = [];
     if (!m.used) for (const b of blds) { if (b.hp <= 0 || b.safe) continue; const to = V(b.x - pos.x, 0, b.z - pos.z), dd = to.length(); if (dd < 1.2 || dd > 8.5) continue; if (to.normalize().dot(flat) > 0.88) seen.push([dd, b]); }
     seen.sort((a, b) => a[0] - b[0]);
-    const pick = seen.slice(0, 3).map((x) => x[1]);
+    const pick = REAL.on ? (Math.hypot(T.x - pos.x, T.z - pos.z) < 9 && !m.used ? realTargets() : []) : seen.slice(0, 3).map((x) => x[1]);
     if (pick.map((b) => blds.indexOf(b)).join() !== (m.lockKey || "")) { m.lockKey = pick.map((b) => blds.indexOf(b)).join(); clearLocks(); pick.forEach((b, i) => addLock(b, i + 1)); if (pick.length) sfx.tone(1500, 1500, 0.08, "square", 0.04); }
     run.targets = pick;
-    $("fireBtn").disabled = m.used || !pick.length;
-    hint.textContent = m.used ? "" : pick.length ? "· قفل على " + ar(pick.length) : "· وجّه أنفها للمباني";
+    $("fireBtn").disabled = m.used || !pick.length || !realReady();
+    hint.textContent = m.used ? "" : !realReady() && pick.length ? `· ⏳ ${realWaitText()}` : pick.length ? "· قفل على " + ar(pick.length) : REAL.on ? "· اقترب من المدينة" : "· وجّه أنفها للمباني";
   } else {
     const v0 = run.vel.clone().multiplyScalar(0.95), y0 = pos.y - 0.06, tt = (v0.y + Math.sqrt(v0.y * v0.y + 8 * Math.max(0.01, y0))) / 4;
     aim.position.set(pos.x + v0.x * tt, 0.04, pos.z + v0.z * tt);
     aim.visible = !m.used; aim.scale.setScalar(run.k === "b2" ? 3.2 : 1.4);
-    const onTown = blds.some((b) => b.hp > 0 && !b.safe && Math.hypot(b.x - aim.position.x, b.z - aim.position.z) < 0.45);
+    const onTown = REAL.on ? realSpots.some((q) => Math.hypot(q.x - aim.position.x, q.z - aim.position.z) < (run.k === "b2" ? 1.6 : 1.1)) : blds.some((b) => b.hp > 0 && !b.safe && Math.hypot(b.x - aim.position.x, b.z - aim.position.z) < 0.45);
     aim.material.color.set(onTown ? "#ff3b30" : "#ffd27a");
-    hint.textContent = m.used ? "" : onTown ? "· الهدف تحتك: ارمِ!" : "";
-    $("fireBtn").disabled = m.used;
+    const late = REAL.readyAt && clock - REAL.readyAt > 20; // too long looking for it: the bombs find the spots by themselves
+    hint.textContent = m.used ? "" : !realReady() ? `· ⏳ ${realWaitText()}` : onTown ? "· الهدف تحتك: ارمِ!" : REAL.on ? (late ? "· ارمِ: القنابل موجّهة" : "· روح فوق الدوائر الحمراء") : "";
+    $("fireBtn").disabled = m.used || !realReady() || (REAL.on && !onTown && !late);
   }
+  if (REAL.on && realReady() && !REAL.readyAt) REAL.readyAt = clock;
+  if (REAL.on && REAL.readyAt && !m.used && clock - REAL.readyAt > 40) { banner("🤖 الطيارة رمت على الهدف بنفسها", "ok"); if (run.k === "f15") run.targets = realTargets(); manualFire(); }
   const toT = V(T.x - pos.x, 0, T.z - pos.z), dist = toT.length();
   const rel = Math.atan2(toT.x, toT.z) - m.h;
   $("navArrow").style.transform = `rotate(${(-rel * 180) / Math.PI}deg)`;
@@ -855,6 +963,7 @@ function manualFire() {
 }
 function manualHome() {
   if (!run || run.segs[run.i]?.phase !== "manual") return;
+  if (REAL.on && !run.m?.used) { banner("🎯 الضربة لازم توصل: ارمِ على الهدف أول", "bad"); return; }
   const P = run.P, pos = P.root.position.clone(), d = P.root.getWorldDirection(V()).setY(0).normalize();
   const a = pos.clone().addScaledVector(d, 2.2); a.y = Math.max(1.4, Math.min(3.2, pos.y));
   const toHome = V(-10 - a.x, 0, -1 - a.z).normalize(), b = a.clone().addScaledVector(toHome, 3.5); b.y = 2.2;
@@ -916,11 +1025,16 @@ function stepRun(dt) {
   run.throttleBoost = Math.max(0, run.throttleBoost - dt);
   if (g.wait) { run.w += dt; if (run.w >= g.wait) { run.w = 0; run.i++; if (g.close) return finish(); enterSeg(); } return; }
   const f = run.s / g.len;
+  if (g.gate != null && !g.passed && f >= g.gate) { if (realReady()) g.passed = true; else return loiter(); }
   const tan = g.curve.getTangentAt(Math.min(1, f));
   let v = g.accel ? lerp(g.v0, g.v1, Math.sqrt(f)) : lerp(g.v0, g.v1, f);
   if (g.air) v *= 1 - 0.5 * tan.y;
   run.s += v * dt;
   for (const e of g.events || []) if (!e.done && f >= e.f) { e.done = true; e.fn(); }
+  if (run.s >= g.len && g.loiter) { // round and round until the strike really reaches him, then on where it left its path
+    if (!realReady()) run.s -= g.len; else { run.segs.splice(run.i, 1); run.s = g.resume; run.segs[run.i].passed = true; REAL.wait = ""; banner("🎯 الحين! على الهدف", "bad"); }
+    return;
+  }
   if (run.s >= g.len) { run.s -= g.len; run.i++; enterSeg(); return; }
   const p = g.curve.getPointAt(Math.min(1, run.s / g.len));
   run.vel.copy(tan).multiplyScalar(v);
@@ -934,6 +1048,16 @@ function stepRun(dt) {
   // a tail-dragger sits nose-up on the ground and lifts its tail as it gathers speed
   const gp = P.groundPitch ? (g.ground ? P.groundPitch * clamp(1 - v / 1.1, 0, 1) : 0) : 0;
   P.body.rotation.x = lerp(P.body.rotation.x, gp + (g.phase === "roll" && f > 0.85 ? -0.12 : 0), Math.min(1, dt * 4));
+}
+
+/** Too early: the plane circles where it is (a full circle comes back to the same point, the same way). */
+function loiter() {
+  const p = run.P.root.position.clone(), t = run.vel.clone().setY(0), A = AIRCRAFT[run.k], R = 1.7;
+  if (t.lengthSq() < 1e-6) t.set(1, 0, 0); t.normalize();
+  const n = V(-t.z, 0, t.x), c = p.clone().addScaledVector(n, R), curve = new THREE.Curve();
+  curve.getPoint = (u, out = V()) => { const a = u * Math.PI * 2; return out.copy(c).addScaledVector(n, -R * Math.cos(a)).addScaledVector(t, R * Math.sin(a)); };
+  run.segs.splice(run.i, 0, { phase: "air", loiter: 1, curve, len: Math.PI * 2 * R, v0: A.V * 0.9, v1: A.V * 0.9, air: 1, resume: run.s });
+  run.s = 0; run.gated = true; REAL.wait = "plane"; cam("chase");
 }
 
 // ---------- the effects each aircraft makes as it goes ----------
@@ -998,7 +1122,7 @@ $("reset").addEventListener("click", () => { buildTown(); while (decals.children
 renderer.domElement.addEventListener("pointerdown", (e) => { dragging = { x: e.clientX, y0: ovYaw }; });
 addEventListener("pointermove", (e) => { if (dragging && !run) ovYaw = dragging.y0 - (e.clientX - dragging.x) * 0.008; });
 addEventListener("pointerup", () => (dragging = null));
-window.__air = { sfx, joy, manualFire, manualHome, camSet: cam, launch, get run() { return run; }, planes, cam: camS, setSpeed: (s) => (speedMul = s) };
+window.__air = { sfx, get real() { return REAL; }, get ord() { return ordnance.map((o) => [o.alive, o.kind, !!o.icp, !!o.down]); }, get clock() { return clock; }, auto: () => (manualOn = false), joy, manualFire, manualHome, camSet: cam, launch, get run() { return run; }, planes, cam: camS, setSpeed: (s) => (speedMul = s) };
 
 // ---------- inside the game (js/ui-war.js): one sortie from «القيادة»; the player may take the stick while it flies ----------
 {
@@ -1008,7 +1132,7 @@ window.__air = { sfx, joy, manualFire, manualHome, camSet: cam, launch, get run(
   const end = () => { if (ended) return; ended = true; choice.hidden = true; post({ t: "end" }); };
   // the stick taken while it climbs: the rest of the flight is the player's (as the stand-alone page's manual mode)
   function takeStick() {
-    choice.hidden = true; if (!run) return;
+    choice.hidden = true; if (!run || run.gated) return; // already circling over the target: it is too late
     const ia = run.segs.findIndex((g) => g.phase === "air" && g.events?.length > 2);
     if (ia < 0 || run.i > ia) return;
     const A = AIRCRAFT[run.k], k = run.k;
@@ -1017,13 +1141,18 @@ window.__air = { sfx, joy, manualFire, manualHome, camSet: cam, launch, get run(
       run.segs.splice(ia, 1, { phase: "air", curve: climb, len: climb.getLength(), v0: A.V, v1: A.V, air: 1, events: [{ f: 0.05, fn: () => gear(k, true) }, { f: 0.12, fn: () => cam("chase") }] }, { phase: "manual" });
     } else { run.segs.splice(ia, 1, { phase: "manual" }); run.s = 0; enterSeg(); cam("chase"); }
   }
+  /** The short film: the plane is already climbing away over the runway's end (no hangar, no taxi). */
+  function airborne() {
+    if (!run) return; const ia = run.segs.findIndex((g) => g.phase === "air" && g.events?.length > 2); if (ia < 0) return;
+    run.i = ia; run.s = 0; run.segs[ia].events.forEach((e) => (e.done = false)); gear(run.k, true); cam("chase");
+  }
   $("chMan").addEventListener("click", () => { sfx.start(); takeStick(); });
   $("chAuto").addEventListener("click", () => { sfx.start(); choice.hidden = true; banner("🤖 الطيارة تكمل لحالها وتقصف", "ok"); });
   $("skip").addEventListener("click", end);
   // the choice stays up while it taxis and climbs; once the auto strike has begun it is too late
   setInterval(() => {
     if (!asked || choice.hidden || !run) return;
-    const g = run.segs[run.i]; if (g?.phase === "air" && g.events?.[2]?.done) choice.hidden = true;
+    const g = run.segs[run.i]; if (run.gated || (g?.phase === "air" && g.events?.[2]?.done)) choice.hidden = true;
   }, 200);
   // ---------- «توماهوك» from the battleship, «الكاسر» from the submarine: the missile reaches his real town ----------
   function navyStrike(w, foe) {
@@ -1040,8 +1169,16 @@ window.__air = { sfx, joy, manualFire, manualHome, camSet: cam, launch, get run(
     const dur = kasir ? 5.2 : 6.4;
     const high = (s) => cam("fixed", { pos: to.clone().addScaledVector(out, 3.2 * s).add(V(-out.z * 2.4 * s, 3.6 * s, out.x * 2.4 * s)), look: to.clone() }); // above the towers
     high(1.2);
+    if (!realReady()) { // inside the game: it reaches his town when it really does (the server's flight time)
+      REAL.wait = "navy"; m.visible = false;
+      const hold = () => { if (realReady()) { REAL.wait = ""; m.visible = true; fly(); } else setTimeoutG(0.4, hold); };
+      hold(); return;
+    }
+    fly();
+    function fly() {
+    if (REAL.on) o.down = realShotDown(0, 0), o.strike = 0;
     banner(kasir ? "🌊 الغواصة أطلقت «الكاسر»… جاي من البحر" : "🚀 البارجة أطلقت «توماهوك»… جاي واطي من البحر", "bad");
-    sfx.whoosh();
+    sfx.whoosh(); const mo = sfx.motor(); o.motor = mo; // its roar all the way in
     setTimeoutG(1.4, () => cam("missile", { m: o }));
     const prev = start.clone();
     tween(dur, (k) => {
@@ -1052,7 +1189,11 @@ window.__air = { sfx, joy, manualFire, manualHome, camSet: cam, launch, get run(
       const back = q.clone().addScaledVector(o.vel.clone().normalize(), -0.1 * m.scale.x);
       fire.emit(back, { s: 0.12, s1: 0.05, life: 0.09, c: "#fff0c0", c1: "#ff8a2a" });
       smoke.emit(back, { v: rv(0.05), s: 0.07, s1: 0.4, life: kasir ? 3.2 : 2.2, c: "#f3efe6", c1: "#d9d3c7", a: 0.7, drag: 1.4 });
+      mo?.set(camera.position.distanceTo(q));
+      if (o.down && !o.icp && k > 0.66) airBurst(o); // his defence shoots it down before it gets there
     }).then(() => {
+      mo?.stop(kasir ? 0.25 : 0.04); // tomahawk: it stops in the blast; the kasir's roar fades as it opens
+      if (o.down) { setTimeoutG(1.6, () => { high(1); realFlush(); }); return; }
       o.alive = false; scene.remove(m);
       if (!kasir) {
         explode(to, 1.5, { near: 1 }); hitArea(to, 1.7 * tile, 3); flashScreen(0.45);
@@ -1073,8 +1214,10 @@ window.__air = { sfx, joy, manualFire, manualHome, camSet: cam, launch, get run(
         setTimeoutG(1.3, () => { flashScreen(0.35); banner("💥 الكاسر غطّى المنطقة: الوسط طاح والباقي تضرر", "bad"); });
       }
       setTimeoutG(1.6, () => high(1));
-      setTimeoutG(kasir ? 7 : 6, () => { banner("✅ الضربة وصلت", "ok"); setTimeoutG(1.2, end); });
+      if (REAL.on) setTimeoutG(kasir ? 3.2 : 2.4, realFlush); // the server's result, then the sum, then back to the game
+      else setTimeoutG(kasir ? 7 : 6, () => { banner("✅ الضربة وصلت", "ok"); setTimeoutG(1.2, end); });
     });
+    }
   }
   const fin0 = finish;
   finish = function () { fin0(); if (EMBED) setTimeout(end, 900); };
@@ -1082,16 +1225,22 @@ window.__air = { sfx, joy, manualFire, manualHome, camSet: cam, launch, get run(
     document.body.classList.add("embed");
     const cr = document.createElement("small"); cr.className = "minicred"; cr.textContent = $("credits").textContent; document.body.append(cr);
     addEventListener("message", (e) => {
-      const d = e.data; if (e.source !== parent || !d?.airLaunch || d.t !== "go" || run) return;
+      const d = e.data; if (e.source !== parent || !d?.airLaunch) return;
+      if (d.t === "result") { REAL.res = Array.isArray(d.res) ? d.res : null; REAL.lost = !REAL.res; return; } // the server's result, when it lands
+      if (d.t !== "go" || run) return;
       const k = PMAP[d.plane] || "prop", foe = String(d.foe || "").slice(0, 40);
       document.querySelector(".top b").textContent = foe ? `✈️ طلعة على «${foe}»` : "✈️ طلعة جوية";
       document.querySelector(".top small").textContent = k === "b2" ? "B-52" : k === "f15" ? "F-15" : "سبيتفاير";
+      // a real strike of the game: it waits for the moment it really lands, then shows what the server decided.
+      // short: a strike already landed (watched again, or on our own town): no hangar, it ends after the sum.
+      if (d.real) Object.assign(REAL, { on: true, at: performance.now() + Math.max(0, Number(d.eta) || 0), res: Array.isArray(d.res) ? d.res : null, foe, after: d.short || d.missile ? end : null }); // our own sortie flies home and lands first
       if (d.town?.b?.length) { try { if (d.town.snap?.parts?.length) buildSnap(d.town); else buildReal(d.town); } catch (err) { console.warn("town", err); buildReal(d.town); } document.querySelector("#nav span").textContent = foe ? `🎯 «${foe}»` : "🎯 المدينة"; }
       manualOn = false; if (going) return; going = true;
-      if (d.missile === "toma" || d.missile === "kasir") { Promise.race([sfx.start(), new Promise((r) => setTimeout(r, 2500))]).then(() => navyStrike(d.missile, foe)); return; } // a warship's missile: no plane, it comes in from the sea
+      if (d.missile === "toma" || d.missile === "kasir") { Promise.race([sfx.start(), new Promise((r) => setTimeout(r, 2500))]).then(() => { navyStrike(d.missile, foe); if (d.title) document.querySelector(".top b").textContent = String(d.title).slice(0, 60); }); return; } // a warship's missile: no plane, it comes in from the sea
+      if (d.title) document.querySelector(".top b").textContent = String(d.title).slice(0, 60);
       // the engine's recordings ready first (at most 2.5 s), so it is heard from the first second in the hangar
-      Promise.race([sfx.start(), new Promise((r) => setTimeout(r, 2500))]).then(() => launch(k));
-      setTimeout(() => { asked = true; choice.hidden = false; }, 1200);
+      Promise.race([sfx.start(), new Promise((r) => setTimeout(r, 2500))]).then(() => { launch(k); if (d.short) airborne(); });
+      if (!d.short) setTimeout(() => { asked = true; choice.hidden = false; }, 1200);
     });
     sfx.start(); post({ t: "ready" });
   }

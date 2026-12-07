@@ -24,7 +24,8 @@ export const WARX = {
   busy: false,
   targeting: null,   // { plot, town, owner, era, list, sel } while choosing a building in an enemy town
   scene: null,       // { op, kind } while a war scene plays
-  watched: new Set() // operations whose result was already shown
+  watched: new Set(), // operations whose result was already shown
+  filmSkip: new Set() // a plane or warship film skipped before it landed: only its report when it lands
 };
 export const warKey = (k) => `rafaya-war-${k}-${me()?.plot ?? "x"}`;
 export const warSeen = () => Number(store.get(warKey("seen")) || 0);
@@ -506,17 +507,83 @@ async function fireStrike() {
   let r = await send();
   if (r.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي") { await new Promise((ok) => setTimeout(ok, 1500)); r = await send(); } // the same id: never twice
   if (r.error) { toast(r.error, "bad"); sfx.deny(); if ($("tbGo")) $("tbGo").disabled = false; return; }
-  const plane = tg.plane, navy = tg.navy, town = tg.town, layout = plane || navy ? filmTown(tg) : null;
+  const plane = tg.plane, navy = tg.navy, layout = plane || navy ? filmTown(tg) : null;
   if (layout) try { layout.snap = world.filmSnapshot(); } catch (e) { console.warn("film town", e); } // his town as drawn now (still visiting)
   stopTargeting();
-  // the owner, 7 Dec 2026: a plane is seen taking off and flying (the stick is his if he wants it) and striking;
-  // a warship is seen sailing out and firing. Then the real strike plays in his town, as for every weapon.
-  if (plane) await filmScene(await filmHtml("air"), "airLaunch", { plane, foe: town, town: layout });
-  else if (navy) { // the warship fires at sea, then its missile comes in on his real town (the air film's town, no plane)
-    if (await filmScene(await filmHtml("port"), "portLaunch", { w: navy === "kasir" ? "sub" : "bs", foe: town, auto: 1 }) !== "skip") await filmScene(await filmHtml("air"), "airLaunch", { missile: navy, foe: town, town: layout });
-  }
+  // the owner, 7 Dec 2026: a plane or a warship has only its film. The plane takes off (the stick is his if he wants it),
+  // the warship fires at sea; the strike lands on his real town when it really does, as the server decided; then the report.
+  if (plane || navy) { filmReport(await filmStrike(r.ops, "out", { layout }), true); warPoll(true); return; }
   warSalvoScene(r.ops, true); // ours first; an attack on us that lands meanwhile plays after
   warPoll(true);
+}
+// ---------- the film is the only scene of a plane or a warship (the owner, 7 Dec 2026) ----------
+/** The film a strike plays: { plane } for a plane's bombs, { missile } for a warship's; null for every other weapon. */
+export function filmOf(ops) {
+  for (const o of ops || []) for (const w of Object.keys(o.load || {})) { const W = WEAPONS[w]; if (W?.plane) return { plane: W.plane }; if (W?.navy) return { missile: w }; }
+  return null;
+}
+/** The server's result as the film reads it: per spot, what was stopped, and every building hit with its damage after it. */
+const filmRes = (ops) => ops.map((o) => {
+  const r = o.result || {}, hits = r.hits || [], area = r.area || (r.dmg ? [{ x: o.x, y: o.y, after: r.after, flat: r.flat }] : []);
+  return { x: o.x, y: o.y, blocked: r.blocked || "", stop: hits.filter((h) => h.intercepted).length, sent: hits.length, area: area.map((a) => [a.x, a.y, Math.round(a.after || 0), a.flat ? 1 : 0]) };
+});
+/** Waits for the strike to land and the server's result of every spot (null if it never comes). */
+async function filmResults(ops) {
+  const wait = Math.max(...ops.map((o) => o.arriveAt || 0)) - warNow();
+  if (wait > 0) await new Promise((ok) => setTimeout(ok, wait + 300));
+  const done = [];
+  for (const o of ops) { const d = o.result ? o : await opResult(o); if (!d) return null; done.push(d); }
+  return done;
+}
+/** The town on screen as the film builds it: its tiles and the game's own models, standing as they stood before the strike. */
+function filmTownNow(ops) {
+  const list = [];
+  S.tiles.forEach((t, i) => { if (t.b && !(t.b.build > 0)) list.push({ x: i % N, y: Math.floor(i / N), id: t.b.id, lvl: t.b.lvl || 0, span: t.b.span || 1 }); });
+  // a strike that already landed: the hit buildings put back for the picture only, then at once as they stand (saves never see it)
+  const landed = ops.filter((o) => o.result), keep = new Map();
+  for (const o of landed) for (const a of o.result.area || [{ x: o.x, y: o.y }]) { const t = S.tiles[idx(a.x, a.y)]; if (t?.b) keep.set(`${a.x}:${a.y}`, [t.b.wd, t.b.flat]); }
+  if (landed.length) salvoBefore(landed);
+  const L = filmTown({ points: ops.map((o) => ({ x: o.x, y: o.y })), list });
+  try { L.snap = world.filmSnapshot(); } catch (e) { console.warn("film town", e); }
+  if (landed.length) {
+    for (const [k, [wd, flat]] of keep) { const [x, y] = k.split(":").map(Number), t = S.tiles[idx(x, y)]; if (!t?.b) continue; if (wd) t.b.wd = wd; else delete t.b.wd; if (flat) t.b.flat = flat; else delete t.b.flat; }
+    world.sync(S, { buildings: true });
+  }
+  return L;
+}
+/**
+ * Plane or warship operations as the film over the town they fall on (the same spots, the server's result).
+ * mode "out": ours, in the air now (the hangar, the takeoff; the strike waits for its real landing);
+ * "landed": already landed (ours, on us, or watched) and "replay": the short film (no hangar), ending after the sum.
+ * Returns the operations with their results, or null (the film skipped before it landed: the report comes with the result).
+ */
+export async function filmStrike(ops, mode, { layout = null, title = "" } = {}) {
+  const f = filmOf(ops); if (!f || !ops.length) return null;
+  const mine = !WARX.scene; if (mine) WARX.scene = { op: ops[0], film: true }; // nothing else plays over it
+  for (const o of ops) WARX.watched.add(o.id); // ours to show: the poll never plays it again
+  try {
+    const first = ops[0];
+    if (!layout) { if (!(await sceneTown(first.to))) return ops.every((o) => o.result) ? ops : null; layout = filmTownNow(ops); }
+    const live = ops.some((o) => !o.result), out = mode === "out";
+    let done = live ? null : ops;
+    const feed = live ? async (send) => { done = await filmResults(ops); send({ t: "result", res: done ? filmRes(done) : null }); } : null;
+    const go = () => ({ foe: first.toTown, town: layout, real: 1, eta: live ? Math.max(...ops.map((o) => o.arriveAt || 0)) - warNow() : 0, res: live ? null : filmRes(ops), short: !out, title });
+    let why = "";
+    if (f.plane) why = await filmScene(await filmHtml("air"), "airLaunch", { ...go(), plane: f.plane }, feed);
+    else {
+      if (out) why = await filmScene(await filmHtml("port"), "portLaunch", { w: f.missile === "kasir" ? "sub" : "bs", foe: first.toTown, auto: 1 });
+      if (why !== "skip") why = await filmScene(await filmHtml("air"), "airLaunch", { ...go(), missile: f.missile }, feed);
+    }
+    if (!done) { for (const o of ops) { WARX.watched.delete(o.id); WARX.filmSkip.add(o.id); } return null; } // skipped in the air: its report when it lands
+    for (const d of done) { markPlayed(d.id); WARX.watched.add(d.id); }
+    return done;
+  } finally { if (mine) WARX.scene = null; }
+}
+/** After our own film: back home and the report (or, skipped in the air, a word that it comes when it lands). */
+function filmReport(done, fresh) {
+  if (visiting && !WARX.targeting) leaveVisit();
+  if (!done) { toast("✈️ الضربة بالجو: تقريرها يوصلك أول ما توصل", ""); return; }
+  if (done.length > 1) salvoReport(done, fresh); else opReport(done[0], fresh);
 }
 /** His town as the air film builds it: the tiles around the chosen spots, each as a kind (trials/air buildReal). */
 function filmTown(tg) {
@@ -534,7 +601,7 @@ async function filmHtml(k) {
   } catch (e) { console.warn("film", e); return null; }
 }
 /** One film over the whole screen; it says «ready», gets its orders, and says «end» (or is skipped, or runs out). */
-function filmScene(html, tag, go) {
+function filmScene(html, tag, go, feed = null) {
   return new Promise((done) => {
     if (!html) { done(); return; }
     const box = document.createElement("div"), fr = document.createElement("iframe"), skip = document.createElement("button");
@@ -547,7 +614,10 @@ function filmScene(html, tag, go) {
     const end = (why) => { filmSound(false); globalThis.RAFAYA_FILM = false; clearTimeout(timer); removeEventListener("message", on); box.remove(); done(why); };
     const on = (e) => {
       const d = e.data; if (e.source !== fr.contentWindow || !d?.[tag]) return;
-      if (d.t === "ready") { fr.contentWindow.postMessage({ [tag]: 1, t: "go", ...go }, "*"); setTimeout(() => (fr.style.opacity = 1), 150); }
+      if (d.t === "ready") {
+        fr.contentWindow.postMessage({ [tag]: 1, t: "go", ...go }, "*"); setTimeout(() => (fr.style.opacity = 1), 150);
+        feed?.((m) => { try { fr.contentWindow?.postMessage({ [tag]: 1, ...m }, "*"); } catch (e) { /* the film is gone */ } }); // later news for it (the server's result)
+      }
       else if (d.t === "end" || d.t === "back") end(d.t);
     };
     timer = setTimeout(end, 240000); // a stuck film never holds the game
@@ -740,7 +810,8 @@ export async function warOpScene(op, launch) {
 async function resultScene(op) {
   if (WARX.scene || !op.result) return;
   const ops = salvoOf(op).filter((o) => o.result);
-  if (sceneMode() === "off") { if (ops.length > 1) salvoReport(ops, true); else opReport(op, true); return; }
+  if (sceneMode() === "off" || (filmOf(ops) && ops.every((o) => WARX.filmSkip.has(o.id)))) { if (ops.length > 1) salvoReport(ops, true); else opReport(op, true); return; }
+  if (filmOf(ops)) { filmReport(await filmStrike(ops, "landed"), true); return; } // a plane or a warship: its film
   WARX.scene = { op };
   sceneUi(true); closeSheet(); setTool(null);
   world.fx.speed = sceneMode() === "fast" ? 2.2 : 1;
@@ -777,17 +848,24 @@ export async function warDefenseScene(op, replay = false) {
     banner(towns.length > 1 ? `🚨 هجمات من ${towns.map((t) => `«${t}»`).join(" و")}!` : ops.length > 1 ? `🚨 ${ar(ops.length)} ضربات من «${towns[0]}»!` : `🚨 هجوم من «${towns[0]}»!`, "bad");
     const keys = ops.flatMap((o) => (o.result.area || [{ x: o.x, y: o.y }]).map((a) => `${a.x}:${a.y}`)), reps = keys.map((k) => [k, world.fx.repairs.get(k)]).filter(([, r]) => r);
     for (const [k] of reps) world.fx.repairs.delete(k); // the deputy's repairs start after the hit, not before
-    salvoBefore(ops);
-    if (reps.length) setTimeout(() => { for (const [k, r] of reps) world.fx.repairs.set(k, r); world.sync(S, { buildings: true }); }, 9000);
-    if (ops.some((o) => !o.result.blocked)) await world.fx.playIncoming(salvoOpts(ops, defenceOf(S)));
-    world.fx.clear();
+    const plain = ops.filter((o) => !filmOf([o])), films = filmGroups(ops.filter((o) => filmOf([o])));
+    if (plain.length) {
+      salvoBefore(plain);
+      if (reps.length) setTimeout(() => { for (const [k, r] of reps) world.fx.repairs.set(k, r); world.sync(S, { buildings: true }); }, 9000);
+      if (plain.some((o) => !o.result.blocked)) await world.fx.playIncoming(salvoOpts(plain, defenceOf(S)));
+      world.fx.clear();
+    } else if (reps.length) { for (const [k, r] of reps) world.fx.repairs.set(k, r); world.sync(S, { buildings: true }); }
+    for (const g of films) await filmStrike(g, "landed", { title: `🚨 «${g[0].fromTown}» يضرب مدينتك` }); // a plane or a warship: its film over our town
     if (ops.length > 1) salvoReport(ops, true); else opReport(op, true);
   } finally { sceneUi(false); WARX.scene = null; world.fx.clear(); }
 }
+/** Plane and warship strikes in their films, each operation with the rest of its salvo. */
+function filmGroups(ops) { const by = new Map(); for (const o of ops) { const k = o.salvo || o.id; if (!by.has(k)) by.set(k, []); by.get(k).push(o); } return [...by.values()]; }
 /** Our salvo: the launch at home, the flight on the map, then every spot at the target together. */
 export async function warSalvoScene(ops, launch) {
   ops = (ops || []).filter((o) => !seaOp(o));
   if (WARX.scene || !ops?.length) return;
+  if (filmOf(ops)) { ROOM.back = true; filmReport(await filmStrike(ops, ops.some((o) => !o.result) ? "out" : "landed"), true); return; }
   WARX.scene = { op: ops[0] };
   ROOM.back = true; ROOM.tab = "log";
   sceneUi(true); closeSheet(); setTool(null);
@@ -880,10 +958,12 @@ async function spectateScene(ops) {
   world.fx.speed = sceneMode() === "fast" ? 2.2 : 1;
   try {
     banner(`👁️ «${[...new Set(ops.map((o) => o.fromTown))].join("» و«")}» تضرب «${ops[0].toTown}»`, "bad");
-    if (await sceneTown(ops[0].to)) {
-      salvoBefore(ops);
-      if (ops.some((o) => !o.result.blocked)) await world.fx.playIncoming(salvoOpts(ops, defenceOf(S)));
+    const plain = ops.filter((o) => !filmOf([o]));
+    if (plain.length && await sceneTown(ops[0].to)) {
+      salvoBefore(plain);
+      if (plain.some((o) => !o.result.blocked)) await world.fx.playIncoming(salvoOpts(plain, defenceOf(S)));
     }
+    for (const g of filmGroups(ops.filter((o) => filmOf([o])))) await filmStrike(g, "landed", { title: `👁️ «${g[0].fromTown}» تضرب «${g[0].toTown}»` });
     world.fx.clear();
     toast(sum, "");
   } finally {
@@ -900,8 +980,10 @@ async function warReplayAll(ops) {
   try {
     if (visiting) leaveVisit();
     for (const o of ops) for (const a of o.result?.area || [{ x: o.x, y: o.y }]) { const t = S.tiles[idx(a.x, a.y)]; if (t?.b) keep.set(`${a.x}:${a.y}`, t.b.wd); }
-    salvoBefore(ops);
-    if (ops.some((o) => o.result && !o.result.blocked)) await world.fx.playIncoming(salvoOpts(ops.filter((o) => o.result), defenceOf(S)));
+    const plain = ops.filter((o) => !filmOf([o]));
+    salvoBefore(plain);
+    if (plain.some((o) => o.result && !o.result.blocked)) await world.fx.playIncoming(salvoOpts(plain.filter((o) => o.result), defenceOf(S)));
+    for (const g of filmGroups(ops.filter((o) => o.result && filmOf([o])))) await filmStrike(g, "replay", { title: `🚨 «${g[0].fromTown}» يضرب مدينتك` });
     for (const [k, wd] of keep) { const [x, y] = k.split(":").map(Number), t = S.tiles[idx(x, y)]; if (t?.b) { if (wd) t.b.wd = wd; else delete t.b.wd; } }
     world.sync(S, { buildings: true });
   } finally { world.fx.clear(); sceneUi(false); WARX.scene = null; salvoReport(ops); }
@@ -934,6 +1016,7 @@ export async function replayOp(op, list = null) {
   const homeWas = !visiting;
   const keep = new Map();
   try {
+    if (filmOf(ops)) { await filmStrike(ops, "replay", { title: op.side === "watch" ? `🎬 «${op.fromTown}» ← «${op.toTown}»` : op.side === "in" ? `🚨 «${op.fromTown}» يضرب مدينتك` : "" }); return; } // a plane or a warship: its film
     await mapFlight(op, true);
     if (await sceneTown(op.to)) {
       // show the buildings as they were before, then the hits arriving, then as they stand now

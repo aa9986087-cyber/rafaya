@@ -73,6 +73,27 @@ export function filmSound(onFilm) {
     if (amb && filmOn) { amb.wind.gain.setTargetAtTime(0, t, 0.3); amb.rain.gain.setTargetAtTime(0, t, 0.3); }
   } catch { /* no audio */ }
 }
+/** The sea along a moving hull and in its wake (the port's ships): soft, only while a ship sails near the camera. level 0 … 1. */
+let sea = null;
+export const seaWash = {
+  update(level) {
+    if (!on || filmOn) level = 0;
+    if (!sea && level <= 0) return;
+    try {
+      const a = ac();
+      if (!sea) { // the water made here: soft noise in the middle of the hearing, coming and going like small waves on the hull
+        const src = a.createBufferSource(); src.buffer = noiseBuffer(a); src.loop = true;
+        const f = a.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 520; f.Q.value = 0.8;
+        const hi = a.createBiquadFilter(); hi.type = "highpass"; hi.frequency.value = 160;
+        const g = a.createGain(); g.gain.value = 0; const wave = a.createGain(); wave.gain.value = 1;
+        const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 0.38; lg.gain.value = 0.35; lfo.connect(lg).connect(wave.gain); lfo.start();
+        src.connect(hi).connect(f).connect(wave).connect(g).connect(a.destination); src.start();
+        sea = { g };
+      }
+      sea.g.gain.setTargetAtTime(0.05 * Math.max(0, Math.min(1, level)), a.currentTime, 0.6);
+    } catch { /* no audio */ }
+  }
+};
 export const ambience = {
   /** Call a few times a second with what is going on. */
   update({ playing, night, raining, season, dusty }) {

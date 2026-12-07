@@ -5,7 +5,7 @@ import { PORT_CLOCK, PORT_RAID } from "./port.js";
 import { WEAPONS } from "./war.js";
 import { moneyCap } from "./sim.js";
 import { toast } from "./ui-build.js";
-import { warSfx } from "./sound.js";
+import { warSfx, seaWash } from "./sound.js";
 import { WARX, warApi, warPoll, warReq, startTargeting } from "./ui-war.js";
 import { warRoom } from "./ui-warroom.js";
 // The port beside the town (from «محافظة»): the game loads this module on its own, the first time the town reaches the stage (js/main.js).
@@ -1274,6 +1274,9 @@ body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
     if (P.portDown && (step.pd = (step.pd || 0) - dt) <= 0 && FXo()) { step.pd = 0.22; const p = W(harbour()).add(V((Math.random() - 0.5) * 9, 0.5, (Math.random() - 0.5) * 2)); FXo().emit("smoke", p, { keep: true, size: 1.3, life: 4, color: "#2a2622", alpha: 0.9, grow: 2, v: V(0.25, 1.3, 0.05) }); if (Math.random() < 0.6) FXo().emit("fire", p, { size: 0.9, life: 0.8 }); }
     const p = seaG.attributes.position; for (let i = 0; i < p.count; i++) { const x = seaBase[i * 3], z = seaBase[i * 3 + 2]; p.array[i * 3 + 1] = Math.sin(x * 0.5 + T * 1.3) * 0.035 + Math.cos(z * 0.45 + T) * 0.03; } p.needsUpdate = true; seaG.computeVertexNormals();
     beam.rotation.y = T * 0.9; lamp.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
+    let wash = 0; // the sea heard along the ships that sail (soft; the nearer to the camera, the more)
+    for (const s of SHIPS) if (s.g?.visible && ["out", "back", "launch"].includes(s.state)) { const d = world.camera.position.distanceTo(W(s.g.position)); wash = Math.min(1, wash + Math.min(1, 22 / Math.max(1, d)) * 0.7); }
+    seaWash.update(wash);
     for (const s of SHIPS) {
       const g = s.g; if (!g?.visible) continue;
       if (s.state === "sinking") continue;
