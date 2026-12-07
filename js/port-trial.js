@@ -1097,6 +1097,7 @@ body.pt-room .pt-pin,body.pt-room .pt-tag{display:none !important}
   function roomHtml() {
     const e = P.war, atSea = SHIPS.some((x) => ["out", "fish", "full"].includes(x.state));
     let h = `<div class="wr-head wr-head2"><div class="wr-radar"><i></i></div><div><h2>غرفة العمليات</h2><small>${e ? `🔥 بحرب مع «${e.name}» (${e.city})` : "ما فيه حرب الحين"}</small></div></div>
+      <button class="btn block" type="button" data-nr="real" style="margin-bottom:8px">🎯 غرفة العمليات الكاملة (الصواريخ والمسيّرات والطيارات)</button>
       <button class="btn go block" type="button" data-nr="demo" style="margin-bottom:8px">🎬 شاهد إطلاق البارجة والغواصة والانفجار</button>
       <p class="hint">بالتجربة: هنا أدوات الحرب البحرية بس. في اللعبة تنضاف لغرفة العمليات جنب المنصات والمسيّرات، وكل الإطلاق من هنا.</p>`;
     h += e ? `<div class="wr-enemies"><button type="button" class="on">🔥 «${e.name}»<small>${e.city}</small></button></div><div class="wr-acts"><button class="btn" type="button" data-nr="peace">وقّف الحرب</button></div>`
@@ -1123,7 +1124,8 @@ body.pt-room .pt-pin,body.pt-room .pt-tag{display:none !important}
       const box = $("sheet").querySelector(".sheet-box"), top = box.scrollTop; $("sheetBody").innerHTML = h; box.scrollTop = top;
     }, 500);
   }
-  addEventListener("click", (e) => { if (!e.target.closest?.("#warBtn")) return; e.stopImmediatePropagation(); e.preventDefault(); snd((s) => s.tap?.()); navRoom(); }, true);
+  // (merged with the airport and the market, 7 Dec 2026: «غرفة العمليات» stays the game's own room, with the planes;
+  // the naval room opens from the port's «الحربي» tab, and has a way to the full room)
   $("sheetBody").addEventListener("click", (e) => {
     const b = sheetFor === "navroom" && e.target.closest("[data-nr]"); if (!b || b.disabled) return;
     const a = b.dataset.nr; snd((s) => s.tap?.());
@@ -1134,6 +1136,7 @@ body.pt-room .pt-pin,body.pt-room .pt-tag{display:none !important}
       else if (a === "mine") hitMine(Math.floor(Math.random() * 4)); else if (a === "missile") { goPort(); missile(); }
       else if (a === "port") { tab = "navy"; openPort(); goNavy(); }
       else if (a === "demo") navDemo();
+      else if (a === "real") warRoom();
       return; }
     roomLast = roomHtml(); $("sheetBody").innerHTML = roomLast;
   });
