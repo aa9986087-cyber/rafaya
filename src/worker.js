@@ -75,7 +75,10 @@ const CITIZEN5_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة �
 const TRUCE_ALL = true;
 // The owner, 7 Dec 2026: the truce ends by itself 7 hours from then (3:45 UTC = 6:45 in Saudi Arabia, 8 Dec), with a countdown in every town.
 const TRUCE_END = Date.UTC(2026, 11, 8, 3, 45);
-const truceOn = () => TRUCE_ALL && vnow() < TRUCE_END;
+// TRUCE_END is real time; the game's clock (vnow) runs behind it by the time the world was frozen, so the end is
+// compared with the real clock and told to the game on the game's clock.
+const truceOn = () => TRUCE_ALL && Date.now() < TRUCE_END;
+const truceEndV = () => (truceOn() ? vnow() + (TRUCE_END - Date.now()) : 0);
 const FREEZE = false; // reopened 3 Dec 2026 (the owner: «افتح اللعبة وارسل لهم اشعارات»); frozen for maintenance from 1 Dec
 const FROZEN = { at: 0, total: 0, pauses: [] }; // at: when the freeze began (0: running); total: all the frozen time so far
 const vnow = () => (FROZEN.at || Date.now()) - FROZEN.total;
@@ -255,7 +258,7 @@ export class Board extends DurableObject {
       openAt: () => this.warOpenAt(), // ساعة الصفر: no war, tribute or strike before it
       calmUntil: () => this.calmAt || 0, // a truce for everyone (after a maintenance): no new war and no strike until then
       truceAll: () => truceOn(), // «هدنة عامة» until TRUCE_END: no new war, the running ones end as they stand
-      truceEnd: () => (truceOn() ? TRUCE_END : 0),
+      truceEnd: () => truceEndV(),
       ping: (plot) => this.live({ t: "war" }, plot), // a war note for this town: its game asks for the state now
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
@@ -1465,7 +1468,7 @@ export class Board extends DurableObject {
       const citizenSupport = this.sql.exec("SELECT day, due, paid_at, recipients FROM citizen_support ORDER BY day")
         .toArray().map(({ day, due, paid_at, recipients }) => ({ day, due, paidAt: paid_at, credited: recipients > 0 }));
       if (TRUCE_ALL && !truceOn()) this.chatOnce("truce_end_v1", "⚔️ انتهت الهدنة العامة! الحرب مفتوحة الحين بالقوانين الجديدة: حربين بالكثير، و«الصامد» للي تهجم عليه مدينتين، وجائزة النصر ٣ دنانير.");
-      return json({ ...clock, now, pauses: FROZEN.pauses, gen: WORLD_GEN, citizenSupport, worldVersion: VERSION, warOpenAt: this.warOpenAt(), truceEnd: truceOn() ? TRUCE_END : 0 });
+      return json({ ...clock, now, pauses: FROZEN.pauses, gen: WORLD_GEN, citizenSupport, worldVersion: VERSION, warOpenAt: this.warOpenAt(), truceEnd: truceEndV() });
     }
     if (!post && p[0] === "chat") {
       const after = int(new URL(request.url).searchParams.get("after"));
