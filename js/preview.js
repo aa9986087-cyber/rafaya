@@ -6,6 +6,7 @@ const PV_KEY = "rafaya-visual-preview-v7"; // v7: the state update, everything o
 globalThis.RAFAYA_PREVIEW_STORAGE = "rafaya-visual-preview-v7:";
 globalThis.RAFAYA_PORT_TRIAL = true; // js/port-trial.js: the port beside the city, only in this trial
 PORT_CLOCK.min = 1000; // the port in the trial: a minute of its rules is a second (trips, the yard, the protection)
+Object.assign(PORT_RAID, { mins: 12, compMins: 15 }); // a robbery: 12 s to catch the thief, 15 s to pay (as the port's own trial had them)
 const PV_CFG = { ...fastWar(20) };
 Object.assign(WAR, PV_CFG); // the game shows the same short waits the trial server uses
 // The state update in the trial (the owner, 29 Nov 2026: "everything allowed"): its days are minutes.
@@ -22,6 +23,7 @@ globalThis.__OPS = () => pvDb.list("op", {}).map((o) => ({ id: o.id, to: o.to, s
 const pvSave = () => { try { localStorage.setItem(PV_KEY, JSON.stringify({ ...pvState, war: pvDb.dump() })); } catch { /* full: the trial still runs */ } };
 const pvDb = memWarDb(pvState.war);
 const pvWorld = {
+  portTowns: () => Object.values(pvState.players).filter((p) => p.bot && p.plot != null).map((p) => p.plot),
   town: (plot) => { const t = pvState.plots[plot]; return t ? { ...t } : null; },
   player: (name) => pvState.players[name] || null,
   foodStarterUntil: (name, until) => {
@@ -293,6 +295,7 @@ const PV_SCENARIOS = [
     for (const [k, n] of Object.entries({ sardine: 420, salmon: 520, tuna: 480, flat: 270, safi: 270, clown: 300, hamour: 400, whale: 12 })) port.wh[k] = Math.max(port.wh[k] || 0, n);
     for (const i of [1, 2]) port.ships[i] ||= { up: 0, state: "dock" };
     pvWar.saveAcct(me.plot, a);
+    pvPortBotsSetup();
     refresh(); save(); setTimeout(() => worldSync(true), 50);
     return { msg: "⚓ الميناء جاهز: اضغط «الميناء» وجرّب", room: "none" };
   }],
@@ -867,6 +870,52 @@ const pvWeatherModes = [
 const pvLighting = [{ label: "العصر", time: 0.62 }, { label: "الغروب", time: 0.735 }, { label: "الليل", time: 0.9 }];
 globalThis.RAFAYA_PREVIEW_LIGHT = () => pvLighting[pvLight].time;
 globalThis.RAFAYA_PREVIEW_WEATHER = () => pvWeatherModes[pvWeather];
+// ---------- the port's rivals (js/port-raid-server.js): the three bot towns get ports of their own; they fish, now and
+// then rob one of your ships at sea, catch you robbing them, and pick what a caught thief owes ----------
+const PV_PORT_BOTS = [{ mood: "enemy", era: 3, ships: [0, 1, 2] }, { mood: "calm", era: 4, ships: [1, 3, 4] }, { mood: "loud", era: 5, ships: [3, 4, 5] }];
+function pvPortBotsSetup() {
+  for (const d of PV_PORT_BOTS) {
+    const bot = pvBot(d.mood), t = bot && pvState.plots[bot.plot]; if (!t?.snapshot) continue;
+    try { const s = unpack(t.snapshot); if ((s.era || 0) < d.era) { s.era = d.era; t.snapshot = pack(s); t.era = d.era; } } catch (e) { console.warn(e); continue; }
+    const a = pvWar.acct(bot.plot), port = pvWar.portOf(a); port.lvl = 4;
+    for (const i of d.ships) port.ships[i] ||= { up: 0, state: "dock" };
+    pvWar.saveAcct(bot.plot, a);
+  }
+  pvSave();
+}
+const pvPortSeen = new Set();
+function pvPortBots() {
+  const me = pvMe(); if (!me?.plot || !pvState.plots[me.plot]?.snapshot) return;
+  const now = Date.now(), act = (bot, kind, extra = {}) => pvWar.handle("port", { req: `pb${now}${Math.random()}`, kind, ...extra }, bot);
+  for (const d of PV_PORT_BOTS) {
+    const bot = pvBot(d.mood); if (!bot) continue;
+    if (pvWar.portEra(bot.plot).era < PORT_ERA) continue;
+    const st = pvWar.portState(bot);
+    const keep = Math.max(...d.ships); // the biggest ship stays at the pier, to rob with
+    for (const sh of st.ships) if (sh.own && sh.i !== keep && sh.state === "dock") act(bot, "send", { ship: sh.i });
+    for (const sh of st.ships) if (sh.own && sh.state === "sea" && sh.full && Math.random() < 0.3) act(bot, "recall", { ship: sh.i });
+    // a robbery of mine on this bot: caught a third of the time
+    for (const r of pvDb.list("raid", { k2: String(bot.plot) })) if (r.status === "on" && !pvPortSeen.has(r.id) && now > r.start + 3000) { pvPortSeen.add(r.id); if (Math.random() < 0.35) act(bot, "catch", { raid: r.id }); }
+    // its right on me (it is bigger and caught me): sink, compensation or forgive
+    for (const x of st.raids.rights) if (!pvPortSeen.has(`r${x.raid}`)) { pvPortSeen.add(`r${x.raid}`); act(bot, "right", { raid: x.raid, how: ["sink", "comp", "forgive"][Math.floor(Math.random() * 3)] }); }
+    for (const x of st.raids.rights) if (x.unpaid && !pvPortSeen.has(`u${x.raid}`)) { pvPortSeen.add(`u${x.raid}`); act(bot, "right", { raid: x.raid, how: "forgive" }); }
+    // what it owes me: half the time it pays (the trial gives it the fish), half it refuses
+    for (const dbt of st.raids.debts) if (!pvPortSeen.has(`d${dbt.raid}`) && now > (dbt.until - 9000)) {
+      pvPortSeen.add(`d${dbt.raid}`);
+      if (Math.random() < 0.5) { const a = pvWar.acct(bot.plot), port = pvWar.portOf(a); for (const [f, n] of Object.entries(dbt.amount)) port.wh[f] = (port.wh[f] || 0) + n; pvWar.saveAcct(bot.plot, a); act(bot, "pay", { raid: dbt.raid, how: "pay" }); }
+      else act(bot, "pay", { raid: dbt.raid, how: "no" });
+    }
+  }
+  // now and then a bot comes to rob one of my ships at sea
+  const mine = pvWar.portState(me);
+  if (!mine.open || mine.prot || mine.raids.in.length || Math.random() > 0.12) return;
+  const at = mine.ships.filter((s) => s.state === "sea" && s.at < now - 5000 && Object.values(s.load || {}).some((n) => n > 3));
+  const d = PV_PORT_BOTS[Math.floor(Math.random() * PV_PORT_BOTS.length)], bot = pvBot(d.mood);
+  if (at.length && bot && pvWar.portEra(bot.plot).era >= PORT_ERA) act(bot, "raid", { to: me.plot, ship: at[Math.floor(Math.random() * at.length)].i, with: Math.max(...d.ships) });
+}
+// the trial's checks: one round of the bots, or a robbery on one of my ships at sea now
+globalThis.__PORTBOT = { step: pvPortBots, poll: () => warPoll(true), raidMe: (mood = "loud") => { const me = pvMe(), d = PV_PORT_BOTS.find((x) => x.mood === mood), bot = pvBot(mood), port = pvWar.portOf(pvWar.acct(me.plot)), sh = pvWar.portState(me).ships.find((s) => s.state === "sea" && !port.ships[s.i].robbed); return sh ? pvWar.handle("port", { req: `pr${Date.now()}`, kind: "raid", to: me.plot, ship: sh.i, with: Math.max(...d.ships) }, bot) : { error: "no ship at sea" }; } };
+setInterval(() => { try { if (!globalThis.__QUIET) pvPortBots(); } catch (e) { console.warn(e); } }, 2000);
 setInterval(() => { try { pvWar.settle(); if (!globalThis.__QUIET) pvBots(); } catch (e) { console.warn(e); } }, 8000); // __QUIET: the trial's checks only
 /** Start the trial world again without touching other game saves. */
 globalThis.RAFAYA_PREVIEW_RESET = () => {

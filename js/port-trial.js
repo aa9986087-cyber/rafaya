@@ -62,9 +62,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   const PROT = { price: [0, 0, 0, 150000, 400000, 800000], hours: 8, every: 24, sec: 60 * PORT_CLOCK.min / 1000 };
   // repairs after a missile, by stage
   const FIX = { ship: [0, 0, 0, 30000, 100000, 200000], port: [0, 0, 0, 100000, 300000, 600000] };
-  const REWARD = [5000, 5000, 5000, 15000, 40000, 100000]; // catching a thief, by the catcher's stage
   // the trial starts at port level 2 with three ships and some fish, so every button can be tried
-  const P = { bag: {}, lv: 0, prot: 0, protNext: 0, now: 0, building: null, log: [], caught: 0, escaped: 0, sold: 0, stolen: 0, portDown: false, rights: [] };
+  const P = { bag: {}, lv: 0, prot: 0, protNext: 0, now: 0, building: null, log: [], caught: 0, escaped: 0, sold: 0, stolen: 0, portDown: false };
   KINDS.forEach((k) => { P.bag[k] ||= 0; });
   const stored = () => KINDS.reduce((n, k) => n + (k === "pearl" ? 0 : P.bag[k]), 0); // pearls are kept apart, not in the fish warehouse
   const cap = () => PORT[P.lv].wh;
@@ -704,62 +703,60 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
   // ---------- thieves: other players rob your ships at sea ----------
   let thief = null, nextThief = 14, alarm = null;
-  const stealOf = (load, take, cap) => {
-    const out = {}; let n = 0; for (const k of KINDS) { out[k] = Math.floor((load[k] || 0) * take); n += out[k]; }
-    if (n > cap) for (const k of KINDS) out[k] = Math.floor(out[k] * cap / n);
-    return out;
-  };
-  async function spawnThief(v) {
-    const G = STEAL, bot = BOTS[Math.floor(Math.random() * BOTS.length)];
+  // a thief from the server (js/port-raid-server.js): another town robs one of your ships at sea; you have its minutes to catch it
+  async function spawnThief(v, r) {
+    const bot = { name: r.fromTown, city: r.fromTown };
     v.robbed = true;
-    thief = { victim: v, bot, t: 0, state: "load" };
-    const sh = SHIPS[bot.ships[bot.ships.length - 1]];
+    thief = { id: r.id, victim: v, bot, t: 0, state: "load", end: P.now + Math.max(0, r.end - SV.now) / 1000 };
+    const sh = SHIPS[r.j] || SHIPS[0];
     const g = await place(sh.file, sh.len, v.g.position.x + 1.2 + sh.len * 0.4, v.g.position.z - 1.6, { water: true, y: 0.14 }); g.rotation.y = v.g.rotation.y;
-    Object.assign(thief, { g, sh, cap: capOf(sh), state: "steal", d: tagBox("pir") });
+    if (thief?.id !== r.id) { root.remove(g); return; }
+    Object.assign(thief, { g, sh, state: thief.state === "load" ? "steal" : thief.state, d: tagBox("pir") });
     thief.d.addEventListener("click", catchThief);
     splash(g.position);
     alarm = document.createElement("button"); alarm.className = "pt-alarm"; alarm.type = "button";
     alarm.textContent = `«${bot.name}» يسرق «${v.name}»: روح اكشفه`; alarm.addEventListener("click", () => { closePort(); fly(v.g.position, 0.45); });
     document.body.append(alarm);
-    log(`«${bot.name}» من ${bot.city} دخل يسرق «${v.name}»`, "bad"); if (open) draw(true);
+    log(`«${bot.name}» دخل يسرق «${v.name}»`, "bad"); if (open) draw(true);
   }
   function endAlarm() { alarm?.remove(); alarm = null; }
-  function catchThief() {
-    const t = thief; if (!t || t.state !== "steal") return;
-    t.state = "caught"; endAlarm(); P.caught++; const r = REWARD[myEra()]; earn(r);
-    const tried = twice(stealOf(t.victim.load, STEAL.take, t.cap));
-    log(`كشفت «${t.bot.name}» وهو يسرق «${t.victim.name}»: رجع فاضي وأخذت مكافأة ${riyal(r)}`, "good"); say(`كشفته! مكافأة ${riyalT(r)}`);
-    if (t.bot.era < myEra()) { P.rights.unshift({ bot: t.bot, ship: t.sh.name, sh: t.sh, amount: tried, at: clock(), until: P.now + 60, done: "" }); tab = "raid"; openPort(); say(`«${t.bot.name}» أصغر منك: لك حق عليه ساعة وحدة`); }
+  async function catchThief() {
+    const t = thief; if (!t || t.state !== "steal" || t.asking) return;
+    t.asking = true; const r = await srv("catch", { raid: t.id }); t.asking = false;
+    if (!r || thief !== t) return;
+    t.state = "caught"; endAlarm(); P.caught++;
+    log(`كشفت «${t.bot.name}» وهو يسرق «${t.victim.name}»: رجع فاضي وأخذت مكافأة ${riyal(r.reward)}`, "good"); say(`كشفته! مكافأة ${riyalT(r.reward)}`);
+    if (r.right) { tab = "raid"; openPort(); say(`«${t.bot.name}» أصغر منك: لك حق عليه ساعة وحدة`); }
     t.d.textContent = "انكشف"; t.d.style.pointerEvents = "none";
   }
-  function thiefStep(dt) {
-    const t = thief; if (!t || t.state === "load") return; const v = t.victim, G = STEAL;
-    if (t.state === "steal") {
-      t.t += dt; const left = Math.max(0, Math.ceil(G.win - t.t));
-      t.d.innerHTML = `${t.bot.name} يسرق… اكشفه! <b>${ar(left)}</b>`;
-      if (t.t >= G.win) {
-        const took = stealOf(v.load, G.take, t.cap); KINDS.forEach((k) => { if (v.load[k]) v.load[k] -= took[k]; });
-        t.state = "flee"; endAlarm(); P.escaped++; t.d.textContent = "سرق وراح"; t.d.style.pointerEvents = "none";
-        if (["fish", "full"].includes(v.state)) { v.state = "back"; v.net.visible = false; }
-        const n = loadCount(took);
-        log(`«${t.bot.name}» سرق ${ar(n)} سمكة من «${v.name}»، ورجعت سفينتك للميناء بالباقي${t.bot.era < myEra() ? ". سرقته نجحت فما لك حق تهجم عليه بسببها" : ""}`, "bad");
-        say(`«${t.bot.name}» سرق ${ar(n)} سمكة`, "bad");
-      }
+  /** The server's robberies on this town, each time its state comes: a new one brings a thief, an ended one sends it away. */
+  function thiefSync(st) {
+    const on = st.raids?.in || [];
+    if (thief && thief.state !== "caught" && thief.state !== "flee" && thief.state !== "gone" && !on.some((r) => r.id === thief.id)) {
+      const t = thief, end = (st.raids?.past || []).find((r) => r.id === t.id);
+      if (end && end.status === "done") {
+        t.state = "flee"; endAlarm(); P.escaped++; if (t.d) { t.d.textContent = "سرق وراح"; t.d.style.pointerEvents = "none"; }
+        const n = loadCount(end.took);
+        log(`«${t.bot.name}» سرق ${loadText(end.took)} من «${t.victim.name}»، ورجعت سفينتك للميناء بالباقي`, "bad"); say(`«${t.bot.name}» سرق ${ar(n)} سمكة`, "bad");
+      } else if (t.g) { t.state = "flee"; endAlarm(); if (t.d) t.d.style.pointerEvents = "none"; } else { endAlarm(); thief = null; }
     }
+    if (!thief && on.length && !visiting) { const r = on[0], v = SHIPS[r.i]; if (v?.g) spawnThief(v, r); }
+  }
+  function thiefStep(dt) {
+    const t = thief; if (!t || t.state === "load") return;
+    if (t.state === "steal") t.d.innerHTML = `${t.bot.name} يسرق… اكشفه! <b>${ar(Math.max(0, Math.ceil(t.end - P.now)))}</b>`;
     if (t.state === "caught" || t.state === "flee") { t.g.position.x += dt * 5; t.g.position.z -= dt * 3; t.g.rotation.y += ((heading(5, -3) - t.g.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 3); if ((t.wk = (t.wk || 0) - dt) <= 0) { t.wk = 0.07; wake(t.g, t.sh.len); } t.out = (t.out || 0) + dt; if (t.out > 4) t.state = "gone"; }
-    if (t.state === "gone") { root.remove(t.g); t.d.remove(); thief = null; nextThief = 35; if (open) draw(true); return; }
+    if (t.state === "gone") { root.remove(t.g); t.d.remove(); thief = null; if (open) draw(true); return; }
     pin(t.d, t.g, t.g.userData.h + 0.5);
   }
-  function settleRight(i, how) {
-    const r = P.rights[i]; if (!r || r.done) return;
-    if (how === "pay") { r.done = "طالبته بتعويض: عنده ربع ساعة يدفع"; log(`طالبت «${r.bot.name}» بتعويض: ${loadText(r.amount)}`); setTimeout(() => { // the trial: half of them pay, half let the quarter hour run out
-      if (Math.random() < 0.5) { KINDS.forEach((k) => { P.bag[k] += r.amount[k] || 0; }); r.done = `دفع: ${loadText(r.amount)}`; log(`«${r.bot.name}» دفع التعويض: ${loadText(r.amount)}`, "good"); say(`«${r.bot.name}» دفع التعويض`); }
-      else { r.done = ""; r.unpaid = true; log(`«${r.bot.name}» خلصت ربع الساعة وما دفع التعويض: تقدر تعلن عليه الحرب أو تسامحه`, "bad"); say(`«${r.bot.name}» ما دفع!`, "bad"); tab = "raid"; openPort(); }
-      if (open) draw(true); }, 15000); }
-    if (how === "war") { r.done = "أعلنت عليه الحرب"; log(`أعلنت الحرب على «${r.bot.name}» لأنه ما دفع التعويض (في اللعبة تفتح الحرب عليه)`, "bad"); }
-    if (how === "forgive") { r.done = "سامحته"; log(`سامحت «${r.bot.name}»`, "good"); }
-    if (how === "attack") { r.done = "استخدمت هجمتك الوحدة"; log(`هجمت على «${r.bot.name}» هجمة وحدة بسبب السرقة (في اللعبة تفتح لك غرفة الحرب لهجمة وحدة بس)`, "bad"); closePort(); goPort(); shoot(harbour().setY(0.6), farSea(-30).setY(20), { dur: 2.4, arc: 6, big: 0.01 }); }
-    if (how === "sink") { r.done = `دمّرت سفينته «${r.ship}»`; sinkHis(r); log(`دمّرت سفينة «${r.bot.name}» «${r.ship}» اللي سرقك فيها: لازم يبنيها من جديد`, "bad"); say(`دمّرت سفينة «${r.bot.name}»`); }
+  async function settleRight(id, how) {
+    const x = (SV?.raids?.rights || []).find((y) => y.raid === id); if (!x) return;
+    const r = await srv("right", { raid: id, how }); if (!r) return;
+    if (how === "comp") log(`طالبت «${x.thiefTown}» بتعويض: ${loadText(Object.fromEntries(Object.entries(x.take).map(([k, n]) => [k, n * 2])))}`);
+    if (how === "war") log(`أعلنت الحرب على «${x.thiefTown}» لأنه ما دفع التعويض`, "bad");
+    if (how === "forgive") log(`سامحت «${x.thiefTown}»`, "good");
+    if (how === "sink") { sinkHis({ bot: { name: x.thiefTown, ships: [x.j] }, sh: SHIPS[x.j] }); log(`دمّرت سفينة «${x.thiefTown}» «${x.ship}» اللي سرقك فيها: لازم يبنيها من جديد`, "bad"); say(`دمّرت سفينة «${x.thiefTown}»`); }
+    if (open) draw(true);
   }
 
   async function sinkHis(r) {
@@ -774,23 +771,25 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   const WX = 36, WZ = SHORE - 12; // where a visited player's sea is drawn in the trial
   let visiting = null, raid = null; const botSea = [];
   const visitBar = document.createElement("div"); visitBar.className = "pt-visit"; visitBar.style.display = "none"; document.body.append(visitBar);
+  let TOWNS = [];
+  async function loadTowns() { try { const r = await warApi("portsea", {}); if (r.towns) { TOWNS = r.towns.map((t) => ({ plot: t.plot, name: t.town, city: t.owner, era: t.era, prot: t.prot, sea: t.sea })); if (open && tab === "raid") draw(true); } } catch { /* offline */ } }
   async function visit(bot) {
-    closePort(); visiting = bot;
-    botSea.forEach((b) => { b.g.visible = b.bot === bot && !b.gone; });
-    const mine = botSea.filter((b) => b.bot === bot && !b.gone);
-    for (let j = mine.length; j < 2; j++) await botShip(bot, j);
-    visitBar.innerHTML = `<b>أنت في مدينة «${bot.name}» · ${bot.city}</b><span>اضغط على سفينة طالعة وتقدر تسرقها</span><button type="button">ارجع لميناءك</button>`;
+    let r; try { r = await warApi("portsea", { to: bot.plot }); } catch { r = { error: "ما قدرت أوصل للسيرفر" }; }
+    if (r.error) return say(r.error, "bad");
+    closePort(); visiting = bot; bot.prot = !!r.prot;
+    for (const b of botSea.splice(0)) { root.remove(b.g); b.tag.remove(); }
+    let j = 0; for (const sv of r.ships.slice(0, 4)) await botShip(bot, j++, sv);
+    visitBar.innerHTML = `<b>أنت في ميناء «${bot.name}»</b><span>${r.ships.length ? "اضغط على سفينة طالعة وتقدر تسرقها" : "ما عنده سفن بالبحر الحين"}</span><button type="button">ارجع لميناءك</button>`;
     visitBar.querySelector("button").onclick = goHome; visitBar.style.display = "";
-    const on = botSea.filter((b) => b.bot === bot && !b.gone), mx = on.reduce((n, b) => n + b.g.position.x, 0) / on.length, mz = on.reduce((n, b) => n + b.g.position.z, 0) / on.length;
+    const on = botSea.length ? botSea : [{ g: { position: V(WX, 0, WZ) } }], mx = on.reduce((n, b) => n + b.g.position.x, 0) / on.length, mz = on.reduce((n, b) => n + b.g.position.z, 0) / on.length;
     Object.assign(world.view, { x: mx + CX, z: mz, zoom: innerWidth < 560 ? 0.42 : 0.55 }); world.updateCamera();
   }
   function goHome() { visiting = null; visitBar.style.display = "none"; botSea.forEach((b) => { b.tag.style.display = "none"; }); popClose(); goPort(); }
-  async function botShip(bot, j) {
-    const sh = SHIPS[bot.ships[(j + botSea.length) % bot.ships.length]];
-    const x = WX + (j % 2) * 2.6 + Math.random() * 0.4, z = WZ - 1 + (j % 2) * 2.6 - Math.random() * 0.4;
+  async function botShip(bot, j, sv) {
+    const sh = SHIPS[sv.i];
+    const x = WX + (j % 2) * 2.6 + Math.floor(j / 2) * 3 + Math.random() * 0.4, z = WZ - 1 + (j % 2) * 2.6 - Math.random() * 0.4;
     const g = await place(sh.file, sh.len, x, z, { water: true, y: 0.14, ry: heading(1, 0.2) });
-    const t = roll(sh), f = 0.4 + Math.random() * 0.6, load = {}; KINDS.forEach((k) => { if (t[k]) load[k] = Math.floor(t[k] * f); });
-    const b = { bot, sh, g, load, tag: tagBox("bot"), robbed: false, gone: false }; g.visible = visiting === bot; botSea.push(b); return b;
+    const b = { bot, sh, i: sv.i, g, load: sv.load, tag: tagBox("bot"), robbed: sv.robbed, gone: false }; g.visible = visiting === bot; botSea.push(b); return b;
   }
   const pop = document.createElement("div"); pop.className = "pt-pop"; document.body.append(pop);
   // the harbour's own badge, floating over the quay: one tap opens the port
@@ -809,43 +808,33 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     pop.onclick = (e) => { const x = e.target.closest("[data-pop]"); if (!x) return; if (x.dataset.pop === "x") return popClose(); startRaid(b, SHIPS[+x.dataset.i]); popClose(); };
     pop.classList.add("on"); dimSync();
   }
-  function startRaid(b, s) {
+  async function startRaid(b, s) {
     if (raid || b.robbed || b.bot.prot || s.state !== "dock") return;
-    const G = STEAL;
+    const r = await srv("raid", { to: b.bot.plot, ship: b.i, with: s.i }); if (!r) return;
     s.state = "raid"; s.g.position.set(b.g.position.x + 1 + s.len * 0.4, 0.14, b.g.position.z - 1.4); s.g.rotation.y = b.g.rotation.y; splash(s.g.position);
-    raid = { b, s, t: 0, win: G.win, catchAt: Math.random() < 0.35 ? G.win * (0.3 + Math.random() * 0.6) : null, d: tagBox("ok") };
+    raid = { id: r.raid.id, b, s, end: P.now + Math.max(0, r.raid.end - SV.now) / 1000, d: tagBox("ok") };
     b.robbed = true; log(`أرسلت «${s.name}» تسرق من «${b.bot.name}»`);
   }
-  function raidStep(dt) {
-    const r = raid; if (!r) return; r.t += dt;
-    r.d.innerHTML = `«${r.s.name}» تسرق… <b>${ar(Math.max(0, Math.ceil(r.win - r.t)))}</b>`; pin(r.d, r.s.g, r.s.g.userData.h + 0.4);
-    const back = () => { r.s.g.position.set(r.s.berth[0], 0.14, r.s.berth[1]); r.s.g.rotation.y = BERTH_RY; splash(r.s.g.position); r.d.remove(); raid = null; if (open) draw(true); };
-    if (r.catchAt != null && r.t >= r.catchAt) {
-      const tried = twice(stealOf(r.b.load, STEAL.take, capOf(r.s)));
-      r.s.state = "dock"; back();
-      if (r.b.bot.era > myEra()) {
-        const pick = Math.random(), s = r.s;
-        if (pick < 0.34) { s.owned = false; s.state = "sinking"; s.up = 0; s.load = {}; closePort(); if (visiting) goHome(); fly(s.g.position, 0.5);
-          shoot(farSea(s.g.position.x + 8), s.g.position.clone().setY(0.3), { dur: 2, arc: 10, big: 1.3, hit: () => sinkShip(s.g, s.len, () => { s.state = "none"; s.g.visible = false; s.g.rotation.set(0, BERTH_RY, 0); s.g.position.y = 0.14; if (open) draw(true); }) });
-          log(`«${r.b.bot.name}» كشفك واختار يدمّر «${s.name}» نهائياً. تقدر تبنيها من جديد من حوض السفن`, "bad"); setTimeout(() => say(`«${r.b.bot.name}» دمّر «${s.name}»!`, "bad"), 2100); tab = "yard"; }
-        else if (pick < 0.67) { log(`«${r.b.bot.name}» كشفك واختار هجمة وحدة عليك`, "bad"); closePort(); if (visiting) goHome(); else goPort(); shoot(farSea(10), V(-2 + Math.random() * 6, 0.3, SHORE + 4), { dur: 2, arc: 10, big: 1.4 }); say(`«${r.b.bot.name}» هجم عليك هجمة وحدة!`, "bad"); }
-        else { P.debt = { bot: r.b.bot, amount: tried, done: "" }; log(`«${r.b.bot.name}» كشفك! رجعت «${s.name}» فاضية. هو أكبر منك ويطالبك بتعويض ${loadText(tried)} خلال ربع ساعة، وإذا ما دفعت يختار يعلن عليك الحرب أو يسامحك`, "bad"); say(`انكشفت! «${r.b.bot.name}» يطالبك بتعويض`, "bad"); tab = "raid"; openPort(); }
-      }
-      else { log(`«${r.b.bot.name}» كشفك ورجعت «${r.s.name}» فاضية`, "bad"); say("انكشفت ورجعت سفينتك فاضية", "bad"); }
-      return;
+  function raidStep() {
+    const r = raid; if (!r) return;
+    r.d.innerHTML = `«${r.s.name}» تسرق… <b>${ar(Math.max(0, Math.ceil(r.end - P.now)))}</b>`; pin(r.d, r.s.g, r.s.g.userData.h + 0.4);
+    if (!SV || (SV.raids?.out || []).some((x) => x.id === r.id)) { if (P.now > r.end + 3 && !raidStep.ask) { raidStep.ask = true; warPoll(true).catch(() => {}).finally(() => { raidStep.ask = false; }); } return; }
+    const end = (SV.raids?.past || []).find((x) => x.id === r.id); if (!end) return;
+    r.d.remove(); raid = null;
+    if (r.s.owned && r.s.state === "raid") { r.s.state = "dock"; r.s.g.position.set(r.s.berth[0], 0.14, r.s.berth[1]); r.s.g.rotation.y = BERTH_RY; splash(r.s.g.position); }
+    if (end.status === "caught") {
+      log(`«${r.b.bot.name}» كشفك ورجعت «${r.s.name}» فاضية${r.b.bot.era > myEra() ? ". هو أكبر منك: له حق عليك ساعة (يدمّر سفينتك أو يطالبك بتعويض أو يسامحك)" : ""}`, "bad"); say("انكشفت ورجعت سفينتك فاضية", "bad");
+    } else {
+      P.stolen += loadCount(end.took); r.b.leave = true;
+      log(`سرقت ${loadText(end.took)} من «${r.b.bot.name}»، وصارت بمخزنك`, "good"); say(`سرقت ${ar(loadCount(end.took))} سمكة!`);
     }
-    if (r.t >= r.win) {
-      const took = stealOf(r.b.load, STEAL.take, capOf(r.s)); KINDS.forEach((k) => { if (took[k]) r.b.load[k] -= took[k]; else delete took[k]; });
-      r.s.load = took; r.s.state = "home"; P.stolen += loadCount(took); back();
-      r.b.leave = true; // his ship heads home with what is left
-      log(`سرقت ${loadText(took)} من «${r.b.bot.name}»، ورجعت سفينتك للميناء${r.b.bot.era > myEra() ? ". سرقتك نجحت: ما يقدر يهجم عليك بسببها" : ""}`, "good"); say(`سرقت ${ar(loadCount(took))} سمكة!`);
-    }
+    if (open) draw(true);
   }
-  function payDebt(how) {
-    const d = P.debt; if (!d || d.done) return;
-    if (how === "pay") { if (!hasFish(d.amount)) return; takeFish(d.amount); d.done = `دفعت: ${loadText(d.amount)}`; log(`دفعت تعويض لـ«${d.bot.name}»: ${loadText(d.amount)}`); }
-    else { d.done = "رفضت، ينتظر قراره"; log(`رفضت تدفع التعويض: «${d.bot.name}» يقرر يعلن عليك الحرب أو يسامحك`, "bad");
-      setTimeout(() => { const war = Math.random() < 0.5; d.done = war ? "أعلن عليك الحرب" : "سامحك"; log(war ? `«${d.bot.name}» أعلن عليك الحرب لأنك ما دفعت` : `«${d.bot.name}» سامحك`, war ? "bad" : "good"); say(war ? `«${d.bot.name}» أعلن عليك الحرب!` : `«${d.bot.name}» سامحك`, war ? "bad" : ""); if (open) draw(true); }, 15000); }
+  async function payDebt(how) {
+    const d = (SV?.raids?.debts || [])[0]; if (!d) return;
+    const r = await srv("pay", { raid: d.raid, how }); if (!r) return;
+    log(how === "pay" ? `دفعت تعويض لـ«${d.toTown}»: ${loadText(d.amount)}` : `رفضت تدفع التعويض: «${d.toTown}» يقرر يعلن عليك الحرب أو يسامحك`, how === "pay" ? "" : "bad");
+    if (open) draw(true);
   }
   // a little ring of foam where a ship appears
   const splashes = [];
@@ -958,16 +947,17 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   }
   const stockTable = () => `<div class="pt-card"><b>اللي بالمخزن</b><table class="pt-table"><tbody>${KINDS.map((k) => `<tr><td><span style="display:inline-flex;align-items:center;gap:6px">${fimg(k, 40)}<b>${FISH[k].n}</b></span></td><td>${ar(P.bag[k])}</td><td>${P.bag[k] && k !== "whale" && k !== "pearl" ? `<button class="pt-btn ghost" type="button" data-act="sell" data-k="${k}" style="padding:4px 10px">للسوق</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
   function raidTab() {
-    const e = myEra();
-    return `<div class="pt-card"><b>مرحلتك بالتجربة</b><p class="pt-note" style="margin:2px 0 0">غيّرها عشان تجرب سرقة الصغير والكبير.</p>
-      <div class="pt-era">${[3, 4, 5].map((x) => `<button type="button" data-act="era" data-e="${x}" class="${x === e ? "on" : ""}">${STAGES[x]}</button>`).join("")}</div></div>
-      ${P.debt && !P.debt.done ? `<div class="pt-card hot"><b>«${P.debt.bot.name}» كشفك ويطالبك بتعويض</b><div class="pt-cost">${fishCost(P.debt.amount)}</div><p class="pt-note">ادفع خلال ربع ساعة (بالتجربة ١٥ ث). إذا ما دفعت، هو يختار: يعلن عليك الحرب أو يسامحك.</p>
-        <div class="pt-acts"><button class="pt-btn" type="button" data-act="debtPay" ${hasFish(P.debt.amount) ? "" : "disabled"}>ادفع</button><button class="pt-btn ghost" type="button" data-act="debtNo">ارفض</button></div></div>` : ""}
-      ${P.rights.map((r, i) => `<div class="pt-card ${r.done ? "" : "hot"}"><b>كشفت «${r.bot.name}» (${r.bot.city}) يسرقك</b><p class="pt-note">هو أصغر منك، فلك حق عليه ساعة وحدة${r.done || r.unpaid ? "" : ` (باقي <bdi>${ar(Math.max(1, Math.ceil(r.until - P.now)))}</bdi> ث بالتجربة)`}، تختار وحدة: هجمة وحدة عليه، أو تدمّر سفينته «${r.ship}»، أو تعويض ضعف السمك اللي حاول يسرقه (${loadText(r.amount)}). ${r.done ? `<span class="pt-ok">${r.done}</span>` : "اختر:"}</p>
-        ${r.done ? "" : r.unpaid ? `<p class="pt-note pt-warn" style="margin:0 2px 6px">خلصت ربع الساعة وما دفع التعويض.</p><div class="pt-acts"><button class="pt-btn red" type="button" data-act="right" data-r="${i}" data-how="war">أعلن عليه الحرب</button><button class="pt-btn" type="button" data-act="right" data-r="${i}" data-how="forgive">سامحه</button></div>` : `<div class="pt-acts"><button class="pt-btn red" type="button" data-act="right" data-r="${i}" data-how="attack">هجمة وحدة</button><button class="pt-btn red" type="button" data-act="right" data-r="${i}" data-how="sink">دمّر سفينته</button><button class="pt-btn" type="button" data-act="right" data-r="${i}" data-how="pay">طالبه بتعويض</button></div>`}</div>`).join("")}
-      <p class="pt-note">ادخل مدينة أي لاعب، واضغط على سفينة طالعة عنده، واختر سفينة من سفنك تروح تسرقها على طول.</p>
-      <div class="pt-card pt-bots">${BOTS.map((b, i) => `<div class="pt-bot"><div><b>${b.name}</b><br><small>${b.city} · ${b.era < e ? "أصغر منك" : b.era > e ? "أكبر منك" : "بمرحلتك"}${b.prot ? " · عليه حماية" : ""}</small></div>
-        <button class="pt-btn" type="button" data-act="visit" data-b="${i}" style="flex:0 0 auto">ادخل مدينته</button></div>`).join("")}</div>
+    const R = SV?.raids || { rights: [], debts: [] }, now = SV?.now || 0, sec = (t) => ar(Math.max(1, Math.ceil((t - now) / 1000)));
+    if (!raidTab.asked) { raidTab.asked = true; loadTowns().finally(() => setTimeout(() => { raidTab.asked = false; }, 4000)); }
+    const d = R.debts[0];
+    return `${d ? `<div class="pt-card hot"><b>«${d.toTown}» كشفك ويطالبك بتعويض</b><div class="pt-cost">${fishCost(d.amount)}</div><p class="pt-note">ادفع خلال ربع ساعة (باقي <bdi>${sec(d.until)}</bdi> ث بالتجربة). إذا ما دفعت، هو يختار: يعلن عليك الحرب أو يسامحك.</p>
+        <div class="pt-acts"><button class="pt-btn" type="button" data-act="debtPay" ${hasFish(d.amount) ? "" : "disabled"}>ادفع</button><button class="pt-btn ghost" type="button" data-act="debtNo">ارفض</button></div></div>` : ""}
+      ${R.rights.map((x) => `<div class="pt-card hot"><b>كشفت «${x.thiefTown}» يسرقك</b><p class="pt-note">${x.unpaid ? "خلصت ربع الساعة وما دفع التعويض." : x.asked ? `طالبته بتعويض ${loadText(x.asked)}: باقي <bdi>${sec(x.compUntil)}</bdi> ث يدفع.` : `هو أصغر منك، فلك حق عليه ساعة وحدة (باقي <bdi>${sec(x.until)}</bdi> ث بالتجربة): تدمّر سفينته «${x.ship}»، أو تعويض ضعف السمك اللي حاول يسرقه، أو تسامحه.`}</p>
+        ${x.unpaid ? `<div class="pt-acts"><button class="pt-btn red" type="button" data-act="right" data-r="${x.raid}" data-how="war">أعلن عليه الحرب</button><button class="pt-btn" type="button" data-act="right" data-r="${x.raid}" data-how="forgive">سامحه</button></div>`
+          : x.asked ? "" : `<div class="pt-acts"><button class="pt-btn red" type="button" data-act="right" data-r="${x.raid}" data-how="sink">دمّر سفينته</button><button class="pt-btn" type="button" data-act="right" data-r="${x.raid}" data-how="comp">تعويض ضعف</button><button class="pt-btn ghost" type="button" data-act="right" data-r="${x.raid}" data-how="forgive">سامحه</button></div>`}</div>`).join("")}
+      <p class="pt-note">ادخل ميناء أي مدينة، واضغط على سفينة طالعة عندها، واختر سفينة من سفنك الراسية تروح تسرقها على طول.</p>
+      <div class="pt-card pt-bots">${TOWNS.length ? TOWNS.map((b, i) => `<div class="pt-bot"><div><b>${b.name}</b><br><small>${b.city} · ${b.era < myEra() ? "أصغر منك" : b.era > myEra() ? "أكبر منك" : "بمرحلتك"}${b.prot ? " · عليه حماية" : ""} · بالبحر: ${ar(b.sea)}</small></div>
+        <button class="pt-btn" type="button" data-act="visit" data-b="${i}" style="flex:0 0 auto">ادخل ميناءه</button></div>`).join("") : `<p class="pt-note">ما فيه مدن عندها ميناء الحين.</p>`}</div>
       <div class="pt-stat"><div class="pt-chip"><b>${ar(P.stolen)}</b><span>سمكة سرقتها</span></div><div class="pt-chip"><b>${ar(P.caught)}</b><span>سارق كشفته</span></div><div class="pt-chip"><b>${ar(P.escaped)}</b><span>سارق نجح</span></div></div>`;
   }
   function guardTab() {
@@ -993,10 +983,10 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
       .map(([b, s]) => `<div class="pt-chip"><b>${b}</b><span>${s}</span></div>`).join("");
   }
   function draw(force) {
-    const sig = tab + SHIPS.map((s) => s.state + s.owned + s.up + !!s.dmg + !!s.fixEnd + (s.rot || 0)).join() + (P.war?.name || "") + (tab === "navy" ? JSON.stringify(NV) + Math.floor(P.now) + navBusy : "") + JSON.stringify(P.bag) + P.lv + protOn() + canProt() + P.log.length + (tab === "raid" && P.rights.some((x) => !x.done && !x.unpaid) ? Math.floor(P.now) : "") + (thief?.state || "") + !!P.building + Math.floor(money() / 50000) + P.portDown + myEra();
+    const sig = tab + SHIPS.map((s) => s.state + s.owned + s.up + !!s.dmg + !!s.fixEnd + (s.rot || 0)).join() + (P.war?.name || "") + (tab === "navy" ? JSON.stringify(NV) + Math.floor(P.now) + navBusy : "") + JSON.stringify(P.bag) + P.lv + protOn() + canProt() + P.log.length + (tab === "raid" ? JSON.stringify(SV?.raids || "") + TOWNS.length + Math.floor(P.now) : "") + (thief?.state || "") + !!P.building + Math.floor(money() / 50000) + P.portDown + myEra();
     if (!force && sig === lastSig) return dyn(); lastSig = sig;
     $p("ptChips").innerHTML = chips();
-    $p("ptTabs").innerHTML = TABS.map(([k, n]) => `<button type="button" data-tab="${k}" class="${k === tab ? "on" : ""}">${n}${(k === "fleet" && SHIPS.some((s) => s.state === "full" || s.state === "home")) || (k === "raid" && (P.rights.some((r) => !r.done) || (P.debt && !P.debt.done))) ? '<span class="dot"></span>' : ""}</button>`).join("");
+    $p("ptTabs").innerHTML = TABS.map(([k, n]) => `<button type="button" data-tab="${k}" class="${k === tab ? "on" : ""}">${n}${(k === "fleet" && SHIPS.some((s) => s.state === "full" || s.state === "home")) || (k === "raid" && ((SV?.raids?.rights || []).length || (SV?.raids?.debts || []).length)) ? '<span class="dot"></span>' : ""}</button>`).join("");
     const body = $p("ptBody"), top = body.scrollTop;
     body.innerHTML = { fleet: fleetTab, yard: yardTab, port: portTab, raid: raidTab, guard: guardTab, navy: navyTab, log: logTab }[tab]();
     body.scrollTop = top;
@@ -1033,9 +1023,9 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     if (a === "cmd") { closePort(); navRoom(); return; }
     if (a === "hitMine") { hitMine(Math.floor(Math.random() * 4)); return; } if (a === "fixPort") repairPort();
     if (a === "era") P.eraOver = +b.dataset.e;
-    if (a === "visit") { visit(BOTS[+b.dataset.b]); return; }
-    if (a === "right") settleRight(+b.dataset.r, b.dataset.how);
-    if (a === "debtPay") payDebt("pay"); if (a === "debtNo") payDebt("no");
+    if (a === "visit") { visit(TOWNS[+b.dataset.b]); return; }
+    if (a === "right") { settleRight(b.dataset.r, b.dataset.how); return; }
+    if (a === "debtPay") { payDebt("pay"); return; } if (a === "debtNo") { payDebt("no"); return; }
     if (a === "where") { closePort(); fly(s.g.position, 0.42); return; }
     draw(true);
   });
@@ -1194,6 +1184,7 @@ body.pt-room .pt-demo{display:none}
         if (sv.full && s.state === "fish") s.state = "full";
       } else if (["out", "fish", "full"].includes(s.state)) { s.state = "back"; s.net.visible = false; s.load = {}; }
     }
+    thiefSync(st);
     if (open) draw(true);
   }
   async function srv(kind, extra = {}, okText = "") {
@@ -1244,11 +1235,10 @@ body.pt-room .pt-demo{display:none}
     for (const s of SHIPS) if (s.state === "launch" && sail(s.g, s.berth[0], s.berth[1], dt, 2.4)) s.state = "dock";
     for (const s of SHIPS) if (s.fixEnd && P.now >= s.fixEnd) { s.dmg = null; s.fixEnd = 0; log(`خلص تصليح «${s.name}» ورجعت تشتغل`, "good"); say(`«${s.name}» تصلّحت`); }
     if (P.war && !visiting && (P.warT = (P.warT ?? 40) - dt) <= 0) { P.warT = 45 + Math.random() * 30; if (SHIPS.some((x) => ["fish", "full"].includes(x.state))) hitMine(Math.floor(Math.random() * 4)); }
-    P.now += dt; for (const x of P.rights) if (!x.done && !x.unpaid && x.until && P.now > x.until) { x.done = "خلصت الساعة وما اخترت شي"; log(`خلص حقك على «${x.bot.name}»`); if (open) draw(true); } if (patrol.visible !== protOn()) { patrol.visible = protOn(); if (!protOn() && P.prot) log("خلصت الحماية"); if (open) draw(true); }
+    P.now += dt; if (patrol.visible !== protOn()) { patrol.visible = protOn(); if (!protOn() && P.prot) log("خلصت الحماية"); if (open) draw(true); }
     if (protOn()) { const a = T * 0.25; patrol.position.set(-8 + Math.cos(a) * 13, 0.14 + Math.sin(T * 2) * 0.02, SHORE - 14 + Math.sin(a) * 5); patrol.rotation.y = heading(-Math.sin(a) * 13, Math.cos(a) * 5); }
-    // now and then another player comes to rob one of your ships at sea (once per trip each)
     ptT += dt;
-    if (!thief && !visiting && !protOn() && ptT > nextThief) { const at = SHIPS.filter((s) => ["fish", "full"].includes(s.state) && s.t > 5 && !s.robbed); if (at.length) { ptT = 0; spawnThief(at[Math.floor(Math.random() * at.length)]); } }
+    if (!thief && SV?.raids?.in?.length) thiefSync(SV);
     thiefStep(dt); raidStep(dt); navyStep(dt, T);
     // the visited player's ships: they bob, show what they carry, and the robbed one sails home
     for (const b of botSea) {
@@ -1259,7 +1249,6 @@ body.pt-room .pt-demo{display:none}
       if (!b.tag.onclick) b.tag.onclick = () => !b.leave && raidPop(b);
       pin(b.tag, b.g, b.g.userData.h + 0.35);
     }
-    if (visiting && botSea.filter((b) => b.bot === visiting && !b.gone).length < 2 && !botSea.loading) { botSea.loading = true; botShip(visiting, 1).finally(() => { botSea.loading = false; }); }
     for (let i = splashes.length - 1; i >= 0; i--) { const sp = splashes[i]; sp.t += dt; sp.m.scale.setScalar(1 + sp.t * 4); sp.m.material.opacity = Math.max(0, 0.9 - sp.t); if (sp.t > 1) { root.remove(sp.m); splashes.splice(i, 1); } }
     if (boom) { boom.userData.t += dt; boom.scale.setScalar(1 + boom.userData.t * 9); boom.material.opacity = Math.max(0, 0.9 - boom.userData.t * 1.2); if (boom.userData.t > 0.8) { root.remove(boom); boom = null; } }
     for (let i = jumps.length - 1; i >= 0; i--) { const j = jumps[i], d = j.big ? 1.4 : 0.9; j.t += dt; j.f.position.y = 0.15 + Math.sin(j.t * Math.PI / d) * (j.big ? 1.2 : 0.7); j.f.position.x += j.vx * dt; j.f.position.z += j.vz * dt; if (j.t > d) { root.remove(j.f); jumps.splice(i, 1); } }

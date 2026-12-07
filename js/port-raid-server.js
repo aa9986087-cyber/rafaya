@@ -42,7 +42,15 @@ export const portRaidMixin = {
   },
   /** Another town's ships at sea, for a visitor who may rob them. */
   portSea(body, me) {
-    const to = Math.round(Number(body.to)), now = this.now();
+    const now = this.now();
+    if (body.to == null) { // the towns whose ports one may visit (the world names them: js/preview.js, later the live server)
+      const me_ = this.townInfo(me.plot), myEra = me_ ? me_.snap.era || me_.era || 0 : 0;
+      return { now, towns: (this.world.portTowns?.() || []).filter((p) => p !== me.plot).map((p) => {
+        const t = this.townInfo(p), era = t ? t.snap.era || t.era || 0 : 0, port = this.db.get("acct", String(p))?.port;
+        return t && era >= PORT_ERA ? { plot: p, town: t.town, owner: t.owner, era, rel: era < myEra ? -1 : era > myEra ? 1 : 0, prot: port?.prot > now, sea: port ? Object.values(port.ships).filter((s) => s.state === "sea").length : 0 } : null;
+      }).filter(Boolean) };
+    }
+    const to = Math.round(Number(body.to));
     if (!Number.isFinite(to) || to === me.plot) return { error: "اختر مدينة ثانية" };
     this.portSettleRaids(to, now);
     const a = this.db.get("acct", String(to)), port = a?.port;
@@ -50,7 +58,7 @@ export const portRaidMixin = {
     const busy = new Set(this.db.list("raid", { k2: String(to), limit: 100 }).filter((r) => r.status === "on").map((r) => r.i));
     return {
       prot: port.prot > now ? port.prot : 0, now,
-      ships: Object.entries(port.ships).filter(([, s]) => s.state === "sea").map(([i, s]) => { const sea = portAtSea(+i, s, now); return { i: +i, name: PORT_SHIPS[i].name, load: sea.load, full: sea.full, robbed: !!s.robbed || busy.has(+i) }; })
+      ships: Object.entries(port.ships).filter(([, s]) => s.state === "sea").map(([i, s]) => { const sea = portAtSea(+i, s, now); return { i: +i, name: PORT_SHIPS[i].name, load: sea.load, full: sea.full, at: s.at, robbed: !!s.robbed || busy.has(+i) }; })
     };
   },
   /** Robberies to show a town: its own, the ones on it, what it may still pick, and what it owes. */
@@ -59,7 +67,8 @@ export const portRaidMixin = {
     const a = this.acct(plot), port = this.portOf(a);
     return {
       out: mine.filter((r) => r.from === plot && r.status === "on").map((r) => ({ id: r.id, to: r.to, toTown: r.toTown, i: r.i, j: r.j, end: r.end, take: r.take })),
-      in: mine.filter((r) => r.to === plot && r.status === "on").map((r) => ({ id: r.id, from: r.from, fromTown: r.fromTown, i: r.i, end: r.end })),
+      in: mine.filter((r) => r.to === plot && r.status === "on").map((r) => ({ id: r.id, from: r.from, fromTown: r.fromTown, i: r.i, j: r.j, end: r.end })),
+      past: mine.filter((r) => r.status !== "on").sort((x, y) => y.start - x.start).slice(0, 12).map((r) => ({ id: r.id, from: r.from, to: r.to, fromTown: r.fromTown, toTown: r.toTown, i: r.i, j: r.j, status: r.status, took: r.took || {} })),
       rights: (port.rights || []).filter((x) => !x.done), debts: (port.debts || []).filter((x) => !x.done)
     };
   },
