@@ -61,10 +61,22 @@ function startAmbience() {
   recording("sound/rain.mp3").then((buf) => { if (buf) { first.stop(); play(buf); } });
   amb = { wind: make("bandpass", 420, 0.6), rain: rg, nextChirp: 0 };
 }
+// the launch films (js/ui-war.js filmScene) play through this same audio: it may already play, and the sound setting holds
+globalThis.RAFAYA_AUDIO = () => ({ ac: ac(), on });
+let filmOn = false;
+/** While a launch film plays: the war theme (it loops) and the town's wind and rain go quiet, then come back. */
+export function filmSound(onFilm) {
+  filmOn = !!onFilm;
+  try {
+    const t = ac().currentTime;
+    if (warTheme.gain) { const g = warTheme.gain.gain; g.cancelScheduledValues(t); g.setTargetAtTime(filmOn ? 0.0001 : Math.max(0.001, warVol * 0.9), t, 0.25); }
+    if (amb && filmOn) { amb.wind.gain.setTargetAtTime(0, t, 0.3); amb.rain.gain.setTargetAtTime(0, t, 0.3); }
+  } catch { /* no audio */ }
+}
 export const ambience = {
   /** Call a few times a second with what is going on. */
   update({ playing, night, raining, season, dusty }) {
-    if (!on || !playing) { if (amb) { const t = ctx.currentTime; amb.wind.gain.setTargetAtTime(0, t, 0.3); amb.rain.gain.setTargetAtTime(0, t, 0.3); } return; }
+    if (!on || !playing || filmOn) { if (amb) { const t = ctx.currentTime; amb.wind.gain.setTargetAtTime(0, t, 0.3); amb.rain.gain.setTargetAtTime(0, t, 0.3); } return; }
     try {
       if (!amb) startAmbience();
       const t = ctx.currentTime;
@@ -104,7 +116,7 @@ export const warMusic = {
     try {
       const a = ac(), src = a.createBufferSource(), g = a.createGain(), t = a.currentTime;
       src.buffer = buf; src.loop = true; // it plays over and over while the war lasts (the owner)
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.001, warVol * 0.9), t + 2.5);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(filmOn ? 0.0001 : Math.max(0.001, warVol * 0.9), t + 2.5);
       src.connect(g).connect(a.destination); src.start(t);
       warTheme.src = src; warTheme.gain = g; warTheme.until = Infinity;
       src.onended = () => { if (warTheme.src === src) { warTheme.src = null; warTheme.gain = null; warTheme.until = 0; warTell(); } };

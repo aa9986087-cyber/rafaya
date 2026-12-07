@@ -6,7 +6,7 @@ import { LIVE, api, me, worldSync } from "./ui-online.js";
 import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, playing, setTool, sheet, sheetFor, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
 import { NAVY_SHOT } from "./port.js";
 import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee, PLANES } from "./war.js";
-import { sfx, warSfx } from "./sound.js";
+import { filmSound, sfx, warSfx } from "./sound.js";
 import { namefixSheet, townRemoved } from "./ui-account.js";
 import { FIX, floatAt, row, toast } from "./ui-build.js";
 import { addPosts, recordsSheet, WNEWS } from "./ui-news.js";
@@ -337,7 +337,7 @@ export async function startTargeting(plot, opt = {}) {
   await visitTown(plot, { target: true });
   if (!visiting) return;
   const list = [];
-  S.tiles.forEach((t, i) => { if (t.b && !(t.b.build > 0)) list.push({ x: i % N, y: Math.floor(i / N), id: t.b.id }); });
+  S.tiles.forEach((t, i) => { if (t.b && !(t.b.build > 0)) list.push({ x: i % N, y: Math.floor(i / N), id: t.b.id, lvl: t.b.lvl || 0, span: t.b.span || 1 }); });
   WARX.targeting = { plot, town: visiting.info.name, owner: visiting.info.mayor, era: visiting.info.era, list, points: [], sel: -1, plane: PLANES[opt.plane] ? opt.plane : null, navy: opt.navy || null };
   document.body.classList.add("targeting");
   if (list.length) { // look at his buildings (the trial's port may have drawn the camera out to sea)
@@ -506,14 +506,22 @@ async function fireStrike() {
   let r = await send();
   if (r.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي") { await new Promise((ok) => setTimeout(ok, 1500)); r = await send(); } // the same id: never twice
   if (r.error) { toast(r.error, "bad"); sfx.deny(); if ($("tbGo")) $("tbGo").disabled = false; return; }
-  const plane = tg.plane, navy = tg.navy, town = tg.town;
+  const plane = tg.plane, navy = tg.navy, town = tg.town, layout = plane ? filmTown(tg) : null;
   stopTargeting();
   // the owner, 7 Dec 2026: a plane is seen taking off and flying (the stick is his if he wants it) and striking;
   // a warship is seen sailing out and firing. Then the real strike plays in his town, as for every weapon.
-  if (plane) await filmScene(await filmHtml("air"), "airLaunch", { plane, foe: town });
+  if (plane) await filmScene(await filmHtml("air"), "airLaunch", { plane, foe: town, town: layout });
   else if (navy) await filmScene(await filmHtml("port"), "portLaunch", { w: navy === "kasir" ? "sub" : "bs", foe: town, auto: 1 });
   warSalvoScene(r.ops, true); // ours first; an attack on us that lands meanwhile plays after
   warPoll(true);
+}
+/** His town as the air film builds it: the tiles around the chosen spots, each as a kind (trials/air buildReal). */
+function filmTown(tg) {
+  const c = [tg.points.reduce((n, p) => n + p.x, 0) / tg.points.length, tg.points.reduce((n, p) => n + p.y, 0) / tg.points.length];
+  const KIND = { home: "h", shop: "s", serv: "v", util: "u", mil: "x", proj: "p", state: "p", farm: "f", deco: "d" };
+  const kind = (id) => id === "mosque" ? "m" : id === "park" ? "g" : id === "road" ? "r" : B[id]?.cat === "road" ? "a" : KIND[B[id]?.cat] || "h";
+  const b = tg.list.filter((t) => Math.abs(t.x - c[0]) <= 11 && Math.abs(t.y - c[1]) <= 11 && B[t.id]?.cat !== "part").slice(0, 500).map((t) => [t.x, t.y, kind(t.id), t.lvl || 0, t.span || 1]);
+  return { c, p: tg.points.map((p) => [p.x, p.y]), b };
 }
 /** The launch films (trials/air, trials/port/launch): pages kept as strings; the one-file copies carry them inline. */
 async function filmHtml(k) {
@@ -532,7 +540,8 @@ function filmScene(html, tag, go) {
     skip.type = "button"; skip.textContent = "تخطّى ⏭";
     skip.style.cssText = "position:absolute;top:calc(env(safe-area-inset-top) + 56px);left:12px;z-index:2;border:1px solid #8a6a3a;border-radius:999px;padding:6px 12px;background:#241c15dd;color:#f3e2bd;font:700 12px Almarai,system-ui";
     let timer = 0;
-    const end = () => { clearTimeout(timer); removeEventListener("message", on); box.remove(); done(); };
+    filmSound(true);
+    const end = () => { filmSound(false); clearTimeout(timer); removeEventListener("message", on); box.remove(); done(); };
     const on = (e) => {
       const d = e.data; if (e.source !== fr.contentWindow || !d?.[tag]) return;
       if (d.t === "ready") fr.contentWindow.postMessage({ [tag]: 1, t: "go", ...go }, "*");

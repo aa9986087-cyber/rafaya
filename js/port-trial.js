@@ -463,7 +463,8 @@ import { warRoom } from "./ui-warroom.js";
   const tag = () => tagBox();
   function pin(el, obj, lift) {
     obj.getWorldPosition(v3); v3.y += lift; v3.project(world.camera);
-    const on = v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1;
+    // a sheet over the town («القيادة» and the rest), aiming in his town, a launch film: the port's marks stay hidden
+    const on = !sheetFor && !WARX.targeting && !document.querySelector(".film-box") && v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1;
     el.style.display = on ? "" : "none"; if (!on) return;
     el.style.left = (v3.x * 0.5 + 0.5) * innerWidth + "px"; el.style.top = (-v3.y * 0.5 + 0.5) * innerHeight + "px";
   }
