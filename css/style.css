@@ -1807,3 +1807,5 @@ body:not(.at-menu) .lux-dust { display: none; }
 /* «صامد» (the owner, 7 Dec 2026): two towns at war with you at once */
 .wr-stand { margin: 8px 0 2px; padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(231, 201, 131, .45); background: linear-gradient(135deg, rgba(231, 201, 131, .16), rgba(95, 211, 154, .08)); font-size: 13px; line-height: 1.6; }
 .wr-stand b { color: #f0d48c; }
+/* «نهاية الهدنة» (the owner, 7 Dec 2026): the truce's countdown, in the same place as the zero hour's */
+.truce-chip { border-color: #8fd0aa; cursor: default; } .truce-chip small { color: #9fdcb8 !important; }

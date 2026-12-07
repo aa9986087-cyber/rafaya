@@ -488,7 +488,11 @@ export class WarServer {
     return now < at ? `🕊️ هدنة عامة بعد الصيانة: ما فيه حرب ولا ضربات، تنتهي بعد ${minutesText(at - now)}` : "";
   }
   /** «هدنة عامة» until the owner lifts it: no new war of any kind; the wars already running go on to their end. */
-  truceAll() { return this.world?.truceAll?.() ? "🕊️ هدنة عامة: ما فيه حروب جديدة لين يعلن المطور نهايتها. الحروب المفتوحة تكمل لين تخلص." : ""; }
+  truceAll() {
+    if (!this.world?.truceAll?.()) return "";
+    const end = this.world.truceEnd?.() || 0;
+    return end ? `🕊️ هدنة عامة: ما فيه حروب جديدة لين تخلص الهدنة، بعد ${minutesText(Math.max(60000, end - this.now()))}.` : "🕊️ هدنة عامة: ما فيه حروب جديدة لين يعلن المطور نهايتها. الحروب المفتوحة تكمل لين تخلص.";
+  }
   /** Wars (and declared warnings) a town is in now. */
   // a war given up («🏳️ استسلم») still counts among the town's wars until its own end (the owner, 5 Dec 2026): the winner
   // does not free a place for a new war on someone else
@@ -690,7 +694,7 @@ export class WarServer {
     return {
       now, arsenal: a.arsenal, caps: capacity(p), settings: { ...a.settings, budget: deputyBudget(a.settings, info?.snap.era || info?.era || 0, this.cfg) }, reload: a.reload, seq: a.seq,
       profile: { hq: p.hq, bases: p.bases, pads: p.pads, radars: p.radars, airdefs: p.airdefs, forts: p.forts, armory: p.armory, era: p.era },
-      openAt: (this.world?.shownOpenAt || this.world?.openAt)?.() || 0, truceAll: !!this.world?.truceAll?.(), medals: this.medals(), cycleDone: this.lastCycle?.() || null, rels, ops, notes, charges, damage: dmg, cleared, shield: info ? this.shieldUntil(info, now) : 0, shieldBuy: this.shieldView(info, a, now),
+      openAt: (this.world?.shownOpenAt || this.world?.openAt)?.() || 0, truceAll: !!this.world?.truceAll?.(), truceEnd: this.world?.truceEnd?.() || 0, medals: this.medals(), cycleDone: this.lastCycle?.() || null, rels, ops, notes, charges, damage: dmg, cleared, shield: info ? this.shieldUntil(info, now) : 0, shieldBuy: this.shieldView(info, a, now),
       cityMilestoneSeq: a.cityMilestoneSeq || 0,
       size: info?.snap.n || 0, // the map the server's copy of the town is on: the game places damage only when it is the same
       demote: a.demote || null, ruin: info ? Math.round(this.ruinNow(me.plot).share * 1000) / 1000 : 0, ruinAt: this.cfg.ruin, prizeShare: this.cfg.prize,

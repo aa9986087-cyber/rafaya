@@ -33,7 +33,7 @@ import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, 
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
 import { SOV, joufMult, JOUF } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
-import { setWarOpen, victoryScreen, zeroEnter } from "./ui-zero.js";
+import { setWarOpen, setTruceEnd, victoryScreen, zeroEnter } from "./ui-zero.js";
 import { warCardSheet } from "./ui-warcard.js";
 import { warGuide } from "./ui-warguide.js";
 import { MENU, budget, maybeWhatsNew, menuBackdrop, shareGameSheet, showWhatsNewDot, whatsNewSheet } from "./ui-whatsnew.js";
@@ -1046,6 +1046,7 @@ export async function loadClock() {
     syncWorldTime(c.now);
     try { store.set(CLOCK_KEY, JSON.stringify({ epoch: worldClock.epoch, offset: worldClock.offset, slowAt: worldClock.slowAt, fastAt: worldClock.fastAt, pauses: worldClock.pauses })); } catch { /* fine */ }
     setWarOpen(c.warOpenAt); // ساعة الصفر: the same moment for everyone
+    setTruceEnd(c.truceEnd); // the general truce's end (a countdown in the town)
     // the world was wiped (a new generation): forget the old name and world town on this phone
     if (c.gen && String(c.gen) !== store.get(WORLD_GEN_KEY)) {
       try { localStorage.removeItem(WORLD_ID); localStorage.removeItem(WORLD_SAVE); } catch { /* fine */ }
@@ -1524,6 +1525,7 @@ function warGone(x, y) {
 }
 export function warApply(st) {
   if (st.openAt != null) setWarOpen(st.openAt);
+  if (st.truceEnd != null) setTruceEnd(st.truceEnd);
   const home = visiting ? visiting.home : S;
   home.war ||= { seq: 0 };
   let paid = 0, supportPaid = 0, posted = false;
