@@ -43,6 +43,15 @@ Approved by the owner in chat, step by step. Nothing here is live yet: the trial
 Expected pace (fish saved, not sold): active player (~7 rounds/day) full fleet ~10 days,
 everything upgraded ~3 weeks; casual (~3/day) ~3.5 and ~7 weeks.
 
+## Building the port (owner, 7 Dec 2026)
+- «كل المدن مفروض عندها ميناء بس لازم يبنونه»: from «محافظة» every town builds its port once (500,000 riyals, 1 hour;
+  `PORT_BUILD` in js/port.js, open to change). It comes with the rowing boat. Ports from before stay built.
+
+## «هجمة وحدة» (owner, 7 Dec 2026)
+- A bigger town that caught a thief may pick «هجمة وحدة» within its hour: it goes into the thief's town from «القيادة» and
+  strikes once with all it can launch at once (one salvo of its pads and bases, or one navy missile). Not a war: no
+  relation changes, it is only an answer. The pass lasts one hour (js/port-raid-server.js `right`, js/port-navy-server.js).
+
 ## Fish and spoilage
 - Fish build ships, upgrade ships and upgrade the port. UPDATE (owner, 6 Dec 2026): fish are sold in «سوق الجوف», the
   market another agent builds on the branch `feature/jouf-market` (not on main yet). There fish is one food, «أسماك»

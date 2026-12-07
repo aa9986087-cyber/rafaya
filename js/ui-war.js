@@ -4,6 +4,7 @@ import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge } from "./ui-warroom.js";
 import { LIVE, api, me, worldSync } from "./ui-online.js";
 import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, playing, setTool, sheet, sheetFor, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
+import { NAVY_SHOT } from "./port.js";
 import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee, PLANES } from "./war.js";
 import { sfx, warSfx } from "./sound.js";
 import { namefixSheet, townRemoved } from "./ui-account.js";
@@ -327,6 +328,7 @@ export function threatSheet(plot, info) {
   }));
 }
 export async function startTargeting(plot, opt = {}) {
+  if (opt.navy && !NAVY_SHOT[opt.navy]) return;
   const st = WARX.st || await warPoll(true);
   const r = st?.rels.find((x) => x.other === plot);
   const once = (st?.port?.raids?.revenge || []).some((x) => x.to === plot && x.until > warNow()); // «هجمة وحدة» after a caught robbery: no war needed
@@ -336,11 +338,12 @@ export async function startTargeting(plot, opt = {}) {
   if (!visiting) return;
   const list = [];
   S.tiles.forEach((t, i) => { if (t.b && !(t.b.build > 0)) list.push({ x: i % N, y: Math.floor(i / N), id: t.b.id }); });
-  WARX.targeting = { plot, town: visiting.info.name, owner: visiting.info.mayor, era: visiting.info.era, list, points: [], sel: -1, plane: PLANES[opt.plane] ? opt.plane : null };
+  WARX.targeting = { plot, town: visiting.info.name, owner: visiting.info.mayor, era: visiting.info.era, list, points: [], sel: -1, plane: PLANES[opt.plane] ? opt.plane : null, navy: opt.navy || null };
   document.body.classList.add("targeting");
   world.fx.showTargets(null);
   strikeView();
   targetBar();
+  if (WARX.targeting.navy) { toast(`🚢 اضغط على المدينة مكان ضربة ${WEAPONS[opt.navy].name}`, ""); return; }
   toast(WARX.targeting.plane ? `✈️ اضغط على المدينة مكان ${PLANES[opt.plane].targets > 1 ? `الأهداف (لين ${ar(PLANES[opt.plane].targets)})` : "الهدف"}` : "🎯 اضغط أي مكان بالمدينة: الضربة تنزل عليه وعلى اللي حوله (المساجد محمية)", "");
 }
 /** The weapons ready for this town's attack, best first (missiles before drones). */
@@ -403,6 +406,17 @@ function planeBar(tg, bar) {
   $("tbGo")?.addEventListener("click", () => fireStrike());
   $("tbX").addEventListener("click", () => { sfx.tap(); stopTargeting(); });
 }
+/** «الميناء الحربي»'s missile (js/port-navy-server.js): one spot, its price in pearls and riyals, when it lands. */
+function navyBar(tg, bar) {
+  const W = WEAPONS[tg.navy], shot = NAVY_SHOT[tg.navy], eta = flightMs(me().plot, tg.plot, tg.navy), hit = strikeView();
+  bar.innerHTML = `<div class="tb-strike tb-air">
+    <div class="tb-head"><b>${W.icon} ${W.name} على «${tg.town}»</b><button type="button" class="tb-close" id="tbX" aria-label="إلغاء الهجوم">✕</button></div>
+    <small class="tb-hint">${W.text}</small>
+    <button class="tb-fire" type="button" id="tbGo" ${tg.points.length ? "" : "disabled"}><b>${tg.points.length ? `🚀 أطلق ${W.name}` : "اضغط على المدينة مكان الهدف"}</b>
+      ${tg.points.length ? `<small>الطلقة ${shot.pearl < 1 ? "نص لولو" : `${ar(shot.pearl)} لولو`} و${money(shot.money)} ريال · يوصل خلال ${secLeft(eta)} · ${ar(hit?.size || 0)} مبنى بالمدى</small>` : ""}</button></div>`;
+  $("tbGo")?.addEventListener("click", () => fireStrike());
+  $("tbX").addEventListener("click", () => { sfx.tap(); stopTargeting(); });
+}
 /**
  * The attack panel, in two plain steps: pick the weapon (big cards with what is left), then tap the town where
  * it falls. Every spot is a row (what is there, how many buildings it reaches, how many weapons) with − + and a
@@ -413,6 +427,7 @@ export function targetBar() {
   if (!tg) { bar.hidden = true; return; }
   bar.hidden = false;
   if (tg.plane) { planeBar(tg, bar); return; }
+  if (tg.navy) { navyBar(tg, bar); return; }
   const st = WARX.st, ars = st?.arsenal || {}, weapons = readyWeapons(), hit = strikeView();
   const used = (w, skip) => tg.points.reduce((n, p) => n + (p !== skip && p.w === w ? p.n : 0), 0);
   const sel = tg.points[tg.sel];
@@ -483,7 +498,7 @@ async function fireStrike() {
   $("tbGo").disabled = true;
   await warSyncNow();
   const op = `${tg.plane ? "air" : "salvo"}${warReq()}`, targets = tg.points.map((p) => ({ x: p.x, y: p.y, load: { [p.w]: p.n } }));
-  const send = () => tg.plane ? warApi("air", { op, kind: "sortie", plane: tg.plane, to: tg.plot, targets: targets.map(({ x, y }) => ({ x, y })) }) : warApi("salvo", { op, to: tg.plot, targets });
+  const send = () => tg.navy ? warApi("navy", { op, w: tg.navy, to: tg.plot, x: tg.points[0].x, y: tg.points[0].y }).then((r) => r.op ? { ...r, ops: [r.op] } : r) : tg.plane ? warApi("air", { op, kind: "sortie", plane: tg.plane, to: tg.plot, targets: targets.map(({ x, y }) => ({ x, y })) }) : warApi("salvo", { op, to: tg.plot, targets });
   let r = await send();
   if (r.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي") { await new Promise((ok) => setTimeout(ok, 1500)); r = await send(); } // the same id: never twice
   if (r.error) { toast(r.error, "bad"); sfx.deny(); if ($("tbGo")) $("tbGo").disabled = false; return; }
@@ -506,6 +521,7 @@ export function targetTap(x, y) {
   if (!tg.list.some((t) => Math.hypot(t.x - x, t.y - y) <= 3)) { toast("اختر مكان قريب من مباني المدينة", "bad"); return; }
   const at = tg.points.findIndex((p) => Math.abs(p.x - x) <= 0 && Math.abs(p.y - y) <= 0);
   if (at >= 0) { tg.points.splice(at, 1); tg.sel = -1; sfx.tap(); targetBar(); return; } // a chosen spot tapped again: taken off
+  if (tg.navy) { tg.points = [{ x, y, w: tg.navy, n: 1 }]; tg.sel = -1; sfx.tap(); warSfx?.lock?.(); targetBar(); return; }
   if (tg.plane) { // a plane: its own bombs on up to its number of spots
     const P = PLANES[tg.plane];
     if (tg.points.length >= P.targets) { if (P.targets === 1) tg.points = []; else { toast(`${P.name} تضرب ${ar(P.targets)} أهداف بالكثير`, "bad"); sfx.deny(); return; } }
@@ -644,7 +660,7 @@ export async function warOpScene(op, launch) {
   WARX.scene = { op };
   sceneUi(true); closeSheet(); setTool(null);
   try {
-    if (launch && Object.keys(op.load).some((w) => WEAPONS[w].plane)) { if (visiting) leaveVisit(); } // a plane: it takes off from the airport (no launcher scene)
+    if (launch && Object.keys(op.load).some((w) => WEAPONS[w].plane || WEAPONS[w].navy)) { if (visiting) leaveVisit(); } // a plane: it takes off from the airport (no launcher scene)
     else if (launch) {
       if (visiting) leaveVisit();
       const missile = Object.keys(op.load).some((w) => WEAPONS[w].kind !== "drone");
@@ -728,7 +744,7 @@ export async function warSalvoScene(ops, launch) {
   sceneUi(true); closeSheet(); setTool(null);
   world.fx.speed = sceneMode() === "fast" ? 2.2 : 1;
   try {
-    if (launch && ops.some((o) => Object.keys(o.load).some((w) => WEAPONS[w].plane))) { if (visiting) leaveVisit(); }
+    if (launch && ops.some((o) => Object.keys(o.load).some((w) => WEAPONS[w].plane || WEAPONS[w].navy))) { if (visiting) leaveVisit(); }
     else if (launch) {
       if (visiting) leaveVisit();
       const load = {}; for (const o of ops) for (const [w, n] of Object.entries(o.load)) load[w] = (load[w] || 0) + n;

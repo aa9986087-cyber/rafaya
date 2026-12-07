@@ -515,18 +515,14 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   const harbour = () => V(-9, 0.3, SHORE - 1.2), farSea = (x = -10) => V(x, 0.3, SHORE - 60);
   let boom = null;
   function missile() {
-    if (P.portDown) return;
-    let burnt = 0; KINDS.forEach((k) => { const n = Math.floor(P.bag[k] * 0.2); P.bag[k] -= n; burnt += n; });
     const hit = SHIPS.filter((s) => s.owned && ["dock", "home"].includes(s.state));
-    P.portDown = true;
     closePort(); goPort(); say("صاروخ جاي على الميناء!", "bad");
     shoot(V(30, 0.5, SHORE - 70), harbour(), { dur: 2.2, arc: 12, big: 2.4, hit: () => {
       [0, 1].forEach((i) => setTimeout(() => FXo()?.explode(W(harbour()).add(V((Math.random() - 0.5) * 4, 0, (Math.random() - 0.5) * 2)), 1.1), 180 + i * 260));
-      hit.forEach((s, i) => setTimeout(() => { s.dmg = { w: 1 }; FXo()?.explode(W(s.g.position).setY(0.3), 0.7); }, 250 + i * 220));
+      hit.forEach((s, i) => setTimeout(() => { FXo()?.explode(W(s.g.position).setY(0.3), 0.7); }, 250 + i * 220));
       boom = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: "#ffb347", transparent: true, opacity: 0.5, toneMapped: false, depthWrite: false }));
       boom.position.copy(harbour()); boom.userData.t = 0; root.add(boom);
     } });
-    log(`صاروخ ضرب الميناء: احترق ${ar(burnt)} سمكة من المخزن${hit.length ? ` وتضررت ${ar(hit.length)} سفن راسية` : ""}`, "bad");
     setTimeout(() => say("صاروخ ضرب الميناء!", "bad"), 2300);
   }
   const repairCost = () => FIX.ship[myEra()], portFix = () => FIX.port[myEra()];
@@ -537,10 +533,10 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     { n: "صاروخ دولة (كروز، الرعد، الشبح، البرق)", lvl: "شديد", h: 4, big: 1.8 },
     { n: "الزلزال، الإعصار، الطوفان، النيزك", lvl: "متعطل", h: 8, big: 2.5 }
   ];
-  const FIXH = 6; // the trial: one hour of repair = 6 seconds
+  const FIXH = 60 * PORT_CLOCK.min / 1000;
   const hrs = (h) => h < 1 ? "نص ساعة" : h === 1 ? "ساعة" : h === 2 ? "ساعتين" : `${ar(h)} ساعات`;
-  function repairShip(s) { if (!s.dmg || s.fixEnd || money() < repairCost(s)) return; pay(repairCost(s)); const h = WAR_HIT[s.dmg.w].h; s.fixEnd = P.now + h * FIXH; log(`بدأ تصليح «${s.name}»: ياخذ ${hrs(h)}`); }
-  function repairPort() { if (!P.portDown || money() < portFix()) return; pay(portFix()); P.portDown = false; log("صلّحت الميناء ورجع يشتغل", "good"); }
+  function repairShip(s) { if (!s.dmg || s.fixEnd) return; srv("fix", { ship: s.i }, `بدأ تصليح «${s.name}»: ياخذ ${hrs(WAR_HIT[s.dmg.w].h)}`); }
+  function repairPort() { if (!P.portDown || P.portFixEnd) return; srv("fixPort", {}, `بدأ تصليح الميناء: ياخذ ${hrs(WAR_HIT[SV?.down?.tier ?? 1].h)}`); }
 
   // ---------- war at sea (trial): you and the player at war with you fire at each other's ships at sea ----------
   function hitMine(w, s) {
@@ -562,7 +558,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     } });
   }
   async function hitHis(w, opt = {}) {
-    const bot = P.war; if (!bot) return; closePort(); if (visiting) goHome();
+    const bot = opt.bot || P.war; if (!bot) return; closePort(); if (visiting) goHome();
     const H = { ...WAR_HIT[w], n: opt.name || WAR_HIT[w].n }, sh = SHIPS[bot.ships[Math.floor(Math.random() * bot.ships.length)]], at = V(4, 0, SHORE - 16);
     const g = await place(sh.file, sh.len, at.x, at.z, { water: true, y: 0.14 }); g.rotation.y = heading(1, 0.3); splash(g.position); fly(g.position, 0.5);
     const tag = tagBox("pir"); tag.textContent = `${bot.name}: «${sh.name}» تصيد`; tag.style.pointerEvents = "none";
@@ -588,27 +584,17 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     toma: { n: "توماهوك", pearl: 1, money: 300000, h: 6, power: 70, d: "صاروخ كروز من البارجة: دائرة صغيرة وضرر قوي جدًا، يمشي واطي فصعب يعترضونه. يضرب مدينتهم أو سفن صيده." },
     kasir: { n: "الكاسر", pearl: 0.5, money: 150000, h: 4, power: 60, d: "صاروخ بالستي انشطاري من الغواصة: دائرة كبيرة جدًا، ينفتح فوق الهدف ويرمي قنابل على كل المنطقة. يضرب مدينتهم أو سفن صيده." }
   };
-  const NAVH = 2; // the trial: one hour of building or reloading = 2 seconds
+  const NAVH = 60 * PORT_CLOCK.min / 1000; // an hour of the rules in seconds (the trial: a minute = a second)
   const NB = { x: 12.5 }; // where the naval base stands, right of the lighthouse
   const NV = P.navy = { base: 0, build: null, sub: { own: false, up: 0, cd: 0 }, bs: { own: false, up: 0, cd: 0 }, half: false, fired: 0 };
   const navCost = (c, money) => `<div class="pt-cost">${fishCost(c)}<span class="${S.money >= money ? "yes" : "no"}">${riyal(money)}</span></div>`;
   const navCan = (c, m) => hasFish(c) && money() >= m;
   const reloadOf = (k) => WPN[NAVY[k].wpn].h * Math.pow(0.8, NV[k].up);
   const powerOf = (k) => Math.round(WPN[NAVY[k].wpn].power * (1 + 0.15 * NV[k].up));
-  const canFire = (k) => { const w = WPN[NAVY[k].wpn]; return NV[k].own && NV.build?.k !== k && P.now >= NV[k].cd && (w.pearl < 1 ? NV.half || P.bag.pearl >= 1 : P.bag.pearl >= w.pearl) && money() >= w.money && !navBusy; };
+  const canFire = (k) => { const w = WPN[NAVY[k].wpn]; return NV[k].own && NV.build?.k !== k && P.now >= NV[k].cd && (P.bag.pearl + (NV.half ? 0.5 : 0)) >= w.pearl && money() >= w.money && !navBusy; };
   let navBusy = false, nbase = null, nsub = null, nbs = null, navAt = null;
-  function navStart(k) {
-    const n = NAVY[k]; if (NV.build || !navCan(n.cost, n.money)) return;
-    if (k === "base" ? NV.base : (!NV.base || NV.base < 2 || NV[k].own)) return;
-    takeFish(n.cost); pay(n.money); NV.build = { k, t: 0, dur: n.h * NAVH };
-    if (k === "base") { NV.base = 1; nbase.visible = true; nbase.scale.set(1, 0.02, 1); }
-    else { const g = k === "sub" ? nsub : nbs; g.visible = true; g.scale.setScalar(0.3); }
-    log(`بدأ بناء «${n.name}» (ياخذ ${hrs(n.h)})`); say(`بدأ بناء «${n.name}»`);
-  }
-  function navUpgrade(k) {
-    const u = NUPG[NV[k].up]; if (!NV[k].own || !u || !navCan(u.cost, u.money)) return;
-    takeFish(u.cost); pay(u.money); NV[k].up++; log(`طوّرت «${NAVY[k].name}»: القوة ${ar(powerOf(k))} وتتعبّى كل ${hrs(reloadOf(k))}`, "good"); say(`«${NAVY[k].name}» صارت مستوى ${ar(NV[k].up + 1)}`);
-  }
+  function navStart(k) { if (NV.build) return; srv("navy", { k }, `بدأ بناء «${NAVY[k].name}»`); }
+  function navUpgrade(k) { if (!NV[k].own) return; srv("navyUp", { k }, `طوّرت «${NAVY[k].name}»`); }
   function payShot(k) {
     const w = WPN[NAVY[k].wpn];
     if (w.pearl < 1) { if (NV.half) NV.half = false; else { P.bag.pearl -= 1; NV.half = true; } } else P.bag.pearl -= w.pearl;
@@ -618,9 +604,28 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   // The owner, 6 Dec 2026: both missiles pick their target (a spot in his town or one of his fishing ships); the warship
   // sails out of the harbour first; his air defence may shoot it down (توماهوك 10/15/20٪, الكاسر 20/30/40٪); الكاسر opens
   // over the target and scatters bomblets.
+  // the town this one fights (the server's relations), or the one it may answer once after a caught robbery
+  const foe = () => { const st = WARX.st, now = st?.now || Date.now(); const r = (st?.rels || []).find((x) => x.state === "war"); if (r) return { plot: r.other, name: r.town, city: r.owner || "" };
+    const v = (st?.port?.raids?.revenge || []).find((x) => x.until > now); return v ? { plot: v.to, name: v.town, city: "هجمة وحدة", once: true } : null; };
+  /** «توماهوك» or «الكاسر» from «القيادة»: the mayor picks the spot in his town (js/ui-war.js), the server fires it. */
+  function aimNavy(k) { const e = foe(); if (!e) { say("لازم تكون بحرب", "bad"); return; } if (!canFire(k)) return; closePort(); popClose(); if (sheetFor) closeSheet(); startTargeting(e.plot, { navy: NAVY[k].wpn }); }
+  const SEA_W = [["drone2", "drone"], ["missile2", "missile"], ["cruise", "thunder", "ghost", "hyper"], ["flood", "storm", "quake", "meteor"]];
+  /** One of my ordinary weapons on one of his fishing ships at sea (the server decides). */
+  async function hitHisReal(tier) {
+    const e = foe(); if (!e) return say("لازم تكون بحرب", "bad");
+    const w = SEA_W[tier].find((x) => (WARX.st?.arsenal?.[x] || 0) > 0); if (!w) return say("ما عندك من هالسلاح", "bad");
+    let sea; try { sea = await warApi("portsea", { to: e.plot }); } catch { sea = { error: "ما قدرت أوصل للسيرفر" }; }
+    if (sea.error) return say(sea.error, "bad");
+    const sh = (sea.ships || [])[0]; if (!sh) return say(`«${e.name}» ما عنده سفن بالبحر الحين`, "bad");
+    let r; try { r = await warApi("launch", { op: warReq(), to: e.plot, sea: sh.i, load: { [w]: 1 } }); } catch { r = { error: "ما قدرت أوصل للسيرفر" }; }
+    if (r.error) return say(r.error, "bad");
+    warPoll(true).catch(() => {}); log(`أطلقت ${WEAPONS[w].name} على سفينة «${e.name}» «${sh.name}» بالبحر: النتيجة توصلك بالإشعارات`);
+    hitHis(tier, { name: WEAPONS[w].name, bot: { name: e.name, ships: [sh.i] } });
+  }
   let lbox = null;
   function launchScene(k) { // k: "bs" or "sub" for a paid shot from the war room; null for the free show
-    if (lbox || (k && (!canFire(k) || !P.war))) return; const bot = P.war || BOTS[0]; closePort(); popClose(); navBusy = true;
+    if (k) return aimNavy(k); // a real shot: aimed in his town, fired by the server
+    if (lbox) return; const bot = P.war || BOTS[0]; closePort(); popClose(); navBusy = true;
     let paid = false, res = null; const box = lbox = document.createElement("div"); box.className = "pt-launch";
     const fr = document.createElement("iframe"); fr.title = "مشهد الإطلاق"; fr.allow = "autoplay";
     const shut = () => { removeEventListener("message", on); box.remove(); lbox = null; navBusy = false; goNavy(); };
@@ -755,6 +760,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     if (how === "comp") log(`طالبت «${x.thiefTown}» بتعويض: ${loadText(Object.fromEntries(Object.entries(x.take).map(([k, n]) => [k, n * 2])))}`);
     if (how === "war") log(`أعلنت الحرب على «${x.thiefTown}» لأنه ما دفع التعويض`, "bad");
     if (how === "forgive") log(`سامحت «${x.thiefTown}»`, "good");
+    if (how === "attack") log(`اخترت هجمة وحدة على «${x.thiefTown}»: ادخل مدينته من «السرقة» واضرب`, "bad");
     if (how === "sink") { sinkHis({ bot: { name: x.thiefTown, ships: [x.j] }, sh: SHIPS[x.j] }); log(`دمّرت سفينة «${x.thiefTown}» «${x.ship}» اللي سرقك فيها: لازم يبنيها من جديد`, "bad"); say(`دمّرت سفينة «${x.thiefTown}»`); }
     if (open) draw(true);
   }
@@ -946,15 +952,23 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
       </tbody></table></div>${stockTable()}<p class="pt-note">السمك تبني فيه السفن وتطوّرها وتطوّر الميناء، أو تنقله لـ«سوق الجوف» (يصير «أسماك» بمخزون أكل مدينتك) وتعرضه للبيع هناك. السمك داخل المخزن ما يخرب، والصاروخ إذا ضرب الميناء يحرق ٢٠٪ منه.</p>`;
   }
   const stockTable = () => `<div class="pt-card"><b>اللي بالمخزن</b><table class="pt-table"><tbody>${KINDS.map((k) => `<tr><td><span style="display:inline-flex;align-items:center;gap:6px">${fimg(k, 40)}<b>${FISH[k].n}</b></span></td><td>${ar(P.bag[k])}</td><td>${P.bag[k] && k !== "whale" && k !== "pearl" ? `<button class="pt-btn ghost" type="button" data-act="sell" data-k="${k}" style="padding:4px 10px">للسوق</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+  // the port is built once (the owner, 7 Dec 2026: «كل المدن مفروض عندها ميناء بس لازم يبنونه»)
+  function buildTab() {
+    if (!SV.open) return `<p class="pt-warn">الميناء ينفتح في مرحلة «المحافظة».</p>`;
+    if (SV.building) return `<div class="pt-card"><b>الميناء ينبني…</b><p class="pt-note">باقي <bdi>${ar(Math.max(1, Math.ceil((SV.building - SV.now) / 1000)))}</bdi> ث بالتجربة. يجيك معه «قارب تجديف».</p></div>`;
+    return `<div class="pt-card"><b>ابنِ ميناء مدينتك</b><p class="pt-note">ميناء صيد على بحر مدينتك: سفن تصيد وأنت طالع، مخزن سمك، تطوير، حماية، وسرقة بين اللاعبين. يجيك معه «قارب تجديف». البناء ${mins(SV.buildMs / PORT_CLOCK.min)} (بالتجربة ${ar(SV.buildMs / 1000)} ث).</p>
+      <div class="pt-cost"><span class="${money() >= SV.buildCost ? "yes" : "no"}">${riyal(SV.buildCost)}</span></div><div class="pt-acts"><button class="pt-btn" type="button" data-act="buildPort" ${money() >= SV.buildCost ? "" : "disabled"}>ابنِ الميناء</button></div></div>`;
+  }
   function raidTab() {
     const R = SV?.raids || { rights: [], debts: [] }, now = SV?.now || 0, sec = (t) => ar(Math.max(1, Math.ceil((t - now) / 1000)));
     if (!raidTab.asked) { raidTab.asked = true; loadTowns().finally(() => setTimeout(() => { raidTab.asked = false; }, 4000)); }
     const d = R.debts[0];
-    return `${d ? `<div class="pt-card hot"><b>«${d.toTown}» كشفك ويطالبك بتعويض</b><div class="pt-cost">${fishCost(d.amount)}</div><p class="pt-note">ادفع خلال ربع ساعة (باقي <bdi>${sec(d.until)}</bdi> ث بالتجربة). إذا ما دفعت، هو يختار: يعلن عليك الحرب أو يسامحك.</p>
+    return `${(R.revenge || []).map((v) => `<div class="pt-card hot"><b>⚔️ هجمتك الوحدة على «${v.town}»</b><p class="pt-note">ادخل مدينته واضرب بكل اللي تقدر تطلقه مرة وحدة (المنصات والمسيّرات، أو البارجة والغواصة). مو حرب: ضربة رد بس. باقي <bdi>${sec(v.until)}</bdi> ث بالتجربة.</p>
+        <div class="pt-acts"><button class="pt-btn red" type="button" data-act="revenge" data-p="${v.to}">ادخل مدينته واهجم</button></div></div>`).join("")}${d ? `<div class="pt-card hot"><b>«${d.toTown}» كشفك ويطالبك بتعويض</b><div class="pt-cost">${fishCost(d.amount)}</div><p class="pt-note">ادفع خلال ربع ساعة (باقي <bdi>${sec(d.until)}</bdi> ث بالتجربة). إذا ما دفعت، هو يختار: يعلن عليك الحرب أو يسامحك.</p>
         <div class="pt-acts"><button class="pt-btn" type="button" data-act="debtPay" ${hasFish(d.amount) ? "" : "disabled"}>ادفع</button><button class="pt-btn ghost" type="button" data-act="debtNo">ارفض</button></div></div>` : ""}
-      ${R.rights.map((x) => `<div class="pt-card hot"><b>كشفت «${x.thiefTown}» يسرقك</b><p class="pt-note">${x.unpaid ? "خلصت ربع الساعة وما دفع التعويض." : x.asked ? `طالبته بتعويض ${loadText(x.asked)}: باقي <bdi>${sec(x.compUntil)}</bdi> ث يدفع.` : `هو أصغر منك، فلك حق عليه ساعة وحدة (باقي <bdi>${sec(x.until)}</bdi> ث بالتجربة): تدمّر سفينته «${x.ship}»، أو تعويض ضعف السمك اللي حاول يسرقه، أو تسامحه.`}</p>
+      ${R.rights.map((x) => `<div class="pt-card hot"><b>كشفت «${x.thiefTown}» يسرقك</b><p class="pt-note">${x.unpaid ? "خلصت ربع الساعة وما دفع التعويض." : x.asked ? `طالبته بتعويض ${loadText(x.asked)}: باقي <bdi>${sec(x.compUntil)}</bdi> ث يدفع.` : `هو أصغر منك، فلك حق عليه ساعة وحدة (باقي <bdi>${sec(x.until)}</bdi> ث بالتجربة): هجمة وحدة على مدينته بقوة إطلاقك (مو حرب)، أو تدمّر سفينته «${x.ship}»، أو تعويض ضعف السمك اللي حاول يسرقه، أو تسامحه.`}</p>
         ${x.unpaid ? `<div class="pt-acts"><button class="pt-btn red" type="button" data-act="right" data-r="${x.raid}" data-how="war">أعلن عليه الحرب</button><button class="pt-btn" type="button" data-act="right" data-r="${x.raid}" data-how="forgive">سامحه</button></div>`
-          : x.asked ? "" : `<div class="pt-acts"><button class="pt-btn red" type="button" data-act="right" data-r="${x.raid}" data-how="sink">دمّر سفينته</button><button class="pt-btn" type="button" data-act="right" data-r="${x.raid}" data-how="comp">تعويض ضعف</button><button class="pt-btn ghost" type="button" data-act="right" data-r="${x.raid}" data-how="forgive">سامحه</button></div>`}</div>`).join("")}
+          : x.asked ? "" : `<div class="pt-acts"><button class="pt-btn red" type="button" data-act="right" data-r="${x.raid}" data-how="attack">هجمة وحدة</button><button class="pt-btn red" type="button" data-act="right" data-r="${x.raid}" data-how="sink">دمّر سفينته</button><button class="pt-btn" type="button" data-act="right" data-r="${x.raid}" data-how="comp">تعويض ضعف</button><button class="pt-btn ghost" type="button" data-act="right" data-r="${x.raid}" data-how="forgive">سامحه</button></div>`}</div>`).join("")}
       <p class="pt-note">ادخل ميناء أي مدينة، واضغط على سفينة طالعة عندها، واختر سفينة من سفنك الراسية تروح تسرقها على طول.</p>
       <div class="pt-card pt-bots">${TOWNS.length ? TOWNS.map((b, i) => `<div class="pt-bot"><div><b>${b.name}</b><br><small>${b.city} · ${b.era < myEra() ? "أصغر منك" : b.era > myEra() ? "أكبر منك" : "بمرحلتك"}${b.prot ? " · عليه حماية" : ""} · بالبحر: ${ar(b.sea)}</small></div>
         <button class="pt-btn" type="button" data-act="visit" data-b="${i}" style="flex:0 0 auto">ادخل ميناءه</button></div>`).join("") : `<p class="pt-note">ما فيه مدن عندها ميناء الحين.</p>`}</div>
@@ -983,12 +997,12 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
       .map(([b, s]) => `<div class="pt-chip"><b>${b}</b><span>${s}</span></div>`).join("");
   }
   function draw(force) {
-    const sig = tab + SHIPS.map((s) => s.state + s.owned + s.up + !!s.dmg + !!s.fixEnd + (s.rot || 0)).join() + (P.war?.name || "") + (tab === "navy" ? JSON.stringify(NV) + Math.floor(P.now) + navBusy : "") + JSON.stringify(P.bag) + P.lv + protOn() + canProt() + P.log.length + (tab === "raid" ? JSON.stringify(SV?.raids || "") + TOWNS.length + Math.floor(P.now) : "") + (thief?.state || "") + !!P.building + Math.floor(money() / 50000) + P.portDown + myEra();
+    const sig = String(SV?.built) + (SV?.building ? Math.floor(P.now) : "") + JSON.stringify(SV?.down || "") + tab + SHIPS.map((s) => s.state + s.owned + s.up + !!s.dmg + !!s.fixEnd + (s.rot || 0)).join() + (P.war?.name || "") + (tab === "navy" ? JSON.stringify(NV) + Math.floor(P.now) + navBusy : "") + JSON.stringify(P.bag) + P.lv + protOn() + canProt() + P.log.length + (tab === "raid" ? JSON.stringify(SV?.raids || "") + TOWNS.length + Math.floor(P.now) : "") + (thief?.state || "") + !!P.building + Math.floor(money() / 50000) + P.portDown + myEra();
     if (!force && sig === lastSig) return dyn(); lastSig = sig;
     $p("ptChips").innerHTML = chips();
     $p("ptTabs").innerHTML = TABS.map(([k, n]) => `<button type="button" data-tab="${k}" class="${k === tab ? "on" : ""}">${n}${(k === "fleet" && SHIPS.some((s) => s.state === "full" || s.state === "home")) || (k === "raid" && ((SV?.raids?.rights || []).length || (SV?.raids?.debts || []).length)) ? '<span class="dot"></span>' : ""}</button>`).join("");
     const body = $p("ptBody"), top = body.scrollTop;
-    body.innerHTML = { fleet: fleetTab, yard: yardTab, port: portTab, raid: raidTab, guard: guardTab, navy: navyTab, log: logTab }[tab]();
+    body.innerHTML = SV && !SV.built ? buildTab() : { fleet: fleetTab, yard: yardTab, port: portTab, raid: raidTab, guard: guardTab, navy: navyTab, log: logTab }[tab]();
     body.scrollTop = top;
   }
   function dyn() { for (const s of SHIPS) { const st = $p("ptSt" + s.i), pb = $p("ptPb" + s.i); if (st) st.textContent = statusText(s); if (pb) pb.style.width = progress(s) + "%"; } }
@@ -1009,6 +1023,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     if (b.dataset.tab) { tab = b.dataset.tab; $p("ptBody").scrollTop = 0; draw(true); return; }
     const s = SHIPS[+b.dataset.i], a = b.dataset.act;
     if (a === "close") return closePort();
+    if (a === "buildPort") { srv("buildPort", {}, "بدأ بناء الميناء"); return; }
+    if (a === "revenge") { closePort(); startTargeting(+b.dataset.p); return; }
     if (a === "send") send(s); if (a === "recall") recall(s); if (a === "collect") collect(s); if (a === "fix") repairShip(s);
     if (a === "sendAll") srv("sendAll", {}, "طلعت السفن للصيد");
     if (a === "recallAll") srv("recallAll").then((r) => r && gotText("السفن", r));
@@ -1058,13 +1074,13 @@ body.pt-room .pt-pin,body.pt-room .pt-tag{display:none !important}
       <button class="btn go block" type="button" data-nr="${k}" ${why ? "disabled" : ""}>${why || `أطلق ${w.n}`}</button></div>`;
   }
   function roomHtml() {
-    const e = P.war, atSea = SHIPS.some((x) => ["out", "fish", "full"].includes(x.state));
+    const e = foe(), atSea = SHIPS.some((x) => ["out", "fish", "full"].includes(x.state));
     let h = `<div class="wr-head wr-head2"><div class="wr-radar"><i></i></div><div><h2>غرفة العمليات</h2><small>${e ? `🔥 بحرب مع «${e.name}» (${e.city})` : "ما فيه حرب الحين"}</small></div></div>
       <button class="btn block" type="button" data-nr="real" style="margin-bottom:8px">🎯 غرفة العمليات الكاملة (الصواريخ والمسيّرات والطيارات)</button>
       <button class="btn go block" type="button" data-nr="demo" style="margin-bottom:8px">🎬 شاهد إطلاق البارجة والغواصة والانفجار</button>
       <p class="hint">بالتجربة: هنا أدوات الحرب البحرية بس. في اللعبة تنضاف لغرفة العمليات جنب المنصات والمسيّرات، وكل الإطلاق من هنا.</p>`;
-    h += e ? `<div class="wr-enemies"><button type="button" class="on">🔥 «${e.name}»<small>${e.city}</small></button></div><div class="wr-acts"><button class="btn" type="button" data-nr="peace">وقّف الحرب</button></div>`
-      : `<h3>⚔ أعلن حرب (تجربة)</h3><p class="hint">الإطلاق يفتح بس إذا أنت بحرب. اختر خصم:</p><div class="wr-enemies">${BOTS.map((b, i) => `<button type="button" data-nr="war" data-b="${i}">${b.name}<small>${b.city}</small></button>`).join("")}</div>`;
+    h += e ? `<div class="wr-enemies"><button type="button" class="on">${e.once ? "⚔️" : "🔥"} «${e.name}»<small>${e.city}</small></button></div>`
+      : `<p class="hint">أعلن الحرب من «غرفة العمليات الكاملة»، أو اختر «هجمة وحدة» على سارق كشفته من الميناء.</p>`;
     h += `<h3>🚢 القوة البحرية</h3>`;
     if (myEra() < 5 || NV.base < 2) h += `<div class="need">${myEra() < 5 ? "الميناء الحربي ينفتح في «الحاضرة الكبرى»." : NV.build?.k === "base" ? `«الميناء الحربي» ينبني: باقي ${ar(Math.max(0, Math.ceil(NV.build.dur - NV.build.t)))} ث.` : "ما عندك «الميناء الحربي»."} تبنيه وتبني سفنه من «الميناء ← الحربي».</div><div class="wr-acts"><button class="btn" type="button" data-nr="port">افتح الميناء الحربي</button></div>`;
     else {
@@ -1095,8 +1111,8 @@ body.pt-room .pt-pin,body.pt-room .pt-tag{display:none !important}
     if (a === "war") { P.war = BOTS[+b.dataset.b]; P.warT = 25; log(`بدأت الحرب مع «${P.war.name}»`, "bad"); }
     else if (a === "peace") { log(`وقفت الحرب مع «${P.war.name}»`); P.war = null; }
     else { closeSheet();
-      if (a === "bs") fireToma(); else if (a === "sub") fireKasir(); else if (a === "hit") hitHis(+b.dataset.w);
-      else if (a === "mine") hitMine(Math.floor(Math.random() * 4)); else if (a === "missile") { goPort(); missile(); }
+      if (a === "bs") fireToma(); else if (a === "sub") fireKasir(); else if (a === "hit") hitHisReal(+b.dataset.w);
+      else if (a === "mine") { globalThis.__PORTBOT?.hitMe?.(); warPoll(true).catch(() => {}); } else if (a === "missile") { goPort(); globalThis.__PORTBOT?.hitMe?.("port"); warPoll(true).catch(() => {}); }
       else if (a === "port") { tab = "navy"; openPort(); goNavy(); }
       else if (a === "demo") navDemo();
       else if (a === "real") warRoom();
@@ -1160,14 +1176,28 @@ body.pt-room .pt-demo{display:none}
   let SV = null;
   function portSync(st) {
     if (!st || !st.ships) return;
-    SV = st; const now = st.now;
-    for (const k of KINDS) P.bag[k] = k === "pearl" ? st.pearl || 0 : st.wh[k] || 0;
+    const SV0 = SV; SV = st; const now = st.now;
+    for (const k of KINDS) P.bag[k] = k === "pearl" ? Math.floor(st.pearl || 0) : st.wh[k] || 0;
+    NV.half = (st.pearl || 0) % 1 >= 0.5;
+    if (st.navy && nbase) { // «الميناء الحربي» as the server has it
+      const nv = st.navy; NV.build = null;
+      NV.base = nv.base.state === "done" ? 2 : nv.base.state === "yard" ? 1 : 0;
+      for (const k of ["base", "sub", "bs"]) { const v = nv[k], g = k === "base" ? nbase : k === "sub" ? nsub : nbs;
+        if (v.state === "yard") { NV.build = { k, dur: v.ms / 1000, t: Math.max(0, v.ms - (v.end - now)) / 1000 }; g.visible = true; }
+        if (k !== "base") { NV[k].own = v.state === "done"; NV[k].up = v.up; NV[k].cd = v.ready > now ? P.now + (v.ready - now) / 1000 : 0; }
+        if (v.state === "done") { g.visible = true; if (k === "base") g.scale.set(1, 1, 1); else g.scale.setScalar(1); } else if (v.state === "none") g.visible = false; }
+    }
     P.lv = st.lvl;
+    const wasDown = P.portDown; P.portDown = !!st.down; P.portFixEnd = st.down?.until ? P.now + (st.down.until - now) / 1000 : 0;
+    if (P.portDown && !wasDown && SV0) { log(`💥 صاروخ ضرب الميناء: ضرر ${st.down.name}، احترق ٢٠٪ من المخزن، والميناء ما يطلّع سفن لين تصلّحه`, "bad"); missile(); }
+    if (!P.portDown && wasDown) log("خلص تصليح الميناء ورجع يشتغل", "good");
     P.prot = st.prot ? P.now + (st.prot - now) / 1000 : 0;
     P.protNext = st.protNext ? P.now + (st.protNext - now) / 1000 : 0;
     P.building = null;
     for (const sv of st.ships) {
       const s = SHIPS[sv.i]; if (!s.g) continue; s.up = sv.up;
+      const hurtWas = !!s.dmg; s.dmg = sv.dmg ? { w: sv.dmg.tier } : null; s.fixEnd = sv.dmg?.until ? P.now + (sv.dmg.until - now) / 1000 : 0;
+      if (s.dmg && !hurtWas && SV0 && !P.portDown) { FXo()?.explode(W(s.g.position).setY(0.3), 0.9); log(`💥 «${s.name}» انضربت: ضرر ${sv.dmg.name}، ${["out", "fish", "full"].includes(s.state) ? "احترق نص صيدها ورجعت للميناء" : "وهي راسية"}. صلّحها من الأسطول`, "bad"); say(`«${s.name}» انضربت!`, "bad"); }
       if (!sv.own) { if (s.owned || s.state === "building") { s.owned = false; s.state = "none"; s.g.visible = false; } continue; }
       if (sv.state === "yard") {
         if (s.state !== "building") { s.state = "building"; s.g.visible = true; s.g.position.set(yard.position.x, yard.userData.top + 0.05, yard.position.z - 0.6 * K); s.g.rotation.y = heading(0, -1); yard.userData.scaffold.visible = true; }
@@ -1234,7 +1264,6 @@ body.pt-room .pt-demo{display:none}
     }
     for (const s of SHIPS) if (s.state === "launch" && sail(s.g, s.berth[0], s.berth[1], dt, 2.4)) s.state = "dock";
     for (const s of SHIPS) if (s.fixEnd && P.now >= s.fixEnd) { s.dmg = null; s.fixEnd = 0; log(`خلص تصليح «${s.name}» ورجعت تشتغل`, "good"); say(`«${s.name}» تصلّحت`); }
-    if (P.war && !visiting && (P.warT = (P.warT ?? 40) - dt) <= 0) { P.warT = 45 + Math.random() * 30; if (SHIPS.some((x) => ["fish", "full"].includes(x.state))) hitMine(Math.floor(Math.random() * 4)); }
     P.now += dt; if (patrol.visible !== protOn()) { patrol.visible = protOn(); if (!protOn() && P.prot) log("خلصت الحماية"); if (open) draw(true); }
     if (protOn()) { const a = T * 0.25; patrol.position.set(-8 + Math.cos(a) * 13, 0.14 + Math.sin(T * 2) * 0.02, SHORE - 14 + Math.sin(a) * 5); patrol.rotation.y = heading(-Math.sin(a) * 13, Math.cos(a) * 5); }
     ptT += dt;
