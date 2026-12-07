@@ -3,7 +3,7 @@
 // PLANES[id].targets spots, decided by the same resolve() as every other strike; the plane itself is never spent,
 // it rests PLANES[id].rest hours after it lands. «B-52» (anon) hides the town that sent it from everyone else.
 // Mixed into WarServer (js/warserver.js), so it runs on the live server and in the trial copy alike.
-import { PLANES, AIRBASE_PRICE, ANON_TOWN, PEARL_ON, detects, minutesText, milStat } from "./war.js";
+import { PLANES, AIRBASE_PRICE, ANON_TOWN, PEARL_ON, planePearl, detects, minutesText, milStat } from "./war.js";
 import { DINAR } from "./jouf.js";
 
 const airNf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
@@ -44,10 +44,11 @@ export const airMixin = {
     if (air.planes[id]) return { error: `عندك ${P.name} بالحظيرة` };
     if (this.available(info, a) < P.money) return { error: `${P.name} بـ${airNf(P.money)} ريال` };
     if ((a.dinar || 0) < P.dinar) return { error: `${P.name} تحتاج ${airNf(P.dinar)} ${DINAR.name} (عندك ${airNf(a.dinar || 0)})` };
-    if (PEARL_ON && (a.pearl || 0) < P.pearl) return { error: `${P.name} تحتاج ${airNf(P.pearl)} لؤلؤة` };
+    const pearl = planePearl(P, info.snap.era ?? info.era);
+    if ((a.pearl || 0) < pearl) return { error: `${P.name} تحتاج ${airNf(pearl)} لولو (عندك ${airNf(Math.floor(a.pearl || 0))})` };
     const ch = this.charge(me.plot, a, P.money, `شراء طيارة ${P.name}`);
     this.addDinar(me.plot, -P.dinar, `شراء طيارة ${P.name}`, a);
-    if (PEARL_ON) a.pearl = (a.pearl || 0) - P.pearl;
+    if (pearl) a.pearl = (a.pearl || 0) - pearl;
     air.planes[id] = 1; air.ready[id] = 0;
     this.saveAcct(me.plot, a);
     this.note(me.plot, "air", `✈️ وصلت ${P.name} لحظيرة المطار العسكري: جاهزة تطير من «القيادة».`);

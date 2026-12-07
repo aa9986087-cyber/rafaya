@@ -18,7 +18,16 @@ import { warRoom } from "./ui-warroom.js";
   const mgr = new THREE.LoadingManager();
   mgr.setURLModifier((u) => { const k = Object.keys(PM).find((p) => u.endsWith(p)); return k ? blobURL(k) : u; });
   const loader = new GLTFLoader(mgr), cache = {};
-  const get = (f) => cache[f] || (cache[f] = new Promise((ok, bad) => loader.load(f, (g) => ok(g.scene), undefined, bad)));
+  // The models are parsed from their bytes, never fetched: the Claude app's viewer refuses fetch() of blob: and data: links
+  // alike. Their textures go through <img> (TextureLoader), not fetch (ImageBitmapLoader), for the same reason.
+  const bytes = (k) => Uint8Array.from(atob(PM[k]), (c) => c.charCodeAt(0)).buffer;
+  const get = (f) => cache[f] || (cache[f] = new Promise((ok, bad) => {
+    const k = Object.keys(PM).find((p) => f.endsWith(p));
+    if (!k) return loader.load(f, (g) => ok(g.scene), undefined, bad);
+    const cib = globalThis.createImageBitmap;
+    try { globalThis.createImageBitmap = undefined; loader.parse(bytes(k), f.slice(0, f.lastIndexOf("/") + 1), (g) => ok(g.scene), bad); }
+    catch (e) { bad(e); } finally { globalThis.createImageBitmap = cib; }
+  }));
   const SHORE = -38.6, CX = -6;
   globalThis.RAFAYA_PORT_SEA = true; // the camera may go out over the sea, north of the land (js/world3d.js)
   const TRIAL = !!globalThis.RAFAYA_PORT_TRIAL; // the trial copy: its clock runs a minute a second, with its demos and made-up players

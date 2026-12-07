@@ -5,7 +5,7 @@ import { $, S, ar, closeSheet, money, sheet, visiting } from "./main.js";
 import { WARX, warApi, warPoll, warReq, warNow, secLeft, startTargeting } from "./ui-war.js";
 import { row, toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
-import { PLANES, PLANE_IDS, AIRBASE_PRICE, PEARL_ON, WEAPONS } from "./war.js";
+import { PLANES, PLANE_IDS, AIRBASE_PRICE, PEARL_ON, planePearl, WEAPONS } from "./war.js";
 import { DINAR } from "./jouf.js";
 
 /** Each plane drawn from above (inline SVG, coloured by what it sits in). */
@@ -20,7 +20,7 @@ const airHome = () => (visiting ? visiting.home : S);
 const airSt = () => WARX.st?.air || { permit: 0, planes: {}, ready: {}, base: null };
 const airDinar = () => WARX.st?.jouf?.dinar || 0;
 // the parts side by side with «+» (a «·» beside Arabic digits reads as a zero: «٥ ·» looked like ٥٠)
-const priceText = (P) => `<bdi>${money(P.money)} ريال</bdi> + <bdi>${ar(P.dinar)} ${DINAR.icon}</bdi>${PEARL_ON ? ` + <bdi>${ar(P.pearl)} 🦪</bdi>` : ""}`;
+const priceText = (P) => `<bdi>${money(P.money)} ريال</bdi> + <bdi>${ar(P.dinar)} ${DINAR.icon}</bdi>${planePearl(P, airHome()?.era) ? ` + <bdi>${ar(planePearl(P, airHome()?.era))} 🦪</bdi>` : ""}`;
 
 /** Placing the airport: its 3 dinars on the server first (once), then fn() builds it with the riyals. */
 export async function airPermit(fn) {
@@ -45,7 +45,7 @@ function planesHtml(attack) {
   const air = airSt(), home = airHome(), now = warNow(), d = airDinar();
   return `<div class="air-planes">${PLANE_IDS.map((id) => {
     const P = PLANES[id], W = WEAPONS[P.bomb], own = air.planes[id], wait = Math.max(0, (air.ready[id] || 0) - now);
-    const can = home.money >= P.money && d >= P.dinar && (!PEARL_ON || (WARX.st?.port?.pearl || 0) >= P.pearl);
+    const can = home.money >= P.money && d >= P.dinar && (WARX.st?.port?.pearl || 0) >= planePearl(P, home.era);
     return `<div class="air-plane ch-corner ${own ? "own" : ""}">${planeIcon(id)}<span><b><bdi>${P.name}</bdi>${P.anon ? " · 🌑 الشبح" : ""}</b><small>${P.text}</small>
       <small>${P.targets > 1 ? `لين ${ar(P.targets)} أهداف` : "هدف واحد"}، ${ar(P.per)} × ${W.name}، وترتاح ${ar(P.rest)} ساعات بعد كل طلعة</small></span>
       ${own ? (wait ? `<b class="air-wait" data-airwait="${id}">⏳ ${secLeft(wait)}</b>` : attack ? `<button class="btn go" type="button" data-airgo="${id}">✈️ هجوم</button>` : `<b class="plus">✓ جاهزة</b>`)
@@ -76,7 +76,7 @@ export async function airbaseSheet() {
   if (!WARX.st) { sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "airbase"); return; }
   const air = airSt();
   sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2>
-    <div class="rows">${row("عندك", `${money(airHome().money)} ريال، و${ar(airDinar())} ${DINAR.icon}${PEARL_ON ? `، و${ar(WARX.st?.port?.pearl || 0)} 🦪` : ""}`)}${row("بالحظائر", `${ar(Object.keys(air.planes).length)} من ٣ طيارات`)}</div>
+    <div class="rows">${row("عندك", `${money(airHome().money)} ريال، و${ar(airDinar())} ${DINAR.icon}${planePearl(PLANES.spit, airHome().era) ? `، و${ar(Math.floor(WARX.st?.port?.pearl || 0))} 🦪` : ""}`)}${row("بالحظائر", `${ar(Object.keys(air.planes).length)} من ٣ طيارات`)}</div>
     ${air.base ? "" : `<div class="need">المطار للحين ما وصل للسيرفر: انتظر شوي (أو افتح «غرفة العمليات») وارجع.</div>`}
     ${planesHtml(false)}
     <p class="hint">الهجوم بالطيارات من «غرفة العمليات ← ✈️ الطيران».</p>`, "airbase");

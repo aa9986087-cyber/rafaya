@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { newGame, pack, idx, cantBuild } from "../js/sim.js";
-import { WAR, WEAPONS, PLANES, AIRBASE_PRICE, ANON_TOWN, PEARL_ON, weaponBlocker, milProfile } from "../js/war.js";
+import { WAR, WEAPONS, PLANES, AIRBASE_PRICE, ANON_TOWN, PEARL_ON, planePearl, weaponBlocker, milProfile } from "../js/war.js";
 import { B } from "../js/data.js";
 import { WarServer, memWarDb } from "../js/warserver.js";
 
@@ -48,7 +48,6 @@ test("the planes: bought once each from a standing airport, for riyals, dinars a
   assert.match(W.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, a).error, /المطار العسكري/);
   const W2 = makeWorld(), b = W2.addTown(10, "الرافعية", { mil: [...BASE, [50, 50, "airbase"]] });
   W2.war.addDinar(b.plot, 30, "test");
-  if (PEARL_ON) assert.match(W2.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, b).error, /لؤلؤة/); // the pearls of the port, with the riyals and dinars
   { const x = W2.war.acct(b.plot); x.pearl = 100; W2.war.saveAcct(b.plot, x); }
   const r = W2.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, b);
   assert.equal(r.ok, true);
@@ -117,4 +116,15 @@ test("the Jouf market never lists a plane's bombs", () => {
   assert.ok(!r.error, r.error);
   for (const id of ["spitb", "f15m", "b52b"]) assert.ok(!(id in (r.items || {})), id);
   assert.ok(W.war.handle("trade", { act: "sell", item: "f15m", n: 1, price: 30000 }, a).error);
+});
+
+test("pearls: a plane asks them of a greater city only (where its pearls come from)", () => {
+  assert.equal(planePearl(PLANES.f15, 3), 0);
+  assert.equal(planePearl(PLANES.f15, 5), PEARL_ON ? PLANES.f15.pearl : 0);
+  const W = makeWorld(), g = W.addTown(10, "الرافعية", { era: 5, mil: [...BASE, [50, 50, "airbase"]] });
+  W.war.addDinar(g.plot, 30, "test");
+  if (PEARL_ON) assert.match(W.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, g).error, /لولو/);
+  { const x = W.war.acct(g.plot); x.pearl = 12; W.war.saveAcct(g.plot, x); }
+  assert.equal(W.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, g).ok, true);
+  assert.equal(W.war.acct(g.plot).pearl, PEARL_ON ? 2 : 12);
 });
