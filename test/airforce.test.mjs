@@ -42,12 +42,14 @@ test("the airport: 5 million riyals in the game, 3 dinars on the server, from a 
   assert.equal(W.war.dinarOf(a.plot), 1);
 });
 
-test("the planes: bought once each from a standing airport, for riyals and dinars; their bombs are never sold", () => {
+test("the planes: bought once each from a standing airport, for riyals, dinars and pearls; their bombs are never sold", () => {
   const W = makeWorld(), a = W.addTown(10, "الرافعية", { mil: BASE });
   W.war.addDinar(a.plot, 40, "test");
   assert.match(W.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, a).error, /المطار العسكري/);
   const W2 = makeWorld(), b = W2.addTown(10, "الرافعية", { mil: [...BASE, [50, 50, "airbase"]] });
   W2.war.addDinar(b.plot, 30, "test");
+  assert.match(W2.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, b).error, /لؤلؤة/); // the pearls of the port, with the riyals and dinars
+  { const x = W2.war.acct(b.plot); x.pearl = 100; W2.war.saveAcct(b.plot, x); }
   const r = W2.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, b);
   assert.equal(r.ok, true);
   assert.equal(r.charge.amount, PLANES.f15.money);
@@ -65,6 +67,7 @@ test("a sortie: F-15 hits three spots at once, rests after; B-52's town is hidde
   const W = makeWorld();
   const a = W.addTown(10, "الرافعية", { mil: [...BASE, [50, 50, "airbase"]] }), b = W.addTown(11, "هجرة الشعيب", { mil: BASE });
   W.war.addDinar(a.plot, 60, "test");
+  { const x = W.war.acct(a.plot); x.pearl = 100; W.war.saveAcct(a.plot, x); }
   for (const p of ["f15", "b52"]) assert.equal(W.war.handle("air", { req: req(), kind: "buy", plane: p }, a).ok, true);
   assert.match(W.war.handle("air", { op: "x0", kind: "sortie", plane: "f15", to: b.plot, targets: [{ x: 36, y: 34 }] }, a).error, /حرب/);
   assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true);

@@ -4,6 +4,7 @@ import { joufMarketSheet, marketFoodHud } from "./ui-jouf-market.js";
 import { feedSheet, rankSheet, ROOM, warRoom } from "./ui-warroom.js";
 import { VERSION, REQUIRED } from "./version.js";
 import { WHATS_NEW } from "./whats-new.js";
+import { PORT_ERA } from "./port.js";
 import { pendingSaveMatches, rememberPendingSave, townSaveWriter } from "./save-version.js";
 import { GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
 import { B, MIL, CATS, TECH, GOALS, ERAS, EVENTS, DECISIONS, ACHIEVEMENTS, MAP_SIZE as N, HOURS, SEASON_DAYS, SEASONS, PRAYERS, PLOTS, LOANS, SUBSIDY, BIZ_LEVELS, bizLevel, VAULT, DISTRICT_NAMES, ELECTION_GRANT, PROVINCE_FEES, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TERRAINS, SITES, REGION, WORLD, worldTerrain, worldPlace, worldXY, worldPlot, townNameKey } from "./data.js";
@@ -690,8 +691,16 @@ function awayTalk(hours) {
   try { addPosts(writePosts(S, A, seasonOf(S.day), Math.min(2, Math.ceil(hours / 12)))); } catch { /* the bulletin waits for the next morning */ }
 }
 /** fresh: the town already worked out this moment (the town hour passes its own), so it is not worked out again. */
+// The port (from «محافظة»): its module (the harbour, its ships and their models, about 3 MB) loads on its own the first
+// time the town has reached the stage, so the other towns never download it. The one-file copies carry it inline or not at all.
+let portLoad = null;
+function portBoot() {
+  if (portLoad || globalThis.RAFAYA_PORT_TRIAL || globalThis.RAFAYA_ASSETS || !S?.world || visiting || !(S.era >= PORT_ERA)) return; // al-Jouf only: the port lives on its server
+  portLoad = import("./port-trial.js").catch((e) => { console.warn("port", e); setTimeout(() => { portLoad = null; }, 60000); });
+}
 export function refresh(fresh) {
   A = fresh || analyze(S);
+  portBoot();
   { const el = $("sMoney"), txt = money(S.money); // the budget always shows whole: a long sum gets a smaller font until it fits
     if (el.textContent !== txt || el.dataset.w !== String(el.clientWidth)) { el.textContent = txt; el.style.fontSize = ""; let f = parseFloat(getComputedStyle(el).fontSize) || 17; while (el.scrollWidth > el.clientWidth + 1 && f > 10) { f -= 0.5; el.style.fontSize = `${f}px`; } el.dataset.w = String(el.clientWidth); } }
   const cap = moneyCap(S), full = A.net > 0 && S.money >= cap;

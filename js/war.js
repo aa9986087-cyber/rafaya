@@ -136,8 +136,8 @@ export const PLANES = {
 export const PLANE_IDS = Object.keys(PLANES);
 /** What the defender and everyone else see instead of the town that sent «B-52». */
 export const ANON_TOWN = "مهاجم مجهول";
-/** Pearls: «اللؤلؤ» comes with the port (not in the game yet); until then the planes ask riyals and dinars only. */
-export const PEARL_ON = false;
+/** Pearls: «اللؤلؤ» comes from the port's giant fishing ship; the planes ask them with the riyals and dinars (on with the port). */
+export const PEARL_ON = true;
 /** What a weapon costs a town of this stage (the destructive ones ×3 for a greater city: the owner, 28 Nov 2026). */
 export const stageMult = (wid, era) => (WEAPONS[wid]?.heavy && !WEAPONS[wid].state && (era || 0) >= GREATER_CITY_STAGE ? 3 : 1);
 /** What a state may ask for one of its factory missiles: money (× its price) and dinars (one at least). */

@@ -252,6 +252,7 @@ export class Board extends DurableObject {
     this.war = new WarServer(warDb, {
       town: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated, snapshot FROM plots WHERE plot = ?", plot).toArray()[0] || null,
       townLite: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated FROM plots WHERE plot = ?", plot).toArray()[0] || null, // names and stages, without the save
+      portTowns: () => this.sql.exec("SELECT plot FROM plots WHERE era >= 3 AND owner IS NOT NULL ORDER BY updated DESC LIMIT 200").toArray().map((r) => r.plot), // the towns old enough for a port (the war keeps who has built one)
       foodHour,
       foodWallNow: Date.now,
       foodWallHour: (at) => foodHour(worldVirtualTime(at, FROZEN.pauses, FROZEN.at)),
