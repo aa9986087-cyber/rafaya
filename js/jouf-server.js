@@ -127,7 +127,7 @@ export const joufMixin = {
   },
 
   // ---------- after a war is judged ----------
-  /** The winner of a war with real strikes gets 2 dinars (not again from the same town within 3 days); its helper 1. */
+  /** The winner of a war with real strikes gets 3 dinars (JOUF.winDinar) (not again from the same town within 3 days); its helper 1. */
   joufWin(w, l, hl, now, war = null) {
     if (!(hl > 0)) return;
     const wa = this.acct(w);

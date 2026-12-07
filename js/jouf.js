@@ -11,7 +11,7 @@ const JH = 3600000;
 export const JOUF = {
   cycleMs: 72 * JH,        // a medal cycle: three real days
   medalDinar: 3,          // each medal's champion
-  winDinar: 2,            // the winner of a war with real strikes
+  winDinar: 3,            // the winner of a war with real strikes (2 until the owner, 7 Dec 2026)
   winAgainMs: 72 * JH,     // …not again from the same town within three days
   fazaaDinar: 1,          // the ally who came to help in a war that was won
   tgDinar: 2, tgWait: 15 * 60000, // the Telegram channel: 2 dinars, a quarter of an hour after the link

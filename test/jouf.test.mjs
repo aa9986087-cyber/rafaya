@@ -38,7 +38,23 @@ const BASE = [[34, 34, "milhq"], [36, 34, "dronebase"], [38, 34, "missilepad"], 
 let reqN = 0;
 const req = () => `t${++reqN}`;
 
-test("the dinar: a war won with strikes gives 2 dinars, not again from the same town within 3 days", () => {
+test("two wars at most, and a town two towns declared on stands its ground «صامد» (the owner, 7 Dec 2026)", () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { mil: BASE }), b = W.addTown(2, "ب", { mil: BASE }), c = W.addTown(3, "ج", { mil: BASE }), d = W.addTown(4, "د", { mil: BASE });
+  assert.equal(JOUF.winDinar, 3); assert.equal(WAR.maxWars, 2);
+  assert.equal(W.war.handle("rel", { req: req(), other: a.plot, act: "war" }, b).ok, true);
+  assert.equal(W.war.besieged(a.plot, W.now()), false);
+  assert.equal(W.war.handle("rel", { req: req(), other: a.plot, act: "war" }, c).ok, true);
+  assert.equal(W.war.besieged(a.plot, W.now()), true);
+  assert.equal(W.war.besieged(b.plot, W.now()), false); // it started its own war
+  assert.ok(W.war.db.list("note", { k1: String(a.plot) }).some((n) => /صامد/.test(n.text)));
+  assert.match(W.war.handle("rel", { req: req(), other: a.plot, act: "war" }, d).error, /داخلة ٢ حروب/);
+  const st = W.war.handle("state", { req: req() }, a);
+  assert.equal(st.besieged, true);
+  W.tick(WAR.T.war + MIN); W.war.settle();
+  assert.equal(W.war.besieged(a.plot, W.now()), false); // the wars are over
+});
+
+test("the dinar: a war won with strikes gives 3 dinars, not again from the same town within 3 days", () => {
   const W = makeWorld(), a = W.addTown(1, "أ", { mil: BASE }), b = W.addTown(2, "ب", { mil: BASE });
   const win = () => {
     assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true);

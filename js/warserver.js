@@ -492,6 +492,11 @@ export class WarServer {
   /** Wars (and declared warnings) a town is in now. */
   // a war given up («🏳️ استسلم») still counts among the town's wars until its own end (the owner, 5 Dec 2026): the winner
   // does not free a place for a new war on someone else
+  /** «صامد»: wars on this town that the other side started (a war this town declared does not count). */
+  besieged(plot, now) {
+    const n = this.db.list("rel", { either: String(plot) }).filter((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state)).filter((r) => { const s = this.starterOf(r); return s != null && s !== plot; }).length;
+    return n >= (this.cfg.besieged?.from || 99);
+  }
   warsOf(plot, now) { return this.db.list("rel", { either: String(plot) }).filter((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state) || r.surrender?.until > now).length; }
   /**
    * حماية الغايب: an owner away (no game open for a while) takes only so many hits in a window, unless the town
@@ -689,7 +694,8 @@ export class WarServer {
       cityMilestoneSeq: a.cityMilestoneSeq || 0,
       size: info?.snap.n || 0, // the map the server's copy of the town is on: the game places damage only when it is the same
       demote: a.demote || null, ruin: info ? Math.round(this.ruinNow(me.plot).share * 1000) / 1000 : 0, ruinAt: this.cfg.ruin, prizeShare: this.cfg.prize,
-      intercept: (() => { const plus = this.allyRadarBonus(me.plot) + this.intelBonus(me.plot); return Object.fromEntries(WEAPON_IDS.map((w) => [w, interceptChance(p, w) ? Math.min(stopMax(w, 0.97), interceptChance(p, w) + plus) : 0])); })(),
+      besieged: this.besieged(me.plot, now),
+      intercept: (() => { const plus = this.allyRadarBonus(me.plot) + this.intelBonus(me.plot) + (this.besieged(me.plot, now) ? this.cfg.besieged.intc : 0); return Object.fromEntries(WEAPON_IDS.map((w) => [w, interceptChance(p, w) ? Math.min(stopMax(w, 0.97), interceptChance(p, w) + plus) : 0])); })(),
       jouf: this.joufState(me, now)
     };
   }
@@ -790,7 +796,9 @@ export class WarServer {
       this.note(other, "war", `⚔️ مدينة «${myName}» أعلنت عليك الحرب! ${soon}، والحرب تطول ${minutesText(this.cfg.T.war)}. جهّز دفاعاتك.`, { from: me.plot });
       this.note(me.plot, "war", `⚔️ أعلنت الحرب على «${theirName}». ${soon}، والحرب تطول ${minutesText(this.cfg.T.war)}.`, { from: other });
       this.news("war", `⚔️ «${myName}» أعلنت الحرب على «${theirName}»`, other);
+      besiegedNote = true;
     };
+    let besiegedNote = false;
     if (act === "threat") {
       const text = THREATS[Math.max(0, Math.min(THREATS.length - 1, Math.round(Number(body.text) || 0)))];
       if (r.state === "peace") { r.state = "tension"; r.since = now; }
@@ -874,6 +882,11 @@ export class WarServer {
       this.note(other, "reject", `✋ «${myName}» رفضت ${kind === "truce" ? "الهدنة" : "الصلح"}.`, { from: me.plot });
     }
     this.saveRel(me.plot, other, r);
+    if (besiegedNote && this.besieged(other, now)) { // the second town to declare on it: it stands its ground
+      const B2 = this.cfg.besieged;
+      this.note(other, "war", `🛡️ مدينتين أعلنوا عليك الحرب: صرت «صامد». دفاعك الجوي يعترض أكثر (+${nf(B2.intc * 100)}٪)، وضرباتهم تسوي ضرر أقل (−${nf((1 - B2.dmg) * 100)}٪)، لين تخلص وحدة من الحربين.`, { from: me.plot });
+      this.news("war", `🛡️ «${theirName}» صامدة قدام مدينتين أعلنوا عليها الحرب`, other);
+    }
     return { ok: true, rel: relNow(r, now, this.cfg) };
   }
 
@@ -1095,7 +1108,7 @@ export class WarServer {
     else if (this.shieldUntil(them, now)) res.blocked = "shield";
     else if (this.awayBlock(them, now)) res.blocked = "away";
     else if (relNow(this.db.get("rel", pairId(op.from, op.to)), now, this.cfg).state !== "war") res.blocked = "truce";
-    const p = them ? this.profileOf(them, now) : null, half = this.strikeFactor(op.from, op.to), intcPlus = them ? this.allyRadarBonus(op.to) + this.intelBonus(op.to) : 0;
+    const p = them ? this.profileOf(them, now) : null, half = this.strikeFactor(op.from, op.to), stand = them ? this.besieged(op.to, now) : false, intcPlus = them ? this.allyRadarBonus(op.to) + this.intelBonus(op.to) + (stand ? this.cfg.besieged.intc : 0) : 0;
     // every weapon that gets through bursts on the spot: the buildings in its radius take a share of its damage
     const dmgMap = this.damage(op.to, now), area = new Map(), list = them ? them.snap.list.filter((b) => !(b.build > 0)) : [];
     const wdOf = (b) => { const k = `${b.x}:${b.y}`; if (!area.has(k)) { const r0 = dmgMap.get(k); area.set(k, { x: b.x, y: b.y, id: b.id, lvl: b.lvl || 0, before: r0 ? (r0.flat ? 100 : this.wdNow(r0, now)) : 0, wasFlat: !!r0?.flat, guarded: !!(r0?.rep && now < r0.rep.end), dmg: 0 }); } return area.get(k); };
@@ -1111,7 +1124,7 @@ export class WarServer {
           for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast)) { if (B[b.id]?.cat === "road") continue; const a = wdOf(b); if (a.guarded || a.flat || a.before >= 100 && a.wasFlat) continue; a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; }
           h.dmg = 100; h.heavy = true;
         } else if (!h.intercepted) {
-          const base = Math.round(hitDamage(w, this.rand()) * half); // «حق الفزعة»: half
+          const base = Math.round(hitDamage(w, this.rand()) * half * (stand ? this.cfg.besieged.dmg : 1)); // «حق الفزعة»: half; «صامد»: less
           for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast || 0.7)) {
             const a = wdOf(b);
             if (a.guarded) continue; // under repair: protected until its repair is done (the owner, 29 Nov 2026)

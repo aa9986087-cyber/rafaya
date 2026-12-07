@@ -446,12 +446,12 @@ test("watch: anyone can follow the strikes landing on a town at war (public fiel
   assert.equal(W.war.handle("watch", { plot: 40 }, c).war, false);
 });
 
-test("fair play: three wars at most, launchers slow down once when fired often, no shield for an absent owner, casualties by the numbers", () => {
+test("fair play: two wars at most, launchers slow down once when fired often, no shield for an absent owner, casualties by the numbers", () => {
   const W = makeWorld();
   const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2], [22, 20, "dronebase"]] });
   const others = [30, 31, 32, 33].map((p, i) => W.addTown(p, `مدينة${i}`, { mil: [[20, 20, "milhq"], ...Array.from({ length: 6 }, (_, k) => [30 + k, 30, "factory"])] }));
   for (const o of others) W.war.handle("settings", { repair: false, refill: false, budget: 0 }, o); // a repair in progress would protect the spot
-  for (const [i, o] of others.slice(0, 3).entries()) assert.equal(W.war.handle("rel", { req: `w${i}`, other: o.plot, act: "war" }, a).ok, true);
+  for (const [i, o] of others.slice(0, WAR.maxWars).entries()) assert.equal(W.war.handle("rel", { req: `w${i}`, other: o.plot, act: "war" }, a).ok, true);
   assert.match(W.war.handle("rel", { req: "w3", other: 33, act: "war" }, a).error, /الحد/);
   assert.match(W.war.handle("rel", { req: "t3", other: 33, act: "tribute", amount: 1000 }, a).error, /الحد/);
   W.tick(WAR.T.warning + MIN);

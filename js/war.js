@@ -45,7 +45,10 @@ export const WAR = {
   interceptor: { price: 600, name: "صاروخ اعتراضي" },
   shieldPrice: [5000, 10000, 20000, 35000, 55000, 75000], // the bought shield, by the town's stage (village … greater city)
   tribute: { min: 1000, share: 0.15 }, // a demand of tribute: at least this, at most this share of the other town's budget
-  maxWars: 3,                 // a town is at war with three towns at most at once
+  maxWars: 2,                 // a town is at war with two towns at most at once (three until the owner, 7 Dec 2026)
+  // «صامد» (the owner, 7 Dec 2026): a town two towns declared war on at once stands its ground: its air defence stops
+  // more (+15 points) and their strikes do less damage (× 0.75); the destructive weapons still flatten what they reach
+  besieged: { from: 2, intc: 0.15, dmg: 0.75 },
   casualty: { dead: 0.06, hurt: 0.3, warned: 0.6 }, // of the people reached (occupants × damage): killed, injured; × warned when the sirens sounded
   repairPerPoint: 45 * 1000,  // repair time: 45 s per point of damage (a building at 60% → 45 min)
   // the military HQ (the owner, 2 Dec 2026): never repaired over time; paid and fixed at once, by the town's stage
