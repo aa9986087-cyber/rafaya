@@ -539,7 +539,7 @@ function filmScene(html, tag, go) {
     if (!html) { done(); return; }
     const box = document.createElement("div"), fr = document.createElement("iframe"), skip = document.createElement("button");
     box.className = "film-box"; box.style.cssText = "position:fixed;inset:0;z-index:400;background:#0b1622";
-    fr.title = "مشهد الإطلاق"; fr.allow = "autoplay"; fr.style.cssText = "width:100%;height:100%;border:0;display:block";
+    fr.title = "مشهد الإطلاق"; fr.allow = "autoplay"; fr.style.cssText = "width:100%;height:100%;border:0;display:block;opacity:0;transition:opacity .35s"; // shown once it has its orders: its own menus never flash up
     skip.type = "button"; skip.textContent = "تخطّى ⏭";
     skip.style.cssText = "position:absolute;top:calc(env(safe-area-inset-top) + 56px);left:12px;z-index:2;border:1px solid #8a6a3a;border-radius:999px;padding:6px 12px;background:#241c15dd;color:#f3e2bd;font:700 12px Almarai,system-ui";
     let timer = 0;
@@ -547,7 +547,7 @@ function filmScene(html, tag, go) {
     const end = (why) => { filmSound(false); globalThis.RAFAYA_FILM = false; clearTimeout(timer); removeEventListener("message", on); box.remove(); done(why); };
     const on = (e) => {
       const d = e.data; if (e.source !== fr.contentWindow || !d?.[tag]) return;
-      if (d.t === "ready") fr.contentWindow.postMessage({ [tag]: 1, t: "go", ...go }, "*");
+      if (d.t === "ready") { fr.contentWindow.postMessage({ [tag]: 1, t: "go", ...go }, "*"); setTimeout(() => (fr.style.opacity = 1), 150); }
       else if (d.t === "end" || d.t === "back") end(d.t);
     };
     timer = setTimeout(end, 240000); // a stuck film never holds the game

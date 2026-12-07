@@ -6,7 +6,7 @@ const PV_KEY = "rafaya-visual-preview-v7"; // v7: the state update, everything o
 globalThis.RAFAYA_PREVIEW_STORAGE = "rafaya-visual-preview-v7:";
 globalThis.RAFAYA_TRIAL_QUIET = true; // the owner (7 Dec 2026): nothing pops up by itself in the trial; the notices stay in their menus
 globalThis.RAFAYA_PORT_TRIAL = true; // js/port-trial.js: the port beside the city, only in this trial
-PORT_CLOCK.min = 1000; // the port in the trial: a minute of its rules is a second (trips, the yard, the protection)
+PORT_CLOCK.min = 1000; PORT_CLOCK.navy = 0.1; // the port in the trial: a minute of its rules is a second (trips, the yard, the protection); the warships: an hour is 6 seconds
 Object.assign(PORT_RAID, { mins: 12, compMins: 15 }); // a robbery: 12 s to catch the thief, 15 s to pay (as the port's own trial had them)
 const PV_CFG = { ...fastWar(20) };
 Object.assign(WAR, PV_CFG); // the game shows the same short waits the trial server uses
@@ -315,9 +315,9 @@ const PV_SCENARIOS = [
     refresh(); save(); setTimeout(() => worldSync(true), 50);
     return { msg: "⚓ الميناء جاهز: اضغط «الميناء» وجرّب", room: "none" };
   }],
-  ["jnavy", "⚓ الميناء الحربي والحرب البحرية", "مثل «الميناء من السيرفر»، ومعك الميناء الحربي مبني (البارجة والغواصة تشتريها منه) و٣٠ لولو والسمك والفلوس اللي تكفيها، وحرب مع «هجرة الشعيب»: اضرب سفنه بالبحر، وأطلق توماهوك والكاسر على مدينته من «الحربي»، وهو يضرب ميناءك وسفنك.", () => {
+  ["jnavy", "⚓ الميناء الحربي والحرب البحرية", "مثل «الميناء من السيرفر»، ومعك الميناء الحربي مبني (البارجة والغواصة تشتريها منه) و٤٥ لولو والسمك والفلوس اللي تكفيها، وحرب مع «هجرة الشعيب»: اضرب سفنه بالبحر، وأطلق توماهوك والكاسر على مدينته من «الحربي»، وهو يضرب ميناءك وسفنك.", () => {
     const me = pvMe(), en = pvBot("enemy"), now = Date.now(); PV_SCENARIOS.find((x) => x[0] === "jport")[3]();
-    const a = pvWar.acct(me.plot), port = pvWar.portOf(a); a.pearl = Math.max(a.pearl || 0, 30);
+    const a = pvWar.acct(me.plot), port = pvWar.portOf(a); a.pearl = Math.max(a.pearl || 0, 45);
     port.navy = { base: { state: "done", up: 0 } }; // the owner: the base comes alone, he buys the ships
     pvTowers(en); // his town with apartment blocks and towers, to see them hit
     for (const [k, n] of Object.entries({ whale: 40, hamour: 1200 })) port.wh[k] = Math.max(port.wh[k] || 0, n); S.money = Math.max(S.money, 30000000);

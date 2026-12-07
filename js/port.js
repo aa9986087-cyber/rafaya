@@ -35,7 +35,7 @@ export const PORT_LEVELS = [
 export const PORT_UP = 0.2; // each upgrade: +20% of the ship's base catch
 export const PORT_PEARL = [[0.25, 1, 1], [0.3, 1, 1], [0.35, 1, 2], [0.4, 1, 3]]; // the giant ship by its upgrades: [chance a trip, least, most]
 // the port's clock: one minute of the rules in ms (the trial copy makes it a second, js/preview.js)
-export const PORT_CLOCK = { min: 60000 };
+export const PORT_CLOCK = { min: 60000, navy: 1 }; // navy: the trial runs the warships' hours faster still
 const portHour = () => 60 * PORT_CLOCK.min;
 export const PORT_PROTECT = { money: { 3: 150000, 4: 400000, 5: 800000 }, hours: 8, everyHours: 24 };
 export const portProtectMs = () => PORT_PROTECT.hours * portHour();
@@ -109,6 +109,6 @@ export const NAVY_UP = [
   { pearl: 15, fish: { hamour: 800, whale: 10 }, money: 3000000 }
 ];
 export const NAVY_SHOT = { toma: { ship: "bs", pearl: 0.5, money: 150000, hours: 4 }, kasir: { ship: "sub", pearl: 1, money: 300000, hours: 6 } };
-export const navyHoursMs = (h) => h * 60 * PORT_CLOCK.min;
+export const navyHoursMs = (h) => h * 60 * PORT_CLOCK.min * (PORT_CLOCK.navy || 1);
 export const navyBoost = (up) => 1 + 0.15 * (up || 0);
 export const navyReloadMs = (w, up) => Math.round(navyHoursMs(NAVY_SHOT[w].hours) * Math.pow(0.8, up || 0));

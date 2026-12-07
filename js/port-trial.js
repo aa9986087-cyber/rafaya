@@ -616,7 +616,7 @@ import { warRoom } from "./ui-warroom.js";
     toma: { n: "توماهوك", pearl: 0.5, money: 150000, h: 4, power: 60, d: "صاروخ كروز من البارجة: دائرة صغيرة وضرر قوي، يمشي واطي. يضرب مدينتهم أو سفن صيده." },
     kasir: { n: "الكاسر", pearl: 1, money: 300000, h: 6, power: 75, d: "أقوى صاروخ بالبحر، من الغواصة: بالستي انشطاري بدائرة كبيرة جدًا، ينفتح فوق الهدف ويرمي قنابل على كل المنطقة، وصعب يعترضونه. يضرب مدينتهم أو سفن صيده." }
   };
-  const NAVH = 60 * PORT_CLOCK.min / 1000; // an hour of the rules in seconds (the trial: a minute = a second)
+  const NAVH = 60 * PORT_CLOCK.min * (PORT_CLOCK.navy || 1) / 1000; // an hour of the rules in seconds (the trial: a minute = a second)
   const NB = { x: 12.5 }; // where the naval base stands, right of the lighthouse
   const NV = P.navy = { base: 0, build: null, sub: { own: false, up: 0, cd: 0 }, bs: { own: false, up: 0, cd: 0 }, half: false, fired: 0 };
   const navCost = (c, money) => `<div class="pt-cost">${fishCost(c)}<span class="${S.money >= money ? "yes" : "no"}">${riyal(money)}</span></div>`;

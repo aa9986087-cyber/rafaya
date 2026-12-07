@@ -50,6 +50,7 @@
       else {
         if (!sep) { sep = m.userData.booster; const wp = sep.getWorldPosition(V(0, 0, 0)); m.remove(sep); scene.add(sep); sep.position.copy(wp); sep.quaternion.copy(m.quaternion); sep.userData.v = dir.clone().multiplyScalar(1.2).setY(0.6); fx.emit("flash", wp, { size: 0.5, life: 0.15 }); say("٤. يطيح المحرك الأول بالبحر، وتنفتح الأجنحة والزعانف"); sfx.whoosh(); shot(m.position, 12, null, 0.36); }
         const w = Math.min(1, (t - 3.0) / 0.35); m.userData.wings.scale.x = 0.02 + 0.98 * w; m.userData.fins.scale.setScalar(0.02 + 0.98 * w);
+        if (t > 4.9 && !jumped && AUTO) { rec.t = rec.dur; return; } // in the game: it leaves this sea, the next film flies it into his real town
         if (t > 4.9 && !jumped) { jumped = true; say("٥. يطير واطي جدًا ويتعرّج فوق البحر، عشان دفاعهم ما يمسكه");
           cut(() => { jt = t; dir = T.clone().sub(E.clone().add(V(-16, 0, -22))).setY(0).normalize(); m.position.copy(T).addScaledVector(dir, -21).setY(0.72); last.copy(m.position).addScaledVector(dir, -0.1); shot(m.position.clone().addScaledVector(dir, 4).setY(0.8), 11, Math.atan2(-dir.x, -dir.z) + 0.9, 0.3); }); }
         const to = T.clone().setY(T.y + 0.3).sub(m.position), hd = Math.hypot(to.x, to.z), sp = Math.min(9, 5 + (t - 3) * 3);
@@ -148,6 +149,7 @@
           want.t.copy(H.clone().lerp(m.position, 0.62)); want.dist = 11 + (m.position.y - SEA) * 0.55; want.pitch = 0.22;
           if ((sm -= dt) <= 0) { sm = 0.016; const tail = m.position.clone().addScaledVector(d, -0.62);
             fx.emit("flame", tail, { size: 0.75 }); fx.emit("fire", tail, { size: 0.4, life: 0.25 }); puff(tail, { size: 0.55, life: 5.5, alpha: 0.9, grow: 3, drag: 0.5, v: V((Math.random() - 0.5) * 0.4, 0, (Math.random() - 0.5) * 0.4) }); }
+          if (e > 4.2 && AUTO) { rec.t = rec.dur; return; } // in the game: out of sight, the next film brings it down on his real town
           if (e > 4.2) { jumped = true; say("٥. يطلع فوق الغيوم، وبعدها ينزل على الهدف…");
             T = isShip ? ship.position.clone().setY(0.45) : ship.clone().setY(0.3);
             cut(() => { scene.remove(m); const dIn = T.clone().sub(E.clone().add(V(-14, 0, -24))).setY(0).normalize(); S2 = T.clone().addScaledVector(dIn, -7).setY(34);
@@ -262,7 +264,7 @@
     post({ t: "fired", w: p.w });
     if (AUTO) { // in the game the server decides the hit: this film shows the launch, the strike plays in his town after
       const go = p.w === "bs" ? tomaLaunch(p.at) : kasirLaunch(p.at);
-      await Promise.race([go, wait(p.w === "bs" ? 6.5 : 7)]);
+      await Promise.race([go, wait(9)]);
       say(`🚀 ${p.w === "bs" ? "توماهوك" : "الكاسر"} بالطريق لمدينة «${FOE}»… تابعه`); await wait(2.2); post({ t: "end" }); return;
     }
     let ok; if (p.w === "bs") { ok = await tomaLaunch(p.at); if (ok && city) burnAt(p.at); } else ok = await kasirLaunch(p.at);
