@@ -1,7 +1,7 @@
 // «الميناء» on the server (the owner, 7 Dec 2026: «كمّل الميناء»): the ships fish in real time whether the mayor is in
 // the game or not, the warehouse, the yard, the upgrades, the protection and the pearls. The rules are js/port.js.
 // Mixed into WarServer (js/warserver.js), so the live server and the trial copy run the same code.
-import { PORT_ERA, PORT_FISH, PORT_FISH_IDS, PORT_SHIPS, PORT_LEVELS, PORT_PEARL, PORT_PROTECT, portCap, portSum, portTripMs, portBuildMs, portProtectPrice, portAtSea } from "./port.js";
+import { PORT_ERA, PORT_FISH, PORT_FISH_IDS, PORT_SHIPS, PORT_LEVELS, PORT_PEARL, PORT_PROTECT, portProtectMs, portProtectEvery, portCap, portSum, portTripMs, portBuildMs, portProtectPrice, portAtSea } from "./port.js";
 
 const portNf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 const portFishText = (cost) => Object.entries(cost).filter(([, n]) => n > 0).map(([k, n]) => `${portNf(n)} ${k === "pearl" ? "لولو" : PORT_FISH[k].name}`).join(" و");
@@ -33,7 +33,7 @@ export const portMixin = {
     });
     return { open: era >= PORT_ERA, era, lvl: port.lvl, levels: PORT_LEVELS.length, maxShips: L.ships, wh: { ...port.wh }, whCap: L.wh, whUsed: portSum(port.wh),
       next: PORT_LEVELS[port.lvl + 1] ? PORT_LEVELS[port.lvl + 1].cost : null, pearl: a.pearl || 0, prot: port.prot > now ? port.prot : 0,
-      protNext: port.protAt ? port.protAt + PORT_PROTECT.every : 0, protPrice: portProtectPrice(era), ships, now };
+      protNext: port.protAt ? port.protAt + portProtectEvery() : 0, protPrice: portProtectPrice(era), ships, now };
   },
   portAct(body, me) {
     const kind = String(body.kind || ""), now = this.now();
@@ -111,11 +111,11 @@ export const portMixin = {
       }
       case "protect": {
         if (port.prot > now) return { error: "الحماية شغالة" };
-        if (port.protAt && now < port.protAt + PORT_PROTECT.every) return { error: "الحماية مرة كل يوم" };
+        if (port.protAt && now < port.protAt + portProtectEvery()) return { error: "الحماية مرة كل يوم" };
         const price = portProtectPrice(era);
         if (this.available(info, a) < price) return { error: `الحماية بـ${portNf(price)} ريال` };
         const ch = this.charge(me.plot, a, price, "حماية الميناء ٨ ساعات");
-        port.prot = now + PORT_PROTECT.ms; port.protAt = now;
+        port.prot = now + portProtectMs(); port.protAt = now;
         return done({ charge: ch });
       }
       case "sell": { // to «سوق الجوف»: the port's fish go into the town's food store as «أسماك», to list for sale there

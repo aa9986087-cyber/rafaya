@@ -5,6 +5,7 @@
 const PV_KEY = "rafaya-visual-preview-v7"; // v7: the state update, everything open (v6: the 100 × 100 map)
 globalThis.RAFAYA_PREVIEW_STORAGE = "rafaya-visual-preview-v7:";
 globalThis.RAFAYA_PORT_TRIAL = true; // js/port-trial.js: the port beside the city, only in this trial
+PORT_CLOCK.min = 1000; // the port in the trial: a minute of its rules is a second (trips, the yard, the protection)
 const PV_CFG = { ...fastWar(20) };
 Object.assign(WAR, PV_CFG); // the game shows the same short waits the trial server uses
 // The state update in the trial (the owner, 29 Nov 2026: "everything allowed"): its days are minutes.
@@ -284,6 +285,16 @@ const PV_SCENARIOS = [
     if (pvWar.rel(me.plot, en.plot)?.state !== "war") pvWar.saveRel(me.plot, en.plot, { a: Math.min(me.plot, en.plot), b: Math.max(me.plot, en.plot), state: "war", since: now, warStart: now, warEnd: now + 3600000, rules: 2, hist: [{ at: now, by: me.plot, kind: "war", text: "إعلان حرب" }], lastThreat: {} });
     refresh(); save(); setTimeout(() => worldSync(true), 50);
     return { msg: "✈️ المطار جاهز: اضغط عليه واشترِ طياراتك، والحرب مع «هجرة الشعيب» شغالة", room: "none" };
+  }],
+  ["jport", "⚓ الميناء من السيرفر", "مرحلتك «الحاضرة الكبرى» ومعك ٤٠ مليون، والميناء مستوى ٣ وبمخزنه سمك يكفي تبني وتطوّر: اضغط «الميناء» وأرسل السفن (بالتجربة: الدقيقة = ثانية، والسيرفر يحسب الصيد حتى وأنت طالع).", () => {
+    const me = pvMe(); S.era = Math.max(S.era, 5); S.money = Math.max(S.money, 40000000);
+    const a = pvWar.acct(me.plot), port = pvWar.portOf(a);
+    port.lvl = Math.max(port.lvl, 2);
+    for (const [k, n] of Object.entries({ sardine: 420, salmon: 520, tuna: 480, flat: 270, safi: 270, clown: 300, hamour: 400, whale: 12 })) port.wh[k] = Math.max(port.wh[k] || 0, n);
+    for (const i of [1, 2]) port.ships[i] ||= { up: 0, state: "dock" };
+    pvWar.saveAcct(me.plot, a);
+    refresh(); save(); setTimeout(() => worldSync(true), 50);
+    return { msg: "⚓ الميناء جاهز: اضغط «الميناء» وجرّب", room: "none" };
   }],
   ["jdinar", "🪙 دينار الجوف والأوسمة", "يعطيك ٢٥ دينار، ويحط أرقام بسباق الأوسمة، والدورة تخلص بعد دقيقة: تشوف الأبطال ياخذون ٣ دنانير والعداد يتصفر.", () => {
     const me = pvMe(); pvWar.addDinar(me.plot, 25, "تجربة: دنانير للتجربة");

@@ -47,9 +47,9 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   const K = 0.55, PX = -8; // the harbour's buildings at the city's scale, drawn at full size then shrunk around (PX, SHORE)
   const PIERS = [-15, -9, -3], sx = (x) => PX + (x - PX) * K;
   SHIPS.forEach((s, i) => {
-    s.i = i; s.owned = i < 3; s.state = s.owned ? "dock" : "none"; s.t = 0; s.load = {}; s.up = 0;
+    s.i = i; s.owned = i === 0; s.state = s.owned ? "dock" : "none"; s.t = 0; s.load = {}; s.up = 0; // the server says which ships the town has (portSync)
     s.fish = KINDS.filter((k) => s.catch[k] || (k === "pearl" && s.pearl));
-    s.trip = s.min; s.build = s.buildMin / 5;
+    s.trip = s.min * PORT_CLOCK.min / 1000; s.build = s.buildMin * PORT_CLOCK.min / 1000; // seconds, on the rules' clock (js/port.js)
     const px = sx(PIERS[Math.floor(i / 2)]), side = i % 2 ? 1 : -1;
     s.berth = [px + side * (0.45 + s.len * 0.17), SHORE - 1.75 * K - s.len / 2];
     SPOTS[i] = [PX + (SPOTS[i][0] - PX) * 0.85, SPOTS[i][1] * 0.75];
@@ -59,17 +59,17 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   // a robbery: takes 30% of the ship's catch (up to the thief's hold) over 3 minutes (12 s in the trial)
   const STEAL = { take: 0.3, win: 12, real: 3 };
   // protection: bought by stage, 8 hours of no robbery, once every 24 hours (trial: 8 h = 32 s, 24 h = 96 s)
-  const PROT = { price: [0, 0, 0, 150000, 400000, 800000], hours: 8, every: 24, sec: 4 };
+  const PROT = { price: [0, 0, 0, 150000, 400000, 800000], hours: 8, every: 24, sec: 60 * PORT_CLOCK.min / 1000 };
   // repairs after a missile, by stage
   const FIX = { ship: [0, 0, 0, 30000, 100000, 200000], port: [0, 0, 0, 100000, 300000, 600000] };
   const REWARD = [5000, 5000, 5000, 15000, 40000, 100000]; // catching a thief, by the catcher's stage
   // the trial starts at port level 2 with three ships and some fish, so every button can be tried
-  const P = { bag: { sardine: 420, salmon: 520, tuna: 480, flat: 70, safi: 70, clown: 700, hamour: 1500, whale: 40, pearl: 70 }, lv: 2, prot: 0, protNext: 0, now: 0, building: null, log: [], caught: 0, escaped: 0, sold: 0, stolen: 0, portDown: false, rights: [] };
+  const P = { bag: {}, lv: 0, prot: 0, protNext: 0, now: 0, building: null, log: [], caught: 0, escaped: 0, sold: 0, stolen: 0, portDown: false, rights: [] };
   KINDS.forEach((k) => { P.bag[k] ||= 0; });
   const stored = () => KINDS.reduce((n, k) => n + (k === "pearl" ? 0 : P.bag[k]), 0); // pearls are kept apart, not in the fish warehouse
   const cap = () => PORT[P.lv].wh;
-  const loadText = (l) => KINDS.filter((k) => l[k]).map((k) => `${ar(l[k])} ${FISH[k].n}`).join("، ") || "لسا ما صادت";
-  const loadCount = (l) => KINDS.reduce((n, k) => n + (l[k] || 0), 0);
+  const loadText = (l = {}) => KINDS.filter((k) => l[k]).map((k) => `${ar(l[k])} ${FISH[k].n}`).join("، ") || "لسا ما صادت";
+  const loadCount = (l = {}) => KINDS.reduce((n, k) => n + (l[k] || 0), 0);
   const twice = (l) => { const o = {}; for (const k of KINDS) if (l[k]) o[k] = l[k] * 2; return o; };
   const hasFish = (c) => Object.entries(c).every(([k, n]) => P.bag[k] >= n);
   const takeFish = (c) => Object.entries(c).forEach(([k, n]) => { P.bag[k] -= n; });
@@ -346,7 +346,6 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
       s.g.visible = s.owned; s.tag = tag(); s.net = net(s);
     }
     // the trial opens with one ship already out fishing
-    { const s = SHIPS[1]; s.g.position.set(s.spot[0], 0.14, s.spot[1]); s.g.rotation.y = heading(1, 0.3); s.target = roll(s); s.state = "fish"; s.t = s.trip * 0.35; }
     patrol = await place("m/watercraft/boat-speed-a.glb", 1.4, -2, SHORE - 14, { water: true, y: 0.14 }); patrol.visible = false;
     await buildNavy();
     await thumbs();
@@ -456,47 +455,21 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     if (s.pearl && Math.random() < PEARL[s.up][0]) { const [, a, b] = PEARL[s.up]; t.pearl = a + Math.floor(Math.random() * (b - a + 1)); }
     return t;
   }
-  function send(s) {
-    if (s.state !== "dock" || s.dmg || P.portDown) return;
-    s.state = "out"; s.t = 0; s.load = {}; s.target = roll(s); s.robbed = false; s.wait = 0; s.rot = 0; log(`طلعت «${s.name}» للصيد`);
-  }
-  function recall(s) { if (s.state !== "full") return; s.state = "back"; s.net.visible = false; }
-  function collect(s) {
-    if (s.state !== "home") return;
-    const n = loadCount(s.load), room = cap() - stored();
-    if (n > room) { say(`المخزن ما يكفي: فيه مكان لـ${ar(room)} بس. طوّر الميناء أو استخدم السمك ببناء وتطوير`, "bad"); return; }
-    KINDS.forEach((k) => { P.bag[k] += s.load[k] || 0; });
-    log(`استلمت صيد «${s.name}»: ${loadText(s.load)}`, "good"); say(`استلمت: ${loadText(s.load)}`); s.load = {}; s.state = "dock";
-  }
+  function send(s) { if (s.state !== "dock" || s.dmg || P.portDown) return; srv("send", { ship: s.i }, `طلعت «${s.name}» للصيد`); }
+  function recall(s) { if (!["fish", "full"].includes(s.state)) return; srv("recall", { ship: s.i }).then((r) => r && gotText(s.name, r)); }
+  function collect() { /* the catch goes into the warehouse when the ship is called home (the server) */ }
+  function gotText(name, r) { const t = loadText(r.got || {}); log(`رجعت «${name}»: ${t}${r.lost ? ` (ما وسعها المخزن: راح ${ar(r.lost)})` : ""}${r.pearls ? ` و${ar(r.pearls)} لولو` : ""}`, r.lost ? "bad" : "good"); say(`وصل المخزن: ${t}`); }
   const buildBlock = (s) => s.owned ? "" : s.state === "sinking" ? "تغرق الحين" : P.building ? "الحوض مشغول" : s.i > 0 && !SHIPS[s.i - 1].owned && !SHIPS.some((o) => o.i > s.i && o.owned) ? `ابنِ «${SHIPS[s.i - 1].name}» أول`
     : myEra() < s.era ? `تنفتح في مرحلة «${STAGES[s.era]}»` : ownedCount() >= PORT[P.lv].ships ? `الميناء يشيل ${ar(PORT[P.lv].ships)} سفن بس: طوّره` : "";
   const canBuild = (s) => !buildBlock(s) && money() >= s.cost.money && hasFish(s.cost.fish);
-  function startBuild(s) {
-    if (!canBuild(s)) return;
-    pay(s.cost.money); takeFish(s.cost.fish);
-    P.building = { i: s.i, t: 0 }; s.state = "building";
-    s.g.visible = true; s.g.position.set(yard.position.x, yard.userData.top + 0.05, yard.position.z - 0.6 * K); s.g.rotation.y = heading(0, -1);
-    yard.userData.scaffold.visible = true;
-    log(`بدأ بناء «${s.name}» بالحوض`); say(`بدأ بناء «${s.name}»`);
-  }
-  function upgradeShip(s) {
-    const c = s.upg[s.up]; if (!s.owned || !c || s.state !== "dock" || !hasFish(c)) return;
-    takeFish(c); s.up++; log(`طوّرت «${s.name}»: صارت تشيل ${ar(capOf(s))} سمكة`, "good"); say(`«${s.name}» تشيل الحين ${ar(capOf(s))}`);
-  }
-  function upgradePort() {
-    const n = PORT[P.lv + 1]; if (!n || !hasFish(n.cost)) return;
-    takeFish(n.cost); P.lv++; log(`طوّرت الميناء للمستوى ${ar(P.lv + 1)}: ${ar(n.ships)} سفن ومخزن ${ar(n.wh)}`, "good"); say(`الميناء صار مستوى ${ar(P.lv + 1)}`);
-  }
+  function startBuild(s) { if (!canBuild(s)) return; srv("build", { ship: s.i }, `بدأ بناء «${s.name}» بالحوض`); }
+  function upgradeShip(s) { const c = s.upg[s.up]; if (!s.owned || !c || s.state !== "dock" || !hasFish(c)) return; srv("upgrade", { ship: s.i }).then((r) => { if (r) { say(`«${s.name}» تشيل الحين ${ar(capOf(s))}`); log(`طوّرت «${s.name}»: صارت تشيل ${ar(capOf(s))} سمكة`, "good"); } }); }
+  function upgradePort() { const n = PORT[P.lv + 1]; if (!n || !hasFish(n.cost)) return; srv("level", {}, `طوّرت الميناء: ${ar(n.ships)} سفن ومخزن ${ar(n.wh)}`); }
   const protOn = () => P.prot > P.now, canProt = () => !protOn() && P.now >= P.protNext;
-  function buyProt() { const c = PROT.price[myEra()]; if (!canProt() || money() < c) return; pay(c); P.prot = P.now + PROT.hours * PROT.sec; P.protNext = P.now + PROT.every * PROT.sec; patrol.visible = true; log(`شريت حماية ${ar(PROT.hours)} ساعات: ما أحد يقدر يسرق سفنك`, "good"); say("الحماية شغالة ٨ ساعات"); }
-  const left = (s) => { const h = s / PROT.sec; return h >= 1 ? `${ar(Math.ceil(h))} ساعة` : "أقل من ساعة"; };
-  function sell(k, n) {
-    n = Math.min(n, P.bag[k]); if (!n) return;
-    const room = vaultRoom(); if (room < FISH[k].p) { say("الخزنة مليانة: ما تقدر تبيع لين تصرف أو تكبّر الخزنة", "bad"); return; }
-    n = Math.min(n, Math.floor(room / FISH[k].p));
-    P.bag[k] -= n; const v = n * FISH[k].p; P.sold += v; earn(v); log(`بعت ${ar(n)} ${FISH[k].n} بـ${riyal(v)}`, "good");
-  }
-  function sellAll() { const v0 = P.sold; KINDS.forEach((k) => P.bag[k] && sell(k, P.bag[k])); if (P.sold > v0) say(`بعت بـ${riyalT(P.sold - v0)}`); }
+  function buyProt() { const c = PROT.price[myEra()]; if (!canProt() || money() < c) return; srv("protect", {}, `شريت حماية ${ar(PROT.hours)} ساعات: ما أحد يقدر يسرق سفنك`); }
+  const left = (s) => { const h = Math.ceil(s / PROT.sec); return s / PROT.sec < 1 ? "أقل من ساعة" : h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h <= 10 ? `${ar(h)} ساعات` : `${ar(h)} ساعة`; };
+  function sell(k, n) { n = Math.min(n, P.bag[k] || 0); if (!n || k === "whale" || k === "pearl") return Promise.resolve(null); return srv("sell", { fish: k, n }, `نقلت ${ar(n)} ${FISH[k].n} لسوق الجوف («أسماك»)`); }
+  async function sellAll() { for (const k of KINDS) if (k !== "whale" && k !== "pearl" && P.bag[k]) { const r = await sell(k, P.bag[k]); if (!r) break; } }
 
   // ---------- a missile on the harbour (the war) ----------
   // ---------- the war on the sea: the game's own war effects (world.fx) and sounds (warSfx) ----------
@@ -942,6 +915,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
       : s.dmg && ["dock", "home"].includes(s.state) ? `<button class="pt-btn red" type="button" data-act="fix" data-i="${s.i}" ${money() >= repairCost(s) ? "" : "disabled"}>صلّحها · ${riyal(repairCost(s))}</button>`
       : s.state === "dock" ? `<button class="pt-btn" type="button" data-act="send" data-i="${s.i}" ${P.portDown ? "disabled" : ""}>${P.portDown ? "الميناء متضرر" : "أرسلها للصيد"}</button>`
       : s.state === "full" ? `<button class="pt-btn" type="button" data-act="recall" data-i="${s.i}">رجّعها للميناء</button>`
+      : s.state === "fish" ? `<button class="pt-btn ghost" type="button" data-act="recall" data-i="${s.i}">رجّعها الحين بصيدها</button>`
       : s.state === "home" ? `<button class="pt-btn" type="button" data-act="collect" data-i="${s.i}">استلم الصيد</button>`
       : `<button class="pt-btn" type="button" disabled>${s.state === "building" ? "تنبني" : s.state === "raid" ? "تسرق" : "بالبحر"}</button>`;
     return `<div class="pt-acts">${main}${go}</div>`;
@@ -951,8 +925,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     const docked = own.filter((s) => s.state === "dock" && !s.dmg).length, home = own.filter((s) => s.state === "home").length, full = own.filter((s) => s.state === "full").length;
     return (P.portDown ? `<p class="pt-note pt-warn">الميناء متضرر من صاروخ: ما يطلع سفن لين تصلّحه من «الحراسة».</p>` : "") +
       `<div class="pt-row"><button class="pt-btn" type="button" data-act="sendAll" ${docked && !P.portDown ? "" : "disabled"}>أرسل الكل (${ar(docked)})</button>
-      <button class="pt-btn" type="button" data-act="recallAll" ${full ? "" : "disabled"}>رجّع الكل (${ar(full)})</button>
-      <button class="pt-btn" type="button" data-act="collectAll" ${home ? "" : "disabled"}>استلم الكل (${ar(home)})</button></div>` +
+      <button class="pt-btn" type="button" data-act="recallAll" ${full || own.some((x) => x.state === "fish") ? "" : "disabled"}>رجّع الكل (${ar(own.filter((x) => ["fish", "full"].includes(x.state)).length)})</button></div>` +
       own.map((s) => `<div class="pt-card ${s.mat === "معدن" ? "steel" : ""} ${thief && thief.victim === s && thief.state === "steal" ? "hot" : ""}" id="ptShip${s.i}">
         <div class="pt-ship">${pic(s)}<div>${head(s)}${ups(s)}</div></div>
         <div class="pt-st" id="ptSt${s.i}">${statusText(s)}</div><div class="pt-bar"><b id="ptPb${s.i}" style="width:${progress(s)}%"></b></div>${shipActs(s)}</div>`).join("") +
@@ -981,9 +954,9 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
       ${n ? `<div class="pt-cost">${fishCost(n.cost)}</div><div class="pt-acts"><button class="pt-btn" type="button" data-act="port" ${hasFish(n.cost) ? "" : "disabled"}>طوّر للمستوى ${ar(P.lv + 2)}: ${ar(n.ships)} سفن ومخزن ${ar(n.wh)}</button></div>` : `<div class="pt-ok">✓ أعلى مستوى</div>`}</div>
       <div class="pt-card"><table class="pt-lvls"><thead><tr><th>المستوى</th><th>السفن</th><th>المخزن</th><th>التكلفة</th></tr></thead><tbody>
       ${PORT.map((l, i) => `<tr class="${i === P.lv ? "on" : ""}"><td>${ar(i + 1)}</td><td>${ar(l.ships)}</td><td>${ar(l.wh)}</td><td>${Object.entries(l.cost).map(([k, c]) => `${ar(c)} ${FISH[k].n}`).join(" + ") || "—"}</td></tr>`).join("")}
-      </tbody></table></div>${stockTable()}<p class="pt-note">السمك ما ينباع: تستخدمه لبناء السفن وتطويرها وتطوير الميناء. والسمك داخل المخزن ما يخرب. والصاروخ إذا ضرب الميناء يحرق ٢٠٪ منه.</p>`;
+      </tbody></table></div>${stockTable()}<p class="pt-note">السمك تبني فيه السفن وتطوّرها وتطوّر الميناء، أو تنقله لـ«سوق الجوف» (يصير «أسماك» بمخزون أكل مدينتك) وتعرضه للبيع هناك. السمك داخل المخزن ما يخرب، والصاروخ إذا ضرب الميناء يحرق ٢٠٪ منه.</p>`;
   }
-  const stockTable = () => `<div class="pt-card"><b>اللي بالمخزن</b><table class="pt-table"><tbody>${KINDS.map((k) => `<tr><td><span style="display:inline-flex;align-items:center;gap:6px">${fimg(k, 40)}<b>${FISH[k].n}</b></span></td><td>${ar(P.bag[k])}</td></tr>`).join("")}</tbody></table></div>`;
+  const stockTable = () => `<div class="pt-card"><b>اللي بالمخزن</b><table class="pt-table"><tbody>${KINDS.map((k) => `<tr><td><span style="display:inline-flex;align-items:center;gap:6px">${fimg(k, 40)}<b>${FISH[k].n}</b></span></td><td>${ar(P.bag[k])}</td><td>${P.bag[k] && k !== "whale" && k !== "pearl" ? `<button class="pt-btn ghost" type="button" data-act="sell" data-k="${k}" style="padding:4px 10px">للسوق</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
   function raidTab() {
     const e = myEra();
     return `<div class="pt-card"><b>مرحلتك بالتجربة</b><p class="pt-note" style="margin:2px 0 0">غيّرها عشان تجرب سرقة الصغير والكبير.</p>
@@ -1047,8 +1020,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     const s = SHIPS[+b.dataset.i], a = b.dataset.act;
     if (a === "close") return closePort();
     if (a === "send") send(s); if (a === "recall") recall(s); if (a === "collect") collect(s); if (a === "fix") repairShip(s);
-    if (a === "sendAll") SHIPS.forEach((x) => x.owned && send(x));
-    if (a === "recallAll") SHIPS.forEach(recall);
+    if (a === "sendAll") srv("sendAll", {}, "طلعت السفن للصيد");
+    if (a === "recallAll") srv("recallAll").then((r) => r && gotText("السفن", r));
     if (a === "collectAll") SHIPS.forEach(collect);
     if (a === "build") startBuild(s); if (a === "up") upgradeShip(s); if (a === "port") upgradePort(); if (a === "prot") buyProt();
     if (a === "sell") sell(b.dataset.k, P.bag[b.dataset.k]); if (a === "sellAll") sellAll();
@@ -1191,8 +1164,51 @@ body.pt-room .pt-demo{display:none}
     jumps.push({ f, t: 0, big, vx: Math.random() - 0.5, vz: Math.random() - 0.5 });
   }
   let uiT = 0, ptT = 0;
+
+  // ---------- the server (js/port-server.js, the owner 7 Dec 2026: «كمّل الميناء»): the ships, the warehouse, the yard,
+  // the upgrades and the protection are the server's; this only draws them and sends the mayor's taps ----------
+  let SV = null;
+  function portSync(st) {
+    if (!st || !st.ships) return;
+    SV = st; const now = st.now;
+    for (const k of KINDS) P.bag[k] = k === "pearl" ? st.pearl || 0 : st.wh[k] || 0;
+    P.lv = st.lvl;
+    P.prot = st.prot ? P.now + (st.prot - now) / 1000 : 0;
+    P.protNext = st.protNext ? P.now + (st.protNext - now) / 1000 : 0;
+    P.building = null;
+    for (const sv of st.ships) {
+      const s = SHIPS[sv.i]; if (!s.g) continue; s.up = sv.up;
+      if (!sv.own) { if (s.owned || s.state === "building") { s.owned = false; s.state = "none"; s.g.visible = false; } continue; }
+      if (sv.state === "yard") {
+        if (s.state !== "building") { s.state = "building"; s.g.visible = true; s.g.position.set(yard.position.x, yard.userData.top + 0.05, yard.position.z - 0.6 * K); s.g.rotation.y = heading(0, -1); yard.userData.scaffold.visible = true; }
+        P.building = { i: s.i, t: Math.max(0, s.build - (sv.end - now) / 1000) }; continue;
+      }
+      if (!s.owned) {
+        s.owned = true;
+        if (s.state === "building") { s.state = "launch"; yard.userData.scaffold.visible = false; s.g.scale.setScalar(1); }
+        else { s.state = "dock"; s.g.visible = true; s.g.position.set(s.berth[0], 0.14, s.berth[1]); s.g.rotation.y = BERTH_RY; }
+      }
+      if (sv.state === "sea") {
+        s.load = { ...sv.load }; s.rot = sv.spoil || 0; s.t = (now - sv.at) / 1000;
+        if (["dock", "home", "back", "launch"].includes(s.state)) { s.state = "out"; s.robbed = false; s.wk = 0; }
+        if (sv.full && s.state === "fish") s.state = "full";
+      } else if (["out", "fish", "full"].includes(s.state)) { s.state = "back"; s.net.visible = false; s.load = {}; }
+    }
+    if (open) draw(true);
+  }
+  async function srv(kind, extra = {}, okText = "") {
+    let r; try { r = await warApi("port", { req: warReq(), kind, ...extra }); } catch { r = { error: "ما قدرت أوصل للسيرفر" }; }
+    if (r.error) { say(r.error, "bad"); return null; }
+    if (WARX.st) WARX.st.port = r.port;
+    portSync(r.port);
+    if (r.charge) warPoll(true).catch(() => {}); // the riyals: the game takes them from the town with the server's bill
+    if (okText) { log(okText, "good"); say(okText); }
+    return r;
+  }
+  let svSeen = null;
+  const svWatch = () => { const st = WARX.st?.port; if (st && st !== svSeen) { svSeen = st; portSync(st); } };
   const step = (dt) => {
-    if (!ready) return; const T = performance.now() / 1000;
+    if (!ready) return; svWatch(); const T = performance.now() / 1000;
     for (let i = anims.length - 1; i >= 0; i--) { const a = anims[i]; a.t += dt; const k = Math.min(1, a.t / a.dur); try { a.fn(k, dt); } catch (e) { console.warn("port fx", e); } if (k >= 1) { anims.splice(i, 1); try { a.end?.(); } catch (e) { console.warn("port fx", e); } } }
     if (P.portDown && (step.pd = (step.pd || 0) - dt) <= 0 && FXo()) { step.pd = 0.22; const p = W(harbour()).add(V((Math.random() - 0.5) * 9, 0.5, (Math.random() - 0.5) * 2)); FXo().emit("smoke", p, { keep: true, size: 1.3, life: 4, color: "#2a2622", alpha: 0.9, grow: 2, v: V(0.25, 1.3, 0.05) }); if (Math.random() < 0.6) FXo().emit("fire", p, { size: 0.9, life: 0.8 }); }
     const p = seaG.attributes.position; for (let i = 0; i < p.count; i++) { const x = seaBase[i * 3], z = seaBase[i * 3 + 2]; p.array[i * 3 + 1] = Math.sin(x * 0.5 + T * 1.3) * 0.035 + Math.cos(z * 0.45 + T) * 0.03; } p.needsUpdate = true; seaG.computeVertexNormals();
@@ -1207,15 +1223,10 @@ body.pt-room .pt-demo{display:none}
       if (s.state === "fish" || s.state === "full") { s.net.visible = true; s.net.position.set(g.position.x, 0.19, g.position.z); s.net.scale.setScalar(1 + Math.sin(T * 2 + s.i) * 0.05); }
       if (s.state === "fish") {
         s.t += dt; if (s.t < s.trip && Math.random() < dt * 1.4) jump(s);
-        const f = Math.min(1, s.t / s.trip); for (const k in s.target) s.load[k] = Math.floor(s.target[k] * f);
         const held = thief && thief.victim === s && thief.state === "steal";
-        if (s.t >= s.trip && !held) { s.state = "full"; s.load = { ...s.target }; s.base = { ...s.load }; s.wait = 0; s.rot = 0; log(`«${s.name}» خلّصت الصيد وتنتظرك`); }
+        if (s.t >= s.trip && !held) { s.state = "full"; s.wait = 0; log(`«${s.name}» خلّصت الصيد وتنتظرك`); warPoll(true).catch(() => {}); } // full: the server's numbers come with the next look
       }
-      if (s.state === "full") {
-        s.wait += dt; const r = Math.min(0.5, Math.floor(Math.max(0, s.wait - 60) / 60) * 0.1);
-        if (r > (s.rot || 0)) { s.rot = r; for (const k in s.base) s.load[k] = Math.round(s.base[k] * (1 - r)); log(`صيد «${s.name}» بدأ يخرب: راح ${ar(Math.round(r * 100))}٪. رجّعها!`, "bad"); }
-      }
-      if (s.state === "back" && sail(g, s.berth[0], s.berth[1], dt, 2.4)) { s.state = "home"; }
+      if (s.state === "back" && sail(g, s.berth[0], s.berth[1], dt, 2.4)) { s.state = "dock"; }
       if (s.state === "dock" || s.state === "home") g.rotation.y += ((BERTH_RY - g.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 2);
       const atSea = ["fish", "full"].includes(s.state) && !visiting;
       if (atSea) { s.tag.className = "pt-tag" + (s.state === "full" ? " ok" : ""); s.tag.innerHTML = s.state === "full" ? `${s.name} · ${s.rot ? `يخرب ${ar(Math.round(s.rot * 100))}٪` : "جاهزة ترجع"}` : `${s.name}<i><b style="width:${progress(s)}%"></b></i>`; pin(s.tag, g, g.userData.h + 0.35); }

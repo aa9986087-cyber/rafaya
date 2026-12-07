@@ -33,15 +33,19 @@ export const PORT_LEVELS = [
 ];
 export const PORT_UP = 0.2; // each upgrade: +20% of the ship's base catch
 export const PORT_PEARL = [[0.25, 1, 1], [0.3, 1, 1], [0.35, 1, 2], [0.4, 1, 3]]; // the giant ship by its upgrades: [chance a trip, least, most]
-export const PORT_PROTECT = { money: { 3: 150000, 4: 400000, 5: 800000 }, ms: 8 * 3600000, every: 24 * 3600000 };
-export const PORT_SPOIL = { after: 3600000, perHour: 0.1, most: 0.5 }; // a full ship left at sea: 10% an hour after the first, half at most
-const PORT_MIN = 60000;
+// the port's clock: one minute of the rules in ms (the trial copy makes it a second, js/preview.js)
+export const PORT_CLOCK = { min: 60000 };
+const portHour = () => 60 * PORT_CLOCK.min;
+export const PORT_PROTECT = { money: { 3: 150000, 4: 400000, 5: 800000 }, hours: 8, everyHours: 24 };
+export const portProtectMs = () => PORT_PROTECT.hours * portHour();
+export const portProtectEvery = () => PORT_PROTECT.everyHours * portHour();
+export const PORT_SPOIL = { afterHours: 1, perHour: 0.1, most: 0.5 }; // a full ship left at sea: 10% an hour after the first, half at most
 
 /** How much a ship brings home from a full trip, before the trip's own luck. */
 export const portCap = (id, up = 0) => Object.fromEntries(Object.entries(PORT_SHIPS[id].catch).map(([k, n]) => [k, Math.round(n * (1 + PORT_UP * up))]));
 export const portSum = (load) => Object.values(load || {}).reduce((a, b) => a + (b || 0), 0);
-export const portTripMs = (id) => PORT_SHIPS[id].trip * PORT_MIN;
-export const portBuildMs = (id) => PORT_SHIPS[id].build * PORT_MIN;
+export const portTripMs = (id) => PORT_SHIPS[id].trip * PORT_CLOCK.min;
+export const portBuildMs = (id) => PORT_SHIPS[id].build * PORT_CLOCK.min;
 export const portProtectPrice = (era) => PORT_PROTECT.money[Math.max(3, Math.min(5, era))];
 
 /**
@@ -50,8 +54,8 @@ export const portProtectPrice = (era) => PORT_PROTECT.money[Math.max(3, Math.min
  */
 export function portAtSea(id, s, now) {
   const ms = portTripMs(id), k = Math.max(0, Math.min(1, (now - s.at) / ms)), full = k >= 1;
-  const late = full ? Math.max(0, now - s.at - ms - PORT_SPOIL.after) : 0;
-  const spoil = Math.min(PORT_SPOIL.most, Math.floor(late / 3600000 + (late > 0 ? 1 : 0)) * PORT_SPOIL.perHour);
+  const late = full ? Math.max(0, now - s.at - ms - PORT_SPOIL.afterHours * portHour()) : 0;
+  const spoil = Math.min(PORT_SPOIL.most, Math.floor(late / portHour() + (late > 0 ? 1 : 0)) * PORT_SPOIL.perHour);
   const load = {};
   for (const [f, n] of Object.entries(s.roll || {})) load[f] = Math.floor(Math.floor(n * k) * (1 - spoil));
   if (s.lost) for (const [f, n] of Object.entries(s.lost)) load[f] = Math.max(0, (load[f] || 0) - n); // taken from it at sea (a robbery, a hit)
