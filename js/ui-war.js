@@ -507,6 +507,7 @@ async function fireStrike() {
   if (r.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي") { await new Promise((ok) => setTimeout(ok, 1500)); r = await send(); } // the same id: never twice
   if (r.error) { toast(r.error, "bad"); sfx.deny(); if ($("tbGo")) $("tbGo").disabled = false; return; }
   const plane = tg.plane, navy = tg.navy, town = tg.town, layout = plane ? filmTown(tg) : null;
+  if (layout) try { layout.snap = world.filmSnapshot(); } catch (e) { console.warn("film town", e); } // his town as drawn now (still visiting)
   stopTargeting();
   // the owner, 7 Dec 2026: a plane is seen taking off and flying (the stick is his if he wants it) and striking;
   // a warship is seen sailing out and firing. Then the real strike plays in his town, as for every weapon.
@@ -520,7 +521,7 @@ function filmTown(tg) {
   const c = [tg.points.reduce((n, p) => n + p.x, 0) / tg.points.length, tg.points.reduce((n, p) => n + p.y, 0) / tg.points.length];
   const KIND = { home: "h", shop: "s", serv: "v", util: "u", mil: "x", proj: "p", state: "p", farm: "f", deco: "d" };
   const kind = (id) => id === "mosque" ? "m" : id === "park" ? "g" : id === "road" ? "r" : B[id]?.cat === "road" ? "a" : KIND[B[id]?.cat] || "h";
-  const b = tg.list.filter((t) => Math.abs(t.x - c[0]) <= 11 && Math.abs(t.y - c[1]) <= 11 && B[t.id]?.cat !== "part").slice(0, 500).map((t) => [t.x, t.y, kind(t.id), t.lvl || 0, t.span || 1]);
+  const b = tg.list.filter((t) => B[t.id]?.cat !== "part").slice(0, 4000).map((t) => [t.x, t.y, kind(t.id), t.lvl || 0, t.span || 1]);
   return { c, p: tg.points.map((p) => [p.x, p.y]), b };
 }
 /** The launch films (trials/air, trials/port/launch): pages kept as strings; the one-file copies carry them inline. */
@@ -540,8 +541,8 @@ function filmScene(html, tag, go) {
     skip.type = "button"; skip.textContent = "تخطّى ⏭";
     skip.style.cssText = "position:absolute;top:calc(env(safe-area-inset-top) + 56px);left:12px;z-index:2;border:1px solid #8a6a3a;border-radius:999px;padding:6px 12px;background:#241c15dd;color:#f3e2bd;font:700 12px Almarai,system-ui";
     let timer = 0;
-    filmSound(true);
-    const end = () => { filmSound(false); clearTimeout(timer); removeEventListener("message", on); box.remove(); done(); };
+    filmSound(true); globalThis.RAFAYA_FILM = true;
+    const end = () => { filmSound(false); globalThis.RAFAYA_FILM = false; clearTimeout(timer); removeEventListener("message", on); box.remove(); done(); };
     const on = (e) => {
       const d = e.data; if (e.source !== fr.contentWindow || !d?.[tag]) return;
       if (d.t === "ready") fr.contentWindow.postMessage({ [tag]: 1, t: "go", ...go }, "*");

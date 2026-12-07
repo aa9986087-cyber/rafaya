@@ -117,3 +117,20 @@ test("fish from the port go to «سوق الجوف» as «أسماك», from the
   assert.equal(r.port.wh.sardine, 30);
   assert.ok(r.fish >= 20);
 });
+
+test("three ships at most (the owner, 7 Dec 2026): he scraps one to build another, and older fleets stay", () => {
+  assert.ok(PORT_LEVELS.every((l) => l.ships <= 3));
+  const W = makeWorld({ era: 5 }), a = W.war.acct(10), port = W.war.portOf(a);
+  port.lvl = PORT_LEVELS.length - 1; port.ships[1] = { up: 0, state: "dock" }; port.ships[2] = { up: 2, state: "dock" };
+  port.wh = { clown: 500, hamour: 500 }; W.war.saveAcct(10, a);
+  assert.match(W.act("build", { ship: 5 }).error, /فكّ/);
+  assert.match(W.act("scrap", { ship: 4 }).error, /ما عندك/);
+  const s = W.act("scrap", { ship: 1 });
+  assert.equal(s.ok, true, s.error); assert.equal(s.port.ships[1].own, false);
+  const b = W.act("build", { ship: 5 });
+  assert.equal(b.ok, true, b.error); assert.equal(b.port.ships[5].state, "yard");
+  assert.match(W.act("scrap", { ship: 5 }).error, /راسية/);
+  const W2 = makeWorld(), a2 = W2.war.acct(10); for (const i of [1, 2, 3, 4]) W2.war.portOf(a2).ships[i] = { up: 0, state: "dock" }; W2.war.saveAcct(10, a2);
+  assert.equal(W2.war.handle("state", {}, W2.me).port.ships.filter((x) => x.own).length, 5);
+  assert.equal(W2.act("sendAll").ok, true);
+});

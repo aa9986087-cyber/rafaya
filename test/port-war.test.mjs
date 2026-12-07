@@ -74,6 +74,8 @@ test("«الميناء الحربي»: the base, then the battleship, for pearls
   const base = W.port(a, "navy", { k: "base" });
   assert.equal(base.ok, true, base.error); assert.equal(base.charge.amount, NAVY.base.money);
   W.tick(NAVY.base.hours * HOUR);
+  { const nv = W.war.handle("state", {}, a).port.navy; assert.equal(nv.base.state, "done"); assert.equal(nv.sub.state, "none"); assert.equal(nv.bs.state, "none"); } // the base comes alone
+  assert.ok(WEAPONS.kasir.power > WEAPONS.toma.power && NAVY.sub.money > NAVY.bs.money); // the submarine is the stronger one
   assert.equal(W.port(a, "navy", { k: "bs" }).ok, true);
   W.tick(NAVY.bs.hours * HOUR);
   const st = W.war.handle("state", {}, a).port.navy;

@@ -107,8 +107,8 @@ export const WEAPONS = {
   // submarine fire them from «القيادة» (js/port-navy-server.js), one at a time, each with its own reload and its price in
   // pearls and riyals. intc: [least, most] chance the enemy's defence stops it (by its strength), never above stopMax.
   // flatAll: everything in its small reach falls; core: the middle of its wide reach falls, the rest is damaged.
-  toma: { name: "توماهوك", kind: "missile", navy: "bs", price: 0, fee: 0, power: 70, evade: 1, blast: 1.7, flatAll: true, speed: 1.2, low: true, intc: [0.1, 0.2], stopMax: 0.25, needs: ["missilepad", 0], icon: "🚢", text: "صاروخ كروز من البارجة: يطير واطي ويتلوّى، يمسح كل شي بمكان صغير، وصعب ينعترض." },
-  kasir: { name: "الكاسر", kind: "missile", navy: "sub", price: 0, fee: 0, power: 60, evade: 1, blast: 4.6, core: 2.7, speed: 0.8, intc: [0.2, 0.4], stopMax: 0.4, needs: ["missilepad", 0], icon: "🌊", text: "صاروخ بالستي انشطاري من الغواصة: يفتح فوق الهدف وقنابله تغطي مساحة واسعة؛ الوسط يطيح والباقي يتضرر." },
+  toma: { name: "توماهوك", kind: "missile", navy: "bs", price: 0, fee: 0, power: 60, evade: 1, blast: 1.7, flatAll: true, speed: 1.2, low: true, intc: [0.2, 0.4], stopMax: 0.4, needs: ["missilepad", 0], icon: "🚢", text: "صاروخ كروز من البارجة: يطير واطي ويتلوّى، يمسح كل شي بمكان صغير." },
+  kasir: { name: "الكاسر", kind: "missile", navy: "sub", price: 0, fee: 0, power: 75, evade: 1, blast: 4.6, core: 2.7, speed: 0.8, intc: [0.1, 0.2], stopMax: 0.25, needs: ["missilepad", 0], icon: "🌊", text: "صاروخ بالستي انشطاري من الغواصة: يفتح فوق الهدف وقنابله تغطي مساحة واسعة؛ الوسط يطيح والباقي يتضرر، وهو الأقوى وأصعب ينعترض." },
   // the destructive weapons (the owner, 28 Nov 2026): every building they reach (never a mosque) falls to rubble,
   // to be cleared before anything is built there again. Only «منظومة الحصن» can stop them. Off until HEAVY_ON.
   ...(HEAVY_ON ? HEAVY_WEAPONS() : {})

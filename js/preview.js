@@ -154,6 +154,16 @@ function pvBots() {
 // Each one puts the owner straight into a case, with the same war server the live site runs.
 const pvMe = () => Object.values(pvState.players).find((p) => !p.bot && p.plot != null);
 const pvBot = (mood) => Object.values(pvState.players).find((p) => p.bot === mood);
+/** The trial's enemy town grows up: most of its houses become apartment blocks and towers, to be seen in the air strike (the owner, 7 Dec 2026). */
+function pvTowers(bot) {
+  const t = pvState.plots[bot.plot];
+  try {
+    const o = JSON.parse(t.snapshot); let k = 0;
+    o.tiles = o.tiles.map((str) => { const q = String(str).split(":"); if (q[1] === "house" && (k++ % 5) !== 4) q[2] = String([4, 5, 6, 4, 5][k % 5]); return q.join(":"); });
+    t.snapshot = JSON.stringify(o);
+  } catch { /* it keeps its houses */ }
+  if ((t.era || 0) < 5) pvSetEra(bot, 5);
+}
 function pvSetEra(bot, era) {
   const t = pvState.plots[bot.plot];
   try {
@@ -285,6 +295,7 @@ const PV_SCENARIOS = [
       const a = pvWar.acct(me.plot); a.air = { ...(a.air || {}), permit: now }; pvWar.saveAcct(me.plot, a); // its dinars: as if paid
     }
     if (pvWar.rel(me.plot, en.plot)?.state !== "war") pvWar.saveRel(me.plot, en.plot, { a: Math.min(me.plot, en.plot), b: Math.max(me.plot, en.plot), state: "war", since: now, warStart: now, warEnd: now + 3600000, rules: 2, hist: [{ at: now, by: me.plot, kind: "war", text: "إعلان حرب" }], lastThreat: {} });
+    pvTowers(en);
     refresh(); save(); setTimeout(() => worldSync(true), 50);
     return { msg: "✈️ المطار جاهز: اضغط عليه واشترِ طياراتك، والحرب مع «هجرة الشعيب» شغالة", room: "none" };
   }],
@@ -300,17 +311,18 @@ const PV_SCENARIOS = [
     refresh(); save(); setTimeout(() => worldSync(true), 50);
     return { msg: "⚓ الميناء جاهز: اضغط «الميناء» وجرّب", room: "none" };
   }],
-  ["jnavy", "⚓ الميناء الحربي والحرب البحرية", "مثل «الميناء من السيرفر»، ومعك الميناء الحربي والبارجة والغواصة جاهزة و٣٠ لولو، وحرب مع «هجرة الشعيب»: اضرب سفنه بالبحر، وأطلق توماهوك والكاسر على مدينته من «الحربي»، وهو يضرب ميناءك وسفنك.", () => {
+  ["jnavy", "⚓ الميناء الحربي والحرب البحرية", "مثل «الميناء من السيرفر»، ومعك الميناء الحربي مبني (البارجة والغواصة تشتريها منه) و٣٠ لولو والسمك والفلوس اللي تكفيها، وحرب مع «هجرة الشعيب»: اضرب سفنه بالبحر، وأطلق توماهوك والكاسر على مدينته من «الحربي»، وهو يضرب ميناءك وسفنك.", () => {
     const me = pvMe(), en = pvBot("enemy"), now = Date.now(); PV_SCENARIOS.find((x) => x[0] === "jport")[3]();
     const a = pvWar.acct(me.plot), port = pvWar.portOf(a); a.pearl = Math.max(a.pearl || 0, 30);
-    port.navy = { base: { state: "done", up: 0 }, sub: { state: "done", up: 0, ready: 0 }, bs: { state: "done", up: 0, ready: 0 } };
+    port.navy = { base: { state: "done", up: 0 } }; // the owner: the base comes alone, he buys the ships
+    for (const [k, n] of Object.entries({ whale: 40, hamour: 1200 })) port.wh[k] = Math.max(port.wh[k] || 0, n); S.money = Math.max(S.money, 30000000);
     a.arsenal.missile = Math.max(a.arsenal.missile || 0, 10); a.arsenal.drone = Math.max(a.arsenal.drone || 0, 10);
     pvWar.saveAcct(me.plot, a);
     if (pvWar.rel(me.plot, en.plot)?.state !== "war") pvWar.saveRel(me.plot, en.plot, { a: Math.min(me.plot, en.plot), b: Math.max(me.plot, en.plot), state: "war", since: now, warStart: now, warEnd: now + 3600000, rules: 2, hist: [{ at: now, by: me.plot, kind: "war", text: "إعلان حرب" }], lastThreat: {} });
     pvSave(); setTimeout(() => worldSync(true), 50);
-    return { msg: "⚓ الميناء الحربي جاهز، وأنت بحرب مع «هجرة الشعيب»", room: "none" };
+    return { msg: "⚓ الميناء الحربي مبني: اشترِ البارجة والغواصة منه، وأنت بحرب مع «هجرة الشعيب»", room: "none" };
   }],
-  ["jsea", "🌊 مدينة كاملة: تحديث البحر والسماء", "مدينتك «الحاضرة الكبرى» ومعك ٨٠ مليون و٨٠ دينار و٦٠ لولو: المطار مبني (اشترِ الطيارات)، الميناء مستوى ٥ وفيه السفن الست والمخزن مليان، الميناء الحربي والبارجة والغواصة جاهزة، حرب مع «هجرة الشعيب»، والسوق فيه عروض. بعد شوي يجيك سارق.", () => {
+  ["jsea", "🌊 مدينة كاملة: تحديث البحر والسماء", "مدينتك «الحاضرة الكبرى» ومعك ٨٠ مليون و٨٠ دينار و٦٠ لولو: المطار مبني (اشترِ الطيارات)، الميناء مستوى ٥ وفيه ٣ سفن والمخزن مليان، الميناء الحربي مبني (اشترِ البارجة والغواصة)، حرب مع «هجرة الشعيب»، والسوق فيه عروض. بعد شوي يجيك سارق.", () => {
     const me = pvMe();
     PV_SCENARIOS.find((x) => x[0] === "jair")[3]();
     PV_SCENARIOS.find((x) => x[0] === "jnavy")[3]();
@@ -318,7 +330,8 @@ const PV_SCENARIOS = [
     pvWar.addDinar(me.plot, Math.max(0, 80 - pvWar.dinarOf(me.plot)), "تجربة: دنانير التحديث");
     const a = pvWar.acct(me.plot), port = pvWar.portOf(a);
     a.pearl = Math.max(a.pearl || 0, 60); port.lvl = 4;
-    for (let i = 0; i < 6; i++) port.ships[i] ||= { up: 0, state: "dock" };
+    for (const i of Object.keys(port.ships)) if (![0, 2, 5].includes(+i)) delete port.ships[i];
+    for (const i of [0, 2, 5]) port.ships[i] ||= { up: 0, state: "dock" };
     port.ships[5].up = Math.max(port.ships[5].up || 0, 3); port.ships[2].up = Math.max(port.ships[2].up || 0, 1);
     for (const [k, n] of Object.entries({ sardine: 1500, salmon: 1500, tuna: 1200, flat: 900, safi: 900, clown: 800, hamour: 900, whale: 30 })) port.wh[k] = Math.max(port.wh[k] || 0, n);
     pvWar.saveAcct(me.plot, a);

@@ -2249,6 +2249,7 @@ function townCovered(now) {
   return covered;
 }
 function frame(now) {
+  if (globalThis.RAFAYA_FILM) { last = lastDraw = now; requestAnimationFrame(frame); return; } // a launch film covers the screen: the town rests so the film runs smooth
   const busy = pointers.size > 0 || drag || world.fx?.tasks.length || world.fx?.activeParts || world.floodAnim || world.anims?.size || Math.abs(world.view.yaw - world.view.yawTarget) > 1e-3 || arrange;
   // behind an open sheet, or on the main menu, the town barely needs to move
   const quiet = !busy && (!playing || (!$("sheet").hidden && !WARX.scene));

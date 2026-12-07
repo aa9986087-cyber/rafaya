@@ -110,7 +110,7 @@ export const portMixin = {
         if (!d) return { error: "سفينة غير معروفة" };
         if (s) return { error: `عندك ${d.name}` };
         if (era < d.era) return { error: `«${d.name}» تنفتح في مرحلة أعلى` };
-        if (Object.keys(port.ships).length >= PORT_LEVELS[port.lvl].ships) return { error: "الميناء ما يتسع لسفينة ثانية: طوّره أول" };
+        if (Object.keys(port.ships).length >= PORT_LEVELS[port.lvl].ships) return { error: port.lvl < PORT_LEVELS.length - 1 && PORT_LEVELS[port.lvl + 1].ships > PORT_LEVELS[port.lvl].ships ? "الميناء ما يتسع لسفينة ثانية: طوّره أول" : `الحد ${PORT_LEVELS[PORT_LEVELS.length - 1].ships} سفن: فكّ وحدة قبل` };
         if (Object.values(port.ships).some((x) => x.state === "yard")) return { error: "حوض السفن مشغول بسفينة ثانية" };
         if (!haveFish(d.fish)) return { error: `تحتاج ${portFishText(d.fish)}` };
         if (this.available(info, a) < d.money) return { error: `«${d.name}» بـ${portNf(d.money)} ريال` };
@@ -118,6 +118,13 @@ export const portMixin = {
         const ch = d.money ? this.charge(me.plot, a, d.money, `بناء ${d.name}`) : null;
         port.ships[id] = { up: 0, state: "yard", end: now + portBuildMs(id) };
         return done({ charge: ch });
+      }
+      case "scrap": { // the owner (7 Dec 2026): three ships at most, so he swaps one for a bigger one; nothing comes back
+        if (!s) return { error: "ما عندك هالسفينة" };
+        if (s.state !== "dock") return { error: "تنفك وهي راسية بالميناء" };
+        if (Object.keys(port.ships).length <= 1) return { error: "لازم تبقى عندك سفينة وحدة على الأقل" };
+        delete port.ships[id];
+        return done();
       }
       case "upgrade": {
         if (!s) return { error: "ما عندك هالسفينة" };

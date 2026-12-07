@@ -68,9 +68,10 @@ import { warRoom } from "./ui-warroom.js";
       upg: [{ clown: 100, hamour: 100 }, { clown: 200, hamour: 200, whale: 4 }, { clown: 300, hamour: 300, whale: 8, pearl: 2 }] }
   ];
   const PORT = [
-    { ships: 2, wh: 1500, cost: {} }, { ships: 3, wh: 3000, cost: { sardine: 300, salmon: 200 } }, { ships: 4, wh: 5000, cost: { salmon: 400, tuna: 300 } },
-    { ships: 5, wh: 8000, cost: { tuna: 400, flat: 200, safi: 200 } }, { ships: 6, wh: 12000, cost: { clown: 200, hamour: 200 } }
+    { ships: 2, wh: 1500, cost: {} }, { ships: 3, wh: 3000, cost: { sardine: 300, salmon: 200 } }, { ships: 3, wh: 5000, cost: { salmon: 400, tuna: 300 } },
+    { ships: 3, wh: 8000, cost: { tuna: 400, flat: 200, safi: 200 } }, { ships: 3, wh: 12000, cost: { clown: 200, hamour: 200 } }
   ];
+  const SHIP_MAX = 3; // the owner (7 Dec 2026): three ships at most, he swaps one for a bigger one
   const SPOTS = [[-19, -11], [-11, -14], [-3, -12], [-15, -19], [-6, -20], [3, -17]];
   const K = 0.55, PX = -8; // the harbour's buildings at the city's scale, drawn at full size then shrunk around (PX, SHORE)
   const PIERS = [-15, -9, -3], sx = (x) => PX + (x - PX) * K;
@@ -487,8 +488,8 @@ import { warRoom } from "./ui-warroom.js";
   function recall(s) { if (!["fish", "full"].includes(s.state)) return; srv("recall", { ship: s.i }).then((r) => r && gotText(s.name, r)); }
   function collect() { /* the catch goes into the warehouse when the ship is called home (the server) */ }
   function gotText(name, r) { const t = loadText(r.got || {}); log(`رجعت «${name}»: ${t}${r.lost ? ` (ما وسعها المخزن: راح ${ar(r.lost)})` : ""}${r.pearls ? ` و${ar(r.pearls)} لولو` : ""}`, r.lost ? "bad" : "good"); say(`وصل المخزن: ${t}`); }
-  const buildBlock = (s) => s.owned ? "" : s.state === "sinking" ? "تغرق الحين" : P.building ? "الحوض مشغول" : s.i > 0 && !SHIPS[s.i - 1].owned && !SHIPS.some((o) => o.i > s.i && o.owned) ? `ابنِ «${SHIPS[s.i - 1].name}» أول`
-    : myEra() < s.era ? `تنفتح في مرحلة «${STAGES[s.era]}»` : ownedCount() >= PORT[P.lv].ships ? `الميناء يشيل ${ar(PORT[P.lv].ships)} سفن بس: طوّره` : "";
+  const buildBlock = (s) => s.owned ? "" : s.state === "sinking" ? "تغرق الحين" : P.building ? "الحوض مشغول"
+    : myEra() < s.era ? `تنفتح في مرحلة «${STAGES[s.era]}»` : ownedCount() >= PORT[P.lv].ships ? (PORT[P.lv].ships < SHIP_MAX ? `الميناء يشيل ${ar(PORT[P.lv].ships)} سفن بس: طوّره` : `الحد ${ar(SHIP_MAX)} سفن: فكّ وحدة من «سفني» قبل`) : "";
   const canBuild = (s) => !buildBlock(s) && money() >= s.cost.money && hasFish(s.cost.fish);
   function startBuild(s) { if (!canBuild(s)) return; srv("build", { ship: s.i }, `بدأ بناء «${s.name}» بالحوض`); }
   function upgradeShip(s) { const c = s.upg[s.up]; if (!s.owned || !c || s.state !== "dock" || !hasFish(c)) return; srv("upgrade", { ship: s.i }).then((r) => { if (r) { say(`«${s.name}» تشيل الحين ${ar(capOf(s))}`); log(`طوّرت «${s.name}»: صارت تشيل ${ar(capOf(s))} سمكة`, "good"); } }); }
@@ -605,13 +606,13 @@ import { warRoom } from "./ui-warroom.js";
   // ---------- «الميناء الحربي»: rules (owner, 6 Dec 2026): opens at الحاضرة الكبرى; everything costs pearls + fish + money ----------
   const NAVY = {
     base: { name: "الميناء الحربي", cost: { pearl: 10, hamour: 500, clown: 500 }, money: 4000000, h: 6 },
-    sub: { name: "الغواصة", cost: { pearl: 15, whale: 10, hamour: 300 }, money: 6000000, h: 12, wpn: "kasir", d: "غواصة هجومية سوداء، تغوص وتطلق «الكاسر» من تحت الماي على سفن الخصم." },
-    bs: { name: "البارجة", cost: { pearl: 25, whale: 20, hamour: 500 }, money: 9000000, h: 24, wpn: "toma", d: "بارجة صواريخ حديثة، تطلق «توماهوك» من خلاياها العمودية على مدن الخصم." }
+    sub: { name: "الغواصة", cost: { pearl: 25, whale: 20, hamour: 500 }, money: 9000000, h: 24, wpn: "kasir", d: "غواصة هجومية سوداء، تغوص وتطلق «الكاسر» من تحت الماي على سفن الخصم." },
+    bs: { name: "البارجة", cost: { pearl: 15, whale: 10, hamour: 300 }, money: 6000000, h: 12, wpn: "toma", d: "بارجة صواريخ حديثة، تطلق «توماهوك» من خلاياها العمودية على مدن الخصم." }
   };
   const NUPG = [{ cost: { pearl: 5, hamour: 300 }, money: 1000000 }, { cost: { pearl: 10, hamour: 500, whale: 5 }, money: 2000000 }, { cost: { pearl: 15, hamour: 800, whale: 10 }, money: 3000000 }];
   const WPN = {
-    toma: { n: "توماهوك", pearl: 1, money: 300000, h: 6, power: 70, d: "صاروخ كروز من البارجة: دائرة صغيرة وضرر قوي جدًا، يمشي واطي فصعب يعترضونه. يضرب مدينتهم أو سفن صيده." },
-    kasir: { n: "الكاسر", pearl: 0.5, money: 150000, h: 4, power: 60, d: "صاروخ بالستي انشطاري من الغواصة: دائرة كبيرة جدًا، ينفتح فوق الهدف ويرمي قنابل على كل المنطقة. يضرب مدينتهم أو سفن صيده." }
+    toma: { n: "توماهوك", pearl: 0.5, money: 150000, h: 4, power: 60, d: "صاروخ كروز من البارجة: دائرة صغيرة وضرر قوي، يمشي واطي. يضرب مدينتهم أو سفن صيده." },
+    kasir: { n: "الكاسر", pearl: 1, money: 300000, h: 6, power: 75, d: "أقوى صاروخ بالبحر، من الغواصة: بالستي انشطاري بدائرة كبيرة جدًا، ينفتح فوق الهدف ويرمي قنابل على كل المنطقة، وصعب يعترضونه. يضرب مدينتهم أو سفن صيده." }
   };
   const NAVH = 60 * PORT_CLOCK.min / 1000; // an hour of the rules in seconds (the trial: a minute = a second)
   const NB = { x: 12.5 }; // where the naval base stands, right of the lighthouse
@@ -948,7 +949,8 @@ import { warRoom } from "./ui-warroom.js";
       : s.state === "fish" ? `<button class="pt-btn ghost" type="button" data-act="recall" data-i="${s.i}">رجّعها الحين بصيدها</button>`
       : s.state === "home" ? `<button class="pt-btn" type="button" data-act="collect" data-i="${s.i}">استلم الصيد</button>`
       : `<button class="pt-btn" type="button" disabled>${s.state === "building" ? "تنبني" : s.state === "raid" ? "تسرق" : "بالبحر"}</button>`;
-    return `<div class="pt-acts">${main}${go}</div>`;
+    const scrap = s.state === "dock" && SHIPS.filter((o) => o.owned).length > 1 ? `<button class="pt-btn ghost" type="button" data-act="scrap" data-i="${s.i}">فكّها</button>` : "";
+    return `<div class="pt-acts">${main}${go}${scrap}</div>`;
   }
   function fleetTab() {
     const own = SHIPS.filter((s) => s.owned || s.state === "building");
@@ -1064,6 +1066,7 @@ import { warRoom } from "./ui-warroom.js";
     if (a === "sendAll") srv("sendAll", {}, "طلعت السفن للصيد");
     if (a === "recallAll") srv("recallAll").then((r) => r && gotText("السفن", r));
     if (a === "collectAll") SHIPS.forEach(collect);
+    if (a === "scrap") { if (b.dataset.sure) srv("scrap", { ship: s.i }, `فكّيت «${s.name}»: صار عندك مكان لسفينة ثانية`); else { b.dataset.sure = 1; b.textContent = "متأكد؟ تروح وتطويرها"; b.classList.add("red"); } return; }
     if (a === "build") startBuild(s); if (a === "up") upgradeShip(s); if (a === "port") upgradePort(); if (a === "prot") buyProt();
     if (a === "sell") sell(b.dataset.k, P.bag[b.dataset.k]); if (a === "sellAll") sellAll();
     if (a === "missile") { closePort(); goPort(); missile(); return; }

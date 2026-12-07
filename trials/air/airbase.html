@@ -83,7 +83,7 @@ const ease = (t) => t * t * (3 - 2 * t);
 
 // ---------- renderer, scene, sky, ground ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, parent !== window ? 1.5 : 2)); // inside the game: lighter, so steering stays smooth on a phone
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 $("stage").appendChild(renderer.domElement);
@@ -112,7 +112,7 @@ for (let i = 0; i < 26; i++) { // dunes far off
 }
 scene.add(new THREE.HemisphereLight("#d6e6ff", "#b48d56", 1.0));
 const sun = new THREE.DirectionalLight("#fff0d4", 2.7);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.castShadow = true; sun.shadow.mapSize.set(parent !== window ? 1024 : 2048, parent !== window ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -6.5, right: 6.5, top: 6.5, bottom: -6.5, near: 1, far: 70 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.015;
 scene.add(sun, sun.target);
@@ -263,6 +263,62 @@ function buildReal(R) {
     const r = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.27, 40), glow("#ff3b30", 0.85)); r.rotation.x = -Math.PI / 2; r.position.set(px, 0.03, pz); town.add(r);
   }
 }
+// ---------- his whole town with the game's own models (js/world3d.js filmSnapshot) ----------
+const TOWN_S = 0.3; // one tile of the game in this scene
+function buildSnap(R) {
+  const Sn = R.snap;
+  while (town.children.length) town.remove(town.children[0]);
+  blds.length = 0; realSpots.length = 0;
+  const g = new THREE.Group(); town.add(g);
+  const cx = R.c[0] - Sn.half + 0.5, cz = R.c[1] - Sn.half + 0.5, N2 = Sn.half * 2;
+  g.scale.setScalar(TOWN_S); g.position.set(T.x - cx * TOWN_S, 0, T.z - cz * TOWN_S);
+  const film = (x, z) => [g.position.x + x * TOWN_S, g.position.z + z * TOWN_S];
+  const loader = new THREE.TextureLoader(), mats = {};
+  const matOf = (k) => mats[k] || (mats[k] = (() => {
+    const d = Sn.mats[k] || {}, col = new THREE.Color(...(d.color || [1, 1, 1])), o = { vertexColors: !!d.vc, color: col, transparent: !!d.transparent, opacity: d.opacity ?? 1 };
+    const m = d.basic ? new THREE.MeshBasicMaterial(o) : new THREE.MeshStandardMaterial({ ...o, roughness: d.rough ?? 0.9, metalness: Math.min(d.metal || 0, 0.3) });
+    if (Math.max(col.r, col.g, col.b) > 1) { m.color.setScalar(1.6); m.toneMapped = false; } // the lamps that glow
+    if (d.map) { const t = loader.load(d.map); if (d.srgb) t.colorSpace = THREE.SRGBColorSpace; if (d.wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; m.map = t; }
+    return m;
+  })());
+  const G = Sn.geos.map((d) => { const geo = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(d.attrs)) geo.setAttribute(n, new THREE.BufferAttribute(a.a, a.n, a.norm)); if (d.index) geo.setIndex(new THREE.BufferAttribute(d.index, 1)); return geo; });
+  const byTile = new Map(), mm = new THREE.Matrix4();
+  for (const p of Sn.parts) {
+    const n = p.m.length / 16; if (!n) continue;
+    const mesh = new THREE.InstancedMesh(G[p.geo], matOf(p.set), n);
+    mesh.instanceMatrix.array.set(p.m);
+    for (let i = 0; i < n; i++) { // nothing of his town on our runway
+      const [fx, fz] = film(p.m[i * 16 + 12], p.m[i * 16 + 14]);
+      if (fx < 3.4 && Math.abs(fz) < 6) { mm.makeScale(0, 0, 0); mesh.setMatrixAt(i, mm); continue; }
+      const t = p.tiles?.[i]; if (t >= 0) { if (!byTile.has(t)) byTile.set(t, []); byTile.get(t).push({ mesh, i, base: p.m.slice(i * 16, i * 16 + 16), hy: Sn.geos[p.geo].hy * Math.hypot(p.m[i * 16 + 4], p.m[i * 16 + 5], p.m[i * 16 + 6]) }); }
+    }
+    mesh.instanceMatrix.needsUpdate = true; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false;
+    g.add(mesh);
+  }
+  if (Sn.road) { const r = new THREE.Mesh(G[Sn.road.geo], matOf(Sn.road.set)); r.receiveShadow = true; g.add(r); }
+  for (const [x, y, k, l = 0, sp = 1] of R.b) {
+    if (k === "r" || k === "a") continue;
+    const parts = byTile.get(y * N2 + x); if (!parts?.length) continue;
+    const [px, pz] = film(x - Sn.half + 0.5 + (sp - 1) / 2, y - Sn.half + 0.5 + (sp - 1) / 2);
+    const h = Math.max(0.05, ...parts.map((q) => q.hy)) * TOWN_S;
+    blds.push({ inst: parts, b: { scale: { y: 1 }, position: { y: 0 } }, h, x: px, z: pz, w: TOWN_S * 0.9 * sp, hp: k === "f" || k === "d" || k === "g" ? 0.4 : 1, safe: k === "m" });
+  }
+  for (const [x, y] of R.p) {
+    const [px, pz] = film(x - Sn.half + 0.5, y - Sn.half + 0.5); realSpots.push(V(px, 0, pz));
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.32, 40), glow("#ff3b30", 0.85)); r.rotation.x = -Math.PI / 2; r.position.set(px, 0.03, pz); town.add(r);
+  }
+}
+const instM = new THREE.Matrix4(), instC = new THREE.Color();
+function squash(b) { // a building of his town sinks into its rubble (scaled down from its foot)
+  const k = b.b.scale.y;
+  for (const q of b.inst) { const e = q.base.slice(); e[1] *= k; e[5] *= k; e[9] *= k; e[13] *= k; q.mesh.setMatrixAt(q.i, instM.fromArray(e)); q.mesh.instanceMatrix.needsUpdate = true; }
+}
+function shade(b, k) {
+  for (const q of b.inst) {
+    const m = q.mesh; if (!m.instanceColor) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.count * 3).fill(1), 3); }
+    m.setColorAt(q.i, instC.setScalar(k)); m.instanceColor.needsUpdate = true;
+  }
+}
 const decals = new THREE.Group(); scene.add(decals);
 const fires = [];
 
@@ -341,8 +397,8 @@ function hitArea(p, r, power = 1) {
     if (d > r || b.hp <= 0 || b.safe) continue;
     b.hp -= power * (1 - d / r * 0.6);
     const fall = b.hp <= 0 ? 0.18 : 0.62;
-    const s0 = b.b.scale.y; tween(0.6, (t) => { b.b.scale.y = lerp(s0, fall, ease(t)); b.b.position.y = b.h * b.b.scale.y / 2; });
-    b.m.color.copy(b.c0).multiplyScalar(b.hp <= 0 ? 0.28 : 0.6);
+    const s0 = b.b.scale.y; tween(0.6, (t) => { b.b.scale.y = lerp(s0, fall, ease(t)); if (b.inst) squash(b); else b.b.position.y = b.h * b.b.scale.y / 2; });
+    if (b.inst) shade(b, b.hp <= 0 ? 0.28 : 0.6); else b.m.color.copy(b.c0).multiplyScalar(b.hp <= 0 ? 0.28 : 0.6);
     for (let i = 0; i < 18; i++) smoke.emit(V(b.x + rnd(b.w / 2), 0.05, b.z + rnd(b.w / 2)), { v: rv(0.6, 0.3), s: 0.2, s1: 0.6, life: 2, c: "#bfa985", c1: "#d9c9a8", a: 0.8 });
     fires.push({ p: V(b.x, b.h * fall, b.z), until: clock + 9 + Math.random() * 4, big: b.hp <= 0 ? 1 : 0.5 });
   }
@@ -489,7 +545,7 @@ const sfx = (() => {
     const g = a.createGain(); g.gain.value = vol; n.connect(g).connect(out); s.start(); return s;
   }
   return {
-    start() { ctx(); load(); },
+    start() { ctx(); return load(); },
     // engine: many short overlapping slices taken from random places in a long recording, so it never sounds like a loop
     engine(kind) {
       this.stop(); const a = ctx(); if (!a) return; const my = { kind, t: 0, d: 5, vr: 0, timer: 0, next: 0 };
@@ -521,9 +577,10 @@ const sfx = (() => {
       e.t += (t - e.t) * 0.06; e.vr += (vr - e.vr) * 0.1; const T = e.t;
       const near = 1 / (1 + d * 0.28), dop = Math.min(1.25, Math.max(0.8, 1 - e.vr * 0.05)); // pitch rises coming in and drops going away
       let rate, lp, vol, rum;
-      if (e.kind === "prop") { rate = 0.62 + T * 0.55; lp = 900 + T * 5500; vol = 0.12 + T * 0.75; rum = T * 0.25; }
-      else if (e.kind === "b2") { rate = 0.5 + T * 0.18; lp = 220 + T * 380; vol = 0.25 + T * 0.55; rum = 0.25 + T * 0.5; }
-      else { rate = 0.62 + T * 0.45; lp = 500 + T * T * 9000; vol = 0.08 + T * 0.8; rum = T * T * 0.7; }
+      // on the ground (doors, taxi, waiting on the runway) the engine is clearly heard too, not only once it roars
+      if (e.kind === "prop") { rate = 0.62 + T * 0.55; lp = 1400 + T * 5000; vol = 0.4 + T * 0.55; rum = 0.1 + T * 0.25; }
+      else if (e.kind === "b2") { rate = 0.5 + T * 0.18; lp = 320 + T * 380; vol = 0.45 + T * 0.45; rum = 0.35 + T * 0.45; }
+      else { rate = 0.62 + T * 0.45; lp = 1100 + T * T * 8500; vol = 0.38 + T * 0.6; rum = 0.12 + T * T * 0.6; }
       e.rate = rate * dop;
       e.f.frequency.setTargetAtTime(lp * (0.6 + near * 0.6), now, 0.12);
       e.g.gain.setTargetAtTime(vol * near, now, 0.12); e.rg.gain.setTargetAtTime(rum * near, now, 0.2);
@@ -937,7 +994,7 @@ window.__air = { joy, manualFire, manualHome, camSet: cam, launch, get run() { r
 {
   const EMBED = parent !== window, post = (m) => { if (EMBED) parent.postMessage({ airLaunch: 1, ...m }, "*"); };
   const choice = $("choice"), PMAP = { spit: "prop", f15: "f15", b52: "b2", prop: "prop", b2: "b2" };
-  let asked = false, ended = false;
+  let asked = false, ended = false, going = false;
   const end = () => { if (ended) return; ended = true; choice.hidden = true; post({ t: "end" }); };
   // the stick taken while it climbs: the rest of the flight is the player's (as the stand-alone page's manual mode)
   function takeStick() {
@@ -968,11 +1025,13 @@ window.__air = { joy, manualFire, manualHome, camSet: cam, launch, get run() { r
       const k = PMAP[d.plane] || "prop", foe = String(d.foe || "").slice(0, 40);
       document.querySelector(".top b").textContent = foe ? `✈️ طلعة على «${foe}»` : "✈️ طلعة جوية";
       document.querySelector(".top small").textContent = k === "b2" ? "B-52" : k === "f15" ? "F-15" : "سبيتفاير";
-      if (d.town?.b?.length) { buildReal(d.town); document.querySelector("#nav span").textContent = foe ? `🎯 «${foe}»` : "🎯 المدينة"; }
-      manualOn = false; launch(k);
+      if (d.town?.b?.length) { try { if (d.town.snap?.parts?.length) buildSnap(d.town); else buildReal(d.town); } catch (err) { console.warn("town", err); buildReal(d.town); } document.querySelector("#nav span").textContent = foe ? `🎯 «${foe}»` : "🎯 المدينة"; }
+      manualOn = false; if (going) return; going = true;
+      // the engine's recordings ready first (at most 2.5 s), so it is heard from the first second in the hangar
+      Promise.race([sfx.start(), new Promise((r) => setTimeout(r, 2500))]).then(() => launch(k));
       setTimeout(() => { asked = true; choice.hidden = false; }, 1200);
     });
-    post({ t: "ready" });
+    sfx.start(); post({ t: "ready" });
   }
 }
 </script>

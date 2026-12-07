@@ -1002,6 +1002,35 @@ export class World {
       this.flagGroup.add(m);
     }
   }
+  /**
+   * The town as drawn now (the game's own models, where each one stands, the roads), as plain data for the air
+   * launch film (trials/air buildSnap): it rebuilds the same town in its own scene. Typed arrays: postMessage copies them.
+   */
+  filmSnapshot() {
+    const geos = new Map(), geoList = [], mats = {}, parts = [];
+    const tex = (t) => { const im = t?.image; if (!im) return null; try { if (im.toDataURL) return im.toDataURL("image/png"); const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; c.getContext("2d").drawImage(im, 0, 0); return c.toDataURL("image/png"); } catch { return null; } };
+    const matOf = (set, m) => { if (!mats[set] && m) mats[set] = { basic: !m.isMeshStandardMaterial, vc: !!m.vertexColors, rough: m.roughness ?? 0.9, metal: m.metalness ?? 0, color: m.color ? [m.color.r, m.color.g, m.color.b] : [1, 1, 1], map: tex(m.map), srgb: m.map?.colorSpace === THREE.SRGBColorSpace, wrap: m.map?.wrapS === THREE.RepeatWrapping, opacity: m.opacity ?? 1, transparent: !!m.transparent }; return set; };
+    const geoOf = (g) => {
+      if (geos.has(g)) return geos.get(g);
+      if (!g.boundingBox) g.computeBoundingBox();
+      const attrs = {}; for (const [n, a] of Object.entries(g.attributes)) attrs[n] = { a: a.array, n: a.itemSize, norm: !!a.normalized };
+      geoList.push({ attrs, index: g.index ? g.index.array : null, hy: g.boundingBox.max.y }); geos.set(g, geoList.length - 1); return geoList.length - 1;
+    };
+    const flat = (list) => { const f = new Float32Array(list.length * 16); list.forEach((m, i) => f.set(m.elements, i * 16)); return f; };
+    for (const [, g] of this.groups || []) {
+      const geo = model(g.key, g.ground) || model("construction"); if (!geo || !g.list.length) continue;
+      const m = flat(g.list), tiles = Int32Array.from(g.tiles || []);
+      for (const set of SETS) if (geo[set] && set !== "lights") parts.push({ geo: geoOf(geo[set]), set: matOf(set, this.mats[set]), m, tiles });
+    }
+    for (const mesh of [...(this.lampMeshes || []), this.kerbs].filter(Boolean)) {
+      const set = Object.keys(this.mats).find((k) => this.mats[k] === mesh.material) || `x${parts.length}`;
+      if (set === "lights") continue;
+      parts.push({ geo: geoOf(mesh.geometry), set: matOf(set, mesh.material), m: mesh.instanceMatrix.array.slice(0, mesh.count * 16), tiles: null });
+    }
+    const road = this.roadMesh ? { geo: geoOf(this.roadMesh.geometry), set: matOf("road", this.roadMesh.material) } : null;
+    return { half: N / 2, geos: geoList, mats, parts, road };
+  }
+
   sync(s, what = { tiles: true, roads: true, buildings: true }) {
     this.shadowDirty = true;
     // While a flood sweeps the wadi the old buildings must stay on screen to be carried away;

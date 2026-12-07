@@ -24,12 +24,13 @@ export const PORT_SHIPS = [
   { name: "سفينة صيد عملاقة", trip: 60, catch: { sardine: 166, salmon: 133, tuna: 100, flat: 66, safi: 66, clown: 33, hamour: 33, whale: 2 }, money: 3000000, fish: { clown: 60, hamour: 60 }, build: 360, era: 5, pearls: true,
     upg: [{ clown: 100, hamour: 100 }, { clown: 200, hamour: 200, whale: 4 }, { clown: 300, hamour: 300, whale: 8, pearl: 2 }] }
 ];
+// the owner (7 Dec 2026): three ships at most; a town with more from before keeps them but can't build another
 export const PORT_LEVELS = [
   { ships: 2, wh: 1500, cost: {} },
   { ships: 3, wh: 3000, cost: { sardine: 300, salmon: 200 } },
-  { ships: 4, wh: 5000, cost: { salmon: 400, tuna: 300 } },
-  { ships: 5, wh: 8000, cost: { tuna: 400, flat: 200, safi: 200 } },
-  { ships: 6, wh: 12000, cost: { clown: 200, hamour: 200 } }
+  { ships: 3, wh: 5000, cost: { salmon: 400, tuna: 300 } },
+  { ships: 3, wh: 8000, cost: { tuna: 400, flat: 200, safi: 200 } },
+  { ships: 3, wh: 12000, cost: { clown: 200, hamour: 200 } }
 ];
 export const PORT_UP = 0.2; // each upgrade: +20% of the ship's base catch
 export const PORT_PEARL = [[0.25, 1, 1], [0.3, 1, 1], [0.35, 1, 2], [0.4, 1, 3]]; // the giant ship by its upgrades: [chance a trip, least, most]
@@ -98,15 +99,16 @@ export const PORT_BURN = 0.2; // of the warehouse, when the port is hit
 export const NAVY_ERA = 5;
 export const NAVY = {
   base: { name: "الميناء الحربي", pearl: 10, fish: { hamour: 500, clown: 500 }, money: 4000000, hours: 6 },
-  sub: { name: "الغواصة", pearl: 15, fish: { whale: 10, hamour: 300 }, money: 6000000, hours: 12, fire: "kasir" },
-  bs: { name: "البارجة", pearl: 25, fish: { whale: 20, hamour: 500 }, money: 9000000, hours: 24, fire: "toma" }
+  // the owner (7 Dec 2026): the submarine is the stronger one, so it costs and takes more than the battleship
+  sub: { name: "الغواصة", pearl: 25, fish: { whale: 20, hamour: 500 }, money: 9000000, hours: 24, fire: "kasir" },
+  bs: { name: "البارجة", pearl: 15, fish: { whale: 10, hamour: 300 }, money: 6000000, hours: 12, fire: "toma" }
 };
 export const NAVY_UP = [
   { pearl: 5, fish: { hamour: 300 }, money: 1000000 },
   { pearl: 10, fish: { hamour: 500, whale: 5 }, money: 2000000 },
   { pearl: 15, fish: { hamour: 800, whale: 10 }, money: 3000000 }
 ];
-export const NAVY_SHOT = { toma: { ship: "bs", pearl: 1, money: 300000, hours: 6 }, kasir: { ship: "sub", pearl: 0.5, money: 150000, hours: 4 } };
+export const NAVY_SHOT = { toma: { ship: "bs", pearl: 0.5, money: 150000, hours: 4 }, kasir: { ship: "sub", pearl: 1, money: 300000, hours: 6 } };
 export const navyHoursMs = (h) => h * 60 * PORT_CLOCK.min;
 export const navyBoost = (up) => 1 + 0.15 * (up || 0);
 export const navyReloadMs = (w, up) => Math.round(navyHoursMs(NAVY_SHOT[w].hours) * Math.pow(0.8, up || 0));
