@@ -69,6 +69,10 @@ const CITIZEN5_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة �
 // «الصيانة المجمّدة» (the owner, 1 Dec 2026): while FREEZE is true the world is closed AND its time stands still.
 // Every time the server reads (the world clock, wars, shields, truces, repairs, dinars, timers) is a virtual time
 // that does not run while frozen: on reopening (FREEZE back to false) everyone carries on from where they were.
+// «هدنة عامة» (the owner, 6 Dec 2026): from now no town may start a war (declare, ask a tribute, threaten, turn hostile,
+// or a state's war); the wars already running go on to their end. It stays on until the owner
+// says «فك الهدنة»: then set it to false.
+const TRUCE_ALL = true;
 const FREEZE = false; // reopened 3 Dec 2026 (the owner: «افتح اللعبة وارسل لهم اشعارات»); frozen for maintenance from 1 Dec
 const FROZEN = { at: 0, total: 0, pauses: [] }; // at: when the freeze began (0: running); total: all the frozen time so far
 const vnow = () => (FROZEN.at || Date.now()) - FROZEN.total;
@@ -247,10 +251,12 @@ export class Board extends DurableObject {
       badText: (t) => badText(t) || this.moderation.blockedChat(t), // the talk between two mayors goes through the chat's own filter
       openAt: () => this.warOpenAt(), // ساعة الصفر: no war, tribute or strike before it
       calmUntil: () => this.calmAt || 0, // a truce for everyone (after a maintenance): no new war and no strike until then
+      truceAll: () => TRUCE_ALL, // «هدنة عامة» until the owner lifts it: no new war, the running ones end as they stand
       ping: (plot) => this.live({ t: "war" }, plot), // a war note for this town: its game asks for the state now
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
     }, { now: vnow, ...(env?.WAR_TEST === "1" ? { cfg: fastWar(30) } : {}) }); // the war's time is the virtual one too // WAR_TEST: local testing only (wrangler dev --var WAR_TEST:1), never set on the live site
+    this.returnPausedMarketOffers();
     this.refundDebtFix();
     this.warMoveNotice();
     this.shieldNoticeFix();
@@ -270,8 +276,11 @@ export class Board extends DurableObject {
     this.clockBan();
     this.clockChat();
     this.friendsMsg("friends_msg_v1"); // the owner, 5 Dec 2026: a word from the heart, the game stays in the game
-    this.calmStart("calm_reopen_v1"); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
+    this.calmStart("calm_reopen_v1");
+    if (TRUCE_ALL) this.chatOnce("truce_all_v1", "🕊️ هدنة عامة: من الحين ما فيه إعلان حرب ولا جزية ولا تهديد على أحد. الحروب المفتوحة تكمل لين تخلص، وبعدها الجوف كلها بهدنة لين نعلن نهايتها."); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
     if (!FREEZE) this.pushAllOnce("reopen_push_v2", "🎮 رجعت الرافعية!", "خلصت الصيانة واللعبة رجعت ✨ شكل جديد فخم، دولاب للقوائم، ومركز القيادة يتصلح على طول. ومعها هدنة عامة ٢٤ ساعة 🕊️ ادخل وشوف الجديد");
+    // «التحالفات موقوفة» (the owner, 6 Dec 2026): every alliance ends once, its towns told, and the world told in the chat
+    if (!FREEZE) { try { this.war.allySweep?.(true); } catch { /* the next settle ends them */ } this.chatOnce("ally_off_v1", "🤝 إيقاف التحالفات: قررنا نوقف التحالفات باللعبة بالوقت الحالي، لأنها غيّرت موازين القوى بين المدن، وكثر بسببها الكلام والمشاكل. ما فيه تحالف جديد من الحين، والتحالفات اللي ما عندها حرب انتهت. واللي حلفاؤه بحرب الحين تبقى له مميزات تحالفه لين تخلص حروبه، وبعدها ينتهي تحالفه. وإذا رجّعناها بنعلن لكم 🤍"); }
     this.outageRefund();
     // the server was down a while (nothing synced): the towns that were playing just before kept running
     // on their phones, and must not be taken for away (or ahead) when they sync again
@@ -298,6 +307,15 @@ export class Board extends DurableObject {
    * (their winner and spoils by what happened before). Begun once, the first time the world runs unfrozen with this
    * key unset; while frozen it waits. The chat is told.
    */
+  /** Once per key: a note from «المطور» in the world's chat. */
+  chatOnce(key, text) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    const now = vnow(); this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(now));
+    if (!this.sql.exec("SELECT 1 FROM players LIMIT 1").toArray().length) return; // a brand-new world (tests)
+    this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, ?, ?, ?, ?)", DEV_NAME, null, "", text, now);
+    this.sql.exec("DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 500)");
+    try { const message = this.sql.exec("SELECT id, name, plot, town, text, at FROM chat ORDER BY id DESC LIMIT 1").toArray()[0]; this.live({ t: "chat", message }); } catch { /* nobody listening */ }
+  }
   calmStart(key) {
     const row = this.sql.exec("SELECT value FROM meta WHERE key = ?", key).toArray()[0];
     if (row) { this.calmAt = Number(row.value) || 0; return; }
@@ -737,6 +755,30 @@ export class Board extends DurableObject {
   hiddenNames(hid = this.hiddenPlots()) {
     return hid.size ? this.sql.exec(`SELECT town, owner FROM plots WHERE plot IN (${[...hid].map(Number).join(",")})`).toArray() : [];
   }
+  /** Return reserved stock once, without touching completed trades or the players' saved cities. */
+  returnPausedMarketOffers() {
+    const rows = this.sql.exec("SELECT id, k1, data FROM war WHERE tbl = 'stall'").toArray();
+    if (!rows.length) return;
+    const db = this.war.db;
+    this.ctx.storage.transactionSync(() => {
+      for (const row of rows) {
+        const offer = JSON.parse(row.data);
+        if (!Number.isSafeInteger(offer.plot) || String(offer.plot) !== row.k1 || !Number.isSafeInteger(offer.n) || offer.n <= 0) continue;
+        const account = this.war.acct(offer.plot);
+        if (Object.hasOwn(account.arsenal, offer.id)) {
+          account.arsenal[offer.id] += offer.n;
+          this.war.saveAcct(offer.plot, account);
+        } else {
+          const food = db.get("food", row.k1);
+          if (!food?.stock || !Object.hasOwn(food.stock, offer.id)) continue;
+          food.stock[offer.id] += offer.n;
+          db.put("food", row.k1, food, { k1: row.k1, at: vnow() });
+        }
+        db.del("stall", row.id);
+      }
+    });
+  }
+
   /** The welcome gift (js/data.js WELCOME) to one player's town: once per player, never twice (a fresh start too). */
   welcomeGift(name, plot) {
     const row = this.sql.exec("SELECT welcomed, banned FROM players WHERE name = ?", name).toArray()[0];
@@ -1261,6 +1303,21 @@ export class Board extends DurableObject {
       return json({ ok: true, hidden: [...hid] });
     }
     if (post && p[0] === "bountycancel") return json(this.war.adminBountyCancel(int(body.plot))); // «صيد الرؤوس»: the owner takes a bounty off, stakes back
+    if (post && p[0] === "handoffcode") { // «📱 رمز دخول» (the owner, 6 Dec 2026): the 6-digit code «كنت ألعب من سفاري (عندي رمز)» takes, for 24 hours, once
+      const name = clean(body.name, 40), now = vnow();
+      if (!this.sql.exec("SELECT 1 FROM players WHERE name = ?", name).toArray().length) return json({ error: "ما لقيت اللاعب" }, 404);
+      this.sql.exec("DELETE FROM handoff WHERE name = ? AND length(code) = 6", name);
+      let code; do { code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); } while (this.sql.exec("SELECT 1 FROM handoff WHERE code = ?", code).toArray().length);
+      this.sql.exec("INSERT INTO handoff (code, name, at) VALUES (?, ?, ?)", code, name, now);
+      return json({ ok: true, name, code });
+    }
+    if (post && p[0] === "newcode") { // «🔑 رقم استرجاع جديد» (the owner, 6 Dec 2026): a player lost their number; the old one stops
+      const name = clean(body.name, 40);
+      if (!this.sql.exec("SELECT 1 FROM players WHERE name = ?", name).toArray().length) return json({ error: "ما لقيت اللاعب" }, 404);
+      const recovery = makeCode() + makeCode();
+      this.sql.exec("UPDATE players SET recovery = ? WHERE name = ?", await hash(recovery), name);
+      return json({ ok: true, name, recovery });
+    }
     if (post && p[0] === "dinar") { // «🪙 دينار الجوف»: give (or take, with a minus) dinars, logged on the town
       const plot = int(body.plot), n = Math.max(-100, Math.min(100, int(body.n)));
       if (!n) return json({ error: "اكتب العدد" });
@@ -1809,7 +1866,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (hid.size) { // a hidden town: nobody reaches it, and it reaches nobody
         const target = [body.other, body.to, body.plot, body.enemy, body.from, body.target, body.cand].map((v) => (v == null ? null : Math.round(Number(v)))).find((v) => v != null && hid.has(v));
         if (target != null && p[1] !== "state") return json({ error: "ما لقيت المدينة" });
-        if (who && hid.has(who.plot) && ["rel", "launch", "salvo", "ally", "council", "march", "train"].includes(p[1])) return json({ error: "مدينتك موقوفة مؤقتًا من الحروب" });
+        if (who && hid.has(who.plot) && ["rel", "launch", "salvo", "ally", "council"].includes(p[1])) return json({ error: "مدينتك موقوفة مؤقتًا من الحروب" });
       }
       const res = this.war.handle(p[1], body, who);
       if (hid.size && p[1] === "feed" && Array.isArray(res.items)) res.items = res.items.filter((it) => ![it.from, it.to, it.by, it.other].some((x) => hid.has(x)));

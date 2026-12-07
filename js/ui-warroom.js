@@ -1,3 +1,4 @@
+import { helpButton, helpHeading } from "./ui-help.js";
 // «غرفة العمليات»: everything of a war in one screen. Up top a live strip of every operation in the air
 // (ours and theirs, with their countdowns) and a small map of the front; below, five tabs: a batch attack on
 // several targets at once, defence and refilling, the enemies, negotiation, and the log with the damage to
@@ -8,8 +9,6 @@ import { api, me } from "./ui-online.js";
 import { ZERO } from "./ui-zero.js";
 import { row, toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
-import { castleCard, castleSheet } from "./ui-castle.js";
-import { CASTLE, CASTLE_ON } from "./castle.js";
 import { unpack } from "./sim.js";
 import { B, ERAS, WORLD, worldXY } from "./data.js";
 import { SURRENDER_AT, HEAVY_ON, medalId, WAR, WEAPONS, WEAPON_IDS, weaponBlocker, relActions, REL_NAMES, REL_ICONS, canTarget, TARGETS, flightMs, damageState, tributeMax, eraGap, kindSum, weaponPrice, repairCostOf, rubbleCostOf } from "./war.js";
@@ -18,6 +17,8 @@ import { warGuide } from "./ui-warguide.js";
 import { withFlags, joufSheet, allyOfferSheet } from "./ui-jouf.js";
 import { bountySheet, onMeHtml, bindBounty } from "./ui-bounty.js";
 import { WNEWS } from "./ui-news.js";
+import { JOUF } from "./jouf.js";
+const JOUF_ALLY_OFF = JOUF.allyOff; // alliances are off (the owner, 6 Dec 2026)
 
 export const ROOM = { tab: "attack", enemy: null, talk: null, sel: null, form: "", pick: {}, towns: new Map(), tick: null, back: false };
 // four tabs (the owner, 28 Nov 2026: clear and short); «الترتيب» lives in الجوف, «سجل الجوف» in السجل
@@ -36,8 +37,9 @@ function startRoom(home) {
     [has("airdef") && has("radar"), "بطارية دفاع جوي ورادار", "عشان تتصدى"]
   ];
   const next = steps.findIndex(([done]) => !done);
-  sheet(`<div class="wr-head wr-head2"><span class="wr-radar"><i></i></span><span><h2>غرفة العمليات</h2><small>جهّز مدينتك للحرب</small></span></div>
+  sheet(`<div class="wr-head wr-head2"><span class="wr-radar"><i></i></span><div><h2>غرفة العمليات</h2><small>جهّز مدينتك للحرب</small></div>${helpButton("topic", "warroom", "غرفة العمليات")}</div>
     <div class="wr-steps">${steps.map(([done, t, sub], i) => `<div class="wr-step ${done ? "done" : i === next ? "now" : ""}"><i>${done ? "✓" : ar(i)}</i><span><b>${t}</b><small>${sub}</small></span>${i === next && i > 0 ? `<button class="btn go" type="button" data-wrbuild>ابنه</button>` : ""}</div>`).join("")}</div>
+    <button class="btn block" type="button" data-help="topic:arsenal" aria-haspopup="dialog">ⓘ دليل الأسلحة</button>
     <button class="btn block" type="button" id="wrRules">📖 قواعد الحرب باختصار</button>`, "warroom");
   $("sheet").classList.add("warroom");
   $("wrGuide")?.addEventListener("click", () => { sfx.tap(); warGuide(); });
@@ -167,12 +169,7 @@ function frontMap(map, st) {
     const pri = (t.plot === mine ? 5e6 : 0) + (on ? 3e6 : 0) + (1e5 - (rank.get(t.plot) || 0)), quiet = !on && (t.era || 0) < 1;
     return `<g class="wm-t ${state} ${on ? "on" : ""} ${quiet ? "quiet" : ""}"><circle cx="${x}" cy="${y}" r="${on ? 5 : 3.2}" data-r="${on ? 5 : 3.2}"/><text x="${x}" y="${y - 8}" data-y="${y}" data-pri="${pri}" class="wm-name ${quiet ? "quiet" : ""}">${t.plot === mine ? myLabel(t.town) : t.town}${inN ? ` 🔴${ar(inN)}` : ""}${outN ? ` 🟢${ar(outN)}` : ""}</text>${t.plot === mine ? "" : `<circle cx="${x}" cy="${y}" r="9" data-r="9" class="wm-hit" data-wrsel="${t.plot}"/>`}</g>`;
   }).join("");
-  // «قلعة مارد» at Dumat al-Jandal: its holder's crown, and the armies walking to it (seen by everyone)
-  const cs = CASTLE_ON ? st?.castle : null, kx = CASTLE.x * cell + cell / 2, ky = CASTLE.y * cell + cell / 2;
-  const marchLines = (cs?.marches || []).filter((m) => map.plots.some((t) => t.plot === m.from)).map((m) => { const [ax, ay] = xy(m.from), cx = (ax + kx) / 2, cy = (ay + ky) / 2;
-    return `<path d="M${ax},${ay} L${kx},${ky}" class="cs-path ${m.mode}"/><circle r="4.5" data-r="4.5" class="cs-army ${m.mode}" data-a="${ax},${ay}" data-c="${cx},${cy}" data-b="${kx},${ky}" data-t0="${m.sent}" data-t1="${m.at}" cx="${ax}" cy="${ay}"/>`; }).join("");
-  const castleG = cs ? `<g class="wm-castle"><circle cx="${kx}" cy="${ky}" r="9"/><text x="${kx}" y="${ky + 4}" class="cs-ic">🏰</text>${cs.holder != null ? `<text x="${kx}" y="${ky - 12}" class="cs-crown">👑 ${cs.town}</text>` : `<text x="${kx}" y="${ky - 12}" class="cs-crown free">${CASTLE.name}</text>`}</g>` : "";
-  return `<div class="wr-world-box"><svg class="wr-world wr-front" id="wrFront" viewBox="${v.join(" ")}" role="img" aria-label="خريطة الجبهة">${places}${lines}${marchLines}${towns}${castleG}</svg>
+  return `<div class="wr-world-box"><svg class="wr-world wr-front" id="wrFront" viewBox="${v.join(" ")}" role="img" aria-label="خريطة الجبهة">${places}${lines}${towns}</svg>
     <div class="wr-zoom" data-for="wrFront"><button type="button" data-wrzoom="1.6" aria-label="قرّب">＋</button><button type="button" data-wrzoom="0.625" aria-label="بعّد">－</button><button type="button" data-wrzoom="0" aria-label="كل الجوف">⤢</button></div></div>`;
 }
 /** Every second while the room is open: the countdowns and the dots move (the tabs are left alone). */
@@ -240,7 +237,7 @@ function launchersHtml(st) {
 async function attackTab(st) {
   const wars = st.rels.filter((r) => r.state === "war");
   const ars = st.arsenal, p = st.profile;
-  const stock = WEAPON_IDS.filter((w) => !weaponBlocker(p, w)).map((w) => `<span class="wr-stock">${weaponIcon(w)} ${WEAPONS[w].name} <b>${ar(ars[w])}</b><small>مدى ${ar(WEAPONS[w].blast)}</small></span>`).join("");
+  const stock = WEAPON_IDS.filter((w) => !weaponBlocker(p, w)).map((w) => `<span class="wr-stock ch-corner">${weaponIcon(w)} ${WEAPONS[w].name} <b>${ar(ars[w])}</b><small>مدى ${ar(WEAPONS[w].blast)}</small>${helpButton("weapon", w, WEAPONS[w].name, { plot: ROOM.enemy ?? undefined })}</span>`).join("");
   if (!wars.length) return `<h3>🚀 جاهزية المنصات</h3>${launchersHtml(st)}<p class="hint">ما فيه حرب الحين. الهجوم يفتح لا صار بينك وبين مدينة حرب: من «🗺️ الجوف والتفاوض» اضغط أي مدينة وأعلن عليها الحرب أو طالبها بجزية.</p>`;
   if (!wars.some((r) => r.other === ROOM.enemy)) ROOM.enemy = wars[0].other;
   const enemy = wars.find((r) => r.other === ROOM.enemy);
@@ -367,7 +364,7 @@ function diploPanel(st, map, t) {
       ${r.state === "war" && (r.hurt?.me || 0) >= SURRENDER_AT ? `<button class="btn danger block dp-surrender" type="button" data-dpdo="surrender">🏳️ استسلم وأنهِ الحرب<small>مدينتك تضررت ${ar(Math.round(r.hurt.me * 100))}٪: الحرب تخلص الحين بفوز «${t.town}»، تدفع جائزة الحرب، وتسلم من باقي الضربات</small></button>` : ""}
       <div class="dp-acts">${big("tribute", "🪙", "طالب بجزية", most >= WAR.tribute.min ? `لين ${money(most)} ريال` : "ميزانيتهم ما تكفي")}${big("war", "⚔️", "أعلن الحرب", WAR.T.warning > 0 ? `تبدأ بعد ${fmtLeft(WAR.T.warning)}` : `تبدأ على طول · ${fmtLeft(WAR.T.war)}`, "danger")}
         ${big("say", "💬", "محادثة", r.chatOpen ? `${ar((r.chat || []).length)} رسالة` : "تهديد أو شروط بكلامك")}${["warning", "war"].includes(r.state) ? big("truce", "🏳️", "اعرض هدنة", "توقف الضربات فترة") : ""}${r.state !== "peace" ? big("peace", "🤝", "اقترح صلح", "تنتهي الحرب") : ""}</div>
-      ${st.jouf?.ally?.others?.includes(t.plot) ? `<div class="dp-wait">🤝 حليفك: تحالف «${escapeHtml(st.jouf.ally.name)}»</div>` : !st.jouf?.ally?.full && !["warning", "war", "hostile"].includes(r.state) ? `<button class="btn block" type="button" id="dpAlly" data-town="${escapeHtml(t.town)}">${st.jouf?.ally ? `🤝 ادعُ «${escapeHtml(t.town)}» للتحالف` : `🤝 اعرض تحالف على «${escapeHtml(t.town)}»`}</button>` : ""}
+      ${st.jouf?.ally?.others?.includes(t.plot) ? `<div class="dp-wait">🤝 حليفك: تحالف «${escapeHtml(st.jouf.ally.name)}»</div>` : !JOUF_ALLY_OFF && !st.jouf?.ally?.full && !["warning", "war", "hostile"].includes(r.state) ? `<button class="btn block" type="button" id="dpAlly" data-town="${escapeHtml(t.town)}">${st.jouf?.ally ? `🤝 ادعُ «${escapeHtml(t.town)}» للتحالف` : `🤝 اعرض تحالف على «${escapeHtml(t.town)}»`}</button>` : ""}
       <button class="btn block bn-room" type="button" id="dpBounty" data-town="${escapeHtml(t.town)}">🎯 حطه مطلوب<small>${(WNEWS.wanted || []).find((w) => w.plot === t.plot) ? `على راسه ${ar((WNEWS.wanted || []).find((w) => w.plot === t.plot).pot)} دينار` : "مكافأة سرية على راسه"}</small></button>
       ${form}${watchable ? `<button class="btn block" type="button" id="dpFollow">${WARX.follow?.plot === t.plot ? "👁️ أوقف المتابعة" : "👁️ تابع حربها: تشوف كل ضربة تنزل عليها"}</button>` : ""}</div>${frontsList(map, t.plot)}`;
 }
@@ -389,25 +386,25 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
 function shieldCard(st) {
   const sb = st.shieldBuy, now = warNow();
   if (!sb) return "";
-  if (sb.until > now) return `<div class="dp-shieldcard on"><b>🛡️ درع الحماية شغال</b><small>باقي ${fmtLeft(sb.until - now)} · ما ينضرب فيك شي. إذا هاجمت أحد ينكسر.</small></div>`;
+  if (sb.until > now) return `<div class="dp-shieldcard on ch-corner"><b>🛡️ درع الحماية شغال</b><small>باقي ${fmtLeft(sb.until - now)} · ما ينضرب فيك شي. إذا هاجمت أحد ينكسر.</small>${helpButton("topic", "shield", "درع الحماية")}</div>`;
   const wait = sb.next > now ? sb.next - now : 0;
-  return `<div class="dp-shieldcard"><b>🛡️ درع الحماية</b><small>يحميك ٣ أيام (${fmtLeft(sb.last)}). لو رفعته وأنت بحرب، تنتهي الحرب على طول بدون فوز ولا خسارة، وخصمك يقدر يعلن عليك حرب جديدة بعد ما يخلص. إذا خلص، ما ترفعه مرة ثانية إلا بعد ٤ أيام. إذا هاجمت وأنت عليه ينكسر.</small>
+  return `<div class="dp-shieldcard ch-corner">${helpButton("topic", "shield", "درع الحماية")}<b>🛡️ درع الحماية</b><small>يحميك ٣ أيام (${fmtLeft(sb.last)}). لو رفعته وأنت بحرب، تنتهي الحرب على طول بدون فوز ولا خسارة، وخصمك يقدر يعلن عليك حرب جديدة بعد ما يخلص. إذا خلص، ما ترفعه مرة ثانية إلا بعد ٤ أيام. إذا هاجمت وأنت عليه ينكسر.</small>
     <button class="btn go block" type="button" id="wrShield" ${wait ? `data-why="الدرع ينفتح لك بعد ٤ أيام من نهايته: تقدر بعد ${fmtLeft(wait)}" aria-disabled="true"` : ""}>${wait ? `متاح بعد ${fmtLeft(wait)}` : `ارفع الدرع · ${money(sb.price)} ريال`}</button></div>`;
 }
 function defTab(st) {
   const p = st.profile, ars = st.arsenal, caps = st.caps, home = visiting ? visiting.home : S;
   const drones = kindSum(ars, "drone"), missiles = kindSum(ars, "missile");
   const room = (w) => w === "intc" ? caps.intc - ars.intc : WEAPONS[w].kind === "drone" ? caps.drones - drones : caps.missiles - missiles;
-  const line = (w, name, icon, price, why) => `<div class="war-arm ${why ? "locked" : ""}"><b class="ic">${icon}</b><span><b>${name}</b><small>${why || `عندك <b>${ar(ars[w])}</b> · السعر ${money(price)}${WEAPONS[w]?.state ? ` و${ar(WEAPONS[w].dinar)} دينار` : ""}`}</small></span>
+  const line = (w, name, icon, price, why) => `<div class="war-arm ch-corner ${why ? "locked" : ""}">${helpButton("weapon", w, name, { lock: why })}<b class="ic">${icon}</b><span><b>${name}</b><small>${why || `عندك <b>${ar(ars[w])}</b> · السعر ${money(price)}${WEAPONS[w]?.state ? ` و${ar(WEAPONS[w].dinar)} دينار` : ""}`}</small></span>
     ${why ? "" : w !== "intc" && caps.open
       ? `<span class="wr-buy"><button class="btn" type="button" data-wrbuy="${w}" data-n="1" ${home.money < price ? "disabled" : ""}>+١</button><button class="btn go" type="button" data-wrbuy="${w}" data-n="5" ${home.money < price * 5 ? "disabled" : ""}>+٥</button></span>`
       : `<span class="wr-buy"><button class="btn" type="button" data-wrbuy="${w}" data-n="1" ${room(w) <= 0 || home.money < price ? "disabled" : ""}>+١</button><button class="btn go" type="button" data-wrbuy="${w}" data-n="${Math.max(0, room(w))}" ${room(w) <= 0 ? "disabled" : ""}>عبّي (${ar(Math.max(0, room(w)))})</button></span>`}</div>`;
   // two views (the owner, 28 Nov 2026): «دفاعي» (chances, refill, shield, deputy) and «الترسانة» (what you hold and buy)
-  if ((ROOM.defView || "mine") === "arsenal") return `${subTabs("def", "arsenal", DEF_VIEWS)}<div class="war-grid">
+  if ((ROOM.defView || "mine") === "arsenal") return `${subTabs("def", "arsenal", DEF_VIEWS)}${helpHeading("دليل الأسلحة", "arsenal")}<div class="war-grid">
       <div><b>${ar(drones)}<small>/${ar(caps.drones)}</small></b><span>🛩️ مسيّرات</span></div><div><b>${ar(missiles)}<small>/${ar(caps.missiles)}</small></b><span>🚀 صواريخ</span></div>
       <div><b>${ar(ars.intc)}<small>/${ar(caps.intc)}</small></b><span>🛡️ اعتراضية</span></div><div><b>${ar(Math.round(st.intercept.missile * 100))}٪</b><span>صدّ الصواريخ</span></div></div>
-    <div class="wr-types">${WEAPON_IDS.filter((w) => ars[w] > 0).map((w) => `<span>${weaponIcon(w)}<small>${WEAPONS[w].name}</small><b>${ar(ars[w])}</b></span>`).join("") || `<small class="hint">ما عندك صواريخ ولا مسيّرات للحين</small>`}</div>
-    <div class="rows">${p.airdefs.length || (p.forts || []).length ? line("intc", WAR.interceptor.name, weaponIcon("intc"), WAR.interceptor.price, "") : row("الدفاع الجوي", "✕ ما فيه: ابنِ بطارية دفاع جوي")}
+    <div class="wr-types">${WEAPON_IDS.filter((w) => ars[w] > 0).map((w) => `<span class="ch-corner">${weaponIcon(w)}<small>${WEAPONS[w].name}</small><b>${ar(ars[w])}</b>${helpButton("weapon", w, WEAPONS[w].name)}</span>`).join("") || `<small class="hint">ما عندك صواريخ ولا مسيّرات للحين</small>`}</div>
+    <div class="rows">${p.airdefs.length || (p.forts || []).length ? line("intc", WAR.interceptor.name, weaponIcon("intc"), WAR.interceptor.price, "") : line("intc", WAR.interceptor.name, weaponIcon("intc"), WAR.interceptor.price, "ابنِ بطارية دفاع جوي أول")}
       ${WEAPON_IDS.filter((w) => !WEAPONS[w].state || st.jouf?.fac?.makes?.includes(w)).map((w) => line(w, WEAPONS[w].name, weaponIcon(w), weaponPrice(w, home.era), weaponBlocker(p, w))).join("")}</div>
     <button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: الطوفان، البرق، الشبح، الرعد، الحرّة</button>`;
   return `${subTabs("def", "mine", DEF_VIEWS)}${guardHtml(st)}
@@ -469,7 +466,7 @@ function guardHtml(st) {
   const heavy = WEAPON_IDS.filter((w) => WEAPONS[w].heavy && !WEAPONS[w].state), cells = [["🛩️", "المسيّرات", bestOf("drone")], ["🚀", "الصواريخ", bestOf("missile")], ...(heavy.length ? [["🧱", "المدمّرة", Math.max(...heavy.map((w) => st.intercept?.[w] || 0))]] : []),
     ...WEAPON_IDS.filter((w) => WEAPONS[w].heavy && WEAPONS[w].state).map((w) => [WEAPONS[w].icon, WEAPONS[w].name.replace(/^صاروخ /, ""), st.intercept?.[w] || 0])]; // «الطوفان» and «النيزك»: 0 until the fort is upgraded
   const forts = (st.profile?.forts || []).length;
-  return `<div class="wr-guard wr-guard2"><b>🛡️ تصدّيك</b><div>${cells.map(([i, n, v]) => `<span><small>${i} ${n}</small><b>${ar(Math.round(v * 100))}٪</b></span>`).join("")}</div><small>${tip}</small>${forts ? `<button class="btn block arms-market-btn" type="button" data-armsfort>🛡️ تطوير منظومة الحصن ضد الطوفان والنيزك</button>` : ""}</div>`;
+  return `<div class="wr-guard wr-guard2 ch-corner"><b>🛡️ تصدّيك</b>${helpButton("topic", "defense", "أرقام الدفاع الجوي")}<div>${cells.map(([i, n, v]) => `<span><small>${i} ${n}</small><b>${ar(Math.round(v * 100))}٪</b></span>`).join("")}</div><small>${tip}</small>${forts ? `<button class="btn block arms-market-btn" type="button" data-armsfort>🛡️ تطوير منظومة الحصن ضد الطوفان والنيزك</button>` : ""}</div>`;
 }
 /** Open the war room (or draw it again) on a tab. */
 export async function warRoom(tab = ROOM.tab) {
@@ -498,11 +495,11 @@ export async function warRoom(tab = ROOM.tab) {
   const wars = st.rels.filter((r) => ["war", "warning"].includes(r.state)).length, inc = st.ops.filter((o) => o.side === "in" && o.status === "flying"), incoming = inc.length, attackers = new Set(inc.map((o) => o.from)).size;
   const keep = $("sheetBody").querySelector(".wr-body")?.scrollTop || 0;
   // the top: one head (the town, its stage, three numbers), then only what needs the mayor now
-  sheet(`<div class="wr-head wr-head2"><span class="wr-radar"><i></i></span><span><h2>غرفة العمليات</h2><small>«${escapeHtml(home.name || "مدينتك")}» · ${home.state ? "👑 دولة" : ERAS[home.era || 0].name}</small></span><button type="button" class="wr-guide" id="wrGuide">📖 الدليل</button></div>
+  sheet(`<div class="wr-head wr-head2"><span class="wr-radar"><i></i></span><div class="ch-room-name"><h2>غرفة العمليات</h2><small>«${escapeHtml(home.name || "مدينتك")}» · ${home.state ? "👑 دولة" : ERAS[home.era || 0].name}</small></div>${helpButton("topic", "warroom", "غرفة العمليات")}<button type="button" class="wr-guide" id="wrGuide">📖 الدليل</button></div>
     <div class="wr-kpis wr-kpis3"><div class="${wars ? "hot" : ""}"><b>${ar(wars)}</b><span>🔥 حروب</span></div><div class="${incoming ? "hot" : ""}"><b>${ar(incoming)}</b><span>🚨 ${attackers > 1 ? `هجوم من ${ar(attackers)} مدن` : "هجوم جاي"}</span></div>
       <div><b>${home.money >= 1e6 ? `${ar((home.money / 1e6).toFixed(1))} م` : money(home.money)}</b><span>💰 الميزانية</span></div></div>
+    ${st.truceAll ? `<div class="dp-alert calm" style="margin-bottom:8px"><b>🕊️ هدنة عامة</b><small>${wars ? "ما فيه إعلان حروب جديدة، والحروب المفتوحة تكمل لين تخلص." : "ما فيه حروب الحين. الهدنة مستمرة لين يعلن المطور نهايتها."}</small></div>` : ""}
     <div class="wr-strip" id="wrStrip" ${liveOps(st).length ? "" : "hidden"}>${stripHtml(st)}</div>
-    ${castleCard()}
     ${(st.jouf?.ally?.incoming || []).length ? `<button type="button" class="wr-ask ally-in" id="wrAllyIn" style="--ally:${st.jouf.ally.color}">🚨 ${st.jouf.ally.badge} حليفك «${escapeHtml(st.jouf.ally.town)}» عليه ${ar(st.jouf.ally.incoming.length)} ${st.jouf.ally.incoming.length === 1 ? "ضربة" : "ضربات"} بالجو: أولها بعد ${fmtLeft(Math.min(...st.jouf.ally.incoming.map((o) => o.arriveAt)) - warNow())} · افزع له ←</button>` : ""}
     ${asks.filter((r) => !(tab === "world" && ROOM.sel === r.other)).map((r) => `<button type="button" class="wr-ask" data-wrask="${r.other}">${r.tribute && r.tribute.by !== mine ? `🪙 «${r.town}» تطالبك بجزية ${money(r.tribute.amount)} · باقي ${fmtLeft(r.tribute.until - warNow())}` : r.offer && r.offer.by !== mine ? `${r.offer.kind === "truce" ? "🏳️" : "🤝"} «${r.town}» تعرض ${r.offer.kind === "truce" ? "هدنة" : "صلح"}` : `💬 رسالة من «${r.town}»`}<b>افتح ←</b></button>`).join("")}
     <div class="war-tabs wr-tabs">${TABS.map(([k, n]) => `<button type="button" class="${k === tab ? "on" : ""}" data-wrtab="${k}">${n}${k === "world" && asks.length ? " 🔴" : ""}</button>`).join("")}</div>
@@ -521,7 +518,6 @@ export async function warRoom(tab = ROOM.tab) {
 function bind(st) {
   const q = (sel) => $("sheetBody").querySelectorAll(sel);
   bindStrip();
-  $("csOpen")?.addEventListener("click", () => { sfx.tap(); castleSheet("fight"); });
   q("[data-wrtab]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); warRoom(b.dataset.wrtab); }));
   q("[data-wrenemy]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); ROOM.enemy = Number(b.dataset.wrenemy); warRoom("attack"); }));
   q("[data-wrattack]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); ROOM.enemy = Number(b.dataset.wrattack); warRoom("attack"); }));

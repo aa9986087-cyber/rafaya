@@ -174,6 +174,16 @@ function cloudTexture() {
   return t;
 }
 
+/** Everything about the town that its buildings and scenery are drawn from: when it is the same, nothing needs redrawing. */
+function buildKey(s) {
+  let k = `${seasonOf(s.day).i}|${Math.round(5 * springGreen(s))}|${s.state ? JSON.stringify(s.war?.jouf?.flag || {}) : ""}|`;
+  for (const t of s.tiles) { const b = t.b; k += b ? `${t.t[0]}${b.id},${b.lvl || 0},${b.build > 0 ? 1 : 0},${b.rot || 0},${b.wd || 0},${b.span || 0},${b.flat ? 1 : 0},${b.n || 0},${b.monument || ""};` : t.t[0]; }
+  return k;
+}
+
+const TRI = new WeakMap();
+/** Triangles in a geometry (kept: the cull counts what a view draws). */
+const triCount = (g) => { if (!g) return 0; let t = TRI.get(g); if (t == null) { t = (g.index ? g.index.count : g.attributes?.position?.count || 0) / 3; TRI.set(g, t); } return t; };
 export class World {
   constructor(canvas, { quality = "high", ultra = false } = {}) {
     this.ultra = ultra; // «فائقة»: high, with a sharper picture and finer shadows
@@ -1010,8 +1020,14 @@ export class World {
     else if (what.roads || what.tiles || what.buildings) this.rainPoolsDirty = true;
     if (what.buildings || what.roads) {
       const { wires } = powerNet(s), poles = polePoses(s, wires);
-      this.syncBuildings(s, poles); this.syncScenery(s); this.syncWires(wires, poles);
-      this.placeFlags(s.state ? s.war?.jouf?.flag : null);
+      // the town hour (what.ifChanged): most hours no building changes in a big town, and redrawing them all froze phones
+      const key = buildKey(s);
+      if (!what.ifChanged || what.tiles || what.roads || key !== this.buildKey) {
+        this.syncBuildings(s, poles); this.syncScenery(s);
+        this.placeFlags(s.state ? s.war?.jouf?.flag : null);
+      }
+      this.buildKey = key;
+      this.syncWires(wires, poles);
     }
     this.roads = [];
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (roadAt(s.tiles[idx(x, y)])) this.roads.push([x, y]);
@@ -2195,7 +2211,10 @@ export class World {
     const v = this.view;
     // Use a tile's projected size so the same zoom can retain full curves on a taller screen.
     const pixelsPerTile = this.h * v.zoom / 9;
-    const far = !this.lodOff && pixelsPerTile < (this.lodFar ? 57 : 49);
+    // a heavy view (a big town on screen: «حاره ابو النار» drew 7 times a normal town, 6 Dec 2026) takes the far models a
+    // little sooner; a normal town keeps the old thresholds exactly
+    const heavy = !!this.heavyView, near0 = heavy ? 72 : 49, near1 = heavy ? 80 : 57;
+    const far = !this.lodOff && pixelsPerTile < (this.lodFar ? near1 : near0);
     const farChanged = far !== this.lodFar;
     this.lodFar = far;
     const key = `${v.x.toFixed(1)}|${(v.y || 0).toFixed(1)}|${v.z.toFixed(1)}|${v.zoom.toFixed(2)}|${v.yaw.toFixed(2)}|${v.pitch.toFixed(2)}|${this.w}|${this.h}`;
@@ -2214,7 +2233,7 @@ export class World {
     const M = this.cullMargin ?? 2;
     x0 -= M; x1 += M; z0 -= M; z1 += M;
     const tc = new THREE.Color(), pos = new THREE.Vector3();
-    let drawn = 0;
+    let drawn = 0, tris = 0;
     for (const [k, g] of this.groups) {
       const inst = this.instances.get(k);
       if (!inst) continue;
@@ -2249,8 +2268,14 @@ export class World {
         if (mesh.instanceColor && inst.tinted) mesh.instanceColor.needsUpdate = true;
       }
       drawn += n;
+      for (const set of SETS) { const mesh = inst[set]; if (mesh?.visible && n) tris += n * triCount(mesh.geometry); }
     }
     this.drawnBuildings = drawn;
+    this.drawnTris = tris;
+    // heavy from 400 buildings in view (a normal town shows about 100; «حاره ابو النار» about 680), light again under 300;
+    // counted in buildings, not triangles, so the far models it brings never flip it back
+    const heavyNow = drawn > (this.heavyView ? 300 : 400);
+    if (heavyNow !== !!this.heavyView) { this.heavyView = heavyNow; this.cullKey = ""; } // the next cull picks the models for it
     this.shadowDirty = true;
   }
 
@@ -2298,7 +2323,7 @@ export class World {
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowDirty = false;
       const still = this.cullKey === this.shadowKey; this.shadowKey = this.cullKey; // a camera at rest redraws its shadows less often
-      this.nextShadow = this.clock + (this.quality === "high" ? 0.12 : 0.22) * (still ? 2.5 : 1);
+      this.nextShadow = this.clock + (this.quality === "high" ? 0.12 : 0.22) * (still ? 2.5 : 1) * (this.heavyView ? 3 : 1); // a heavy view: a third as often
     }
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
   }

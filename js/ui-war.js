@@ -1,3 +1,4 @@
+import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // «صراع الجوف» on the game's side: the command, relations, targeting, scenes, war damage.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge } from "./ui-warroom.js";
@@ -218,13 +219,13 @@ export async function warSheet(tab = "home") {
       ${!p.airdefs.length ? `<div class="need">💡 مدينتك بلا دفاع جوي: أي هجوم يوصل. ابنِ بطارية دفاع جوي ورادار، واشترِ صواريخ اعتراضية.</div>` : !ars.intc ? `<div class="need">💡 الدفاع الجوي بلا ذخيرة: اشترِ صواريخ اعتراضية من «الدفاع».</div>` : ""}
       <p class="hint">للهجوم: افتح خريطة الجوف، اختر مدينة بينك وبينها حرب، واضغط «🎯 استهداف المدينة».</p>`;
   } else if (tab === "arms") {
-    body = `<p class="hint">الأسعار من ميزانية مدينتك. المسيّرات تنحفظ بالقاعدة، والصواريخ على المنصات.</p><button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: الطوفان، البرق، الشبح، الرعد، الحرّة</button><div class="rows">` + WEAPON_IDS.filter((w) => !WEAPONS[w].state || st.jouf?.fac?.makes?.includes(w)).map((w) => { // the state missiles: a state with its factory (the owner, 4 Dec 2026)
+    body = `${helpHeading("التسليح", "arsenal")}<p class="hint">الأسعار من ميزانية مدينتك. المسيّرات تنحفظ بالقاعدة، والصواريخ على المنصات.</p><button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: الطوفان، البرق، الشبح، الرعد، الحرّة</button><div class="rows">` + WEAPON_IDS.filter((w) => !WEAPONS[w].state || st.jouf?.fac?.makes?.includes(w)).map((w) => { // the state missiles: a state with its factory (the owner, 4 Dec 2026)
       const W = WEAPONS[w], why = weaponBlocker(p, w), kind = W.kind === "drone" ? "drones" : "missiles", room = caps[kind] - (W.kind === "drone" ? drones : missiles);
-      return `<div class="war-arm ${why ? "locked" : ""}"><b class="ic">${weaponIcon(w)}</b><span><b>${W.name}</b><small>${W.text}</small><small>القوة ${ar(W.power)} · السعر ${money(weaponPrice(w, home.era))} ريال${W.state ? ` و${ar(W.dinar)} دينار` : ""} · تشغيل ${money(weaponFee(w, home.era))} · عندك <b>${ar(ars[w])}</b></small>${why ? `<small class="minus">${why}</small>` : ""}</span>
+      return `<div class="war-arm ch-corner ${why ? "locked" : ""}">${helpButton("weapon", w, W.name, { lock: why })}<b class="ic">${weaponIcon(w)}</b><span><b>${W.name}</b><small>${W.text}</small><small>القوة ${ar(W.power)} · السعر ${money(weaponPrice(w, home.era))} ريال${W.state ? ` و${ar(W.dinar)} دينار` : ""} · تشغيل ${money(weaponFee(w, home.era))} · عندك <b>${ar(ars[w])}</b></small>${why ? `<small class="minus">${why}</small>` : ""}</span>
         ${why ? "" : `<button class="btn go" type="button" data-buy="${w}" ${room <= 0 || home.money < weaponPrice(w, home.era) ? "disabled" : ""}>+١</button>`}</div>`;
     }).join("") + `</div><p class="hint">${caps.open ? "⚔️ الحرب مفتوحة: خزّن اللي تبي من المسيّرات والصواريخ. المنصة والقاعدة تحددان كم ينطلق بكل تجهيز." : `مكان للمسيّرات: ${ar(Math.max(0, caps.drones - drones))} · للصواريخ: ${ar(Math.max(0, caps.missiles - missiles))}`}</p>`;
   } else if (tab === "def") {
-    body = `<div class="rows">${list(p.airdefs, "airdef") || row("بطاريات الدفاع الجوي", "✕ ما فيه")}${list(p.radars, "radar") || row("الرادار", "✕ ما فيه")}
+    body = `${helpHeading("الدفاع الجوي", "defense")}<div class="rows">${list(p.airdefs, "airdef") || row("بطاريات الدفاع الجوي", "✕ ما فيه")}${list(p.radars, "radar") || row("الرادار", "✕ ما فيه")}
         ${row("صواريخ اعتراضية", `${ar(ars.intc)} من ${ar(caps.intc)}`)}
         ${row("ضد المسيّرة الأساسية", `${ar(Math.round(st.intercept.drone * 100))}٪`)}${row("ضد المسيّرة المتطورة", `${ar(Math.round(st.intercept.drone2 * 100))}٪`)}
         ${row("ضد الصاروخ العادي", `${ar(Math.round(st.intercept.missile * 100))}٪`)}${row("ضد الصاروخ المتقدم", `${ar(Math.round(st.intercept.missile2 * 100))}٪`)}
@@ -416,8 +417,8 @@ export function targetBar() {
   }
   bar.innerHTML = `<div class="tb-strike">
     <div class="tb-head"><button type="button" class="tb-fold" id="tbFold" aria-label="صغّر القائمة">▾</button><b>🎯 الهجوم على «${tg.town}»</b><button type="button" class="tb-close" id="tbX" aria-label="إلغاء الهجوم">✕</button></div>
-    <div class="tb-step"><i>١</i><b>اختر السلاح</b></div>
-    ${weapons.length ? `<div class="tb-cards">${weapons.map((w) => { const l = (ars[w] || 0) - used(w, sel); return `<button type="button" class="tb-card ${w === brush ? "on" : ""} ${l < 1 ? "out" : ""}" data-tw="${w}">${weaponIcon(w)}<b>${WEAPONS[w].name}</b><small>${W_POWER[w]} · عندك ${ar(Math.max(0, l))}</small></button>`; }).join("")}</div>`
+    <div class="tb-step"><i>١</i><b>اختر السلاح</b>${helpButton("topic", "targeting", "اختيار السلاح والهدف")}</div>
+    ${weapons.length ? `<div class="tb-cards">${weapons.map((w) => { const l = (ars[w] || 0) - used(w, sel); return helpCard(`<button type="button" class="tb-card ${w === brush ? "on" : ""} ${l < 1 ? "out" : ""}" data-tw="${w}">${weaponIcon(w)}<b>${WEAPONS[w].name}</b><small>${W_POWER[w]} · عندك ${ar(Math.max(0, l))}</small></button>`, "weapon", w, WEAPONS[w].name, { plot: tg.plot }); }).join("")}</div>`
       : `<div class="tb-empty">ما عندك ذخيرة جاهزة. اشترِ من «غرفة العمليات ← الدفاع والدرع».</div>`}
     <div class="tb-step ${tg.points.length ? "" : "now"}"><i>٢</i><b>${tg.points.length ? `أماكن الضربة (${ar(tg.points.length)} من ٦)` : "اضغط على المدينة مكان الضربة"}</b></div>
     ${tg.points.length ? `<div class="tb-list">${tg.points.map((p, i) => { const sp = spotName(p); return `<div class="tb-row ${i === tg.sel ? "on" : ""}" data-pt="${i}"><span class="tb-num">${ar(i + 1)}</span>
@@ -921,7 +922,7 @@ export function warDamageHtml(b) {
 /** A building a destructive weapon flattened: only rubble is left, to clear (paid on the server) before building again. */
 export function warRubbleHtml(b) {
   const clr = world.fx?.clearing?.get(WARX.inspectAt), cost = rubbleCostOf(b.id, b.lvl, WAR, S.era), ms = rubbleMsOf();
-  let html = `<div class="ins-head rubble-head"><b class="rubble-ic">🧱</b><div><h2>ركام ${levelName(b)}</h2><p>هذا المبنى انهدم بالحرب: ما يشتغل ولا يتصلح. شيل الركام، وبعدها الأرض تفضى وتبنيه من جديد من أول مستوى.</p></div></div>`;
+  let html = `<div class="ins-head rubble-head ch-corner"><b class="rubble-ic">🧱</b><div><h2>ركام ${levelName(b)}</h2><p>هذا المبنى انهدم بالحرب: ما يشتغل ولا يتصلح. شيل الركام، وبعدها الأرض تفضى وتبنيه من جديد من أول مستوى.</p></div>${helpButton("topic", "rubble", "إزالة الركام", { price: cost })}</div>`;
   if (visiting) return html;
   if (clr) html += `<div class="need ok">🧹 يتشال الركام الحين: يخلص بعد ${fmtLeft(clr.end - warNow())}</div><i class="prog"><i style="width:${Math.round(Math.min(1, Math.max(0, (warNow() - clr.start) / Math.max(1, clr.end - clr.start))) * 100)}%"></i></i>`;
   else html += `<div class="sheet-actions"><button class="btn go block" id="warClear" type="button" ${S.money < cost ? "disabled" : ""}>🧹 شيل الركام (${money(cost)} ريال)</button></div>

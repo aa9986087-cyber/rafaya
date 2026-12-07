@@ -5,6 +5,8 @@ import { newGame, pack, idx, cantBuild, analyze, plotPriceOf, buyPlot } from "..
 import { WAR, WEAPONS } from "../js/war.js";
 import { B, PLOTS } from "../js/data.js";
 import { JOUF, FACTORY, allyFee, statePlotPrice, sovCost, flagSvg, joufMult } from "../js/jouf.js";
+// alliances are off in the game for now (the owner, 6 Dec 2026); their rules stay tested for the day they come back
+JOUF.allyOff = false;
 import { WarServer, memWarDb } from "../js/warserver.js";
 
 const HOUR = 3600000, MIN = 60000;
@@ -581,3 +583,22 @@ test("«🏳️ استسلم»: open from 30% harm only; the war ends now with t
   assert.equal(W.war.warsOf(a.plot, W.now()), 0);
 });
 function relNowState(W, r) { return W.war.relView?.(r)?.state ?? (W.now() < r.warEnd ? "war" : "over"); }
+
+test("alliances off (the owner, 6 Dec 2026): no new one; one at war keeps its benefits until its wars end, then ends", () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { era: 2, mil: BASE }), b = W.addTown(2, "ب", { era: 3 }), c = W.addTown(3, "ج", { era: 2, mil: BASE }), d = W.addTown(4, "د", { era: 2 }), e = W.addTown(5, "هـ", { era: 2, mil: BASE });
+  assert.equal(W.war.handle("ally", { req: req(), act: "offer", to: b.plot, allyName: "درع" }, a).ok, true);
+  assert.equal(W.war.handle("ally", { req: req(), act: "accept", from: a.plot }, b).ok, true);
+  assert.equal(W.war.handle("ally", { req: req(), act: "offer", to: d.plot, allyName: "سلام" }, c).ok, true);
+  assert.equal(W.war.handle("ally", { req: req(), act: "accept", from: c.plot }, d).ok, true);
+  assert.equal(W.war.handle("rel", { req: req(), other: a.plot, act: "war" }, e).error, undefined); // «درع» at war, «سلام» at peace
+  JOUF.allyOff = true;
+  try {
+    W.war.allySweep(true);
+    assert.ok(W.war.allyOf(a.plot), "at war: the alliance stays");
+    assert.equal(W.war.allyOf(d.plot), null, "at peace: it ended");
+    assert.ok(W.war.db.list("note", { k1: String(d.plot) }).some((n) => /أوقفت التحالفات/.test(n.text)));
+    assert.match(W.war.handle("ally", { req: req(), act: "offer", to: d.plot, allyName: "ثاني" }, b).error, /موقوفة/);
+    W.tick(WAR.T.war + 2 * WAR.T.warning + 60 * MIN); W.war.settle(); W.war.allySweep(true);
+    assert.equal(W.war.allyOf(a.plot), null, "its war over: the alliance ended");
+  } finally { JOUF.allyOff = false; }
+});

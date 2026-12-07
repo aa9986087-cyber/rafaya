@@ -118,6 +118,11 @@ export const B = {
   hotel: { cat: "shop", visitors: true, name: "فندق", cost: 2600, upkeep: 30, era: 2, tech: "tourism", jobs: 30, income: 150, water: -8, power: -8, text: "يجيب الزوار والدخل." },
   mall: { cat: "shop", name: "مجمع تجاري", cost: 5200, upkeep: 60, era: 2, jobs: 70, income: 270, water: -10, power: -14, radius: 6, happy: 10, text: "وظائف كثيرة ودخل عالي." },
 
+  // Keep existing saves readable while the food preview is offline.
+  wheatfield: { cat: "farm", worldOnly: true, previewFood: true, name: "حقل قمح", cost: 60, era: 0, text: "متوقف مؤقتًا." },
+  potatofield: { cat: "farm", worldOnly: true, previewFood: true, name: "حقل بطاطس القريات", cost: 260, era: 1, text: "متوقف مؤقتًا." },
+  grainfarm: { cat: "farm", worldOnly: true, previewFood: true, name: "مزرعة حبوب", cost: 5000, era: 3, text: "متوقفة مؤقتًا." },
+  grainestate: { cat: "farm", worldOnly: true, previewFood: true, name: "مجمّع الحبوب", cost: 18000, era: GREATER_CITY_STAGE, span: 2, text: "متوقف مؤقتًا." },
   palms: { cat: "farm", name: "مزرعة نخل", cost: 150, upkeep: 2, era: 0, jobs: 5, income: 11, water: -5, text: "تمور ودخل. في الوادي تنتج أكثر." },
   veg: { cat: "farm", name: "مزرعة خضار", cost: 200, upkeep: 3, era: 0, jobs: 6, income: 14, water: -6, text: "خضار للسوق." },
   pivot: { cat: "farm", name: "مزرعة محورية", cost: 1500, upkeep: 14, era: 1, jobs: 6, income: 70, water: -6, text: "رشاش دوّار يسقي دايرة قمح كبيرة ويبيعها للصوامع. دخله عالي، بس يسحب من الماء الجوفي كثير." },
@@ -191,7 +196,6 @@ export const B = {
   airdef: { cat: "mil", worldOnly: true, hq: true, slot: true, name: "بطارية الدفاع الجوي", cost: 1600, upkeep: 12, era: 1, power: -3, text: "تعترض الصواريخ والمسيّرات الجاية لمدينتك بذخيرة اعتراضية تشتريها. كل مستوى أدق وأقوى ضد الصواريخ." },
   fortdef: { cat: "mil", worldOnly: true, hq: true, slot: true, name: "منظومة الحصن", cost: 40000, upkeep: 60, era: 3, power: -8, text: "الدرع الوحيد ضد الأسلحة المدمّرة (صاروخ الزلزال وصاروخ الإعصار): تعترضها بالصواريخ الاعتراضية قبل لا تسوّي مدينتك ركام. ما تعترض المسيّرات ولا الصواريخ العادية." },
   missilepad: { cat: "mil", worldOnly: true, hq: true, slot: true, name: "منصة الصواريخ", cost: 3000, upkeep: 20, era: 2, power: -5, text: "منصة إطلاق صواريخ بعيدة المدى، تنرفع قبل الإطلاق وتنجهز بعده. كل تطوير يزيد الصواريخ ويقصّر وقت التجهيز." },
-  barracks: { cat: "mil", worldOnly: true, hq: true, unique: true, name: "معسكر الجنود", cost: 2000, upkeep: 12, era: 1, power: -2, text: "يدرّب جنود مشاة وقوات خاصة وقناصة، عشان تزحف فيهم على قلعة مارد بنص الجوف. كل تطوير يزيد عدد الجنود ويسرّع التدريب." },
   armory: { cat: "mil", worldOnly: true, hq: true, unique: true, name: "مستودع الذخائر", cost: 1500, upkeep: 5, era: 1, text: "يزيد سعة تخزين المسيّرات والصواريخ والذخيرة الاعتراضية ٥٠٪، ويعرض المخزون كله." },
 
   road: { cat: "road", name: "طريق ترابي", cost: 8, upkeep: 0, era: 0, cap: 45, text: "يوصل البيوت والمحلات ببعض. يتزحم بسرعة." },
@@ -245,6 +249,11 @@ for (const [id, project] of Object.entries(GREATER_CITY_PROJECTS)) {
 // earns more (with more staff and running costs). The last step needs a town (بلدة) and, for shops and
 // workshops, electricity reaching the building; for farms, water reaching it.
 export const BIZ_LEVELS = {
+  wheatfield: ["حقل قمح", "حقل قمح بالري", "حقل قمح كبير", "مشروع قمح"],
+  potatofield: ["حقل بطاطس", "بطاطس بالري الحديث", "حقول بطاطس كبيرة", "شركة بطاطس القريات"],
+  pivot: ["مزرعة محورية", "محوري بالري الحديث", "محاور كبيرة", "شركة قمح"],
+  grainfarm: ["مزرعة حبوب", "مزرعة حبوب حديثة", "مزارع حبوب كبيرة", "شركة حبوب"],
+  grainestate: ["مجمّع الحبوب", "مجمّع حبوب حديث", "مجمّع حبوب كبير", "شركة حبوب الجوف"],
   palms: ["مزرعة نخل", "نخل بالري الحديث", "نخيل كبرى", "شركة تمور"],
   veg: ["مزرعة خضار", "بيوت محمية", "مزرعة حديثة", "مزرعة ذكية"],
   olive: ["مزرعة زيتون", "زيتون بالري الحديث", "بستان زيتون كبير", "شركة زيتون"],
@@ -337,7 +346,6 @@ export const MIL = {
   airdef: [{ name: "دفاع جوي قصير المدى", era: 1, vsDrone: 0.4, vsMissile: 0.15, intc: 4 }, { name: "دفاع جوي متوسط المدى", era: 2, vsDrone: 0.52, vsMissile: 0.35, intc: 8 }, { name: "دفاع جوي متقدم", era: 3, vsDrone: 0.62, vsMissile: 0.5, intc: 12 }],
   fortdef: [{ name: "منظومة الحصن", era: 3, vsHeavy: 0.4, intc: 4 }, { name: "منظومة الحصن المتطورة", era: 4, vsHeavy: 0.55, intc: 6 }, { name: "منظومة الحصن الكبرى", era: 4, vsHeavy: 0.7, intc: 8 }],
   armory: [{ name: "مستودع الذخائر", era: 1, store: 1.5 }],
-  barracks: [{ name: "معسكر تدريب", era: 1, cap: 30, speed: 1 }, { name: "معسكر كتيبة", era: 2, cap: 60, speed: 0.8 }, { name: "قاعدة لواء", era: 3, cap: 100, speed: 0.6 }]
 };
 /** A military level's price (× the building's price) and running costs (× its upkeep); nothing else changes. */
 /**

@@ -804,6 +804,44 @@ const MAKERS = {
     }
     b.box(.13,.1,.116,"#afae9b",{x:.32,y:.02,z:.303},"plaster");
   },
+  wheatfield(b) {
+    stoneApron(b, "#b29867");
+    for (const z of [-.34, -.17, 0, .17, .34]) {
+      b.box(.75, .024, .10, "#98754a", { z, y: .021 });
+      for (const x of [-.31, -.20, -.10, 0, .10, .20, .31]) {
+        b.box(.019, .125, .018, "#91824d", { x, z, y: .041 });
+        b.box(.043, .073, .039, "#cda653", { x, z, y: .113, rz: (x + z) * .24 });
+      }
+    }
+  },
+  grainfarm(b) {
+    stoneApron(b, "#b49b6d");
+    for (const z of [-.34, -.22, -.10, .02, .14, .26]) {
+      b.box(.60, .016, .10, "#896d45", { x: -.10, z, y: .022 });
+      b.box(.56, .038, .028, z < 0 ? "#caa54f" : "#d5b465", { x: -.10, z, y: .038 });
+    }
+    b.box(.24, .14, .26, "#cbbfa5", { x: .27, z: .21, y: .021 }, "plaster");
+    b.box(.27, .025, .29, "#486b66", { x: .27, z: .21, y: .159 }, "metal");
+    b.cyl(.065, .078, .108, "#8eafa7", { x: .29, z: -.22, y: .022 }, 10, "metal");
+  },
+  grainestate(b) {
+    MAKERS.grainfarm(b);
+    for (const z of [-.30, -.10]) {
+      b.cyl(.072, .076, .19, "#b9c0b5", { x: .29, z, y: .028 }, 12, "metal");
+      b.cyl(.023, .074, .039, "#657d76", { x: .29, z, y: .218 }, 12, "metal");
+    }
+    b.box(.09, .036, .39, "#57726a", { x: .29, z: -.035, y: .182 }, "metal");
+  },
+  potatofield(b) {
+    stoneApron(b, "#9d845d");
+    for (const z of [-.31, -.105, .105, .31]) {
+      b.box(.75, .028, .137, "#805333", { z, y: .022 });
+      for (const x of [-.30, -.18, -.06, .06, .18, .30]) {
+        b.add(new THREE.DodecahedronGeometry(.056, 0), "#58723b", { x, y: .064, z, sy: .63 });
+        b.add(new THREE.DodecahedronGeometry(.028, 0), "#bc9659", { x: x + .033, y: .042, z: z + .055, sy: .75 });
+      }
+    }
+  },
   veg(b) {
     stoneApron(b,"#aa8d63");
     for(let row=0;row<6;row++) {
@@ -2511,26 +2549,6 @@ Object.assign(MAKERS, {
     for (const x of [-0.18, 0.18]) { b.cyl(0.018, 0.018, 0.08, MC.steel, { x, y: 0.18, z: -0.1 }, 10, "metal"); b.cone(0.03, 0.03, MC.steelDark, { x, y: 0.26, z: -0.1 }, 10, "metal"); }
     for (let i = 0; i < 3; i++) b.rbox(0.1, 0.07, 0.07, 0.008, MC.olive, { x: 0.33, y: i * 0.07, z: 0.36 - (i % 2) * 0.02 }, "paint");
     flag(b, -0.36, 0.34, 0.55);
-  },
-
-  barracks(b) {
-    pad(b);
-    // the barracks hall: long, low, sand-coloured, with a flat roof and a row of windows
-    b.rbox(0.62, 0.2, 0.3, 0.012, MC.concrete, { z: -0.16 }, "paint");
-    b.box(0.64, 0.02, 0.32, MC.steelDark, { y: 0.2, z: -0.16 }, "metal");
-    for (let k = 0; k < 6; k++) b.box(0.05, 0.05, 0.006, MC.glass, { x: -0.25 + k * 0.1, y: 0.11, z: -0.007 }, "glass");
-    b.box(0.09, 0.13, 0.008, MC.steel, { x: 0.27, y: 0.0, z: -0.004 }, "metal");
-    // the drill yard: a sand square with a running track and an obstacle wall
-    b.box(0.62, 0.006, 0.36, "#c9b083", { z: 0.2 }, "matte");
-    b.box(0.5, 0.008, 0.02, "#a8916a", { y: 0.004, z: 0.06 }, "matte"); b.box(0.5, 0.008, 0.02, "#a8916a", { y: 0.004, z: 0.34 }, "matte");
-    b.box(0.2, 0.08, 0.025, MC.concrete, { x: -0.12, y: 0.0, z: 0.22 }, "paint");
-    for (let k = 0; k < 3; k++) b.cyl(0.006, 0.006, 0.1, MC.steelDark, { x: 0.12 + k * 0.05, y: 0.0, z: 0.22 }, 6, "metal");
-    b.box(0.17, 0.006, 0.006, MC.steelDark, { x: 0.17, y: 0.1, z: 0.22 }, "metal");
-    // sandbags and a watch post
-    for (let k = 0; k < 4; k++) b.rbox(0.06, 0.035, 0.04, 0.01, MC.earth, { x: 0.3, y: k * 0.03, z: 0.36 - (k % 2) * 0.01 }, "matte");
-    b.cyl(0.012, 0.012, 0.32, MC.steelDark, { x: -0.36, y: 0.0, z: 0.36 }, 6, "metal");
-    b.rbox(0.09, 0.05, 0.09, 0.01, MC.olive, { x: -0.36, y: 0.32, z: 0.36 }, "paint");
-    flag(b, 0.36, -0.36, 0.55);
   },
 
   // the moving parts and what flies (placed and moved by js/warfx.js)

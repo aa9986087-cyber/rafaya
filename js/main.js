@@ -1,3 +1,4 @@
+import { bindCardHelp, helpButton, helpHeading } from "./ui-help.js";
 // الرافعية: the game loop, the controls, the main menu and every screen around the 3D town.
 import { feedSheet, rankSheet, ROOM, warRoom } from "./ui-warroom.js";
 import { VERSION, REQUIRED } from "./version.js";
@@ -10,7 +11,6 @@ import { World, thumbnail, ZOOM_MIN } from "./world3d.js";
 import { advise, ADVISOR_FEE, ADVISOR_HOURS } from "./advisor.js";
 import { WarFX } from "./warfx.js";
 import { watchIcons, ICON_PATHS, medalSvg } from "./icons.js";
-import { castleCrown } from "./ui-castle.js";
 import { findSheet } from "./ui-find.js";
 import { wheelUp } from "./ui-wheel.js";
 import { luxInk, luxMenu, luxPull, luxWatch } from "./ui-lux.js";
@@ -31,7 +31,7 @@ import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, s
 import { googleResume, deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
-import { SOV, joufMult } from "./jouf.js";
+import { SOV, joufMult, JOUF } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
 import { setWarOpen, victoryScreen, zeroEnter } from "./ui-zero.js";
 import { warCardSheet } from "./ui-warcard.js";
@@ -582,6 +582,7 @@ function apply(x, y, quiet) {
     const wasRoad = ROAD_IDS.includes(tile.b?.id);
     const why = demolish(S, x, y);
     if (why) { if (!quiet) { toast(why, "bad"); sfx.deny(); } return; }
+    warGone(x, y);
     sfx.remove(); sync(wasRoad);
     clearPreview(quiet);
   } else {
@@ -676,8 +677,9 @@ function awayTalk(hours) {
   if (!(hours >= 10) || visiting) return;
   try { addPosts(writePosts(S, A, seasonOf(S.day), Math.min(2, Math.ceil(hours / 12)))); } catch { /* the bulletin waits for the next morning */ }
 }
-export function refresh() {
-  A = analyze(S);
+/** fresh: the town already worked out this moment (the town hour passes its own), so it is not worked out again. */
+export function refresh(fresh) {
+  A = fresh || analyze(S);
   { const el = $("sMoney"), txt = money(S.money); // the budget always shows whole: a long sum gets a smaller font until it fits
     if (el.textContent !== txt || el.dataset.w !== String(el.clientWidth)) { el.textContent = txt; el.style.fontSize = ""; let f = parseFloat(getComputedStyle(el).fontSize) || 17; while (el.scrollWidth > el.clientWidth + 1 && f > 10) { f -= 0.5; el.style.fontSize = `${f}px`; } el.dataset.w = String(el.clientWidth); } }
   const cap = moneyCap(S), full = A.net > 0 && S.money >= cap;
@@ -803,7 +805,7 @@ export function inspect(x, y) {
   const d = B[t.b.id];
   const works = t.b.works !== false;
   const title = levelName(t.b), up = bizLevel(t.b);
-  let html = `<div class="ins-head"><img alt="" src="${thumbnail(modelKey(t.b.id, t.b.lvl), t.t)}"><div><h2>${title}</h2><p>${d.text}</p></div></div><div class="rows">`, repairBtn = "", houseFamilies = "";
+  let html = `<div class="ins-head ch-corner"><img alt="" src="${thumbnail(modelKey(t.b.id, t.b.lvl), t.t)}"><div><h2>${title}</h2><p>${d.text}</p></div>${helpButton("build", t.b.id, title, { plot: idx(x, y) })}</div><div class="rows">`, repairBtn = "", houseFamilies = "";
   if (repairCost(t.b) > 0 || t.b.ruin) {
     const c = Math.round(t.b.cond ?? 100), cost = repairCost(t.b);
     html += `<div class="row"><span>حالة المبنى</span><b class="${c < 40 ? "minus" : ""}">${ar(c)}٪</b></div><i class="prog cond"><i style="width:${c}%" class="${c < 40 ? "low" : ""}"></i></i>`;
@@ -910,6 +912,7 @@ export function inspect(x, y) {
   $("demolish")?.addEventListener("click", () => {
     const wasRoad = ROAD_IDS.includes(t.b?.id), why = demolish(S, x, y);
     if (why) { toast(why, "bad"); sfx.deny(); return; }
+    warGone(x, y);
     sfx.remove(); closeSheet(); sync(wasRoad); refresh(); save();
   });
 }
@@ -1375,7 +1378,7 @@ export async function worldMapSheet(pick) {
         ${tg?.motto ? `<p class="hint">«${tg.motto.replace(/[<>]/g, "")}»</p>` : ""}
         ${tg?.wanted > 0 ? `<div class="wm-wanted-row">🎯 مطلوب: على راسه ${ar(tg.wanted)} دينار<small>اللي يهزمه بحرب يقبضها فوق جائزة الحرب</small></div>` : ""}
         <div class="rows">${tg?.ally ? row(`${tg.ally.badge} تحالف «${tg.ally.name.replace(/[<>]/g, "")}»`, `مع ${(tg.ally.withAll || [tg.ally.with]).map((w) => `«${byPlot.get(w)?.town || "مدينة"}»`).join(" و")}`) : ""}${warsOf(sel)}${row("العمدة", t.owner)}${row("السكان", money(t.pop || 0))}${row("الرضا", `${ar(t.happy || 0)}٪`)}${row("آخر تحديث", ago < 1 ? "الحين" : ago < 60 ? `قبل ${ar(ago)} دقيقة` : ago < 1440 ? `قبل ${ar(Math.round(ago / 60))} ساعة` : `قبل ${ar(Math.round(ago / 1440))} يوم`)}</div>
-        <div class="sheet-actions keep">${mine ? `<button class="btn go block" id="wmEnter" type="button">ادخل مدينتي</button>${t.renamed ? "" : `<button class="btn block" id="wmRename" type="button">✏️ غيّر اسم مدينتك (مرة وحدة بس)</button>`}` : `${warCardHtml(sel)}${worldMode && !tg?.ally && !WARX.st?.jouf?.ally?.full ? `<button class="btn block" id="wmAlly" type="button">${WARX.st?.jouf?.ally ? "🤝 ادعُها للتحالف" : "🤝 اعرض تحالف"}</button>` : ""}<button class="btn go block" id="wmVisit" type="button">ادخلها وشوفها</button><button class="btn block" id="wmReport" type="button">بلّغ عن اسم أو كلام مسيء</button>`}</div></div>`;
+        <div class="sheet-actions keep">${mine ? `<button class="btn go block" id="wmEnter" type="button">ادخل مدينتي</button>${t.renamed ? "" : `<button class="btn block" id="wmRename" type="button">✏️ غيّر اسم مدينتك (مرة وحدة بس)</button>`}` : `${warCardHtml(sel)}${worldMode && !JOUF.allyOff && !tg?.ally && !WARX.st?.jouf?.ally?.full ? `<button class="btn block" id="wmAlly" type="button">${WARX.st?.jouf?.ally ? "🤝 ادعُها للتحالف" : "🤝 اعرض تحالف"}</button>` : ""}<button class="btn go block" id="wmVisit" type="button">ادخلها وشوفها</button><button class="btn block" id="wmReport" type="button">بلّغ عن اسم أو كلام مسيء</button>`}</div></div>`;
     } else {
       detail = `<div class="rg-card"><div class="rg-top"><b>أرض فاضية قرب ${worldPlace(sel)}</b><small>أرض ${terr.name}</small></div><p>${terr.text}</p>
         ${id && (id.plot == null) ? `<label class="rg-name">اسم مدينتك <input id="wmTown" type="text" maxlength="20" placeholder="مثلاً: هجرة الشعيب"></label>
@@ -1384,7 +1387,7 @@ export async function worldMapSheet(pick) {
           <div class="sheet-actions keep"><button class="btn go block" id="wmMove" type="button">🚚 انقل مدينتك هنا</button></div>` : id ? `<p class="hint">عندك مدينة. كل لاعب له مدينة وحدة بالعالم.</p>` : ""}</div>`;
     }
   }
-  sheet(`<h2>🌍 عالم الجوف</h2><p>${id ? `أهلًا <b>${id.name}</b> · ` : ""}${ar(plots.length)} مدينة بالعالم${fronts.filter((f) => f.state === "war").length ? ` · <b class="minus">🔥 ${ar(fronts.filter((f) => f.state === "war").length)} حروب</b>` : ""}</p>
+  sheet(`${helpHeading("🌍 عالم الجوف", "world", "خريطة الجوف")}<p>${id ? `أهلًا <b>${id.name}</b> · ` : ""}${ar(plots.length)} مدينة بالعالم${fronts.filter((f) => f.state === "war").length ? ` · <b class="minus">🔥 ${ar(fronts.filter((f) => f.state === "war").length)} حروب</b>` : ""}</p>
     <div class="wm-wrap"><svg class="wm-map" id="wmMap" viewBox="0 0 ${cols * cell} ${rows * cell}" role="img" aria-label="خريطة الجوف">${cells}${labels}</svg>
       <div class="wm-zoom"><button type="button" id="wmIn" aria-label="قرّب">＋</button><button type="button" id="wmOut" aria-label="بعّد">－</button></div></div>
     ${detail}
@@ -1514,6 +1517,11 @@ async function enterWorldTown() {
 
 // ---------- «صراع الجوف»: war in the world of al-Jouf (the server decides; see js/warserver.js) ----------
 /** Charges, damage and repairs onto the own town (the server's numbers win over the town's own). */
+/** The mayor took down a building the war damaged: its damage (from the server, at that spot) is not put on what comes next. */
+function warGone(x, y) {
+  const r = (WARX.st?.damage || []).find((d) => d.x === x && d.y === y);
+  if (r) (S.war ||= { seq: 0 }).gone = { ...(S.war.gone || {}), [`${x}:${y}`]: r.at || 1 };
+}
 export function warApply(st) {
   if (st.openAt != null) setWarOpen(st.openAt);
   const home = visiting ? visiting.home : S;
@@ -1541,7 +1549,10 @@ export function warApply(st) {
   }
   // the server's copy of the town on another map (a few minutes around the 100 × 100 update): its spots are not ours yet
   const sameMap = st.size === N;
-  const rows = new Map((sameMap ? st.damage || [] : []).map((r) => [`${r.x}:${r.y}`, r]));
+  // a spot whose damaged building the town took down itself, or whose rubble it already razed: the old damage never
+  // falls on a new building put there (ابو طربي, 6 Dec 2026: «شلت الردام وبنيت جديد ويتهدم»)
+  const gone = (home.war.gone ||= {});
+  const rows = new Map((sameMap ? st.damage || [] : []).filter((r) => !(gone[`${r.x}:${r.y}`] >= (r.at || 0))).map((r) => [`${r.x}:${r.y}`, r]));
   if (sameMap) home.tiles.forEach((t, i) => {
     if (!t.b) return;
     const r = rows.get(`${i % N}:${Math.floor(i / N)}`), mine = r && r.bid === t.b.id, wd = mine ? Math.round(r.wd * 10) / 10 : 0;
@@ -1549,7 +1560,16 @@ export function warApply(st) {
     if (!WARX.scene && !!t.b.flat !== !!(mine && r.flat)) { if (mine && r.flat) t.b.flat = true; else delete t.b.flat; changed = true; }
   });
   // rubble cleared (paid on the server): the land is empty, ready to build on
-  for (const r of sameMap ? st.cleared || [] : []) { const t = home.tiles[idx(r.x, r.y)]; if (t?.b?.id === r.bid && !(t.b.build > 0)) { raze(home, r.x, r.y); changed = true; } }
+  home.war.razed ||= [];
+  for (const r of sameMap ? st.cleared || [] : []) {
+    const key = `${r.x}:${r.y}:${r.end || 0}`;
+    if (home.war.razed.includes(key)) continue; // razed already: what stands there now was built after
+    const t = home.tiles[idx(r.x, r.y)];
+    if (t?.b?.id === r.bid && !(t.b.build > 0) && (r.lvl == null || (t.b.lvl || 0) === r.lvl)) { raze(home, r.x, r.y); changed = true; } // a new one (built after, from level 0) stays
+    home.war.razed.push(key);
+  }
+  home.war.razed = home.war.razed.slice(-200);
+  if (sameMap && Array.isArray(st.damage)) for (const k of Object.keys(gone)) if (!st.damage.some((r) => `${r.x}:${r.y}` === k)) { delete gone[k]; changed = true; } // the server let it go too
   // the dead and the injured of every strike that landed on us leave the town (each strike once): fewer people,
   // and a town in mourning (the people come back as it grows again; the grief fades over the hours)
   home.war.toll ||= [];
@@ -1665,7 +1685,7 @@ function chatListHtml(id) {
   const today = worldDate(worldNow()).toDateString();
   const when = (at) => { const d = worldDate(at); return d.toLocaleString("ar-SA", today === d.toDateString() ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }); };
   return CHAT.msgs.length ? CHAT.msgs.map((m) => `<div class="chat-msg ${m.name === id?.name ? "mine" : ""}" style="--c:${luxInk(m.name)}">
-        <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.name}${castleCrown(m.plot)}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
+        <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.name}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
         <p>${m.text}</p></div>`).join("") : `<p class="hint">ما أحد كتب للحين. ابدأ السالفة!</p>`;
 }
 /**
@@ -1806,14 +1826,14 @@ export function bankSheet() {
   A = analyze(S);
   const has = A.count.bank > 0, limit = creditLimit(S, A), loans = S.loans || [];
   const days = (h) => (h >= 24 ? `${ar(Math.ceil(h / 24))} يوم` : `${ar(h)} ساعة`);
-  sheet(`<h2>🏦 البنك</h2>
+  sheet(`${helpHeading("🏦 البنك", "bank", "البنك")}
     ${has ? `<p>تاخذ المبلغ الحين، وتسدده قسط كل ساعة مع فايدة. لو سددت بدري ما تدفع الفايدة الباقية.</p>
     <div class="rows">${row("يقدر البنك يعطيك لين", `${money(limit)} ريال`, "plus")}</div>
     <h3>القروض المتاحة</h3>
     <div class="rows">${LOANS.map((o) => {
       const why = loanBlocker(S, o.id, A), per = loanPer(o);
-      return `<div class="row"><span><b>${o.name}: ${money(o.amount)} ريال</b><small>فايدة ${ar(Math.round(o.rate * 100))}٪ · على ${ar(o.days)} أيام · ${money(per)} بالساعة · المجموع ${money(per * o.days * 24)}</small></span>
-        <button class="btn go" type="button" data-loan="${o.id}" ${why ? "disabled" : ""}>${why ? (/أكبر/.test(why) ? "فوق حدّك" : "—") : "خذه"}</button></div>`;
+      return `<div class="row ch-corner"><span><b>${o.name}: ${money(o.amount)} ريال</b><small>فايدة ${ar(Math.round(o.rate * 100))}٪ · على ${ar(o.days)} أيام · ${money(per)} بالساعة · المجموع ${money(per * o.days * 24)}</small></span>
+        <button class="btn go" type="button" data-loan="${o.id}" ${why ? "disabled" : ""}>${why ? (/أكبر/.test(why) ? "فوق حدّك" : "—") : "خذه"}</button>${helpButton("loan", o.id, o.name, { lock: why })}</div>`;
     }).join("")}
     ${(() => { const why = LOANS.map((o) => loanBlocker(S, o.id, A)).find((w) => w && !/أكبر/.test(w)); return why ? `<div class="need">${why}</div>` : ""; })()}</div>` : `<p>ما عندك بنك. ابنه من قسم «تجارة» وبعدها تقدر تاخذ قروض.</p>`}
     <h3>قروضك</h3>
@@ -1849,7 +1869,7 @@ function popSheet() {
   if (A.unemployment > 0.1) reasons.push({ t: `البطالة ${ar(Math.round(A.unemployment * 100))}٪: اللي ما يلقى شغل ما يجي`, fix: "افتح محلات ومزارع وورش" });
   if (A.unconnected) reasons.push({ t: `${ar(A.unconnected)} بيت بلا طريق: ما أحد يسكنها`, fix: "وصّلها بطريق" });
   if (A.dryHomes) reasons.push({ t: `${ar(A.dryHomes)} بيت ما يوصلها ماء`, fix: "ابنِ بئر قريب منها" });
-  sheet(`<h2>👨‍👩‍👧 السكان</h2>
+  sheet(`${helpHeading("👨‍👩‍👧 السكان", "pop", "السكان")}
     <div class="vote"><b>${money(S.pop)}</b><span>${going === "up" ? `يزيدون لين ${money(target)} تقريبًا` : going === "down" ? `ينقصون لين ${money(target)} تقريبًا` : "ثابتين"}</span></div>
     <div class="rows">
       ${row("السعة (كم تسع البيوت)", money(A.cap))}
@@ -1870,7 +1890,7 @@ function happySheet() {
   const r = (p) => `<div class="row"><span>${p.label}</span><b class="${p.v >= 0 ? "plus" : "minus"}">${p.v >= 0 ? "+" : "−"}${ar(Math.round(Math.abs(p.v)))}</b></div>`;
   const target = Math.round(A.happyTarget), now = Math.round(S.happy);
   const quarters = districtStats(S, A).sort((p, q) => p.happy - q.happy);
-  sheet(`<h2>😊 رضا الناس</h2>
+  sheet(`${helpHeading("😊 رضا الناس", "happy", "رضا الناس")}
     <div class="vote"><b class="${now >= 60 ? "plus" : now < 40 ? "minus" : ""}">${ar(now)}٪</b><span>${now === target ? "ثابت" : now < target ? `يرتفع شوي شوي لين ${ar(target)}٪` : `ينزل شوي شوي لين ${ar(target)}٪`}</span></div>
     ${minus.length ? `<h3>👎 اللي يزعلهم</h3><div class="rows">${minus.map((p) => r(p) + (p.fix ? `<div class="pfix">🛠️ ${p.fix}</div>` : "")).join("")}</div>` : `<div class="need ok">ما فيه شي يزعلهم الحين 👏</div>`}
     ${plus.length ? `<h3>👍 اللي يفرحهم</h3><div class="rows">${plus.map(r).join("")}</div>` : ""}
@@ -1902,7 +1922,7 @@ export function settingsSheet(fromMenu) {
   const id = me();
   if (pushStatus === "off" && id?.plot != null) pushKey().catch(() => {});
   const deviceCopy = id?.plot != null ? store.get(conflictCopyKey(id)) : null;
-  sheet(`<h2>الإعدادات</h2>
+  sheet(`${helpHeading("الإعدادات", "settings")}
     <details class="set-sec" open><summary>🎨 الرسوم والصوت</summary>
     <p>«عالية» فيها توهّج الانفجارات والأضواء وأعلى دقة. لو الجوال يسخن أو البطارية تخلص بسرعة، اختر «متوسطة» أو «خفيفة».</p>
     <div class="seg seg-wrap">${[["auto", "✨ تلقائي"], ["saver", "🔋 توفير"], ["low", "خفيفة"], ["medium", "متوازنة"], ["high", "عالية"], ["ultra", "فائقة"]].map(([k, n]) => `<button type="button" class="${q === k ? "on" : ""}" data-q="${k}">${n}</button>`).join("")}</div>
@@ -2270,6 +2290,7 @@ window.__tod = (t) => { tod = t; playing = false; };
 
 // ---------- start ----------
 
+bindCardHelp();
 renderCats();
 wheelUp(); // the side rail and the build bar turn like a wheel (js/ui-wheel.js)
 armsUp(); luxMenu(); luxPull(); // the state missiles market (js/ui-arms.js); the gold crest and dust on the main menu (js/ui-lux.js)

@@ -6,6 +6,7 @@ import test from "node:test";
 import { newGame, pack, unpack, worldWallTime } from "../js/sim.js";
 import { rememberPendingSave, townSaveWriter } from "../js/save-version.js";
 import { CITY_MILESTONE } from "../js/data.js";
+import { JOUF } from "../js/jouf.js";
 
 const workerLoader = `export function resolve(specifier, context, next) {
   if (specifier === "cloudflare:workers") return {
@@ -59,6 +60,28 @@ function worldFixture(t, clockMeta = {}) {
   }
   return { db, board, messages, request };
 }
+
+test("pausing market returns reserved stock once and keeps preview buildings in existing saves", (t) => {
+  const { board } = worldFixture(t);
+  const plot = 17, key = String(plot), db = board.war.db;
+  const pantry = { plot, stock: { wheat: 4 }, version: 3 };
+  db.put("food", key, pantry, { k1: key });
+  db.put("stall", `${key}:wheat`, { plot, id: "wheat", n: 12 }, { k1: key });
+  db.put("stall", `${key}:drone`, { plot, id: "drone", n: 2 }, { k1: key });
+  board.returnPausedMarketOffers();
+  board.returnPausedMarketOffers();
+  assert.equal(db.get("food", key).stock.wheat, 16);
+  assert.equal(board.war.acct(plot).arsenal.drone, 2);
+  assert.equal(db.list("stall", { k1: key }).length, 0);
+
+  const city = newGame(3, { site: "world" });
+  city.tiles[3030].b = { id: "grainestate", lvl: 2, cond: 78, span: 2 };
+  for (const i of [3031, 3130, 3131]) city.tiles[i].b = { id: "decopart", of: 3030, cond: 100 };
+  const loaded = unpack(pack(city));
+  assert.equal(loaded.tiles[3030].b.lvl, 2);
+  assert.equal(loaded.tiles[3030].b.span, 2);
+  assert.equal(loaded.tiles[3131].b.of, 3030);
+});
 
 test("world saves preserve newer progress across device handoffs and retries", async (t) => {
   const { request } = worldFixture(t);
@@ -364,6 +387,7 @@ test("the welcome gift: a new town gets 10,000 once, and never again for the sam
 });
 
 test("an alliance offer goes through the live server (its name never takes the player's «name»)", async (t) => {
+  JOUF.allyOff = false; t.after(() => { JOUF.allyOff = true; }); // alliances are off in the game for now; their path stays tested
   const { request } = worldFixture(t);
   const a = await request("join", { name: "allyA" }), b = await request("join", { name: "allyB" });
   await request("claim", { ...a, plot: 40, town: "Ally A" }); await request("claim", { ...b, plot: 41, town: "Ally B" });
@@ -419,4 +443,29 @@ test("the owner's panel shows hours played (today, 7 days, all) and who is onlin
   assert.equal(me.today, 2400); assert.equal(me.week, 2400); assert.equal(me.total, 7200);
   assert.equal(r.todayPlayers, 1); assert.ok(Array.isArray(r.online));
   assert.equal((await board.fetch(new Request("https://example.test/api/admin/playtime"))).status, 401);
+});
+
+test("the owner gives a player who lost their number a new recovery number; the old one stops (6 Dec 2026)", async (t) => {
+  const { board, db, request } = worldFixture(t, {});
+  const clock = await request("clock");
+  const id = await request("join", { name: "lostMayor" });
+  const token = "test-owner-session-code";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const r = await (await board.fetch(new Request("https://example.test/api/admin/newcode", { method: "POST", headers: { "x-admin": token, "content-type": "application/json" }, body: JSON.stringify({ name: "lostMayor" }) }))).json();
+  assert.equal(r.ok, true); assert.ok(r.recovery && r.recovery !== id.recovery);
+  assert.ok((await request("recover", { name: "lostMayor", recovery: r.recovery })).secret, "the new number opens the account");
+  await assert.rejects(request("recover", { name: "lostMayor", recovery: id.recovery }), "the old one no longer does");
+});
+
+test("the owner makes a player a 6-digit entry code («كنت ألعب من سفاري»), good once (6 Dec 2026)", async (t) => {
+  const { board, db, request } = worldFixture(t, {});
+  const clock = await request("clock");
+  await request("join", { name: "safariMayor" });
+  const token = "test-owner-session-hand";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const r = await (await board.fetch(new Request("https://example.test/api/admin/handoffcode", { method: "POST", headers: { "x-admin": token, "content-type": "application/json" }, body: JSON.stringify({ name: "safariMayor" }) }))).json();
+  assert.equal(r.ok, true); assert.match(r.code, /^\d{6}$/);
+  const got = await request("handoff/claim", { code: r.code });
+  assert.equal(got.name, "safariMayor"); assert.ok(got.secret);
+  assert.ok((await request("handoff/claim", { code: r.code })).error, "once only");
 });

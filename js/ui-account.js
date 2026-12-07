@@ -1,3 +1,4 @@
+import { helpHeading } from "./ui-help.js";
 // Names the owner asked to change, Google sign-in, the world map sheet, moving and renaming a town.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { $, S, ar, arrange, closeSheet, gsi, leaveArrange, leaveWorld, loadClock, money, refresh, save, sheet, sheetFor, showMenu, store, visiting, worldMapSheet, worldMode, worldNow } from "./main.js";
@@ -304,7 +305,7 @@ export function deputyReport(r) {
 /** Standing orders for the deputy mayor. */
 export function deputySheet() {
   const o = { ...DEPUTY, ...(S.deputy || {}) };
-  sheet(`<h2>🧑‍💼 نائب العمدة</h2><p>إذا طلعت من اللعبة، النائب يمسك مدينتك والعالم يكمل. هذي أوامرك له:</p>
+  sheet(`${helpHeading("🧑‍💼 نائب العمدة", "deputy", "نائب العمدة")}<p>إذا طلعت من اللعبة، النائب يمسك مدينتك والعالم يكمل. هذي أوامرك له:</p>
     <div class="rows">
       <label class="row toggle"><span>يرمم المباني اللي تخرب</span><input type="checkbox" id="dpRepair" ${o.repair ? "checked" : ""}></label>
       <label class="row toggle"><span>يرفع الضريبة شوي إذا قلّت الفلوس</span><input type="checkbox" id="dpTax" ${o.tax ? "checked" : ""}></label>

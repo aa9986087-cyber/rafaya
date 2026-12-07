@@ -1,3 +1,4 @@
+import { helpButton, helpHeading } from "./ui-help.js";
 // The people of the house, and the advisor's sheet.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { $, A, S, ar, arrange, closeSheet, fine, inspect, money, refresh, save, sheet, tool, visiting, world } from "./main.js";
@@ -98,7 +99,7 @@ export function productionHtml() {
 export const bizLevelNext = (b) => bizLevel({ id: b.id, lvl: b.lvl + 1 });
 /** Water and power: how much there is, who it does not reach, and a map of where it goes. */
 export function utilSheet() {
-  sheet(`<h2>الماء والكهرباء</h2><p>كل بئر وخزان ومولد يوصل لمسافة محدودة. البيت اللي برا المسافة ما يجيه شي، حتى لو الكمية تكفي.</p>
+  sheet(`${helpHeading("الماء والكهرباء", "util")}<p>كل بئر وخزان ومولد يوصل لمسافة محدودة. البيت اللي برا المسافة ما يجيه شي، حتى لو الكمية تكفي.</p>
     <h3>الماء</h3><div class="rows">
       ${row("المتوفر / المطلوب", `${money(A.waterSupply)} / ${money(A.waterUse)}`, A.waterRatio < 1 ? "minus" : "plus")}
       ${A.dryHomes ? `<div class="need">${ar(A.dryHomes)} بيت ما يوصلها ماء: ابنِ بئر قريب منها.</div>` : `<div class="need ok">الماء واصل لكل البيوت.</div>`}
@@ -167,12 +168,12 @@ export function goals() {
       ${row("توسعة أبراج الرافعية", progress.upgradedTowers ? "شغّالة ✓" : progress.central < B.vault.max ? "تحتاج ٤ خزائن مركزية شغّالة" : "بانتظار التوسعة والتشغيل", progress.upgradedTowers ? "plus" : "")}
       ${Object.entries(GREATER_CITY_PROJECTS).map(([id, project]) => {
         const status = progress.projects.get(id);
-        return row(project.name, statuses[status] || `${money(project.cost)} ريال`, status === "open" ? "plus" : status === "stopped" ? "minus" : "");
+        return `<div class="row ch-corner"><span>${project.name}</span><b class="${status === "open" ? "plus" : status === "stopped" ? "minus" : ""}">${statuses[status] || `${money(project.cost)} ريال`}</b>${helpButton("build", id, project.name)}</div>`;
       }).join("")}
     </div>`;
   const done = GOALS.slice(0, S.goal).map((x) => `<div class="row done"><span>${x.text}</span><b class="plus">✓</b></div>`).join("");
   const early = S.goalsEarly || [];
   const next = GOALS.slice(S.goal, S.goal + 3).map((x, i) => early.includes(S.goal + i) ? `<div class="row done"><span>${x.text}</span><b class="plus">✓ استلمت ${money(x.reward)}</b></div>` : `<div class="row ${i ? "" : "now"}"><span>${x.text}</span><b>${money(x.reward)} ريال</b></div>`).join("");
   const rules = progress ? "" : "كل مهمة تعطيك مكافأة، ولو خلّصت وحدة من اللي تحت قبل اللي فوقها تستلمها على طول. ";
-  sheet(`<h2>المهام</h2>${civic}<p>${rules}أنجزت ${ar(S.goal + early.length)} من ${ar(GOALS.length)} من مهام المدينة.</p><div class="rows">${next}${done}</div>`, "goals");
+  sheet(`${helpHeading("المهام", "goals")}${civic}<p>${rules}أنجزت ${ar(S.goal + early.length)} من ${ar(GOALS.length)} من مهام المدينة.</p><div class="rows">${next}${done}</div>`, "goals");
 }

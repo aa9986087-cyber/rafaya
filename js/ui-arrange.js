@@ -8,6 +8,7 @@ import { canTurn, roadAim, roadAimStart } from "./ui-tools.js";
 import { lockReason, row, toast } from "./ui-build.js";
 import { modelKey } from "./models.js";
 import { thumbnail } from "./world3d.js";
+import { helpButton } from "./ui-help.js";
 
 // Touch a building and drag it; drop it on an empty tile, or on another building to swap them.
 // A tap selects one (↻ turns it). «شيل الكل» lifts every building into the tray at the bottom (with one chosen, only it: «شيله للمخزن»); a tap
@@ -341,7 +342,7 @@ export const mosqueMap = () => needMap("mosque");
 /** A service's card in the build dock: what it does, what it costs and how far it reaches, then build it or see its reach. */
 export function serviceInfo(id) {
   const d = B[id], lock = lockReason(id), cover = needCover(id), gaps = needGaps(id, cover), mine = S.tiles.filter((t) => t.b && sameNeed(id, t.b.id)).length;
-  sheet(`<div class="ins-head"><img alt="" src="${thumbnail(modelKey(id, 0), "sand")}"><div><h2>${d.name}</h2><p>${d.text}</p></div></div>
+  sheet(`<div class="ins-head ch-corner"><img alt="" src="${thumbnail(modelKey(id, 0), "sand")}"><div><h2>${d.name}</h2><p>${d.text}</p></div>${helpButton("build", id, d.name, { lock })}</div>
     <div class="rows">
       ${row("السعر", `${money(d.cost)} ريال`)}
       ${d.upkeep ? row("المصروف بالساعة", `${money(d.upkeep)} ريال`, "minus") : ""}

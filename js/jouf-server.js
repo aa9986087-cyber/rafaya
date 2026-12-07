@@ -175,12 +175,37 @@ export const joufMixin = {
   },
   /** The bulletin's «أقوى تحالف» board (the owner, 30 Nov 2026): by victories alone, only alliances that have won. */
   allyBoard(hidden = new Set()) {
+    if (JOUF.allyOff) return [];
     return this.db.list("ally", {}).filter((r) => r.members && r.wstat?.wins > 0).map((r) => ({
       name: r.name, color: r.color, badge: r.badge, towns: r.members.filter((p) => !hidden.has(p)).map((p) => ({ plot: p, town: this.townName(p) })),
       wins: r.wstat.wins, hits: r.wstat.hits || 0, intc: r.wstat.intc || 0, winAt: r.wstat.winAt || 0
     })).filter((a) => a.towns.length).sort((a, b) => b.wins - a.wins || a.winAt - b.winAt).slice(0, 3);
   },
+  /**
+   * Alliances off (the owner, 6 Dec 2026): no new alliance; an alliance whose towns are at war keeps its benefits until
+   * their wars end, then it ends; every other one ends at once. Its towns are told why. Pending offers are dropped.
+   * Run at the start and as the wars settle (at most once a minute).
+   */
+  allySweep(force = false) {
+    if (!JOUF.allyOff) return 0;
+    const now = this.now();
+    if (!force && now - (this.allySweptAt || 0) < 60000) return 0;
+    this.allySweptAt = now;
+    let n = 0;
+    for (const r of this.db.list("ally", {})) {
+      const members = r.members || [r.a, r.b].filter((x) => x != null);
+      if (members.some((p) => this.warsOf(p, now) > 0)) continue; // at war: kept until the wars end
+      for (const p of members) {
+        this.note(p, "allyEnd", `🤝 انتهى تحالف «${r.name || "تحالفك"}»: الإدارة أوقفت التحالفات باللعبة، لأنها غيّرت موازين القوى بين المدن.`, {}, false);
+        this.db.del("allym", String(p));
+      }
+      this.db.del("ally", r.id || jPair(r.a, r.b)); n++;
+    }
+    for (const o of this.db.list("aoffer", {})) this.db.del("aoffer", `${o.from}>${o.to}`);
+    return n;
+  },
   allyAct(body, me) {
+    if (JOUF.allyOff && ["offer", "accept", "reject", "cancel"].includes(String(body.act || ""))) return { error: "🤝 التحالفات موقوفة حالياً: غيّرت موازين القوى باللعبة" };
     const now = this.now(), act = String(body.act || ""), a = this.acct(me.plot), mine = this.townInfo(me.plot);
     if (!mine) return { error: "زامن مدينتك أول" };
     const myName = mine.town, cur = this.allyOf(me.plot);
@@ -342,6 +367,7 @@ export const joufMixin = {
     if (this.allyOf(enemy)?.members.includes(me.plot)) return { error: "هذا حليفك" };
     if (this.shieldUntil(them, now)) return { error: `«${them.town}» عليها درع حماية` };
     if (this.notOpen(now)) return { error: this.notOpen(now) };
+    if (this.truceAll?.()) return { error: this.truceAll() };
     const block = conflictBlocker({ ...mine, era: mine.snap.era || mine.era, created: me.created || mine.created }, { ...them, era: them.snap.era || them.era }, now, this.cfg, null);
     const sBlock = this.stateBlock(me.plot, enemy);
     let half = false;
