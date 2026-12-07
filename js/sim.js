@@ -56,14 +56,19 @@ export function changeMoney(s, amount, kind, detail) {
   recordMoney(s, amount, kind, detail);
 }
 
-export function buyPlot(s, id) {
+/** Why this plot cannot be bought now ("" when it can): checked before a state plot's dinars are paid, and again by buyPlot. */
+export function plotBlocker(s, id) {
   if (!PLOTS.some((p) => p.id === id)) return "ما فيه أرض كذا";
   if (s.owned[id]) return "الأرض لك من قبل";
   if (PLOTS.find((p) => p.id === id).state && !s.state) return "هالأرض للدولة بس: تنفتح لما تصير مدينتك دولة";
   const need = PLOTS.find((p) => p.id === id).needs;
   if (need && !s.owned[need]) return `اشترِ «${PLOTS.find((p) => p.id === need).name}» أول`;
+  if (s.money < plotPriceOf(s, id)) return "ما يكفي المال";
+  return "";
+}
+export function buyPlot(s, id) {
+  const why = plotBlocker(s, id); if (why) return why;
   const price = plotPriceOf(s, id);
-  if (s.money < price) return "ما يكفي المال";
   changeMoney(s, -price, "land", PLOTS.find((p) => p.id === id).name);
   s.owned[id] = true;
   return "";

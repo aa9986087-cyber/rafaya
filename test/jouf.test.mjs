@@ -547,6 +547,22 @@ test("a state buys its state land (the plot ids are names like «n4a»)", async 
   assert.match(W.war.handle("spend", { req: req(), kind: "plot", id: plain.id }, a).error, /مو من أراضي الدولة/);
 });
 
+test("a state plot whose state plot before it is not yet bought: no dinars taken, and dinars paid that way come back (الصالحية, 7 Dec 2026)", async () => {
+  const { PLOTS } = await import("../js/data.js"), { statePlotPrice } = await import("../js/jouf.js");
+  const W = makeWorld(), a = W.addTown(1, "الصالحية");
+  const aa = W.war.acct(a.plot); aa.state = { flag: {}, title: "أمير" }; aa.dinar = 2; W.war.saveAcct(a.plot, aa);
+  const outer = PLOTS.find((p) => p.state && PLOTS.find((x) => x.id === p.needs)?.state), inner = PLOTS.find((x) => x.id === outer.needs);
+  assert.match(W.war.handle("spend", { req: req(), kind: "plot", id: outer.id }, a).error, new RegExp(inner.name));
+  assert.equal(W.war.acct(a.plot).dinar, 2);
+  // paid the old way: the dinars sit on a plot the town could not take
+  const bb = W.war.acct(a.plot); bb.plots = [outer.id]; bb.dinar = 0; W.war.saveAcct(a.plot, bb);
+  W.war.joufState(a, W.now());
+  assert.deepEqual(W.war.acct(a.plot).plots, []); assert.equal(W.war.acct(a.plot).dinar, statePlotPrice(0).dinar);
+  W.war.joufState(a, W.now()); assert.equal(W.war.acct(a.plot).dinar, statePlotPrice(0).dinar); // once
+  // the plot before it bought first: the outer one is fine
+  assert.equal(W.war.handle("spend", { req: req(), kind: "plot", id: inner.id }, a).ok, true);
+});
+
 test("«صيد الرؤوس»: one dinar is enough; the owner can take a bounty off and every stake goes back", async () => {
   const W = makeWorld(), a = W.addTown(1, "أ"), b = W.addTown(2, "الساطي"), c = W.addTown(3, "ج");
   W.war.addDinar(a.plot, 3, "test"); W.war.addDinar(c.plot, 10, "test");
