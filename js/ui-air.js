@@ -6,6 +6,7 @@ import { WARX, warApi, warPoll, warReq, warNow, secLeft, startTargeting } from "
 import { row, toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
 import { PLANES, PLANE_IDS, AIRBASE_PRICE, PEARL_ON, planePearl, WEAPONS } from "./war.js";
+import { NAVY_ERA } from "./port.js";
 import { DINAR } from "./jouf.js";
 
 /** Each plane drawn from above (inline SVG, coloured by what it sits in). */
@@ -93,11 +94,42 @@ export function airTab(st) {
 }
 export function bindAirTab(redraw) { bindPlanes(redraw); }
 
-/** A plane is ready: the towns at war with us, then the town itself for the spots. */
-function pickTown(id) {
-  const P = PLANES[id], wars = (WARX.st?.rels || []).filter((r) => r.state === "war");
-  if (!wars.length) { toast("ما بينك وبين أحد حرب: الطلعات وقت الحرب بس", "bad"); sfx.deny(); return; }
-  if (wars.length === 1) { closeSheet(); startTargeting(wars[0].other, { plane: id }); return; }
-  sheet(`<h2>${planeIcon(id)} وين ترسل <bdi>${P.name}</bdi>؟</h2><div class="rows">${wars.map((r) => `<button class="row link" type="button" data-airto="${r.other}"><span><b>🔥 «${r.town}»</b><small>العمدة ${r.owner}</small></span><b>✈️</b></button>`).join("")}</div>`, "air-pick");
-  $("sheetBody").querySelectorAll("[data-airto]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); closeSheet(); startTargeting(Number(b.dataset.airto), { plane: id }); }));
+// ---------- «🚢 البحرية» in the operations room (the owner, 7 Dec 2026): the submarine and the battleship fire from here ----------
+const NAVY_SHOW = [["sub", "🌊"], ["bs", "🚢"]]; // the submarine first: it is the stronger one
+const pearlText = (n) => (n < 1 ? "نص لولوة" : n === 1 ? "لولوة" : `${ar(n)} لولو`);
+export function navyTab(st) {
+  const nv = st.port?.navy, home = airHome(), now = warNow(), wars = (st.rels || []).filter((r) => r.state === "war").length;
+  const toPort = `<button class="btn block" type="button" data-navport>⚓ افتح الميناء الحربي</button>`;
+  if (!nv || !nv.open || (home?.era || 0) < NAVY_ERA) return `<div class="air-empty"><b>🚢 القوة البحرية</b><p>الميناء الحربي ينفتح في «الحاضرة الكبرى»: فيه الغواصة وصاروخها «الكاسر»، والبارجة وصاروخها «توماهوك».</p></div>`;
+  if (nv.base.state !== "done") return `<div class="air-empty"><b>🚢 ما عندك ميناء حربي</b><p>${nv.base.state === "yard" ? `ينبني الحين: باقي ${secLeft(Math.max(0, nv.base.end - now))}.` : "ابنِه من «⚓ الميناء ← الحربي»، وبعدها اشترِ منه الغواصة والبارجة."}</p>${toPort}</div>`;
+  const pearl = st.port?.pearl || 0;
+  return `<p class="hint">اختر سفينة جاهزة واضغط «🚀 أطلق»، ثم مكان الضربة بمدينتهم. تشوف السفينة تطلق، وتتابع الصاروخ لين يوصل مدينتهم. ${wars ? "" : "ما بينك وبين أحد حرب الحين: الإطلاق وقت الحرب بس."}</p>
+    <div class="air-planes">${NAVY_SHOW.map(([k, ico]) => {
+      const v = nv[k], W = WEAPONS[v.fire], s = v.shot, wait = Math.max(0, (v.ready || 0) - now), why = pearl < s.pearl ? "ما عندك لولو يكفي" : home.money < s.money ? "ما عندك فلوس" : !wars ? "ما فيه حرب" : "";
+      const act = v.state === "done" ? (wait ? `<b class="air-wait" data-navwait="${v.ready}">⏳ ${secLeft(wait)}</b>` : `<button class="btn ${why ? "" : "go"}" type="button" data-navgo="${v.fire}" ${why ? "disabled" : ""}>🚀 أطلق${why ? `<small>${why}</small>` : ""}</button>`)
+        : v.state === "yard" ? `<b class="air-wait">🔨 تنبني ${secLeft(Math.max(0, v.end - now))}</b>` : `<button class="btn" type="button" data-navport>اشترها<small>من الميناء الحربي</small></button>`;
+      return `<div class="air-plane ch-corner ${v.state === "done" ? "own" : ""}"><i class="air-ico" style="font-size:26px;display:grid;place-items:center;font-style:normal">${ico}</i><span><b>${v.name} · «${W.name}»${v.state === "done" ? ` · م${ar((v.up || 0) + 1)}` : ""}</b><small>${W.text}</small>
+        <small>القوة ${ar(W.power)}، الطلقة ${pearlText(s.pearl)} + ${money(s.money)} ريال، وتتعبّى بعدها ${ar(s.hours)} ساعات</small></span>${act}</div>`;
+    }).join("")}</div>
+    <button class="btn block" type="button" data-navsea>🎣 اضرب سفن صيده وهي بالبحر</button>`;
+}
+export function bindNavyTab(redraw) {
+  const q = (sel) => $("sheetBody").querySelectorAll(sel);
+  q("[data-navport]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); closeSheet(); globalThis.RAFAYA_NAVY?.port(); }));
+  q("[data-navsea]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); closeSheet(); globalThis.RAFAYA_NAVY?.sea(); }));
+  q("[data-navgo]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); pickTown(null, b.dataset.navgo); }));
+  clearInterval(bindNavyTab.t);
+  bindNavyTab.t = setInterval(() => {
+    const els = $("sheetBody")?.querySelectorAll("[data-navwait]"); if (!els?.length) { clearInterval(bindNavyTab.t); return; }
+    els.forEach((el) => { const w = Number(el.dataset.navwait) - warNow(); if (w <= 0) { clearInterval(bindNavyTab.t); redraw(); } else el.textContent = `⏳ ${secLeft(w)}`; });
+  }, 1000);
+}
+
+/** A plane (or a warship's missile) is ready: the towns at war with us, then the town itself for the spots. */
+function pickTown(id, navy) {
+  const P = navy ? { name: WEAPONS[navy].name } : PLANES[id], wars = (WARX.st?.rels || []).filter((r) => r.state === "war"), opt = navy ? { navy } : { plane: id };
+  if (!wars.length) { toast("ما بينك وبين أحد حرب: الهجوم وقت الحرب بس", "bad"); sfx.deny(); return; }
+  if (wars.length === 1) { closeSheet(); startTargeting(wars[0].other, opt); return; }
+  sheet(`<h2>${navy ? "🚀" : planeIcon(id)} وين ترسل <bdi>${P.name}</bdi>؟</h2><div class="rows">${wars.map((r) => `<button class="row link" type="button" data-airto="${r.other}"><span><b>🔥 «${r.town}»</b><small>العمدة ${r.owner}</small></span><b>✈️</b></button>`).join("")}</div>`, "air-pick");
+  $("sheetBody").querySelectorAll("[data-airto]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); closeSheet(); startTargeting(Number(b.dataset.airto), opt); }));
 }

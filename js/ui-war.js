@@ -506,13 +506,15 @@ async function fireStrike() {
   let r = await send();
   if (r.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي") { await new Promise((ok) => setTimeout(ok, 1500)); r = await send(); } // the same id: never twice
   if (r.error) { toast(r.error, "bad"); sfx.deny(); if ($("tbGo")) $("tbGo").disabled = false; return; }
-  const plane = tg.plane, navy = tg.navy, town = tg.town, layout = plane ? filmTown(tg) : null;
+  const plane = tg.plane, navy = tg.navy, town = tg.town, layout = plane || navy ? filmTown(tg) : null;
   if (layout) try { layout.snap = world.filmSnapshot(); } catch (e) { console.warn("film town", e); } // his town as drawn now (still visiting)
   stopTargeting();
   // the owner, 7 Dec 2026: a plane is seen taking off and flying (the stick is his if he wants it) and striking;
   // a warship is seen sailing out and firing. Then the real strike plays in his town, as for every weapon.
   if (plane) await filmScene(await filmHtml("air"), "airLaunch", { plane, foe: town, town: layout });
-  else if (navy) await filmScene(await filmHtml("port"), "portLaunch", { w: navy === "kasir" ? "sub" : "bs", foe: town, auto: 1 });
+  else if (navy) { // the warship fires at sea, then its missile comes in on his real town (the air film's town, no plane)
+    if (await filmScene(await filmHtml("port"), "portLaunch", { w: navy === "kasir" ? "sub" : "bs", foe: town, auto: 1 }) !== "skip") await filmScene(await filmHtml("air"), "airLaunch", { missile: navy, foe: town, town: layout });
+  }
   warSalvoScene(r.ops, true); // ours first; an attack on us that lands meanwhile plays after
   warPoll(true);
 }
@@ -542,14 +544,14 @@ function filmScene(html, tag, go) {
     skip.style.cssText = "position:absolute;top:calc(env(safe-area-inset-top) + 56px);left:12px;z-index:2;border:1px solid #8a6a3a;border-radius:999px;padding:6px 12px;background:#241c15dd;color:#f3e2bd;font:700 12px Almarai,system-ui";
     let timer = 0;
     filmSound(true); globalThis.RAFAYA_FILM = true;
-    const end = () => { filmSound(false); globalThis.RAFAYA_FILM = false; clearTimeout(timer); removeEventListener("message", on); box.remove(); done(); };
+    const end = (why) => { filmSound(false); globalThis.RAFAYA_FILM = false; clearTimeout(timer); removeEventListener("message", on); box.remove(); done(why); };
     const on = (e) => {
       const d = e.data; if (e.source !== fr.contentWindow || !d?.[tag]) return;
       if (d.t === "ready") fr.contentWindow.postMessage({ [tag]: 1, t: "go", ...go }, "*");
-      else if (d.t === "end" || d.t === "back") end();
+      else if (d.t === "end" || d.t === "back") end(d.t);
     };
     timer = setTimeout(end, 240000); // a stuck film never holds the game
-    addEventListener("message", on); skip.addEventListener("click", end);
+    addEventListener("message", on); skip.addEventListener("click", () => end("skip"));
     fr.srcdoc = html; box.append(fr, skip); document.body.append(box);
   });
 }

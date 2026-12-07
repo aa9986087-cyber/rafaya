@@ -29,7 +29,7 @@ export function setWarOpen(at) {
 }
 /** Right after entering one's town: the trailer (first time only), then the countdown or the announcement. */
 export function zeroEnter() {
-  if (!worldMode) return;
+  if (!worldMode || globalThis.RAFAYA_TRIAL_QUIET) return; // the trial: the notices stay in their menus
   const next = () => friendsNotice(() => clockNotice(() => warNotice(() => milNotice(() => { if (ZERO.at > worldNow()) zeroSheet(); else { maybeAnnounce(); updatesOnEnter(); } }))));
   if (!store.get(INTRO)) { store.set(INTRO, "1"); playIntro(next); } else next();
 }
@@ -183,7 +183,7 @@ export function zeroSheet() {
 
 // ---------- the official announcement, at zero ----------
 function maybeAnnounce(force) {
-  if (!ZERO.at || ZERO.shown) return;
+  if (!ZERO.at || ZERO.shown || (globalThis.RAFAYA_TRIAL_QUIET && !force)) return; // the trial shows it only when its countdown runs out
   const late = worldNow() - ZERO.at;
   if (!force && (store.get(SEEN + ZERO.at) || late > 3 * JOUF_DAY)) return; // once; and not days later
   if (WARX.scene || $("introVid")) { setTimeout(() => maybeAnnounce(force), 4000); return; }

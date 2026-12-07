@@ -263,7 +263,7 @@
     if (AUTO) { // in the game the server decides the hit: this film shows the launch, the strike plays in his town after
       const go = p.w === "bs" ? tomaLaunch(p.at) : kasirLaunch(p.at);
       await Promise.race([go, wait(p.w === "bs" ? 6.5 : 7)]);
-      say(`🚀 ${p.w === "bs" ? "توماهوك" : "الكاسر"} بالطريق لمدينة «${FOE}»… الضربة تشوفها هناك`); await wait(2.2); post({ t: "end" }); return;
+      say(`🚀 ${p.w === "bs" ? "توماهوك" : "الكاسر"} بالطريق لمدينة «${FOE}»… تابعه`); await wait(2.2); post({ t: "end" }); return;
     }
     let ok; if (p.w === "bs") { ok = await tomaLaunch(p.at); if (ok && city) burnAt(p.at); } else ok = await kasirLaunch(p.at);
     post({ t: "hit", w: p.w, ok, city, ship: city ? null : p.at.userData.name, fish: city ? 0 : p.at.userData.load, a: before[0], b: before[1] });
@@ -280,7 +280,8 @@
         document.body.classList.add("auto");
         DEF = 0; const w = d.w === "sub" ? "sub" : "bs"; choose(w); onTap = null;
         const hs = foeHouses.filter((b) => !b.userData.mosque), h = hs[Math.floor(hs.length / 2)];
-        pick.at = h ? h.getWorldPosition(V(0, 0, 0)).setY(0.3) : E.clone().add(V(0, 0.3, 3)); say("");
+        const near = h ? h.getWorldPosition(V(0, 0, 0)).setY(0.3) : E.clone().add(V(0, 0.3, 3)), ship = (w === "bs" ? bs : sub).position;
+        pick.at = near.clone().add(near.clone().sub(ship).setY(0).normalize().multiplyScalar(260)); say(""); // far past this coast: it flies off to his real town (the next film)
         setTimeout(fire, 600); return; }
       if (!FREE) choose(d.w === "sub" ? "sub" : "bs"); });
     $("#close").addEventListener("click", () => { if (!busy) post({ t: "back" }); });

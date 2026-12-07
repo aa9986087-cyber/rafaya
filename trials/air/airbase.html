@@ -56,6 +56,7 @@ body.embed #planes,body.embed #tools,body.embed #credits{display:none}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
 </head>
 <body>
+<script>if (parent !== window) document.body.classList.add("embed"); // inside the game: the page's own buttons never flash up</script>
 <div id="stage"></div>
 <div id="hud"></div>
 <div id="flash"></div>
@@ -386,7 +387,7 @@ function explode(p, k = 1, opt = {}) {
   for (let i = 0; i < 40 * k; i++) fire.emit(p.clone(), { v: rv(2.6 * k, 1.8 * k), s: 0.04, s1: 0.02, life: 0.6 + Math.random() * 0.6, c: "#ffd27a", c1: "#ff7a2a", drag: 0.6, g: 3.5 });
   for (let i = 0; i < 26 * k; i++) smoke.emit(p.clone(), { v: rv(1.8 * k, 1.6 * k), s: 0.035, s1: 0.03, life: 1.1, c: "#1c1712", a: 1, drag: 0.4, g: 4 });
   for (let i = 0; i < 36 * k; i++) { const a = (i / (36 * k)) * Math.PI * 2; smoke.emit(V(p.x, 0.04, p.z), { v: V(Math.cos(a) * 1.6 * k, 0.12, Math.sin(a) * 1.6 * k), s: 0.2 * k, s1: 0.7 * k, life: 1.6, c: "#cdb48a", c1: "#e2d2b4", a: 0.7, drag: 2.2 }); }
-  shock(p, 1.4 * k, "#ffe6c0", 0.55); scorch(p, 0.22 * k);
+  shock(p, 1.4 * k, "#ffe6c0", 0.55); scorch(p, 0.22 * k * Math.min(1, k)); // small blasts leave small marks
   boomLight.position.copy(p).setY(p.y + 0.4); boomLight.intensity = 30 * k; boomLight.distance = 6 * k;
   shakeAmt = Math.max(shakeAmt, 0.05 * k * (opt.near ? 2 : 1));
   sfx.boom(k);
@@ -1015,6 +1016,56 @@ window.__air = { joy, manualFire, manualHome, camSet: cam, launch, get run() { r
     if (!asked || choice.hidden || !run) return;
     const g = run.segs[run.i]; if (g?.phase === "air" && g.events?.[2]?.done) choice.hidden = true;
   }, 200);
+  // ---------- «توماهوك» from the battleship, «الكاسر» from the submarine: the missile reaches his real town ----------
+  function navyStrike(w, foe) {
+    const kasir = w === "kasir", to = (realSpots[0] || T).clone().setY(0.02), tile = TOWN_S;
+    document.querySelector(".top b").textContent = `${kasir ? "🌊 الكاسر" : "🚀 توماهوك"} على «${foe || "المدينة"}»`;
+    document.querySelector(".top small").textContent = kasir ? "من الغواصة" : "من البارجة";
+    choice.hidden = true; $("ctl").hidden = true;
+    const m = planes.f15.missiles[0].clone(); m.visible = true; m.scale.multiplyScalar(kasir ? 2.4 : 1.8); scene.add(m);
+    const out = V(1, 0, 0.7).normalize(); // it comes in from the far side, away from our airfield
+    const start = to.clone().addScaledVector(out, 16).setY(kasir ? 9 : 0.45), apex = to.clone().addScaledVector(out, 6).setY(kasir ? 6.5 : 0.4);
+    const open = to.clone().setY(kasir ? 1.5 : 0.35);
+    const curve = new THREE.QuadraticBezierCurve3(start, apex, kasir ? open : to.clone().setY(0.12));
+    const side = V(-out.z, 0, out.x), o = { m, p: start.clone(), vel: V(), alive: true };
+    const dur = kasir ? 5.2 : 6.4;
+    camS.a = Math.atan2(out.x, out.z) + 0.6; cam("orbitT");
+    banner(kasir ? "🌊 الغواصة أطلقت «الكاسر»… جاي من البحر" : "🚀 البارجة أطلقت «توماهوك»… جاي واطي من البحر", "bad");
+    sfx.whoosh();
+    setTimeoutG(1.4, () => cam("missile", { m: o }));
+    const prev = start.clone();
+    tween(dur, (k) => {
+      const q = curve.getPointAt(Math.min(1, k));
+      if (!kasir) q.addScaledVector(side, Math.sin(k * 14) * 0.35 * (1 - k)); // it weaves low over the ground
+      o.vel.copy(q).sub(prev).multiplyScalar(60); prev.copy(q); o.p.copy(q);
+      m.position.copy(q); if (o.vel.lengthSq() > 1e-6) m.lookAt(q.clone().add(o.vel));
+      const back = q.clone().addScaledVector(o.vel.clone().normalize(), -0.1 * m.scale.x);
+      fire.emit(back, { s: 0.12, s1: 0.05, life: 0.09, c: "#fff0c0", c1: "#ff8a2a" });
+      smoke.emit(back, { v: rv(0.05), s: 0.07, s1: 0.4, life: kasir ? 3.2 : 2.2, c: "#f3efe6", c1: "#d9d3c7", a: 0.7, drag: 1.4 });
+    }).then(() => {
+      o.alive = false; scene.remove(m);
+      if (!kasir) {
+        explode(to, 1.5, { near: 1 }); hitArea(to, 1.7 * tile, 3); flashScreen(0.45);
+        banner("💥 توماهوك أصاب: مكان صغير ودمار كامل", "bad");
+      } else {
+        // it opens over the target: a flash in the sky, then its bomblets cover a wide ground; the middle falls
+        fire.emit(open, { s: 1.6, s1: 2.6, life: 0.25, c: "#fff6d8", a: 1 }); shock(open, 2.2, "#fff0d0", 0.6, open.y); sfx.boom(0.8);
+        banner("🌊 «الكاسر» انفتح فوق الهدف…", "bad");
+        cam("fixed", { pos: to.clone().add(V(3.6, 2.8, -3.4)), look: to.clone() });
+        const R = 4.6 * tile, core = 2.7 * tile, N = 22;
+        for (let i = 0; i < N; i++) {
+          const a = i * 2.39996, r = R * Math.sqrt((i + 0.5) / N), at = V(to.x + Math.cos(a) * r, 0.02, to.z + Math.sin(a) * r);
+          const bm = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), new THREE.MeshBasicMaterial({ color: "#2b2b2b" })); scene.add(bm);
+          const from = open.clone(), d = 0.7 + Math.random() * 0.5;
+          tween(d, (k) => { bm.position.lerpVectors(from, at, k); bm.position.y = lerp(from.y, at.y, k * k); smoke.emit(bm.position, { s: 0.02, s1: 0.07, life: 0.5, c: "#d9d4ca", a: 0.4 }); })
+            .then(() => { scene.remove(bm); explode(at, r < core ? 0.75 : 0.5); hitArea(at, 0.5 * tile * 2, r < core ? 3 : 0.9); });
+        }
+        setTimeoutG(1.3, () => { flashScreen(0.35); banner("💥 الكاسر غطّى المنطقة: الوسط طاح والباقي تضرر", "bad"); });
+      }
+      setTimeoutG(1.6, () => cam("orbitT"));
+      setTimeoutG(kasir ? 7 : 6, () => { banner("✅ الضربة وصلت", "ok"); setTimeoutG(1.2, end); });
+    });
+  }
   const fin0 = finish;
   finish = function () { fin0(); if (EMBED) setTimeout(end, 900); };
   if (EMBED) {
@@ -1027,6 +1078,7 @@ window.__air = { joy, manualFire, manualHome, camSet: cam, launch, get run() { r
       document.querySelector(".top small").textContent = k === "b2" ? "B-52" : k === "f15" ? "F-15" : "سبيتفاير";
       if (d.town?.b?.length) { try { if (d.town.snap?.parts?.length) buildSnap(d.town); else buildReal(d.town); } catch (err) { console.warn("town", err); buildReal(d.town); } document.querySelector("#nav span").textContent = foe ? `🎯 «${foe}»` : "🎯 المدينة"; }
       manualOn = false; if (going) return; going = true;
+      if (d.missile === "toma" || d.missile === "kasir") { Promise.race([sfx.start(), new Promise((r) => setTimeout(r, 2500))]).then(() => navyStrike(d.missile, foe)); return; } // a warship's missile: no plane, it comes in from the sea
       // the engine's recordings ready first (at most 2.5 s), so it is heard from the first second in the hangar
       Promise.race([sfx.start(), new Promise((r) => setTimeout(r, 2500))]).then(() => launch(k));
       setTimeout(() => { asked = true; choice.hidden = false; }, 1200);

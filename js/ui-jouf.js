@@ -469,7 +469,7 @@ export function tgSheet() {
 }
 /** Once per phone, a while after entering the game (after any screen in front closes). */
 export function tgOffer(tries = 0) {
-  if (store.get("rafaya-tg-seen") === "1") return;
+  if (store.get("rafaya-tg-seen") === "1" || globalThis.RAFAYA_TRIAL_QUIET) return;
   if (sheetFor || visiting || WARX.scene) { if (tries < 40) setTimeout(() => tgOffer(tries + 1), 15000); return; }
   store.set("rafaya-tg-seen", "1");
   tgSheet();

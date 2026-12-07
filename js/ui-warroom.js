@@ -18,12 +18,12 @@ import { withFlags, joufSheet, allyOfferSheet } from "./ui-jouf.js";
 import { bountySheet, onMeHtml, bindBounty } from "./ui-bounty.js";
 import { WNEWS } from "./ui-news.js";
 import { JOUF } from "./jouf.js";
-import { airTab, bindAirTab } from "./ui-air.js";
+import { airTab, bindAirTab, navyTab, bindNavyTab } from "./ui-air.js";
 const JOUF_ALLY_OFF = JOUF.allyOff; // alliances are off (the owner, 6 Dec 2026)
 
 export const ROOM = { tab: "attack", enemy: null, talk: null, sel: null, form: "", pick: {}, towns: new Map(), tick: null, back: false };
 // four tabs (the owner, 28 Nov 2026: clear and short); «الترتيب» lives in الجوف, «سجل الجوف» in السجل
-const TABS = [["attack", "⚔️ الحرب"], ["air", "✈️ الطيران"], ["world", "🗺️ الجوف"], ["def", "🛡️ الدفاع"], ["log", "📜 السجل"]];
+const TABS = [["attack", "⚔️ الحرب"], ["air", "✈️ الطيران"], ["navy", "🚢 البحرية"], ["world", "🗺️ الجوف"], ["def", "🛡️ الدفاع"], ["log", "📜 السجل"]];
 const DEF_VIEWS = [["mine", "🛡️ دفاعي"], ["arsenal", "📦 الترسانة"]], WORLD_VIEWS = [["map", "🗺️ الخريطة والتفاوض"], ["rank", "🏆 الترتيب"]], LOG_VIEWS = [["mine", "📜 سجلّي"], ["feed", "📡 سجل الجوف"]];
 /**
  * Before a command centre stands (the owner, 28 Nov 2026): the war room's own look, with the three steps to get
@@ -489,7 +489,7 @@ export async function warRoom(tab = ROOM.tab) {
   if (!stillOpen()) return;
   const st = WARX.st;
   if (!st) { sheet(`<h2>⚔️ غرفة العمليات</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "warroom"); return; }
-  const body = tab === "attack" ? await attackTab(st) : tab === "air" ? airTab(st) : tab === "def" ? defTab(st) : tab === "world" ? (ROOM.worldView === "rank" ? subTabs("world", "rank", WORLD_VIEWS) + rankHtml(await worldMap(), "room") : subTabs("world", "map", WORLD_VIEWS) + await worldTab(st))
+  const body = tab === "attack" ? await attackTab(st) : tab === "air" ? airTab(st) : tab === "navy" ? navyTab(st) : tab === "def" ? defTab(st) : tab === "world" ? (ROOM.worldView === "rank" ? subTabs("world", "rank", WORLD_VIEWS) + rankHtml(await worldMap(), "room") : subTabs("world", "map", WORLD_VIEWS) + await worldTab(st))
     : ROOM.logView === "feed" ? subTabs("log", "feed", LOG_VIEWS) + feedHtml(await warFeed()) : subTabs("log", "mine", LOG_VIEWS) + logTab(st);
   if (!stillOpen()) return;
   const mine = me()?.plot, asks = st.rels.filter((r) => (r.tribute && r.tribute.by !== mine) || (r.offer && r.offer.by !== mine) || (r.chatOpen && r.chat?.at(-1)?.by === r.other));
@@ -514,6 +514,7 @@ export async function warRoom(tab = ROOM.tab) {
   clearInterval(ROOM.tick); ROOM.tick = setInterval(tick, 1000);
   bind(st);
   if (tab === "air") bindAirTab(() => warRoom("air"));
+  if (tab === "navy") bindNavyTab(() => warRoom("navy"));
   const say = $("wrSay"); if (say) { say.value = draft; if (typing) say.focus(); }
   const lines = $("dpLines"); if (lines) lines.scrollTop = lines.scrollHeight;
 }

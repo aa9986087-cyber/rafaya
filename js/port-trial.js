@@ -119,6 +119,7 @@ import { warRoom } from "./ui-warroom.js";
 
   // ---------- the models ----------
   let root, sea, seaG, seaBase, ready = false;
+  const BOW_FIX = { "m/watercraft/boat-row-small.glb": -Math.PI / 2, "m/watercraft/ship-ocean-liner.glb": Math.PI, "m/pirate/boat-row-large.glb": Math.PI, "m/pirate/ship-small.glb": Math.PI, "m/pirate/ship-large.glb": Math.PI, "m/watercraft/boat-tow-a.glb": Math.PI };
   async function place(f, len, x, z, { ry = 0, y = 0, water = false, parent = root } = {}) {
     const o = (await get(f)).clone(true);
     o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
@@ -127,9 +128,10 @@ import { warRoom } from "./ui-warroom.js";
     const inner = new THREE.Group(); inner.add(o);
     o.position.set(-c.x * k, -b.min.y * k - (water ? sz.y * k * 0.16 : 0), -c.z * k);
     if (sz.z > sz.x) inner.rotation.y = Math.PI / 2;
+    inner.rotation.y += BOW_FIX[f] || 0; // the owner (7 Dec 2026): ships went out stern first; every bow now points where it sails
     const g = new THREE.Group(); g.add(inner); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g); g.userData.h = sz.y * k; return g;
   }
-  const FACE = Math.PI; // both kits' bows point the same way once sized
+  const FACE = Math.PI; // the bows point to local -X once sized (BOW_FIX turns the models whose bow is the other way)
   const heading = (dx, dz) => Math.atan2(-dz, dx) + FACE;
   const BERTH_RY = heading(0, -1);
   function sinkDesert() {
@@ -1074,7 +1076,7 @@ import { warRoom } from "./ui-warroom.js";
     if (a === "peace") { log(`وقفت الحرب مع «${P.war.name}»`); P.war = null; }
     if (a === "hitHis") { hitHis(+b.dataset.w); return; }
     if (a === "navBuild") navStart(b.dataset.k); if (a === "navUp") navUpgrade(b.dataset.k);
-    if (a === "cmd") { closePort(); navRoom(); return; }
+    if (a === "cmd") { closePort(); warRoom("navy"); return; } // the owner (7 Dec 2026): every launch from «القيادة ← 🚢 البحرية»
     if (a === "hitMine") { hitMine(Math.floor(Math.random() * 4)); return; } if (a === "fixPort") repairPort();
     if (a === "era") P.eraOver = +b.dataset.e;
     if (a === "visit") { visit(TOWNS[+b.dataset.b]); return; }
@@ -1115,8 +1117,7 @@ body.pt-room .pt-pin,body.pt-room .pt-tag{display:none !important}
     const e = foe(), atSea = SHIPS.some((x) => ["out", "fish", "full"].includes(x.state));
     let h = `<div class="wr-head wr-head2"><div class="wr-radar"><i></i></div><div><h2>غرفة العمليات</h2><small>${e ? `🔥 بحرب مع «${e.name}» (${e.city})` : "ما فيه حرب الحين"}</small></div></div>
       <button class="btn block" type="button" data-nr="real" style="margin-bottom:8px">🎯 غرفة العمليات الكاملة (الصواريخ والمسيّرات والطيارات)</button>
-      ${tri(`<button class="btn go block" type="button" data-nr="demo" style="margin-bottom:8px">🎬 شاهد إطلاق البارجة والغواصة والانفجار</button>`)}
-      ${tri(`<p class="hint">بالتجربة: هنا أدوات الحرب البحرية بس. في اللعبة تنضاف لغرفة العمليات جنب المنصات والمسيّرات، وكل الإطلاق من هنا.</p>`)}`;
+`;
     h += e ? `<div class="wr-enemies"><button type="button" class="on">${e.once ? "⚔️" : "🔥"} «${e.name}»<small>${e.city}</small></button></div>`
       : `<p class="hint">أعلن الحرب من «غرفة العمليات الكاملة»، أو اختر «هجمة وحدة» على سارق كشفته من الميناء.</p>`;
     h += `<h3>🚢 القوة البحرية</h3>`;
@@ -1168,7 +1169,7 @@ body.pt-room .pt-pin,body.pt-room .pt-tag{display:none !important}
     launchScene(null);
   }
   const demoBtn = document.createElement("button"); demoBtn.type = "button"; demoBtn.className = "pt-demo"; demoBtn.textContent = "🎬 شاهد إطلاق البارجة والغواصة";
-  demoBtn.addEventListener("click", (e) => { e.stopPropagation(); snd((s2) => s2.tap?.()); navDemo(); }); if (TRIAL) document.body.append(demoBtn);
+  demoBtn.addEventListener("click", (e) => { e.stopPropagation(); snd((s2) => s2.tap?.()); navDemo(); }); // the owner (7 Dec 2026): the launches are watched from «القيادة» now; no floating button over the menu
   css3.textContent += `.pt-demo{position:fixed;z-index:30;left:50%;translate:-50% 0;bottom:calc(150px + env(safe-area-inset-bottom));font:800 14px Almarai,system-ui;color:#1a1408;border:1px solid #e7c983;border-radius:999px;padding:10px 18px;background:linear-gradient(180deg,#ecd08e,#b8913f);box-shadow:0 6px 20px rgba(0,0,0,.35),0 0 18px rgba(217,180,106,.35);white-space:nowrap}
 body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
 .pt-launch{position:fixed;inset:0;z-index:200;background:#0b1622}.pt-launch iframe{width:100%;height:100%;border:0;display:block}`;
@@ -1329,5 +1330,6 @@ body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
   world.frame = (dt, tod) => { try { step(dt); } catch (e) { console.warn("port", e); } return frame0(dt, tod); };
   build().catch((e) => console.error("port", e));
   if (TRIAL) globalThis.RAFAYA_PREVIEW_LIGHT = () => 0.42; // the trial: daylight, to see the harbour
+  globalThis.RAFAYA_NAVY = { port: () => { if (sheetFor) closeSheet(); tab = "navy"; openPort(); goNavy(); }, sea: navRoom }; // «القيادة ← 🚢 البحرية» opens these
   if (TRIAL) globalThis.RAFAYA_W = world; if (TRIAL) globalThis.PORT_TRIAL = { closePort, goPort, NV, fireToma, fireKasir, navStart, goNavy, get nbs() { return nbs; }, get nsub() { return nsub; }, hitMine, hitHis, sinkHis, jump, THREE, SHIPS, P, BOTS, openPort, visit, goHome, missile, raidPop, botSea, get root() { return root; }, get thief() { return thief; }, catchThief, set nextThief(v) { nextThief = v; }, set ptT(v) { ptT = v; } };
 }
