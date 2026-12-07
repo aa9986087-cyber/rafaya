@@ -325,7 +325,8 @@ const PV_SCENARIOS = [
     pvWar.handle("port", { req: `sea${Date.now()}`, kind: "sendAll" }, me); // the ships go out: a thief comes for one of them a little later
     setTimeout(() => { try { globalThis.__PORTBOT?.raidMe?.(); } catch { /* the bots try again by themselves */ } }, 25000);
     refresh(); save(); setTimeout(() => worldSync(true), 50);
-    return { msg: "🌊 مدينتك جاهزة: اضغط ⚓ «الميناء» فوق البحر، والمطار، وزر «السوق»", room: "none" };
+    setTimeout(() => { try { globalThis.PORT_TRIAL?.goPort?.(); } catch { /* the camera stays */ } }, 1500); // straight to the harbour
+    return { msg: "🌊 مدينتك جاهزة: الميناء قدامك، وتفتحه من زر «⚓ الميناء» بالشريط الجانبي أو العلامة فوق البحر", room: "none" };
   }],
   ["jseaguide", "📖 شرح تحديث البحر والسماء (اللي يطلع للاعبين)", "الصفحات اللي تطلع لكل لاعب أول ما يدخل الجوف بعد التحديث، وبعدها قائمة «الجديد». وتبقى بـ«النشرة ← التحديثات».", () => {
     setTimeout(() => seaGuide(0, whatsNewSheet), 300);
