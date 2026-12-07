@@ -1804,3 +1804,6 @@ body:not(.at-menu) .lux-dust { display: none; }
 .wr-types .ch-trigger { width: 34px; height: 30px; }
 .wr-types .ch-trigger > span { width: 20px; height: 20px; }
 .arms-lock.ch-corner { min-height: 38px; padding-inline-end: 42px; }
+/* «صامد» (the owner, 7 Dec 2026): two towns at war with you at once */
+.wr-stand { margin: 8px 0 2px; padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(231, 201, 131, .45); background: linear-gradient(135deg, rgba(231, 201, 131, .16), rgba(95, 211, 154, .08)); font-size: 13px; line-height: 1.6; }
+.wr-stand b { color: #f0d48c; }
