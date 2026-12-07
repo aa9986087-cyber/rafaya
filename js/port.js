@@ -1,0 +1,59 @@
+// «الميناء» (the owner, 5–7 Dec 2026; docs/PORT_PLAN.md): the rules the server and the game share. Every town from
+// «محافظة» has a sea outside its map with a fishing port: six ships that fish in real minutes (also while the mayor is
+// away), a warehouse of fish, upgrades paid in fish, eight hours of protection, and pearls from the giant ship.
+// The server decides everything (js/port-server.js); the game only shows it.
+
+export const PORT_ERA = 3; // «محافظة»
+export const PORT_FISH = {
+  sardine: { name: "ساردين" }, salmon: { name: "سلمون" }, tuna: { name: "تونة" }, flat: { name: "مفلطح" },
+  safi: { name: "صافي" }, clown: { name: "مهرج" }, hamour: { name: "هامور" }, whale: { name: "حوت" }
+};
+export const PORT_FISH_IDS = Object.keys(PORT_FISH);
+// trip: real minutes; catch: a full trip before upgrades; money/fish: to build it; build: minutes in the yard; era: opens at
+export const PORT_SHIPS = [
+  { name: "قارب تجديف", trip: 15, catch: { sardine: 30 }, money: 0, fish: {}, build: 0, era: 3,
+    upg: [{ sardine: 100 }, { sardine: 200 }, { sardine: 300 }] },
+  { name: "زورق خشبي", trip: 20, catch: { sardine: 33, salmon: 27 }, money: 50000, fish: { sardine: 200 }, build: 10, era: 3,
+    upg: [{ salmon: 80 }, { salmon: 160 }, { salmon: 260 }] },
+  { name: "سفينة شراعية", trip: 30, catch: { sardine: 50, salmon: 40, tuna: 30 }, money: 150000, fish: { salmon: 200 }, build: 30, era: 3,
+    upg: [{ tuna: 90 }, { tuna: 180 }, { tuna: 300 }] },
+  { name: "سفينة الصواري الثلاث", trip: 40, catch: { sardine: 62, salmon: 50, tuna: 38, flat: 25, safi: 25 }, money: 400000, fish: { tuna: 160 }, build: 60, era: 3,
+    upg: [{ flat: 50, safi: 50 }, { flat: 100, safi: 100 }, { flat: 160, safi: 160 }] },
+  { name: "سفينة صيد كبيرة", trip: 50, catch: { sardine: 98, salmon: 78, tuna: 58, flat: 39, safi: 39, clown: 19, hamour: 19 }, money: 1200000, fish: { flat: 100, safi: 100 }, build: 180, era: 4,
+    upg: [{ clown: 40, hamour: 40 }, { clown: 80, hamour: 80 }, { clown: 120, hamour: 120 }] },
+  { name: "سفينة صيد عملاقة", trip: 60, catch: { sardine: 166, salmon: 133, tuna: 100, flat: 66, safi: 66, clown: 33, hamour: 33, whale: 2 }, money: 3000000, fish: { clown: 60, hamour: 60 }, build: 360, era: 5, pearls: true,
+    upg: [{ clown: 100, hamour: 100 }, { clown: 200, hamour: 200, whale: 4 }, { clown: 300, hamour: 300, whale: 8, pearl: 2 }] }
+];
+export const PORT_LEVELS = [
+  { ships: 2, wh: 1500, cost: {} },
+  { ships: 3, wh: 3000, cost: { sardine: 300, salmon: 200 } },
+  { ships: 4, wh: 5000, cost: { salmon: 400, tuna: 300 } },
+  { ships: 5, wh: 8000, cost: { tuna: 400, flat: 200, safi: 200 } },
+  { ships: 6, wh: 12000, cost: { clown: 200, hamour: 200 } }
+];
+export const PORT_UP = 0.2; // each upgrade: +20% of the ship's base catch
+export const PORT_PEARL = [[0.25, 1, 1], [0.3, 1, 1], [0.35, 1, 2], [0.4, 1, 3]]; // the giant ship by its upgrades: [chance a trip, least, most]
+export const PORT_PROTECT = { money: { 3: 150000, 4: 400000, 5: 800000 }, ms: 8 * 3600000, every: 24 * 3600000 };
+export const PORT_SPOIL = { after: 3600000, perHour: 0.1, most: 0.5 }; // a full ship left at sea: 10% an hour after the first, half at most
+const PORT_MIN = 60000;
+
+/** How much a ship brings home from a full trip, before the trip's own luck. */
+export const portCap = (id, up = 0) => Object.fromEntries(Object.entries(PORT_SHIPS[id].catch).map(([k, n]) => [k, Math.round(n * (1 + PORT_UP * up))]));
+export const portSum = (load) => Object.values(load || {}).reduce((a, b) => a + (b || 0), 0);
+export const portTripMs = (id) => PORT_SHIPS[id].trip * PORT_MIN;
+export const portBuildMs = (id) => PORT_SHIPS[id].build * PORT_MIN;
+export const portProtectPrice = (era) => PORT_PROTECT.money[Math.max(3, Math.min(5, era))];
+
+/**
+ * A ship at sea, now: what it holds (the trip's roll, as far as it has fished, less what spoiled), and whether it is full.
+ * s: { at, roll } — at: when it left; roll: the catch of the whole trip, decided when it left.
+ */
+export function portAtSea(id, s, now) {
+  const ms = portTripMs(id), k = Math.max(0, Math.min(1, (now - s.at) / ms)), full = k >= 1;
+  const late = full ? Math.max(0, now - s.at - ms - PORT_SPOIL.after) : 0;
+  const spoil = Math.min(PORT_SPOIL.most, Math.floor(late / 3600000 + (late > 0 ? 1 : 0)) * PORT_SPOIL.perHour);
+  const load = {};
+  for (const [f, n] of Object.entries(s.roll || {})) load[f] = Math.floor(Math.floor(n * k) * (1 - spoil));
+  if (s.lost) for (const [f, n] of Object.entries(s.lost)) load[f] = Math.max(0, (load[f] || 0) - n); // taken from it at sea (a robbery, a hit)
+  return { load, full, spoil, fullAt: s.at + ms };
+}

@@ -18,6 +18,7 @@ import {
 } from "./war.js";
 import { joufMixin, JOUF_ACTIONS } from "./jouf-server.js";
 import { airMixin } from "./airforce-server.js";
+import { portMixin } from "./port-server.js";
 import { SOV, JOUF } from "./jouf.js";
 import { marketMixin } from "./jouf-market-server.js";
 
@@ -556,6 +557,7 @@ export class WarServer {
       case "rel": return this.once(me.plot, body.req, () => this.relAct(body, me));
       case "launch": return this.once(me.plot, body.op, () => this.launch(body, me));
       case "salvo": return this.once(me.plot, body.op, () => this.salvo(body, me));
+      case "port": return this.once(me.plot, body.req, () => this.portAct(body, me));
       case "air": return body.kind === "sortie" ? this.once(me.plot, body.op, () => this.airAct(body, me)) : this.once(me.plot, body.req, () => this.airAct(body, me));
       case "op": return this.opView(String(body.op || ""), me);
       case "repair": return this.once(me.plot, body.req, () => this.repair(body, me));
@@ -698,7 +700,7 @@ export class WarServer {
       size: info?.snap.n || 0, // the map the server's copy of the town is on: the game places damage only when it is the same
       demote: a.demote || null, ruin: info ? Math.round(this.ruinNow(me.plot).share * 1000) / 1000 : 0, ruinAt: this.cfg.ruin, prizeShare: this.cfg.prize,
       intercept: (() => { const plus = this.allyRadarBonus(me.plot) + this.intelBonus(me.plot); return Object.fromEntries(WEAPON_IDS.map((w) => [w, interceptChance(p, w) ? Math.min(stopMax(w, 0.97), interceptChance(p, w) + plus) : 0])); })(),
-      jouf: this.joufState(me, now), air: this.airState(me)
+      jouf: this.joufState(me, now), air: this.airState(me), port: this.portState(me)
     };
   }
   /** War damage of any town (for visitors and the town itself). */
@@ -1305,3 +1307,4 @@ export function memWarDb(seed) {
 
 Object.assign(WarServer.prototype, joufMixin, marketMixin);
 Object.assign(WarServer.prototype, airMixin);
+Object.assign(WarServer.prototype, portMixin);
