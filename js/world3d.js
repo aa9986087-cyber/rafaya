@@ -1994,7 +1994,7 @@ export class World {
     this.view.x -= right.x * dxPx * perPx - fwd.x * dyPx * k;
     this.view.z -= right.z * dxPx * perPx - fwd.z * dyPx * k;
     this.view.x = Math.max(-HALF, Math.min(HALF, this.view.x));
-    this.view.z = Math.max(-HALF, Math.min(HALF, this.view.z));
+    this.view.z = Math.max(-HALF - (globalThis.RAFAYA_PORT_TRIAL ? 18 : 0), Math.min(HALF, this.view.z)); // the port trial: its sea lies north of the land
     this.updateCamera();
   }
 
