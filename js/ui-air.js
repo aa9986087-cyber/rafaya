@@ -19,7 +19,8 @@ export const planeIcon = (id) => `<i class="air-ico">${PLANE_SVG[id] || ""}</i>`
 const airHome = () => (visiting ? visiting.home : S);
 const airSt = () => WARX.st?.air || { permit: 0, planes: {}, ready: {}, base: null };
 const airDinar = () => WARX.st?.jouf?.dinar || 0;
-const priceText = (P) => `${money(P.money)} ريال · ${ar(P.dinar)} ${DINAR.icon}${PEARL_ON ? ` · ${ar(P.pearl)} 🦪` : ""}`;
+// the parts side by side with «+» (a «·» beside Arabic digits reads as a zero: «٥ ·» looked like ٥٠)
+const priceText = (P) => `<bdi>${money(P.money)} ريال</bdi> + <bdi>${ar(P.dinar)} ${DINAR.icon}</bdi>${PEARL_ON ? ` + <bdi>${ar(P.pearl)} 🦪</bdi>` : ""}`;
 
 /** Placing the airport: its 3 dinars on the server first (once), then fn() builds it with the riyals. */
 export async function airPermit(fn) {
@@ -27,7 +28,7 @@ export async function airPermit(fn) {
   if (airSt().permit) { fn(); return; }
   const home = airHome(), d = airDinar();
   sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2><p>مدرج وثلاث حظائر محصّنة لطيارات الحرب: سبيتفاير وF-15 وB-52.</p>
-    <div class="rows">${row("السعر", `${money(AIRBASE_PRICE.money)} ريال · ${ar(AIRBASE_PRICE.dinar)} ${DINAR.name}`)}${row("عندك", `${money(home.money)} ريال · ${ar(d)} ${DINAR.icon}`)}</div>
+    <div class="rows">${row("السعر", `${money(AIRBASE_PRICE.money)} ريال + ${ar(AIRBASE_PRICE.dinar)} ${DINAR.name}`)}${row("عندك", `${money(home.money)} ريال، و${ar(d)} ${DINAR.icon}`)}</div>
     <button class="btn go block" type="button" id="airPermitGo" ${d >= AIRBASE_PRICE.dinar && home.money >= AIRBASE_PRICE.money ? "" : "disabled"}>ابنِ المطار</button>
     <p class="hint">الدينار ينخصم مرة وحدة: لو ما زبط المكان تبنيه بعدين بدون ما تدفعه مرة ثانية.</p>`, "air-permit");
   $("airPermitGo").addEventListener("click", async () => {
@@ -44,9 +45,9 @@ function planesHtml(attack) {
   const air = airSt(), home = airHome(), now = warNow(), d = airDinar();
   return `<div class="air-planes">${PLANE_IDS.map((id) => {
     const P = PLANES[id], W = WEAPONS[P.bomb], own = air.planes[id], wait = Math.max(0, (air.ready[id] || 0) - now);
-    const can = home.money >= P.money && d >= P.dinar;
+    const can = home.money >= P.money && d >= P.dinar && (!PEARL_ON || (WARX.st?.port?.pearl || 0) >= P.pearl);
     return `<div class="air-plane ch-corner ${own ? "own" : ""}">${planeIcon(id)}<span><b><bdi>${P.name}</bdi>${P.anon ? " · 🌑 الشبح" : ""}</b><small>${P.text}</small>
-      <small>${P.targets > 1 ? `لين ${ar(P.targets)} أهداف` : "هدف واحد"} · ${ar(P.per)} × ${W.name} · ترتاح ${ar(P.rest)} ساعات بعد كل طلعة</small></span>
+      <small>${P.targets > 1 ? `لين ${ar(P.targets)} أهداف` : "هدف واحد"}، ${ar(P.per)} × ${W.name}، وترتاح ${ar(P.rest)} ساعات بعد كل طلعة</small></span>
       ${own ? (wait ? `<b class="air-wait" data-airwait="${id}">⏳ ${secLeft(wait)}</b>` : attack ? `<button class="btn go" type="button" data-airgo="${id}">✈️ هجوم</button>` : `<b class="plus">✓ جاهزة</b>`)
         : `<button class="btn ${can ? "go" : ""}" type="button" data-airbuy="${id}" ${can && air.base ? "" : "disabled"}>اشترِ<small>${priceText(P)}</small></button>`}</div>`;
   }).join("")}</div>`;
@@ -75,10 +76,9 @@ export async function airbaseSheet() {
   if (!WARX.st) { sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "airbase"); return; }
   const air = airSt();
   sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2>
-    <div class="rows">${row("عندك", `${money(airHome().money)} ريال · ${ar(airDinar())} ${DINAR.icon}`)}${row("بالحظائر", `${ar(Object.keys(air.planes).length)} من ٣ طيارات`)}</div>
+    <div class="rows">${row("عندك", `${money(airHome().money)} ريال، و${ar(airDinar())} ${DINAR.icon}${PEARL_ON ? `، و${ar(WARX.st?.port?.pearl || 0)} 🦪` : ""}`)}${row("بالحظائر", `${ar(Object.keys(air.planes).length)} من ٣ طيارات`)}</div>
     ${air.base ? "" : `<div class="need">المطار للحين ما وصل للسيرفر: انتظر شوي (أو افتح «غرفة العمليات») وارجع.</div>`}
     ${planesHtml(false)}
-    ${!PEARL_ON ? `<p class="hint">🦪 اللؤلؤ يدخل بالسعر لما ينفتح الميناء.</p>` : ""}
     <p class="hint">الهجوم بالطيارات من «غرفة العمليات ← ✈️ الطيران».</p>`, "airbase");
   bindPlanes(airbaseSheet);
 }

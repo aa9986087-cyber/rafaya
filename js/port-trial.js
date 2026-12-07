@@ -822,6 +822,11 @@ import { warRoom } from "./ui-warroom.js";
   portPin.innerHTML = `<span class="a">⚓</span><span class="t">الميناء</span><span class="d"></span>`;
   portPin.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); }); portPin.addEventListener("pointerup", (e) => { e.stopPropagation(); openPort(); }); portPin.addEventListener("click", (e) => { e.stopPropagation(); openPort(); });
   document.body.append(portPin); let pinAt = null;
+  // and a button of its own in the side rail, beside the market: the harbour is out of sight from the town (the owner, 7 Dec 2026)
+  const portBtn = document.createElement("button"); portBtn.type = "button"; portBtn.id = "portBtn"; portBtn.className = "side-btn world-only"; portBtn.setAttribute("aria-label", "الميناء");
+  portBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="d" cx="12" cy="5" r="2"/><path d="M12 7v14M8 10h8M5 14a7 7 0 0 0 14 0M5 14l-1.5 1.5M5 14l1.5 1.5M19 14l1.5 1.5M19 14l-1.5 1.5"/></svg><span>الميناء</span><i class="dot" hidden></i>`;
+  portBtn.addEventListener("click", (e) => { e.stopPropagation(); snd((s2) => s2.tap?.()); if (visiting) return say("ارجع لمدينتك وافتح ميناءك", "bad"); if (sheetFor) closeSheet(); goPort(); openPort(); });
+  { const side = document.querySelector(".side"), at = document.getElementById("marketBtn"); if (at) at.after(portBtn); else side?.append(portBtn); }
   function popClose() { pop.classList.remove("on"); dimSync(); }
   function raidPop(b) {
     const docked = SHIPS.filter((s) => s.owned && s.state === "dock" && !s.dmg);
@@ -900,7 +905,7 @@ import { warRoom } from "./ui-warroom.js";
   dim.addEventListener("click", () => { if (pop.classList.contains("on")) popClose(); else closePort(); });
   const psheet = document.createElement("div"); psheet.className = "pt-sheet";
   psheet.innerHTML = `<div class="pt-head"><div class="pt-grab"></div>
-    <div class="pt-title"><div class="pt-seal">⚓</div><div><h2>ميناء الرافعية</h2><small>يفتحه المجلس من مرحلة المحافظة${tri(" · بالتجربة: كل دقيقة = ثانية")}</small></div></div>
+    <div class="pt-title"><div class="pt-seal">⚓</div><div><h2>ميناء الرافعية</h2><small>ميناء صيد على بحر مدينتك، من مرحلة المحافظة${tri(" · بالتجربة: كل دقيقة = ثانية")}</small></div></div>
     <div class="pt-chips" id="ptChips"></div><div class="pt-tabs" id="ptTabs"></div></div><div class="pt-body" id="ptBody"></div>`;
   document.body.append(psheet);
   const TABS = [["fleet", "الأسطول"], ["yard", "حوض السفن"], ["port", "الميناء"], ["raid", "السرقة"], ["guard", "الحماية"], ["navy", "الحربي"], ["log", "السجل"]];
@@ -1089,7 +1094,7 @@ body.pt-room .pt-pin,body.pt-room .pt-tag{display:none !important}
     const pearlOk = w.pearl < 1 ? NV.half || P.bag.pearl >= 1 : P.bag.pearl >= w.pearl, why = !s.own ? `ابنِ «${n.name}» أول` : NV.build?.k === k ? "تنبني" : left ? `تتعبّى… ${dur(left)}` : !pearlOk ? "ما عندك لولو" : money() < w.money ? "ما عندك فلوس" : navBusy ? "فيه إطلاق الحين" : "";
     const title = k === "bs" ? `🚀 توماهوك من البارجة على «${enemy.name}»` : `🌊 الكاسر من الغواصة على «${enemy.name}»`;
     const how = k === "bs" ? "صاروخ كروز: دائرة صغيرة وضرر قوي جدًا، يمشي واطي ويتمايل فصعب يعترضونه. تختار مكان بمدينتهم أو سفينة صيد من سفنه." : "صاروخ بالستي انشطاري: دائرة كبيرة جدًا، ينفتح فوق الهدف ويرمي قنابل صغيرة على كل المنطقة. تختار مكان بمدينتهم أو سفينة صيد من سفنه.";
-    return `<div class="wr-aim"><b>${title}</b><small>${how}<br>القوة ${ar(powerOf(k))} · الطلقة ${w.pearl < 1 ? "نص لولو" : `${ar(w.pearl)} لولو`} + ${riyal(w.money)} · يتعبّى كل ${hrs(reloadOf(k))}${tri(` (بالتجربة ${dur(Math.round(reloadOf(k) * NAVH))})`)}</small>
+    return `<div class="wr-aim"><b>${title}</b><small>${how}<br>القوة ${ar(powerOf(k))}، الطلقة ${w.pearl < 1 ? "نص لولو" : `${ar(w.pearl)} لولو`} + ${riyal(w.money)} · يتعبّى كل ${hrs(reloadOf(k))}${tri(` (بالتجربة ${dur(Math.round(reloadOf(k) * NAVH))})`)}</small>
       <button class="btn go block" type="button" data-nr="${k}" ${why ? "disabled" : ""}>${why || `أطلق ${w.n}`}</button></div>`;
   }
   function roomHtml() {
@@ -1162,7 +1167,7 @@ body.pt-room .pt-demo{display:none}
   }
   const goPort = () => { Object.assign(world.view, { x: -9, z: -40.5, zoom: innerWidth < 560 ? 0.34 : 0.45, yaw: -3 * Math.PI / 4, yawTarget: -3 * Math.PI / 4 }); world.updateCamera(); };
   let opened = false;
-  const wait = setInterval(() => { if (!document.body.classList.contains("at-menu") && ready) { clearInterval(wait); if (!opened) { opened = true; setTimeout(goPort, 600); } } }, 300);
+  const wait = setInterval(() => { if (!document.body.classList.contains("at-menu") && ready) { clearInterval(wait); if (!opened) { opened = true; if (TRIAL) setTimeout(goPort, 600); } } }, 300);
 
   // tap: a thief first, then (visiting) the other player's ships, then your ships, then anything of the harbour
   const rc = new THREE.Raycaster(); let down = null;
@@ -1300,12 +1305,14 @@ body.pt-room .pt-demo{display:none}
     for (let i = splashes.length - 1; i >= 0; i--) { const sp = splashes[i]; sp.t += dt; sp.m.scale.setScalar(1 + sp.t * 4); sp.m.material.opacity = Math.max(0, 0.9 - sp.t); if (sp.t > 1) { root.remove(sp.m); splashes.splice(i, 1); } }
     if (boom) { boom.userData.t += dt; boom.scale.setScalar(1 + boom.userData.t * 9); boom.material.opacity = Math.max(0, 0.9 - boom.userData.t * 1.2); if (boom.userData.t > 0.8) { root.remove(boom); boom = null; } }
     for (let i = jumps.length - 1; i >= 0; i--) { const j = jumps[i], d = j.big ? 1.4 : 0.9; j.t += dt; j.f.position.y = 0.15 + Math.sin(j.t * Math.PI / d) * (j.big ? 1.2 : 0.7); j.f.position.x += j.vx * dt; j.f.position.z += j.vz * dt; if (j.t > d) { root.remove(j.f); jumps.splice(i, 1); } }
-    if (pinAt && !visiting && !open) { pin(portPin, pinAt, 0); portPin.classList.toggle("alert", SHIPS.some((s) => s.state === "full" || s.state === "home") || !!thief); } else portPin.style.display = "none";
+    const alert = SHIPS.some((s) => s.state === "full" || s.state === "home") || !!thief;
+    if (pinAt && !visiting && !open) { pin(portPin, pinAt, 0); portPin.classList.toggle("alert", alert); } else portPin.style.display = "none";
+    { const d = portBtn.querySelector(".dot"); if (d.hidden === alert) d.hidden = !alert; }
     uiT += dt; if (open && uiT > 0.4) { uiT = 0; draw(); }
   };
   const frame0 = world.frame.bind(world);
   world.frame = (dt, tod) => { try { step(dt); } catch (e) { console.warn("port", e); } return frame0(dt, tod); };
   build().catch((e) => console.error("port", e));
   if (TRIAL) globalThis.RAFAYA_PREVIEW_LIGHT = () => 0.42; // the trial: daylight, to see the harbour
-  if (TRIAL) globalThis.RAFAYA_W = world; if (TRIAL) globalThis.PORT_TRIAL = { NV, fireToma, fireKasir, navStart, goNavy, get nbs() { return nbs; }, get nsub() { return nsub; }, hitMine, hitHis, sinkHis, jump, THREE, SHIPS, P, BOTS, openPort, visit, goHome, missile, raidPop, botSea, get root() { return root; }, get thief() { return thief; }, catchThief, set nextThief(v) { nextThief = v; }, set ptT(v) { ptT = v; } };
+  if (TRIAL) globalThis.RAFAYA_W = world; if (TRIAL) globalThis.PORT_TRIAL = { closePort, NV, fireToma, fireKasir, navStart, goNavy, get nbs() { return nbs; }, get nsub() { return nsub; }, hitMine, hitHis, sinkHis, jump, THREE, SHIPS, P, BOTS, openPort, visit, goHome, missile, raidPop, botSea, get root() { return root; }, get thief() { return thief; }, catchThief, set nextThief(v) { nextThief = v; }, set ptT(v) { ptT = v; } };
 }

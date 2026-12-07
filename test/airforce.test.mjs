@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { newGame, pack, idx, cantBuild } from "../js/sim.js";
-import { WAR, WEAPONS, PLANES, AIRBASE_PRICE, ANON_TOWN, weaponBlocker, milProfile } from "../js/war.js";
+import { WAR, WEAPONS, PLANES, AIRBASE_PRICE, ANON_TOWN, PEARL_ON, weaponBlocker, milProfile } from "../js/war.js";
 import { B } from "../js/data.js";
 import { WarServer, memWarDb } from "../js/warserver.js";
 
@@ -48,7 +48,7 @@ test("the planes: bought once each from a standing airport, for riyals, dinars a
   assert.match(W.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, a).error, /المطار العسكري/);
   const W2 = makeWorld(), b = W2.addTown(10, "الرافعية", { mil: [...BASE, [50, 50, "airbase"]] });
   W2.war.addDinar(b.plot, 30, "test");
-  assert.match(W2.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, b).error, /لؤلؤة/); // the pearls of the port, with the riyals and dinars
+  if (PEARL_ON) assert.match(W2.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, b).error, /لؤلؤة/); // the pearls of the port, with the riyals and dinars
   { const x = W2.war.acct(b.plot); x.pearl = 100; W2.war.saveAcct(b.plot, x); }
   const r = W2.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, b);
   assert.equal(r.ok, true);
