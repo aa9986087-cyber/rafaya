@@ -19,6 +19,7 @@ import {
 import { joufMixin, JOUF_ACTIONS } from "./jouf-server.js";
 import { airMixin } from "./airforce-server.js";
 import { portMixin } from "./port-server.js";
+import { portRaidMixin } from "./port-raid-server.js";
 import { SOV, JOUF } from "./jouf.js";
 import { marketMixin } from "./jouf-market-server.js";
 
@@ -557,6 +558,7 @@ export class WarServer {
       case "rel": return this.once(me.plot, body.req, () => this.relAct(body, me));
       case "launch": return this.once(me.plot, body.op, () => this.launch(body, me));
       case "salvo": return this.once(me.plot, body.op, () => this.salvo(body, me));
+      case "portsea": return this.portSea(body, me);
       case "port": return this.once(me.plot, body.req, () => this.portAct(body, me));
       case "air": return body.kind === "sortie" ? this.once(me.plot, body.op, () => this.airAct(body, me)) : this.once(me.plot, body.req, () => this.airAct(body, me));
       case "op": return this.opView(String(body.op || ""), me);
@@ -1307,4 +1309,4 @@ export function memWarDb(seed) {
 
 Object.assign(WarServer.prototype, joufMixin, marketMixin);
 Object.assign(WarServer.prototype, airMixin);
-Object.assign(WarServer.prototype, portMixin);
+Object.assign(WarServer.prototype, portMixin, portRaidMixin);

@@ -61,3 +61,17 @@ export function portAtSea(id, s, now) {
   if (s.lost) for (const [f, n] of Object.entries(s.lost)) load[f] = Math.max(0, (load[f] || 0) - n); // taken from it at sea (a robbery, a hit)
   return { load, full, spoil, fullAt: s.at + ms };
 }
+
+// A robbery (the owner, 5–6 Dec 2026): one of your ships goes to another town's ship at sea and takes 30% of what it
+// holds (up to its own hold) over 3 minutes; the owner can catch it in that time. Caught by a bigger town, the thief owes:
+// for one hour the bigger one picks the ship's sinking, twice the fish within 15 minutes, or to forgive (unpaid: war or forgive).
+export const PORT_RAID = { take: 0.3, mins: 3, reward: { 3: 15000, 4: 40000, 5: 100000 }, rightHours: 1, compMins: 15 };
+export const portRaidMs = () => PORT_RAID.mins * PORT_CLOCK.min;
+export const portRightMs = () => PORT_RAID.rightHours * 60 * PORT_CLOCK.min;
+export const portCompMs = () => PORT_RAID.compMins * PORT_CLOCK.min;
+/** What a thief's ship takes from a load: 30% of each fish, cut down together to the thief's hold. */
+export function portSteal(load, hold) {
+  const want = Object.fromEntries(Object.entries(load || {}).map(([k, n]) => [k, Math.floor((n || 0) * PORT_RAID.take)]).filter(([, n]) => n > 0));
+  const sum = portSum(want); if (sum <= hold) return want;
+  const k = hold / sum; return Object.fromEntries(Object.entries(want).map(([f, n]) => [f, Math.floor(n * k)]));
+}

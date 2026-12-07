@@ -19,6 +19,7 @@ export const portMixin = {
     for (const s of Object.values(port.ships)) if (s.state === "yard" && now >= s.end) { s.state = "dock"; delete s.end; }
   },
   portState(me) {
+    this.portSettleRaids?.(me.plot); this.portDebtsDue?.(me.plot);
     const a = this.acct(me.plot), port = this.portOf(a), now = this.now(), { era } = this.portEra(me.plot);
     this.portSettle(port, now);
     const L = PORT_LEVELS[port.lvl];
@@ -33,14 +34,17 @@ export const portMixin = {
     });
     return { open: era >= PORT_ERA, era, lvl: port.lvl, levels: PORT_LEVELS.length, maxShips: L.ships, wh: { ...port.wh }, whCap: L.wh, whUsed: portSum(port.wh),
       next: PORT_LEVELS[port.lvl + 1] ? PORT_LEVELS[port.lvl + 1].cost : null, pearl: a.pearl || 0, prot: port.prot > now ? port.prot : 0,
-      protNext: port.protAt ? port.protAt + portProtectEvery() : 0, protPrice: portProtectPrice(era), ships, now };
+      protNext: port.protAt ? port.protAt + portProtectEvery() : 0, protPrice: portProtectPrice(era), ships, now, raids: this.portRaidView?.(me.plot, now) };
   },
   portAct(body, me) {
     const kind = String(body.kind || ""), now = this.now();
+    this.portSettleRaids?.(me.plot, now); this.portDebtsDue?.(me.plot, now);
     const a = this.acct(me.plot), port = this.portOf(a), { info, era } = this.portEra(me.plot);
     if (!info?.snap.list.length) return { error: "زامن مدينتك أول" };
     if (era < PORT_ERA) return { error: "الميناء ينفتح في «المحافظة»" };
     this.portSettle(port, now);
+    const raidAct = { raid: "portRaid", catch: "portCatch", right: "portRight", pay: "portPay" }[kind];
+    if (raidAct) { const r = this[raidAct](body, me); return r.error ? r : { ...r, port: this.portState(me) }; }
     const id = Number(body.ship), d = PORT_SHIPS[id], s = port.ships[id];
     const done = (extra = {}) => { this.saveAcct(me.plot, a); return { ok: true, ...extra, port: this.portState(me) }; };
     const haveFish = (cost) => Object.entries(cost).every(([k, n]) => (k === "pearl" ? a.pearl || 0 : port.wh[k] || 0) >= n);
@@ -67,6 +71,7 @@ export const portMixin = {
         for (const i of list) {
           const sh = port.ships[i];
           if (!sh || sh.state !== "sea") { if (kind === "recall") return { error: "السفينة مو بالبحر" }; continue; }
+          if (this.db.list("raid", { k2: String(me.plot), limit: 100 }).some((r) => r.status === "on" && r.i === i)) { if (kind === "recall") return { error: "فيه أحد يسرقها الحين: اكشفه أول" }; continue; }
           const sea = portAtSea(i, sh, now);
           for (const [f, c] of Object.entries(sea.load)) {
             const room = Math.max(0, PORT_LEVELS[port.lvl].wh - portSum(port.wh)), put = Math.min(room, c);
