@@ -676,7 +676,7 @@ import { warRoom } from "./ui-warroom.js";
     say(`${w.n} ضرب مدينة «${bot.name}»!`);
   }
   const fireToma = () => launchScene("bs"), fireKasir = () => launchScene("sub");
-  const goNavy = () => { Object.assign(world.view, { x: NB.x + CX + 0.4, z: SHORE - 4, zoom: innerWidth < 560 ? 0.42 : 0.55 }); world.updateCamera(); };
+  const goNavy = () => { if (WARX.targeting) return; Object.assign(world.view, { x: NB.x + CX + 0.4, z: SHORE - 4, zoom: innerWidth < 560 ? 0.42 : 0.55 }); world.updateCamera(); };
   async function buildNavy() {
     nbase = makeNavalBase(); nbase.position.set(NB.x, 0, SHORE); root.add(nbase); nbase.visible = false;
     nbs = makeBattleship(); nbs.position.set(NB.x + 0.4 + 1.3, 0.02, SHORE - 6.2); nbs.rotation.y = BERTH_RY; root.add(nbs); nbs.visible = false;
@@ -1166,16 +1166,17 @@ body.pt-room .pt-pin,body.pt-room .pt-tag{display:none !important}
   const demoBtn = document.createElement("button"); demoBtn.type = "button"; demoBtn.className = "pt-demo"; demoBtn.textContent = "🎬 شاهد إطلاق البارجة والغواصة";
   demoBtn.addEventListener("click", (e) => { e.stopPropagation(); snd((s2) => s2.tap?.()); navDemo(); }); if (TRIAL) document.body.append(demoBtn);
   css3.textContent += `.pt-demo{position:fixed;z-index:30;left:50%;translate:-50% 0;bottom:calc(150px + env(safe-area-inset-bottom));font:800 14px Almarai,system-ui;color:#1a1408;border:1px solid #e7c983;border-radius:999px;padding:10px 18px;background:linear-gradient(180deg,#ecd08e,#b8913f);box-shadow:0 6px 20px rgba(0,0,0,.35),0 0 18px rgba(217,180,106,.35);white-space:nowrap}
-body.pt-room .pt-demo{display:none}
+body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
 .pt-launch{position:fixed;inset:0;z-index:200;background:#0b1622}.pt-launch iframe{width:100%;height:100%;border:0;display:block}`;
   setInterval(() => { demoBtn.style.display = navBusy || open || sheetFor ? "none" : ""; }, 250);
 
   // ---------- the camera ----------
   function fly(local, zoom) {
+    if (WARX.targeting) return; // aiming in his town: the port never pulls the camera away
     const x = local.x + CX, z = local.z;
     Object.assign(world.view, { x, z: Math.max(-68, z), zoom: zoom ?? world.view.zoom }); world.updateCamera();
   }
-  const goPort = () => { Object.assign(world.view, { x: -9, z: -40.5, zoom: innerWidth < 560 ? 0.34 : 0.45, yaw: -3 * Math.PI / 4, yawTarget: -3 * Math.PI / 4 }); world.updateCamera(); };
+  const goPort = () => { if (WARX.targeting) return; Object.assign(world.view, { x: -9, z: -40.5, zoom: innerWidth < 560 ? 0.34 : 0.45, yaw: -3 * Math.PI / 4, yawTarget: -3 * Math.PI / 4 }); world.updateCamera(); };
   let opened = false;
   const wait = setInterval(() => { if (!document.body.classList.contains("at-menu") && ready) { clearInterval(wait); if (!opened) { opened = true; if (TRIAL) setTimeout(goPort, 600); } } }, 300);
 

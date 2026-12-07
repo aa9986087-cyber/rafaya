@@ -326,12 +326,13 @@ export class WarFX {
       m.rotation.x = -Math.PI / 2; m.renderOrder = 4; m.userData = { strike: true, own: true }; return m;
     };
     for (const h of hit || []) {
-      const c = tileCenter(h.x, h.y), m = flat(0.9, 0.9, new THREE.Color(1.5, 0.2, 0.12), 0.15 + h.f * 0.2);
+      const c = tileCenter(h.x, h.y), m = flat(0.9, 0.9, new THREE.Color(1.5, 0.85, 0.12), 0.15 + h.f * 0.2); // amber: red is kept for a spot that cannot be hit
       m.position.set(c.x, 0.04, c.z); m.userData.pulse = 0.15 + h.f * 0.2; this.marks.add(m);
     }
     points.forEach((p, i) => {
       const c = tileCenter(p.x, p.y), R = p.r + 0.5, on = p.on;
-      const col = on ? new THREE.Color(2.6, 0.35, 0.25) : new THREE.Color(1.9, 1.2, 0.45);
+      // green: a spot that can be hit (the owner, 7 Dec 2026: green where it may land, red where it may not)
+      const col = on ? new THREE.Color(0.35, 2.5, 0.6) : new THREE.Color(0.55, 1.7, 0.7);
       // a thin ring where the blast reaches, a faint disc inside it, four ticks and a dot at the centre
       const ring = new THREE.Mesh(new THREE.RingGeometry(R - (on ? 0.07 : 0.045), R, 48), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: on ? 0.95 : 0.55, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
       ring.rotation.x = -Math.PI / 2; ring.position.set(c.x, 0.07, c.z); ring.renderOrder = 4; ring.userData = { strike: true, own: true, pulse: on ? 0.95 : 0 };
@@ -346,12 +347,31 @@ export class WarFX {
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.02, on ? 0.06 : 0.035, h, 8, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: on ? 0.55 : 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }));
       beam.position.set(c.x, h / 2, c.z); beam.renderOrder = 6; beam.userData = { strike: true, own: true, pulse: on ? 0.55 : 0 }; this.marks.add(beam);
       const cv = document.createElement("canvas"); cv.width = cv.height = 64;
-      const g = cv.getContext("2d"); g.fillStyle = on ? "#d63b2f" : "#8f6a24"; g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fill();
+      const g = cv.getContext("2d"); g.fillStyle = on ? "#1f9d4c" : "#3f7a52"; g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fill();
       g.strokeStyle = "#fff"; g.lineWidth = 4; g.stroke(); g.fillStyle = "#fff"; g.font = "bold 34px system-ui"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(i + 1).replace(/\d/g, (x) => "٠١٢٣٤٥٦٧٨٩"[x]), 32, 34);
       const tex = new THREE.CanvasTexture(cv), sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
       sp.position.set(c.x, h + 0.2, c.z); sp.scale.set(on ? 0.46 : 0.34, on ? 0.46 : 0.34, 1); sp.renderOrder = 8; sp.userData = { strike: true, own: true, ownMap: true, bob: Math.random() * 6, target: true, high: h + 0.2 };
       this.marks.add(sp);
     });
+  }
+
+  /** A tap where nothing may be fired (a mosque, empty land far from the town): a red ring with a cross, fading away. */
+  badSpot(x, y) {
+    const c = tileCenter(x, y), col = new THREE.Color("#ff2a1f"), g = new THREE.Group();
+    const mat = () => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95, depthWrite: false, depthTest: false, toneMapped: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 0.92, 48), mat()); g.add(ring);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.82, 40), mat()); disc.material.opacity = 0.14; g.add(disc);
+    const turn = (this.w.view?.yaw ?? -3 * Math.PI / 4) + 3 * Math.PI / 4; // an ✕ as the camera sees it
+    for (const a of [0, Math.PI / 2]) { const bar = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.1), mat()); bar.rotation.z = a + turn; g.add(bar); }
+    g.rotation.x = -Math.PI / 2; g.position.set(c.x, 0.1, c.z); g.traverse((o) => { o.renderOrder = 9; }); this.marks.add(g);
+    const t0 = performance.now(), step = () => {
+      const k = (performance.now() - t0) / 1400;
+      if (k >= 1 || !g.parent) { this.marks.remove(g); g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); return; }
+      g.scale.setScalar(1 + 0.12 * Math.sin(Math.min(1, k * 4) * Math.PI));
+      g.traverse((o) => { if (o.material) o.material.opacity = (o === disc ? 0.14 : 0.95) * (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4); });
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   // ---------- particles (sprites, so they keep their size in the flat camera) ----------

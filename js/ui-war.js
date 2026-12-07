@@ -340,6 +340,10 @@ export async function startTargeting(plot, opt = {}) {
   S.tiles.forEach((t, i) => { if (t.b && !(t.b.build > 0)) list.push({ x: i % N, y: Math.floor(i / N), id: t.b.id }); });
   WARX.targeting = { plot, town: visiting.info.name, owner: visiting.info.mayor, era: visiting.info.era, list, points: [], sel: -1, plane: PLANES[opt.plane] ? opt.plane : null, navy: opt.navy || null };
   document.body.classList.add("targeting");
+  if (list.length) { // look at his buildings (the trial's port may have drawn the camera out to sea)
+    const cx = list.reduce((n, t) => n + t.x, 0) / list.length, cy = list.reduce((n, t) => n + t.y, 0) / list.length;
+    Object.assign(world.view, { x: cx - N / 2 + 0.5, z: cy - N / 2 + 0.5 }); world.updateCamera();
+  }
   world.fx.showTargets(null);
   strikeView();
   targetBar();
@@ -502,9 +506,42 @@ async function fireStrike() {
   let r = await send();
   if (r.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي") { await new Promise((ok) => setTimeout(ok, 1500)); r = await send(); } // the same id: never twice
   if (r.error) { toast(r.error, "bad"); sfx.deny(); if ($("tbGo")) $("tbGo").disabled = false; return; }
+  const plane = tg.plane, navy = tg.navy, town = tg.town;
   stopTargeting();
+  // the owner, 7 Dec 2026: a plane is seen taking off and flying (the stick is his if he wants it) and striking;
+  // a warship is seen sailing out and firing. Then the real strike plays in his town, as for every weapon.
+  if (plane) await filmScene(await filmHtml("air"), "airLaunch", { plane, foe: town });
+  else if (navy) await filmScene(await filmHtml("port"), "portLaunch", { w: navy === "kasir" ? "sub" : "bs", foe: town, auto: 1 });
   warSalvoScene(r.ops, true); // ours first; an attack on us that lands meanwhile plays after
   warPoll(true);
+}
+/** The launch films (trials/air, trials/port/launch): pages kept as strings; the one-file copies carry them inline. */
+async function filmHtml(k) {
+  try {
+    if (k === "air") return typeof AIR_LAUNCH_HTML !== "undefined" ? AIR_LAUNCH_HTML : (await import("./air-launch-scene.js")).AIR_LAUNCH_HTML;
+    return typeof PORT_LAUNCH_HTML !== "undefined" ? PORT_LAUNCH_HTML : (await import("./port-launch-scene.js")).PORT_LAUNCH_HTML;
+  } catch (e) { console.warn("film", e); return null; }
+}
+/** One film over the whole screen; it says «ready», gets its orders, and says «end» (or is skipped, or runs out). */
+function filmScene(html, tag, go) {
+  return new Promise((done) => {
+    if (!html) { done(); return; }
+    const box = document.createElement("div"), fr = document.createElement("iframe"), skip = document.createElement("button");
+    box.className = "film-box"; box.style.cssText = "position:fixed;inset:0;z-index:400;background:#0b1622";
+    fr.title = "مشهد الإطلاق"; fr.allow = "autoplay"; fr.style.cssText = "width:100%;height:100%;border:0;display:block";
+    skip.type = "button"; skip.textContent = "تخطّى ⏭";
+    skip.style.cssText = "position:absolute;top:calc(env(safe-area-inset-top) + 56px);left:12px;z-index:2;border:1px solid #8a6a3a;border-radius:999px;padding:6px 12px;background:#241c15dd;color:#f3e2bd;font:700 12px Almarai,system-ui";
+    let timer = 0;
+    const end = () => { clearTimeout(timer); removeEventListener("message", on); box.remove(); done(); };
+    const on = (e) => {
+      const d = e.data; if (e.source !== fr.contentWindow || !d?.[tag]) return;
+      if (d.t === "ready") fr.contentWindow.postMessage({ [tag]: 1, t: "go", ...go }, "*");
+      else if (d.t === "end" || d.t === "back") end();
+    };
+    timer = setTimeout(end, 240000); // a stuck film never holds the game
+    addEventListener("message", on); skip.addEventListener("click", end);
+    fr.srcdoc = html; box.append(fr, skip); document.body.append(box);
+  });
 }
 export function stopTargeting() {
   WARX.targeting = null; clearInterval(WARX.tbTick);
@@ -517,8 +554,8 @@ export function stopTargeting() {
 /** A tap while targeting: a spot (anywhere but a mosque); tapping a chosen spot selects it. */
 export function targetTap(x, y) {
   const tg = WARX.targeting, b = S.tiles[idx(x, y)]?.b;
-  if (b && !canTarget(b.id)) { toast("المساجد محمية: ما تنقصف", "bad"); sfx.deny(); return; }
-  if (!tg.list.some((t) => Math.hypot(t.x - x, t.y - y) <= 3)) { toast("اختر مكان قريب من مباني المدينة", "bad"); return; }
+  if (b && !canTarget(b.id)) { world.fx?.badSpot?.(x, y); toast("المساجد محمية: ما تنقصف", "bad"); sfx.deny(); return; }
+  if (!tg.list.some((t) => Math.hypot(t.x - x, t.y - y) <= 3)) { world.fx?.badSpot?.(x, y); toast("اختر مكان قريب من مباني المدينة", "bad"); sfx.deny(); return; }
   const at = tg.points.findIndex((p) => Math.abs(p.x - x) <= 0 && Math.abs(p.y - y) <= 0);
   if (at >= 0) { tg.points.splice(at, 1); tg.sel = -1; sfx.tap(); targetBar(); return; } // a chosen spot tapped again: taken off
   if (tg.navy) { tg.points = [{ x, y, w: tg.navy, n: 1 }]; tg.sel = -1; sfx.tap(); warSfx?.lock?.(); targetBar(); return; }

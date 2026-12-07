@@ -260,17 +260,29 @@
     await sortie(p.w === "bs" ? bs : sub);
     const city = p.at instanceof THREE.Vector3, before = city ? blastCount(p.at, p.w === "bs" ? BLAST : KBLAST, p.w === "bs" ? BLAST : KCORE) : [0, 0];
     post({ t: "fired", w: p.w });
+    if (AUTO) { // in the game the server decides the hit: this film shows the launch, the strike plays in his town after
+      const go = p.w === "bs" ? tomaLaunch(p.at) : kasirLaunch(p.at);
+      await Promise.race([go, wait(p.w === "bs" ? 6.5 : 7)]);
+      say(`🚀 ${p.w === "bs" ? "توماهوك" : "الكاسر"} بالطريق لمدينة «${FOE}»… الضربة تشوفها هناك`); await wait(2.2); post({ t: "end" }); return;
+    }
     let ok; if (p.w === "bs") { ok = await tomaLaunch(p.at); if (ok && city) burnAt(p.at); } else ok = await kasirLaunch(p.at);
     post({ t: "hit", w: p.w, ok, city, ship: city ? null : p.at.userData.name, fish: city ? 0 : p.at.userData.load, a: before[0], b: before[1] });
     await wait(4.5); say(""); await cut(() => { home(); dock(); }); mark.visible = false; busy = false; pick = null; document.body.classList.remove("busy"); post({ t: "end" });
   }
   function cancel() { onTap = null; pick = null; mark.visible = false; document.body.classList.remove("pick"); say(""); if (EMBED && !FREE) post({ t: "back" }); else cut(home); }
   // ---------- inside the port trial: the port opens this scene for one shot, and hears back what it did ----------
-  let FREE = false; const EMBED = parent !== window, post = (m) => { if (EMBED) parent.postMessage({ portLaunch: 1, ...m }, "*"); };
+  let FREE = false, AUTO = false; const EMBED = parent !== window, post = (m) => { if (EMBED) parent.postMessage({ portLaunch: 1, ...m }, "*"); };
   if (EMBED) { document.body.classList.add("embed");
     addEventListener("message", (e) => { const d = e.data; if (e.source !== parent || !d?.portLaunch || d.t !== "go") return;
       if (d.foe) FOE = String(d.foe).slice(0, 40); if (d.def != null) { DEF = Math.max(0, Math.min(2, d.def | 0)); $("#def").textContent = `🛡 دفاعهم: ${DEFN[DEF]}`; }
-      busy = false; pick = null; dock(); home(); snap(); FREE = !d.w; if (!FREE) choose(d.w === "sub" ? "sub" : "bs"); });
+      busy = false; pick = null; dock(); home(); snap(); FREE = !d.w; AUTO = !!d.auto;
+      if (AUTO) { // aimed already in the game: the ship sails out and fires at once
+        document.body.classList.add("auto");
+        DEF = 0; const w = d.w === "sub" ? "sub" : "bs"; choose(w); onTap = null;
+        const hs = foeHouses.filter((b) => !b.userData.mosque), h = hs[Math.floor(hs.length / 2)];
+        pick.at = h ? h.getWorldPosition(V(0, 0, 0)).setY(0.3) : E.clone().add(V(0, 0.3, 3)); say("");
+        setTimeout(fire, 600); return; }
+      if (!FREE) choose(d.w === "sub" ? "sub" : "bs"); });
     $("#close").addEventListener("click", () => { if (!busy) post({ t: "back" }); });
     post({ t: "ready" }); }
 

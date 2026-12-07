@@ -25,7 +25,7 @@ body{background:#0b141b;color:var(--ink);font:15px/1.5 Almarai,system-ui,sans-se
 .go:active{transform:translateY(1px)}
 .small{font:700 13px Almarai,system-ui;min-height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--glass);color:var(--ink);cursor:pointer}
 .small[aria-pressed=true]{background:rgba(217,180,106,.3)}
-body.busy .go{opacity:.45;pointer-events:none}body.embed .top h1{display:none}#close{display:none}body.embed #close{display:block;position:fixed;z-index:9;top:calc(10px + env(safe-area-inset-top));left:10px}body.embed.busy #close{display:none}body.embed .hint{display:none}body.embed #back{font-weight:800}body.busy .main{display:none}
+body.busy .go{opacity:.45;pointer-events:none}body.embed .top h1{display:none}body.auto .row.main,body.auto .pickrow,body.auto .hint,body.auto #close,body.auto #def{display:none!important}#close{display:none}body.embed #close{display:block;position:fixed;z-index:9;top:calc(10px + env(safe-area-inset-top));left:10px}body.embed.busy #close{display:none}body.embed .hint{display:none}body.embed #back{font-weight:800}body.busy .main{display:none}
 .pickrow{display:none}body.pick .pickrow{display:flex}body.pick .main{display:none}body.busy .pickrow{display:none}
 .go:disabled{opacity:.5}
 #veil{position:fixed;inset:0;background:#05090c;opacity:0;pointer-events:none;transition:opacity .35s}#veil.on{opacity:1}
