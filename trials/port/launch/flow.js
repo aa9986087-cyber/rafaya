@@ -284,7 +284,7 @@
         const hs = foeHouses.filter((b) => !b.userData.mosque), h = hs[Math.floor(hs.length / 2)];
         const near = h ? h.getWorldPosition(V(0, 0, 0)).setY(0.3) : E.clone().add(V(0, 0.3, 3)), ship = (w === "bs" ? bs : sub).position;
         pick.at = near.clone().add(near.clone().sub(ship).setY(0).normalize().multiplyScalar(260)); say(""); // far past this coast: it flies off to his real town (the next film)
-        setTimeout(fire, 600); return; }
+        requestAnimationFrame(() => requestAnimationFrame(() => post({ t: "shown" }))); setTimeout(fire, 600); return; }
       if (!FREE) choose(d.w === "sub" ? "sub" : "bs"); });
     $("#close").addEventListener("click", () => { if (!busy) post({ t: "back" }); });
     post({ t: "ready" }); }

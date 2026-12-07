@@ -561,6 +561,8 @@ export async function filmStrike(ops, mode, { layout = null, title = "" } = {}) 
   const f = filmOf(ops); if (!f || !ops.length) return null;
   const mine = !WARX.scene; if (mine) WARX.scene = { op: ops[0], film: true }; // nothing else plays over it
   for (const o of ops) WARX.watched.add(o.id); // ours to show: the poll never plays it again
+  // one dark cover from the first film to the last: the game's own town never shows between them or while one loads
+  const cover = document.createElement("div"); cover.style.cssText = "position:fixed;inset:0;z-index:399;background:#0b1622"; document.body.append(cover);
   try {
     const first = ops[0];
     if (!layout) { if (!(await sceneTown(first.to))) return ops.every((o) => o.result) ? ops : null; layout = filmTownNow(ops); }
@@ -571,13 +573,13 @@ export async function filmStrike(ops, mode, { layout = null, title = "" } = {}) 
     let why = "";
     if (f.plane) why = await filmScene(await filmHtml("air"), "airLaunch", { ...go(), plane: f.plane }, feed);
     else {
-      if (out) why = await filmScene(await filmHtml("port"), "portLaunch", { w: f.missile === "kasir" ? "sub" : "bs", foe: first.toTown, auto: 1 });
+      why = await filmScene(await filmHtml("port"), "portLaunch", { w: f.missile === "kasir" ? "sub" : "bs", foe: first.toTown, auto: 1 });
       if (why !== "skip") why = await filmScene(await filmHtml("air"), "airLaunch", { ...go(), missile: f.missile }, feed);
     }
     if (!done) { for (const o of ops) { WARX.watched.delete(o.id); WARX.filmSkip.add(o.id); } return null; } // skipped in the air: its report when it lands
     for (const d of done) { markPlayed(d.id); WARX.watched.add(d.id); }
     return done;
-  } finally { if (mine) WARX.scene = null; }
+  } finally { cover.remove(); if (mine) WARX.scene = null; }
 }
 /** After our own film: back home and the report (or, skipped in the air, a word that it comes when it lands). */
 function filmReport(done, fresh) {
@@ -615,9 +617,10 @@ function filmScene(html, tag, go, feed = null) {
     const on = (e) => {
       const d = e.data; if (e.source !== fr.contentWindow || !d?.[tag]) return;
       if (d.t === "ready") {
-        fr.contentWindow.postMessage({ [tag]: 1, t: "go", ...go }, "*"); setTimeout(() => (fr.style.opacity = 1), 150);
+        fr.contentWindow.postMessage({ [tag]: 1, t: "go", ...go }, "*"); setTimeout(() => (fr.style.opacity = 1), 3000); // at the latest
         feed?.((m) => { try { fr.contentWindow?.postMessage({ [tag]: 1, ...m }, "*"); } catch (e) { /* the film is gone */ } }); // later news for it (the server's result)
       }
+      else if (d.t === "shown") fr.style.opacity = 1; // its first real picture is up (his town, the camera in place): never a sample town or a half-built one
       else if (d.t === "end" || d.t === "back") end(d.t);
     };
     timer = setTimeout(end, 240000); // a stuck film never holds the game
