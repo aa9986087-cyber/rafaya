@@ -20,6 +20,7 @@ import { joufMixin, JOUF_ACTIONS } from "./jouf-server.js";
 import { airMixin } from "./airforce-server.js";
 import { portMixin } from "./port-server.js";
 import { portRaidMixin } from "./port-raid-server.js";
+import { portNavyMixin } from "./port-navy-server.js";
 import { SOV, JOUF } from "./jouf.js";
 import { marketMixin } from "./jouf-market-server.js";
 
@@ -558,6 +559,7 @@ export class WarServer {
       case "rel": return this.once(me.plot, body.req, () => this.relAct(body, me));
       case "launch": return this.once(me.plot, body.op, () => this.launch(body, me));
       case "salvo": return this.once(me.plot, body.op, () => this.salvo(body, me));
+      case "navy": return this.once(me.plot, body.op, () => this.navyFire(body, me));
       case "portsea": return this.portSea(body, me);
       case "port": return this.once(me.plot, body.req, () => this.portAct(body, me));
       case "air": return body.kind === "sortie" ? this.once(me.plot, body.op, () => this.airAct(body, me)) : this.once(me.plot, body.req, () => this.airAct(body, me));
@@ -745,6 +747,7 @@ export class WarServer {
       price = this.cfg.interceptor.price; room = caps.intc - a.arsenal.intc;
     } else {
       if (WEAPONS[kind]?.plane) return { error: "قنابل الطيارات ما تنباع: تطلع مع الطيارة" };
+      if (WEAPONS[kind]?.navy) return { error: "صواريخ الميناء الحربي ما تنباع: تطلقها سفنه" };
       if (WEAPONS[kind]?.state) { const no = this.stateShopBlocker(me.plot, a, kind); if (no) return { error: no }; } // a state with its factory (the owner, 4 Dec 2026)
       const why = weaponBlocker(p, kind);
       if (why) return { error: why };
@@ -898,12 +901,23 @@ export class WarServer {
     if (!mine?.snap.list.length) return { error: "زامن مدينتك أول" };
     if (!them) return { error: "ما لقيت المدينة" };
     const r = relNow(this.rel(me.plot, to), now, this.cfg);
-    const block = conflictBlocker({ ...mine, era: mine.snap.era || mine.era, created: me.created || mine.created }, { ...them, era: them.snap.era || them.era }, now, this.cfg, r);
+    // «هجمة وحدة» (the owner, 7 Dec 2026): a bigger town that caught this one robbing its ships answers with one attack, no war
+    const pass = this.revengeOf?.(me.plot, to, now) || null;
+    const block = pass ? "" : conflictBlocker({ ...mine, era: mine.snap.era || mine.era, created: me.created || mine.created }, { ...them, era: them.snap.era || them.era }, now, this.cfg, r);
     if (block) return { error: block };
     if (this.notOpen(now)) return { error: this.notOpen(now) };
     if (this.calm(now)) return { error: this.calm(now) };
-    if (r.state === "warning") return { error: `الحرب تبدأ بعد ${minutesText(r.warStart - now)}` };
-    if (r.state !== "war") return { error: r.state === "truce" ? "فيه هدنة: ما يصير تضرب" : "ما فيه حرب مع هالمدينة" };
+    if (!pass && r.state === "warning") return { error: `الحرب تبدأ بعد ${minutesText(r.warStart - now)}` };
+    if (!pass && r.state !== "war") return { error: r.state === "truce" ? "فيه هدنة: ما يصير تضرب" : "ما فيه حرب مع هالمدينة" };
+    // the sea (js/port-navy-server.js): his port, or one of his fishing ships out at sea
+    const sea = body.sea == null || body.sea === "" ? null : body.sea === "port" ? "port" : Math.round(Number(body.sea));
+    let target;
+    if (sea != null) {
+      target = this.portTarget(to, sea, now);
+      if (target.error) return target;
+      const shield = this.shieldUntil(them, now);
+      if (shield) return { error: `المدينة عليها درع حماية: باقي ${minutesText(shield - now)}` };
+    } else {
     // a spot in the town: whatever stands there and around it is hit (never a mosque)
     if (!(x >= 0 && y >= 0 && x < 120 && y < 120)) return { error: "اختر مكان داخل المدينة" };
     const at = them.snap.list.find((b) => b.x === x && b.y === y);
@@ -911,13 +925,14 @@ export class WarServer {
     if (at && MOSQUES.has(at.id)) return { error: "المساجد محمية: ما تنقصف" };
     const near = at || them.snap.list.filter((b) => canTarget(b.id)).map((b) => ({ ...b, d: Math.hypot(b.x - x, b.y - y) })).sort((p, q) => p.d - q.d)[0];
     if (!near || Math.hypot(near.x - x, near.y - y) > 3) return { error: "المكان بعيد عن مباني المدينة" };
-    const target = at ? { ...at, name: B[at.id].name } : { x, y, id: null, lvl: 0, name: `موقع قرب ${B[near.id].name}` };
+    target = at ? { ...at, name: B[at.id].name } : { x, y, id: null, lvl: 0, name: `موقع قرب ${B[near.id].name}` };
     const shield = this.shieldUntil(them, now);
     if (shield) return { error: `المدينة عليها درع حماية: باقي ${minutesText(shield - now)}` };
     const away = this.awayBlock(them, now);
     if (away) return { error: away };
     const rehits = this.db.list("hit", { k1: String(to) }).filter((h) => h.x === x && h.y === y && now - h.at < this.cfg.caps.rehitWindow);
     if (rehits.length >= this.cfg.caps.rehitMax) return { error: "هالمكان انضرب كثير: محمي فترة" };
+    }
     // what is sent
     const a = this.acct(me.plot), p = this.profileOf(mine);
     if (!p.hq) return { error: "تحتاج مركز القيادة العسكرية" };
@@ -928,6 +943,7 @@ export class WarServer {
     if (!total) return { error: "اختر سلاح" };
     for (const [w, n] of Object.entries(load)) {
       if (!opt.jet && a.arsenal[w] < n) return { error: `ما عندك ${nf(n)} ${WEAPONS[w].name}` };
+      if (!opt.jet && WEAPONS[w].navy) return { error: "هذا صاروخ الميناء الحربي: يطلع من البارجة أو الغواصة" };
       if (!opt.jet && WEAPONS[w].plane) return { error: "هذي قنابل طيارة: تطلع مع طلعتها من «القيادة»" };
       const why = weaponBlocker(p, w);
       if (why) return { error: why };
@@ -947,7 +963,7 @@ export class WarServer {
     const readyPads = p.pads.filter((b) => b.wd < 85 && (a.reload[`p${b.x}:${b.y}`] || 0) <= now);
     // مركز الاستخبارات of the target: the attack is seen far out, so it takes longer to arrive (an earlier warning)
     const intelL = this.sovLevel(to, "intel"), slowest = Math.round(Object.keys(load).reduce((n, w) => Math.max(n, flightMs(me.plot, to, w, this.cfg)), 0) * (intelL ? 1 + SOV.intel.warn[intelL - 1] : 1));
-    if (opt.batch) return { now, to, x, y, target, load, a, p, mine, them, readyBases, readyPads, drones, missiles, flight: slowest, fee: Math.round(Object.entries(load).reduce((n, [w, k]) => n + weaponFee(w, p.era) * k, 0) * (this.councilOn("sanction", now, me.plot) ? 1.3 : 1)), value: Object.entries(load).reduce((n, [w, k]) => n + weaponPrice(w, p.era) * k, 0) };
+    if (opt.batch) return { now, to, x: target.x, y: target.y, target, load, pass, sea, a, p, mine, them, readyBases, readyPads, drones, missiles, flight: slowest, fee: Math.round(Object.entries(load).reduce((n, [w, k]) => n + weaponFee(w, p.era) * k, 0) * (this.councilOn("sanction", now, me.plot) ? 1.3 : 1)), value: Object.entries(load).reduce((n, [w, k]) => n + weaponPrice(w, p.era) * k, 0) };
     if (drones) {
       if (!readyBases.length) return { error: `قواعد المسيّرات تتجهز: باقي ${minutesText(Math.min(...p.bases.map((b) => a.reload[`b${b.x}:${b.y}`] || now)) - now)}` };
       const salvo = Math.max(...readyBases.map((b) => milStat("dronebase", b.lvl).salvo));
@@ -963,7 +979,7 @@ export class WarServer {
     if (this.flying({ k2: String(to) }) >= this.cfg.caps.inFlightTo) return { error: "الجو فوق المدينة زحمة عمليات: جرّب بعد شوي" };
     const fee = Math.round(Object.entries(load).reduce((n, [w, k]) => n + weaponFee(w, p.era) * k, 0) * (this.councilOn("sanction", now, me.plot) ? 1.3 : 1)); // the council's sanctions: +30%
     if (this.available(mine, a) < fee) return { error: "ما يكفي المال لتشغيل العملية" };
-    return { now, to, x, y, target, load, fee, a, p, mine, them, readyBases, readyPads, drones, missiles, flight: slowest, value: Object.entries(load).reduce((n, [w, k]) => n + weaponPrice(w, p.era) * k, 0) };
+    return { now, to, x: target.x, y: target.y, target, load, pass, sea, fee, a, p, mine, them, readyBases, readyPads, drones, missiles, flight: slowest, value: Object.entries(load).reduce((n, [w, k]) => n + weaponPrice(w, p.era) * k, 0) };
   }
 
   /** Operations in the air (a salvo counts once: it was launched as one). */
@@ -991,7 +1007,8 @@ export class WarServer {
       if (pl.error) return { error: pl.error };
       plans.push(pl);
     }
-    const { now, to, a, p, mine, them, readyBases, readyPads } = plans[0];
+    const { now, to, a, p, mine, them, readyBases, readyPads, pass } = plans[0];
+    if (plans.some((pl) => pl.sea != null) && plans.length > 1) return { error: "البحر هدف لحاله: اضربه بعملية وحدها" };
     const need = {};
     for (const pl of plans) for (const [w, n] of Object.entries(pl.load)) need[w] = (need[w] || 0) + n;
     if (Object.entries(need).reduce((n, [w, k]) => n + (isHeavy(w) ? k : 0), 0) > 1) return { error: "سلاح مدمّر واحد بس بالدفعة" };
@@ -1007,6 +1024,7 @@ export class WarServer {
     if (this.flying({ k2: String(to) }) >= this.cfg.caps.inFlightTo) return { error: "الجو فوق المدينة زحمة عمليات: جرّب بعد شوي" };
     const fee = plans.reduce((n, pl) => n + pl.fee, 0);
     if (this.available(mine, a) < fee) return { error: "ما يكفي المال لتشغيل الدفعة" };
+    if (pass) this.revengeUse(a, to, mine, them);
     // spend: the ammunition, and the launchers that fired (only as many as the batch needed)
     for (const [w, n] of Object.entries(need)) a.arsenal[w] -= n;
     if (Object.keys(need).some(isHeavy)) a.heavyLog = [...(a.heavyLog || []).filter((t) => now - t < this.cfg.heavyDay), now];
@@ -1022,7 +1040,7 @@ export class WarServer {
     const out = plans.map((pl, i) => {
       const op = {
         id: `${id}-${i}`, salvo: id, from: me.plot, to, fromTown: mine.town, toTown: them.town, x: pl.x, y: pl.y, bid: pl.target.id, blvl: pl.target.lvl, bname: pl.target.name,
-        load: pl.load, launchAt: now, arriveAt: now + pl.flight, status: "flying", fee: pl.fee, value: pl.value, detected,
+        load: pl.load, launchAt: now, arriveAt: now + pl.flight, status: "flying", fee: pl.fee, value: pl.value, detected, ...(pass ? { revenge: true } : {}), ...(pl.sea != null ? { sea: pl.sea } : {}),
         pads: readyPads.map((b) => [b.x, b.y]).slice(0, 2), bases: readyBases.map((b) => [b.x, b.y]).slice(0, 1)
       };
       this.db.put("op", op.id, op, { k1: String(me.plot), k2: String(to), at: now });
@@ -1042,7 +1060,8 @@ export class WarServer {
     if (!id) return { error: "no operation id" };
     const pl = this.plan(body, me);
     if (pl.error) return pl;
-    const { now, to, x, y, target, load, fee, a, mine, them, readyBases, readyPads, drones, missiles, flight } = pl;
+    const { now, to, x, y, target, load, fee, a, mine, them, readyBases, readyPads, drones, missiles, flight, pass, sea } = pl;
+    if (pass) this.revengeUse(a, to, mine, them);
     for (const [w, n] of Object.entries(load)) a.arsenal[w] -= n;
     if (Object.keys(load).some(isHeavy)) a.heavyLog = [...(a.heavyLog || []).filter((t) => now - t < this.cfg.heavyDay), now];
     if (drones) { const b = readyBases.sort((p, q) => q.lvl - p.lvl)[0]; a.reload[`b${b.x}:${b.y}`] = this.reloadAfter(a, `b${b.x}:${b.y}`, milStat("dronebase", b.lvl).reload, now); }
@@ -1055,7 +1074,7 @@ export class WarServer {
     const seen = ghostOnly ? this.sovLevel(to, "intel") >= 3 : detects(theirP) || this.sovLevel(to, "intel") > 0; // مركز الاستخبارات sees even without a radar
     const op = {
       id, from: me.plot, to, fromTown: mine.town, toTown: them.town, x, y, bid: target.id, blvl: target.lvl, bname: target.name,
-      load, launchAt: now, arriveAt: now + flight, status: "flying", fee, value: pl.value, detected: seen,
+      load, launchAt: now, arriveAt: now + flight, status: "flying", fee, value: pl.value, detected: seen, ...(pass ? { revenge: true } : {}), ...(sea != null ? { sea } : {}),
       pads: pl.readyPads.map((b) => [b.x, b.y]).slice(0, 2), bases: pl.readyBases.map((b) => [b.x, b.y]).slice(0, 1)
     };
     this.db.put("op", id, op, { k1: String(me.plot), k2: String(to), at: now });
@@ -1099,6 +1118,7 @@ export class WarServer {
   }
 
   resolve(op, now) {
+    if (op.sea != null) return this.portResolve(op, now);
     const them = this.townInfo(op.to), res = { hits: [], dmg: 0, intcUsed: 0, before: 0, after: 0, blocked: "" };
     const da = this.acct(op.to);
     const weapons = WEAPON_IDS.flatMap((w) => Array(op.load[w] || 0).fill(w)).sort((p, q) => WEAPONS[p].kind === WEAPONS[q].kind ? 0 : WEAPONS[p].kind === "missile" ? -1 : 1);
@@ -1108,7 +1128,7 @@ export class WarServer {
     if (!them) res.blocked = "gone";
     else if (this.shieldUntil(them, now)) res.blocked = "shield";
     else if (this.awayBlock(them, now)) res.blocked = "away";
-    else if (relNow(this.db.get("rel", pairId(op.from, op.to)), now, this.cfg).state !== "war") res.blocked = "truce";
+    else if (!op.revenge && relNow(this.db.get("rel", pairId(op.from, op.to)), now, this.cfg).state !== "war") res.blocked = "truce";
     const p = them ? this.profileOf(them, now) : null, half = this.strikeFactor(op.from, op.to), intcPlus = them ? this.allyRadarBonus(op.to) + this.intelBonus(op.to) : 0;
     // every weapon that gets through bursts on the spot: the buildings in its radius take a share of its damage
     const dmgMap = this.damage(op.to, now), area = new Map(), list = them ? them.snap.list.filter((b) => !(b.build > 0)) : [];
@@ -1121,11 +1141,19 @@ export class WarServer {
           h.tried = true; h.chance = Math.round(chance * 100); da.arsenal.intc -= need; res.intcUsed += need;
           if (this.rand() < chance) h.intercepted = true;
         }
-        if (!h.intercepted && isHeavy(w) && half === 1) { // everything in its reach falls to rubble
+        if (!h.intercepted && WEAPONS[w].core && half === 1) { // «الكاسر»: the middle falls, the rest of its wide reach is damaged
+          const base = Math.round(hitDamage(w, this.rand()) * (op.boost || 1));
+          for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast)) {
+            const a = wdOf(b); if (a.guarded || a.flat || a.wasFlat) continue;
+            if (b.d <= WEAPONS[w].core && B[b.id]?.cat !== "road") { a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; continue; }
+            const add = Math.max(0, Math.min(this.cfg.caps.building - a.before - a.dmg, Math.round(base * Math.max(0.6, b.f)))); a.dmg += add; if (add) h.reach++;
+          }
+          h.dmg = base; h.heavy = true;
+        } else if (!h.intercepted && (isHeavy(w) || WEAPONS[w].flatAll) && half === 1) { // everything in its reach falls to rubble
           for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast)) { if (B[b.id]?.cat === "road") continue; const a = wdOf(b); if (a.guarded || a.flat || a.before >= 100 && a.wasFlat) continue; a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; }
           h.dmg = 100; h.heavy = true;
         } else if (!h.intercepted) {
-          const base = Math.round(hitDamage(w, this.rand()) * half); // «حق الفزعة»: half
+          const base = Math.round(hitDamage(w, this.rand()) * half * (op.boost || 1)); // «حق الفزعة»: half
           for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast || 0.7)) {
             const a = wdOf(b);
             if (a.guarded) continue; // under repair: protected until its repair is done (the owner, 29 Nov 2026)
@@ -1309,4 +1337,4 @@ export function memWarDb(seed) {
 
 Object.assign(WarServer.prototype, joufMixin, marketMixin);
 Object.assign(WarServer.prototype, airMixin);
-Object.assign(WarServer.prototype, portMixin, portRaidMixin);
+Object.assign(WarServer.prototype, portMixin, portRaidMixin, portNavyMixin);

@@ -187,7 +187,7 @@ function helpTopic(id, data) {
     warroom: () => helpView("غرفة العمليات", "منها تدير الحروب وتتأكد من ترسانتك ودفاعك. تبويب الجوف للعلاقات، والسجل للنتائج والمباني المتضررة.",
       [["الحد المتزامن للحروب", ar(WAR.maxWars)], ["مدة الحرب", `${ar(WAR.T.war / 3600000)} ساعة حقيقية`], ["الاستسلام متاح عند ضرر", helpPct(SURRENDER_AT)]], "الضرر المعروض للحرب يختلف عن حالة مبنى واحد. تقدر تراجع خصمك ونتيجة كل عملية بالسجل."),
     arsenal: () => helpView("دليل الأسلحة", "اضغط على اسم أي سلاح عشان تشوف قوته ونطاقه وتكلفة شرائه وإطلاقه. البطاقة موجودة حتى لو ما تملكه.",
-      [], "", `<div class="ch-index">${["intc", ...WEAPON_IDS].map(w => `<button type="button" data-help="weapon:${w}">${helpEsc(w === "intc" ? WAR.interceptor.name : WEAPONS[w].name)} <span>!</span></button>`).join("")}</div>`),
+      [], "", `<div class="ch-index">${["intc", ...WEAPON_IDS.filter((w) => !WEAPONS[w].navy)].map(w => `<button type="button" data-help="weapon:${w}">${helpEsc(w === "intc" ? WAR.interceptor.name : WEAPONS[w].name)} <span>!</span></button>`).join("")}</div>`),
     targeting: () => helpView("اختيار السلاح والهدف", "اختَر السلاح أول ثم النقطة على الخريطة. الدائرة تبين نطاق الأثر داخل اللعبة. زر الإطلاق يعرض عدد الأسلحة والأهداف المحددة قبل الإرسال.", [], "النقطة على الخريطة مجرد اختيار. اضغط «!» على قطعة السلاح لشرحها."),
     alliance: () => helpView("التحالف", "تتعاون مع مدن ثانية بالتجارة أو الرادار أو دعم الذخيرة. تقدر تفزع لحليفك إذا تعرض لهجوم.",
       [["دعم اعتراضيات باليوم", ar(JOUF.allyIntcDay)], ["زيادة التجارة الأساسية", helpPct(JOUF.tradeBonus)]]),

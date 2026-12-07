@@ -1,7 +1,7 @@
 // «الميناء» on the server (the owner, 7 Dec 2026: «كمّل الميناء»): the ships fish in real time whether the mayor is in
 // the game or not, the warehouse, the yard, the upgrades, the protection and the pearls. The rules are js/port.js.
 // Mixed into WarServer (js/warserver.js), so the live server and the trial copy run the same code.
-import { PORT_ERA, PORT_FISH, PORT_FISH_IDS, PORT_SHIPS, PORT_LEVELS, PORT_PEARL, PORT_PROTECT, portProtectMs, portProtectEvery, portCap, portSum, portTripMs, portBuildMs, portProtectPrice, portAtSea } from "./port.js";
+import { PORT_ERA, PORT_FISH, PORT_FISH_IDS, PORT_SHIPS, PORT_LEVELS, PORT_PEARL, PORT_PROTECT, PORT_BUILD, PORT_HURT, portBuildPortMs, portHurtMs, portFixPrice, portProtectMs, portProtectEvery, portCap, portSum, portTripMs, portBuildMs, portProtectPrice, portAtSea } from "./port.js";
 
 const portNf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 const portFishText = (cost) => Object.entries(cost).filter(([, n]) => n > 0).map(([k, n]) => `${portNf(n)} ${k === "pearl" ? "لولو" : PORT_FISH[k].name}`).join(" و");
@@ -9,14 +9,21 @@ const portFishText = (cost) => Object.entries(cost).filter(([, n]) => n > 0).map
 export const portMixin = {
   /** The town's port: made the first time it is asked for, with the rowing boat at its pier. */
   portOf(a) {
-    a.port ||= { lvl: 0, ships: { 0: { up: 0, state: "dock" } }, wh: {}, prot: 0, protAt: 0 };
-    a.port.wh ||= {};
+    a.port ||= { built: false, lvl: 0, ships: {}, wh: {}, prot: 0, protAt: 0 }; // the town builds it (PORT_BUILD)
+    if (a.port.built === undefined) a.port.built = true; // a port from before it had to be built
+    a.port.wh ||= {}; a.port.ships ||= {};
     return a.port;
   },
   portEra(plot) { const info = this.townInfo(plot); return { info, era: info ? info.snap.era || info.era || 0 : 0 }; },
   /** Ships whose yard time is over come out of it (done whenever the port is looked at or used). */
   portSettle(port, now) {
-    for (const s of Object.values(port.ships)) if (s.state === "yard" && now >= s.end) { s.state = "dock"; delete s.end; }
+    if (!port.built && port.building && now >= port.building) { port.built = true; delete port.building; port.ships[0] ||= { up: 0, state: "dock" }; }
+    for (const s of Object.values(port.ships)) {
+      if (s.state === "yard" && now >= s.end) { s.state = "dock"; delete s.end; }
+      if (s.dmg?.until && now >= s.dmg.until) delete s.dmg; // repaired
+    }
+    if (port.down?.until && now >= port.down.until) delete port.down;
+    this.navySettle?.(port, now);
   },
   portState(me) {
     this.portSettleRaids?.(me.plot); this.portDebtsDue?.(me.plot);
@@ -29,10 +36,11 @@ export const portMixin = {
       out.state = s.state;
       if (s.state === "yard") out.end = s.end;
       if (s.state === "sea") { const sea = portAtSea(i, s, now); Object.assign(out, { at: s.at, load: sea.load, full: sea.full, spoil: sea.spoil, fullAt: sea.fullAt }); }
-      if (s.dmg && s.dmg.until > now) out.dmg = s.dmg;
+      if (s.dmg) out.dmg = { ...s.dmg, name: PORT_HURT[s.dmg.tier].name, fix: portFixPrice("ship", era) };
       return out;
     });
-    return { open: era >= PORT_ERA, era, lvl: port.lvl, levels: PORT_LEVELS.length, maxShips: L.ships, wh: { ...port.wh }, whCap: L.wh, whUsed: portSum(port.wh),
+    return { open: era >= PORT_ERA, built: !!port.built, building: port.building || 0, buildCost: PORT_BUILD.money, buildMs: portBuildPortMs(),
+      down: port.down ? { ...port.down, name: PORT_HURT[port.down.tier].name, fix: portFixPrice("port", era) } : null, navy: this.navyView?.(a, port, era, now), lvl: port.lvl, levels: PORT_LEVELS.length, maxShips: L.ships, wh: { ...port.wh }, whCap: L.wh, whUsed: portSum(port.wh),
       next: PORT_LEVELS[port.lvl + 1] ? PORT_LEVELS[port.lvl + 1].cost : null, pearl: a.pearl || 0, prot: port.prot > now ? port.prot : 0,
       protNext: port.protAt ? port.protAt + portProtectEvery() : 0, protPrice: portProtectPrice(era), ships, now, raids: this.portRaidView?.(me.plot, now) };
   },
@@ -43,6 +51,18 @@ export const portMixin = {
     if (!info?.snap.list.length) return { error: "زامن مدينتك أول" };
     if (era < PORT_ERA) return { error: "الميناء ينفتح في «المحافظة»" };
     this.portSettle(port, now);
+    if (kind === "buildPort") {
+      if (port.built) return { error: "عندك ميناء" };
+      if (port.building) return { error: "الميناء ينبني" };
+      if (this.available(info, a) < PORT_BUILD.money) return { error: `بناء الميناء بـ${portNf(PORT_BUILD.money)} ريال` };
+      const ch = this.charge(me.plot, a, PORT_BUILD.money, "بناء الميناء");
+      port.building = now + portBuildPortMs();
+      this.saveAcct(me.plot, a);
+      return { ok: true, charge: ch, port: this.portState(me) };
+    }
+    if (!port.built) return { error: port.building ? "الميناء ينبني: انتظر لين يخلص" : "ابنِ الميناء أول" };
+    const navyAct = { fix: "portFix", fixPort: "portFix", navy: "navyBuild", navyUp: "navyUpgrade" }[kind];
+    if (navyAct) { const r = this[navyAct](body, me, { a, port, info, era, now, kind }); if (r.error) return r; this.saveAcct(me.plot, a); return { ...r, ok: true, port: this.portState(me) }; }
     const raidAct = { raid: "portRaid", catch: "portCatch", right: "portRight", pay: "portPay" }[kind];
     if (raidAct) { const r = this[raidAct](body, me); return r.error ? r : { ...r, port: this.portState(me) }; }
     const id = Number(body.ship), d = PORT_SHIPS[id], s = port.ships[id];
@@ -55,7 +75,8 @@ export const portMixin = {
         let n = 0;
         for (const i of list) {
           const sh = port.ships[i];
-          if (!sh || sh.state !== "dock" || (sh.dmg && sh.dmg.until > now)) { if (kind === "send") return { error: !sh ? "ما عندك هالسفينة" : sh.state !== "dock" ? "السفينة مو بالميناء" : "السفينة متعطلة: تتصلّح أول" }; continue; }
+          if (port.down) return { error: "الميناء متعطل من ضربة: صلّحه أول" };
+          if (!sh || sh.state !== "dock" || sh.dmg) { if (kind === "send") return { error: !sh ? "ما عندك هالسفينة" : sh.state !== "dock" ? "السفينة مو بالميناء" : "السفينة متضررة: صلّحها أول" }; continue; }
           const cap = portCap(i, sh.up), roll = {};
           for (const [f, c] of Object.entries(cap)) roll[f] = Math.max(0, Math.round(c * (0.9 + this.rand() * 0.2)));
           Object.assign(sh, { state: "sea", at: now, roll, lost: null, robbed: false });

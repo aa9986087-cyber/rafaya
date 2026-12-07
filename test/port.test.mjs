@@ -2,11 +2,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { newGame, pack } from "../js/sim.js";
-import { PORT_SHIPS, PORT_LEVELS, PORT_PROTECT, portCap, portSum, portAtSea } from "../js/port.js";
+import { PORT_SHIPS, PORT_LEVELS, PORT_PROTECT, PORT_BUILD, portCap, portSum, portAtSea } from "../js/port.js";
 import { WarServer, memWarDb } from "../js/warserver.js";
 
 const MIN = 60000, HOUR = 3600000;
-function makeWorld({ era = 3, money = 40000000, rand = () => 0.5 } = {}) {
+function makeWorld({ era = 3, money = 40000000, rand = () => 0.5, built = true } = {}) {
   let now = Date.UTC(2026, 11, 7);
   const towns = new Map(), players = new Map();
   const world = { town: (p) => towns.get(p) || null, player: (n) => players.get(n) || null };
@@ -16,6 +16,7 @@ function makeWorld({ era = 3, money = 40000000, rand = () => 0.5 } = {}) {
   towns.set(10, { plot: 10, owner: "أبو", town: "الرافعية", era, pop: 5000, updated: now, snapshot: pack(s), s });
   let n = 0;
   const act = (kind, extra = {}) => war.handle("port", { req: `r${++n}`, kind, ...extra }, { name: "أبو", plot: 10 });
+  if (built) { const a = war.acct(10), port = war.portOf(a); port.built = true; port.ships[0] = { up: 0, state: "dock" }; war.saveAcct(10, a); }
   return { war, act, me: { name: "أبو", plot: 10 }, tick: (ms) => { now += ms; } };
 }
 
@@ -26,6 +27,19 @@ test("the port opens at «محافظة», with the rowing boat at its pier", () 
   assert.equal(st.ships[0].own, true); assert.equal(st.ships[0].state, "dock");
   assert.equal(st.ships[1].own, false);
   assert.equal(st.whCap, PORT_LEVELS[0].wh);
+});
+
+test("the port is built once, for riyals, and comes with the rowing boat", () => {
+  const W = makeWorld({ built: false });
+  assert.equal(W.war.handle("state", {}, W.me).port.built, false);
+  assert.match(W.act("sendAll").error, /ابنِ الميناء/);
+  const b = W.act("buildPort");
+  assert.equal(b.ok, true, b.error); assert.equal(b.charge.amount, PORT_BUILD.money);
+  assert.match(W.act("buildPort").error, /ينبني/);
+  W.tick(PORT_BUILD.mins * MIN);
+  const st = W.war.handle("state", {}, W.me).port;
+  assert.equal(st.built, true); assert.equal(st.ships[0].state, "dock");
+  assert.equal(W.act("send", { ship: 0 }).ok, true);
 });
 
 test("a trip: fishes in real minutes while away, comes home on call, fills the warehouse", () => {

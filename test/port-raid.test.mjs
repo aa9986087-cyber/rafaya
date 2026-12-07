@@ -16,6 +16,7 @@ function two({ thiefEra = 3, victimEra = 4 } = {}) {
     players.set(name, { name, plot, created: now - 30 * 24 * HOUR });
     towns.set(plot, { plot, owner: name, town, era, pop: 5000, updated: now, snapshot: pack(s), s });
   }
+  for (const plot of [10, 20]) { const a = war.acct(plot), port = war.portOf(a); port.built = true; port.ships[0] = { up: 0, state: "dock" }; war.saveAcct(plot, a); }
   let n = 0;
   const T = { name: "أبو", plot: 10, created: now - 30 * 24 * HOUR }, V = { name: "بو", plot: 20, created: now - 30 * 24 * HOUR };
   const act = (me, kind, extra = {}) => war.handle("port", { req: `r${++n}`, kind, ...extra }, me);

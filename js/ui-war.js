@@ -329,7 +329,8 @@ export function threatSheet(plot, info) {
 export async function startTargeting(plot, opt = {}) {
   const st = WARX.st || await warPoll(true);
   const r = st?.rels.find((x) => x.other === plot);
-  if (!r || r.state !== "war") { toast(r?.state === "warning" ? `الحرب تبدأ بعد ${fmtLeft(r.warStart - warNow())}` : "لازم تكون بينكم حرب", "bad"); return; }
+  const once = (st?.port?.raids?.revenge || []).some((x) => x.to === plot && x.until > warNow()); // «هجمة وحدة» after a caught robbery: no war needed
+  if (!once && (!r || r.state !== "war")) { toast(r?.state === "warning" ? `الحرب تبدأ بعد ${fmtLeft(r.warStart - warNow())}` : "لازم تكون بينكم حرب", "bad"); return; }
   if (!(visiting ? visiting.home : S).tiles.some((t) => t.b?.id === "milhq")) { toast("تحتاج مركز القيادة العسكرية", "bad"); return; }
   await visitTown(plot, { target: true });
   if (!visiting) return;
@@ -635,8 +636,11 @@ export function defenceOf(s) {
   return out;
 }
 /** Our own operation: the launch at home, the flight on the map, then the result at the target. */
+/** A strike on the sea (a port, a ship: js/port-navy-server.js) has no scene in the town: its note tells it. */
+const seaOp = (o) => o?.sea != null;
 export async function warOpScene(op, launch) {
   if (WARX.scene) return;
+  if (seaOp(op)) { toast(`🌊 ${op.bname || "ضربة بحرية"}: ${op.result ? "وصلت، والتقرير بالإشعارات" : "انطلقت"}`, ""); return; }
   WARX.scene = { op };
   sceneUi(true); closeSheet(); setTool(null);
   try {
@@ -695,8 +699,9 @@ export async function warDefenseScene(op, replay = false) {
   if (WARX.scene) return;
   if (visiting && !replay) leaveVisit(); // it plays at home, wherever the mayor was looking
   // everything that landed on us plays together in one scene (several towns, many missiles), then one report
-  const ops = replay ? salvoOf(op).filter((o) => o.status === "done") : landedOnUs(op);
-  for (const o of ops) { markPlayed(o.id); WARX.watched.add(o.id); }
+  const all = replay ? salvoOf(op).filter((o) => o.status === "done") : landedOnUs(op);
+  for (const o of all) { markPlayed(o.id); WARX.watched.add(o.id); }
+  const ops = all.filter((o) => !seaOp(o)); if (!ops.length) return;
   const mode = replay ? "full" : sceneMode();
   if (mode === "off") { if (sheetFor !== "warroom") salvoReport(ops, true); else toast(`📋 وصلت ${ar(ops.length)} ضربات: التقرير بالسجل`, "bad"); return; }
   WARX.scene = { op };
@@ -716,6 +721,7 @@ export async function warDefenseScene(op, replay = false) {
 }
 /** Our salvo: the launch at home, the flight on the map, then every spot at the target together. */
 export async function warSalvoScene(ops, launch) {
+  ops = (ops || []).filter((o) => !seaOp(o));
   if (WARX.scene || !ops?.length) return;
   WARX.scene = { op: ops[0] };
   ROOM.back = true; ROOM.tab = "log";
@@ -798,7 +804,8 @@ async function followPoll() {
 }
 /** A strike between two other towns, seen from the town it lands on (nothing of yours changes). */
 async function spectateScene(ops) {
-  if (WARX.scene) return;
+  ops = (ops || []).filter((o) => !seaOp(o));
+  if (WARX.scene || !ops.length) return;
   const hurt = ops.reduce((n, o) => n + (o.result?.area?.length || 0), 0), stopped = ops.reduce((n, o) => n + (o.result?.hits || []).filter((h) => h.intercepted).length, 0);
   const dead = ops.reduce((n, o) => n + (o.result?.dead || 0), 0), injured = ops.reduce((n, o) => n + (o.result?.hurt || 0), 0);
   const sum = `👁️ «${ops[0].toTown}»: ${ar(hurt)} مباني تضررت · ${ar(stopped)} انعترض${dead || injured ? ` · ⚰️ ${ar(dead)} وفاة و${ar(injured)} إصابة` : ""}`;
@@ -855,7 +862,7 @@ export function salvoReport(ops, fresh) {
 }
 /** Watch an operation again from its saved data: nothing is charged or damaged again. */
 export async function replayOp(op, list = null) {
-  if (WARX.scene || !op.result) return;
+  if (WARX.scene || !op.result || seaOp(op)) return;
   const ops = (list || salvoOf(op)).filter((o) => o.result);
   WARX.scene = { op, replay: true };
   sceneUi(true); closeSheet();

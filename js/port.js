@@ -75,3 +75,38 @@ export function portSteal(load, hold) {
   const sum = portSum(want); if (sum <= hold) return want;
   const k = hold / sum; return Object.fromEntries(Object.entries(want).map(([f, n]) => [f, Math.floor(n * k)]));
 }
+
+// Building the port (the owner, 7 Dec 2026: «كل المدن مفروض عندها ميناء بس لازم يبنونه»): from «محافظة» a town builds it
+// once; it comes with the rowing boat.
+export const PORT_BUILD = { money: 500000, mins: 60 };
+export const portBuildPortMs = () => PORT_BUILD.mins * PORT_CLOCK.min;
+
+// War on the port (docs/PORT_PLAN.md «War»): a hit ship is never destroyed: half its catch burns, it comes home damaged,
+// and its repair (riyals by stage) takes time by the weapon. A hit port: its moored ships are damaged, 20% of the
+// warehouse burns, and it sends nothing out until it is repaired.
+export const PORT_HURT = [{ name: "خفيف", mins: 30 }, { name: "متوسط", mins: 120 }, { name: "شديد", mins: 240 }, { name: "متعطل", mins: 480 }];
+/** How bad a weapon's hit is on the sea (W: its WEAPONS entry): drones light, طويق/النفود medium, the state's and the
+ *  navy's missiles and the planes' bombs severe, the destructive ones out of action. */
+export const portHurtOf = (W) => W.heavy ? 3 : W.kind === "drone" ? 0 : W.state || W.navy || W.kind === "jet" ? 2 : 1;
+export const portHurtMs = (tier) => PORT_HURT[tier].mins * PORT_CLOCK.min;
+export const PORT_FIX = { ship: { 3: 30000, 4: 100000, 5: 200000 }, port: { 3: 100000, 4: 300000, 5: 600000 } };
+export const portFixPrice = (what, era) => PORT_FIX[what][Math.max(3, Math.min(5, era))];
+export const PORT_BURN = 0.2; // of the warehouse, when the port is hit
+
+// «الميناء الحربي» (docs/PORT_PLAN.md): from «الحاضرة الكبرى»; its base, the submarine and the battleship cost pearls, fish
+// and riyals; three upgrades each (+15% power, 20% quicker reload); each fires its own missile from «القيادة».
+export const NAVY_ERA = 5;
+export const NAVY = {
+  base: { name: "الميناء الحربي", pearl: 10, fish: { hamour: 500, clown: 500 }, money: 4000000, hours: 6 },
+  sub: { name: "الغواصة", pearl: 15, fish: { whale: 10, hamour: 300 }, money: 6000000, hours: 12, fire: "kasir" },
+  bs: { name: "البارجة", pearl: 25, fish: { whale: 20, hamour: 500 }, money: 9000000, hours: 24, fire: "toma" }
+};
+export const NAVY_UP = [
+  { pearl: 5, fish: { hamour: 300 }, money: 1000000 },
+  { pearl: 10, fish: { hamour: 500, whale: 5 }, money: 2000000 },
+  { pearl: 15, fish: { hamour: 800, whale: 10 }, money: 3000000 }
+];
+export const NAVY_SHOT = { toma: { ship: "bs", pearl: 1, money: 300000, hours: 6 }, kasir: { ship: "sub", pearl: 0.5, money: 150000, hours: 4 } };
+export const navyHoursMs = (h) => h * 60 * PORT_CLOCK.min;
+export const navyBoost = (up) => 1 + 0.15 * (up || 0);
+export const navyReloadMs = (w, up) => Math.round(navyHoursMs(NAVY_SHOT[w].hours) * Math.pow(0.8, up || 0));

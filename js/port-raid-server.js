@@ -47,7 +47,7 @@ export const portRaidMixin = {
       const me_ = this.townInfo(me.plot), myEra = me_ ? me_.snap.era || me_.era || 0 : 0;
       return { now, towns: (this.world.portTowns?.() || []).filter((p) => p !== me.plot).map((p) => {
         const t = this.townInfo(p), era = t ? t.snap.era || t.era || 0 : 0, port = this.db.get("acct", String(p))?.port;
-        return t && era >= PORT_ERA ? { plot: p, town: t.town, owner: t.owner, era, rel: era < myEra ? -1 : era > myEra ? 1 : 0, prot: port?.prot > now, sea: port ? Object.values(port.ships).filter((s) => s.state === "sea").length : 0 } : null;
+        return t && era >= PORT_ERA && port && port.built !== false ? { plot: p, town: t.town, owner: t.owner, era, rel: era < myEra ? -1 : era > myEra ? 1 : 0, prot: port?.prot > now, sea: port ? Object.values(port.ships).filter((s) => s.state === "sea").length : 0 } : null;
       }).filter(Boolean) };
     }
     const to = Math.round(Number(body.to));
@@ -69,7 +69,8 @@ export const portRaidMixin = {
       out: mine.filter((r) => r.from === plot && r.status === "on").map((r) => ({ id: r.id, to: r.to, toTown: r.toTown, i: r.i, j: r.j, end: r.end, take: r.take })),
       in: mine.filter((r) => r.to === plot && r.status === "on").map((r) => ({ id: r.id, from: r.from, fromTown: r.fromTown, i: r.i, j: r.j, end: r.end })),
       past: mine.filter((r) => r.status !== "on").sort((x, y) => y.start - x.start).slice(0, 12).map((r) => ({ id: r.id, from: r.from, to: r.to, fromTown: r.fromTown, toTown: r.toTown, i: r.i, j: r.j, status: r.status, took: r.took || {} })),
-      rights: (port.rights || []).filter((x) => !x.done), debts: (port.debts || []).filter((x) => !x.done)
+      rights: (port.rights || []).filter((x) => !x.done), debts: (port.debts || []).filter((x) => !x.done),
+      revenge: (a.revenge || []).filter((x) => x.until > now) // «هجمة وحدة»: whom this town may strike once, without a war
     };
   },
   portRaid(body, me) {
@@ -82,7 +83,8 @@ export const portRaidMixin = {
     if (!vs || vs.state !== "sea") return { error: "السفينة مو بالبحر" };
     if (vs.robbed) return { error: "هالسفينة انسرقت بهالرحلة" };
     if (!ts || ts.state !== "dock") return { error: "سفينتك لازم تكون راسية بالميناء" };
-    if (ts.dmg && ts.dmg.until > now) return { error: "سفينتك متعطلة" };
+    if (ts.dmg) return { error: "سفينتك متضررة: صلّحها أول" };
+    if (!vp.built) return { error: "ما عنده ميناء" };
     const take = portSteal(portAtSea(i, vs, now).load, portSum(portCap(j, ts.up)));
     if (!portSum(take)) return { error: "ما فيها شي يستاهل" };
     const mine = this.townInfo(me.plot), id = `raid${raidId(body.req)}`;
@@ -134,6 +136,10 @@ export const portRaidMixin = {
         x.asked = amount; x.compUntil = now + portCompMs();
         this.saveAcct(x.thief, ta);
         this.note(x.thief, "incoming", `⚖️ «${this.townInfo(me.plot)?.town || ""}» يطالبك بتعويض: ${raidFish(amount)} خلال ربع ساعة، وإلا يختار الحرب أو يسامحك.`);
+      } else if (how === "attack") { // «هجمة وحدة» (the owner, 7 Dec 2026): into his town from «القيادة», one attack with what this town can launch at once; not a war
+        va.revenge = [...(va.revenge || []).filter((y) => y.until > now && y.to !== x.thief), { to: x.thief, town: x.thiefTown, raid: x.raid, until: now + portRightMs() }];
+        x.done = "اخترت هجمة وحدة";
+        this.note(x.thief, "incoming", `⚔️ «${this.townInfo(me.plot)?.town || ""}» اختار يرد على سرقتك بهجمة وحدة على مدينتك (مو حرب).`);
       } else if (how === "forgive") x.done = "سامحته";
       else return { error: "اختر وش تبي" };
     }

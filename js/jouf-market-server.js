@@ -4,7 +4,7 @@ import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_BALANCE_VERSION, FOOD_ST
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
 
 const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
-const tradeArms = WEAPON_IDS.filter(id => !WEAPONS[id].state && !WEAPONS[id].plane); // a plane's bombs are never sold: they come with the plane (js/airforce-server.js)
+const tradeArms = WEAPON_IDS.filter(id => !WEAPONS[id].state && !WEAPONS[id].plane && !WEAPONS[id].navy); // a plane's bombs are never sold: they come with the plane (js/airforce-server.js)
 const marketItem = (id) => {
   if (Object.hasOwn(FOOD, id)) return FOOD[id];
   if (!tradeArms.includes(id)) return null;

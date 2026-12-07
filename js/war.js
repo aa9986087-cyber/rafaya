@@ -103,6 +103,12 @@ export const WEAPONS = {
   spitb: { name: "قنبلة سبيتفاير", kind: "jet", plane: "spit", price: 0, fee: 15000, power: 40, evade: 0.75, blast: 1.3, speed: 1.3, needs: ["airbase", 0], icon: "💣", text: "ثلاث قنابل ثقيلة تنزل متفرقة على المكان وحوله." },
   f15m: { name: "صاروخ F-15", kind: "jet", plane: "f15", price: 0, fee: 30000, power: 58, evade: 0.5, blast: 1.2, speed: 0.6, needs: ["airbase", 0], icon: "🎯", text: "صاروخ موجّه: تقفل الطيارة على لين ٣ أهداف وتضربهم مرة وحدة." },
   b52b: { name: "قنبلة B-52 الخارقة", kind: "jet", plane: "b52", price: 0, fee: 100000, power: 78, evade: 0.35, blast: 2.2, speed: 1, stealth: true, needs: ["airbase", 0], icon: "🌑", text: "تخترق السقف والأرض ثم تنفجر: انفجار ضخم، والرادار ما يشوف الطيارة، واسم المهاجم ما يطلع." },
+  // «الميناء الحربي»'s missiles (the owner, 6 Dec 2026; docs/PORT_PLAN.md): never sold or stored; the battleship and the
+  // submarine fire them from «القيادة» (js/port-navy-server.js), one at a time, each with its own reload and its price in
+  // pearls and riyals. intc: [least, most] chance the enemy's defence stops it (by its strength), never above stopMax.
+  // flatAll: everything in its small reach falls; core: the middle of its wide reach falls, the rest is damaged.
+  toma: { name: "توماهوك", kind: "missile", navy: "bs", price: 0, fee: 0, power: 70, evade: 1, blast: 1.7, flatAll: true, speed: 1.2, low: true, intc: [0.1, 0.2], stopMax: 0.25, needs: ["missilepad", 0], icon: "🚢", text: "صاروخ كروز من البارجة: يطير واطي ويتلوّى، يمسح كل شي بمكان صغير، وصعب ينعترض." },
+  kasir: { name: "الكاسر", kind: "missile", navy: "sub", price: 0, fee: 0, power: 60, evade: 1, blast: 4.6, core: 2.7, speed: 0.8, intc: [0.2, 0.4], stopMax: 0.4, needs: ["missilepad", 0], icon: "🌊", text: "صاروخ بالستي انشطاري من الغواصة: يفتح فوق الهدف وقنابله تغطي مساحة واسعة؛ الوسط يطيح والباقي يتضرر." },
   // the destructive weapons (the owner, 28 Nov 2026): every building they reach (never a mosque) falls to rubble,
   // to be cleared before anything is built there again. Only «منظومة الحصن» can stop them. Off until HEAVY_ON.
   ...(HEAVY_ON ? HEAVY_WEAPONS() : {})
@@ -271,6 +277,7 @@ export function weaponBlocker(p, wid) {
   const w = WEAPONS[wid];
   if (!w) return "سلاح غير معروف";
   if (w.minEra && (p.era || 0) < w.minEra) return `للحاضرة وفوق بس: مدينتك لازم تصير «${ERAS[w.minEra].name}»`;
+  if (w.navy) return ""; // «الميناء الحربي» checks its own warships (js/port-navy-server.js)
   if (w.kind === "jet") return !p.airbase ? "يحتاج «المطار العسكري»" : milWorks(p.airbase) ? "" : "المطار العسكري متعطل: أصلحه أول";
   const [id, lvl] = w.needs, list = id === "dronebase" ? p.bases : p.pads;
   if (!list.length) return `يحتاج ${B[id].name}`;
@@ -281,6 +288,7 @@ export function weaponBlocker(p, wid) {
 
 /** The chance (0 … 0.85, or the weapon's stopMax) that the town's air defence stops one weapon. 0 when it has no milWorks battery. */
 export function interceptChance(p, wid) {
+  if (WEAPONS[wid]?.intc?.length) { const plain = interceptChance(p, "missile2"); if (!plain) return 0; const [lo, hi] = WEAPONS[wid].intc; return warClamp(lo + (hi - lo) * Math.min(1, plain / 0.85), 0, stopMax(wid)); } // the navy's: by the defence's strength, in its own band
   const w = WEAPONS[wid], ads = (w?.heavy ? p.forts || [] : p.airdefs).filter(milWorks).sort((a, b) => b.lvl - a.lvl || a.wd - b.wd);
   if (!ads.length || !w) return 0; // a destructive weapon: only «منظومة الحصن» tries
   if ((w.shield || 0) > (p.fortUp || 0)) return 0; // «الطوفان»/«النيزك»: only a fort with the upgrade against it
