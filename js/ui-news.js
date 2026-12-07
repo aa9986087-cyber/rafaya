@@ -3,7 +3,7 @@ import { helpButton, helpHeading } from "./ui-help.js";
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { $, A, HOUR_MS, S, ar, arrange, closeSheet, inspect, money, quartersSheet, refresh, save, sheet, sheetFor, store, tool, visitTown, world, worldMapSheet, worldMode, worldNow } from "./main.js";
 import { showWhatsNewDot, wnMarkAll, wnUnseen } from "./ui-whatsnew.js";
-import { statePlotPay, withFlags, stateGuide } from "./ui-jouf.js";
+import { statePlotPay, withFlags, updateGuide } from "./ui-jouf.js";
 import { statePlotPrice, JOUF } from "./jouf.js";
 import { plotPriceOf, buyPlot, dayOf, decide, districtName, districtOf, hourOf, hoursToElection, optionCost, owns, plotAt, plotPrice, seasonOf, startResearch, voteShare, worldEventsAt } from "./sim.js";
 import { FIX_HINT, answerPost, decisionReaction, followUps, moodOf, replyOptions, topicName, writePosts } from "./news.js";
@@ -160,7 +160,7 @@ export function updatesNewsSheet() {
   sheet(`${newsTabs("updates")}<div class="news-head"><h2>✨ التحديثات</h2><p>وش تغيّر ${mode === "world" ? "بعالم الجوف" : "باللعب الفردي"}، الأحدث فوق.</p></div>
     <div class="rows">${list.map(([, icon, title, text, guide]) => `<div class="row wn"><b class="wn-i">${icon}</b><span><b>${title}${fresh.has(title) ? ' <small class="new-tag">جديد</small>' : ""}</b><small>${text}</small>${guide ? `<button class="btn go wn-guide" type="button" data-guide="${guide}">📖 الشرح الكامل</button>` : ""}</span></div>`).join("")}</div>`, "news-up");
   bindNewsTabs();
-  $("sheetBody").querySelectorAll("[data-guide]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); if (b.dataset.guide === "state") stateGuide(0, updatesNewsSheet); })); // the explainer, any time
+  $("sheetBody").querySelectorAll("[data-guide]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); updateGuide(b.dataset.guide, updatesNewsSheet); })); // the explainer, any time
 }
 export function bindNewsTabs() {
   $("sheetBody").querySelectorAll("[data-ntab]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); WNEWS.tab = b.dataset.ntab; newsSheet(); }));

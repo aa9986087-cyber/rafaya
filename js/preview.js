@@ -310,6 +310,27 @@ const PV_SCENARIOS = [
     pvSave(); setTimeout(() => worldSync(true), 50);
     return { msg: "⚓ الميناء الحربي جاهز، وأنت بحرب مع «هجرة الشعيب»", room: "none" };
   }],
+  ["jsea", "🌊 مدينة كاملة: تحديث البحر والسماء", "مدينتك «الحاضرة الكبرى» ومعك ٨٠ مليون و٨٠ دينار و٦٠ لولو: المطار مبني (اشترِ الطيارات)، الميناء مستوى ٥ وفيه السفن الست والمخزن مليان، الميناء الحربي والبارجة والغواصة جاهزة، حرب مع «هجرة الشعيب»، والسوق فيه عروض. بعد شوي يجيك سارق.", () => {
+    const me = pvMe();
+    PV_SCENARIOS.find((x) => x[0] === "jair")[3]();
+    PV_SCENARIOS.find((x) => x[0] === "jnavy")[3]();
+    S.era = Math.max(S.era, 5); S.money = Math.max(S.money, 80000000);
+    pvWar.addDinar(me.plot, Math.max(0, 80 - pvWar.dinarOf(me.plot)), "تجربة: دنانير التحديث");
+    const a = pvWar.acct(me.plot), port = pvWar.portOf(a);
+    a.pearl = Math.max(a.pearl || 0, 60); port.lvl = 4;
+    for (let i = 0; i < 6; i++) port.ships[i] ||= { up: 0, state: "dock" };
+    port.ships[5].up = Math.max(port.ships[5].up || 0, 3); port.ships[2].up = Math.max(port.ships[2].up || 0, 1);
+    for (const [k, n] of Object.entries({ sardine: 1500, salmon: 1500, tuna: 1200, flat: 900, safi: 900, clown: 800, hamour: 900, whale: 30 })) port.wh[k] = Math.max(port.wh[k] || 0, n);
+    pvWar.saveAcct(me.plot, a);
+    pvWar.handle("port", { req: `sea${Date.now()}`, kind: "sendAll" }, me); // the ships go out: a thief comes for one of them a little later
+    setTimeout(() => { try { globalThis.__PORTBOT?.raidMe?.(); } catch { /* the bots try again by themselves */ } }, 25000);
+    refresh(); save(); setTimeout(() => worldSync(true), 50);
+    return { msg: "🌊 مدينتك جاهزة: اضغط ⚓ «الميناء» فوق البحر، والمطار، وزر «السوق»", room: "none" };
+  }],
+  ["jseaguide", "📖 شرح تحديث البحر والسماء (اللي يطلع للاعبين)", "الصفحات اللي تطلع لكل لاعب أول ما يدخل الجوف بعد التحديث، وبعدها قائمة «الجديد». وتبقى بـ«النشرة ← التحديثات».", () => {
+    setTimeout(() => seaGuide(0, whatsNewSheet), 300);
+    return { msg: "📖 هذا اللي يشوفه اللاعب أول مرة", room: "none" };
+  }],
   ["jdinar", "🪙 دينار الجوف والأوسمة", "يعطيك ٢٥ دينار، ويحط أرقام بسباق الأوسمة، والدورة تخلص بعد دقيقة: تشوف الأبطال ياخذون ٣ دنانير والعداد يتصفر.", () => {
     const me = pvMe(); pvWar.addDinar(me.plot, 25, "تجربة: دنانير للتجربة");
     const c = pvWar.cycleNow(); c.end = Date.now() + 60000; pvDb.put("jmeta", "cycle", c, { at: Date.now() });
@@ -537,7 +558,7 @@ const PV_SCENARIOS = [
   }],
 ];
 /** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
-const PV_NEW = { key: "bounty-1", ids: ["jbounty"], first: "jbounty" };
+const PV_NEW = { key: "sea-1", ids: ["jsea", "jseaguide", "jport", "jnavy", "jair"], first: "jsea" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
   const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>
@@ -568,7 +589,7 @@ async function pvRun(scId) {
     if (pvState.newSeen === PV_NEW.key) { clearInterval(go); return; }
     try { store.set("rafaya-tg-seen", "1"); } catch { /* not ready yet */ } // the Telegram page stays out of the way of the new thing
     // once the game is in and the start-up pages (the guide, the news) are closed for a moment
-    const busy = document.body.classList.contains("at-menu") || !worldMode || !pvMe() || !WARX.st || !document.getElementById("sheet")?.hidden || document.getElementById("introVid");
+    const busy = document.body.classList.contains("at-menu") || !worldMode || !pvMe() || !WARX.st || !document.getElementById("sheet")?.hidden || document.getElementById("introVid") || document.querySelector(".zero-ann");
     calm = busy ? 0 : calm + 1;
     if (calm < 6) return;
     clearInterval(go); pvState.newSeen = PV_NEW.key; pvSave();
