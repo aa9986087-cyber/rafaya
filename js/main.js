@@ -26,7 +26,7 @@ import { API, LIVE, PUSH, VISIT_OK, VISIT_SHEETS, WORLD_GEN_KEY, WORLD_ID, WORLD
 import { idleClamp, perf, perfHud, perfWatch, runHour } from "./ui-idle.js";
 import { focusTown, howTo, pauseMenu, reachClose, reachView } from "./ui-settings.js";
 import { canDo, canTurn, hoverAt, isMulti, paintAt, paintStarts, pointers, reachLine, roadAim, roadAimStart, roadNext, roadUpWhy, showPending, tileCost, upFits, upgradeWhy, whyNot } from "./ui-tools.js";
-import { arrBill, arrDrop, arrMovable, arrMove, arrPush, arrRemove, arrRender, arrRestore, arrSnapshot, arrUnstroke, arrUp, clearPreview, mosqueGaps, mosqueMap, nearRoad, showMove, showReach } from "./ui-arrange.js";
+import { arrBill, arrDrop, arrMovable, arrOff, arrMove, arrPush, arrRemove, arrRender, arrRestore, arrSnapshot, arrUnstroke, arrUp, clearPreview, mosqueGaps, mosqueMap, nearRoad, showMove, showReach } from "./ui-arrange.js";
 import { WARX, apologyBox, cityMilestonePopup, followTown, milHtml, relSheet, startTargeting, targetTap, warBack, warDamageHtml, warKey, warNews, warPoll, warRepairAt, warRubbleHtml, warClearAt, warSeen, warSheet, warTownKey, warWatch } from "./ui-war.js";
 import { F, FIX, NAME_KEEP, face, floatAt, here, nameLandmarks, renderCards, row, toast, toolsBar } from "./ui-build.js";
 import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, showNewsCount, whenSheet, wnewsPoll } from "./ui-news.js";
@@ -36,7 +36,7 @@ import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay
 import { airPermit, airbaseSheet } from "./ui-air.js";
 import { SOV, joufMult, JOUF } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
-import { setWarOpen, victoryScreen, zeroEnter } from "./ui-zero.js";
+import { playTruceTrailer, primeTrailer, setWarOpen, setTruceEnd, victoryScreen, zeroEnter } from "./ui-zero.js";
 import { warCardSheet } from "./ui-warcard.js";
 import { warGuide } from "./ui-warguide.js";
 import { MENU, budget, maybeWhatsNew, menuBackdrop, shareGameSheet, showWhatsNewDot, whatsNewSheet } from "./ui-whatsnew.js";
@@ -469,7 +469,8 @@ export function leaveArrange(keep) {
 }
 function arrDown(e) {
   const t = world.pick(e.clientX, e.clientY);
-  const i = inMap(t.x, t.y) ? idx(t.x, t.y) : -1;
+  let i = inMap(t.x, t.y) ? idx(t.x, t.y) : -1;
+  if (i >= 0 && S.tiles[i].b?.id === "decopart") i = S.tiles[i].b.of; // a big building: any of its tiles takes the whole
   // only the building already chosen (tapped) moves with the finger; any other drag moves the land,
   // so panning over a crowded town never picks up a building by mistake
   drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, painting: false, done: new Set(), grab: i >= 0 && i === arrange.sel && arrMovable(S.tiles[i].b) ? i : -1 };
@@ -510,7 +511,7 @@ $("arrAll").addEventListener("click", () => {
   if (!arrange) return;
   if (arrange.held) arrDrop(null);
   const one = arrange.sel != null && arrMovable(S.tiles[arrange.sel]?.b) ? arrange.sel : null; // one chosen: only it goes to the store
-  if (one != null) { arrPush(); arrange.tray.push(S.tiles[one].b); S.tiles[one].b = null; arrange.sel = null; sfx.remove(); arrSync(); arrRender(); return; }
+  if (one != null) { arrPush(); arrange.tray.push(arrOff(one)); arrange.sel = null; sfx.remove(); arrSync(); arrRender(); return; }
   // none chosen: the store mode, the finger sweeps buildings into the store (the owner, 4 Dec 2026)
   sfx.tap(); arrange.store = !arrange.store; arrange.erase = false; arrange.del = false; arrange.sel = null; arrRender();
 });
@@ -519,7 +520,7 @@ $("arrAllNow").addEventListener("click", () => {
   if (!arrange) return;
   if (arrange.held) arrDrop(null);
   arrPush();
-  S.tiles.forEach((t) => { if (arrMovable(t.b)) { arrange.tray.push(t.b); t.b = null; } });
+  S.tiles.forEach((t, i) => { if (arrMovable(t.b)) arrange.tray.push(arrOff(i)); });
   arrange.sel = null; arrange.store = false; sfx.remove(); arrSync(); arrRender();
 });
 $("arrUndo").addEventListener("click", () => {
@@ -1071,6 +1072,7 @@ export async function loadClock() {
     syncWorldTime(c.now);
     try { store.set(CLOCK_KEY, JSON.stringify({ epoch: worldClock.epoch, offset: worldClock.offset, slowAt: worldClock.slowAt, fastAt: worldClock.fastAt, pauses: worldClock.pauses })); } catch { /* fine */ }
     setWarOpen(c.warOpenAt); // ساعة الصفر: the same moment for everyone
+    setTruceEnd(c.truceEnd); // the general truce's end (a countdown in the town)
     // the world was wiped (a new generation): forget the old name and world town on this phone
     if (c.gen && String(c.gen) !== store.get(WORLD_GEN_KEY)) {
       try { localStorage.removeItem(WORLD_ID); localStorage.removeItem(WORLD_SAVE); } catch { /* fine */ }
@@ -1428,7 +1430,7 @@ export async function worldMapSheet(pick) {
   $("wmRank")?.addEventListener("click", () => { sfx.tap(); rankSheet(); });
   $("wmFeed")?.addEventListener("click", () => { sfx.tap(); feedSheet(); });
   $("wmFollow")?.addEventListener("click", () => { sfx.tap(); followTown(sel, t.town); worldMapSheet(sel); });
-  $("wmEnter")?.addEventListener("click", () => enterWorldTown());
+  $("wmEnter")?.addEventListener("click", () => { primeTrailer(); enterWorldTown(); });
   $("wmRename")?.addEventListener("click", () => { sfx.tap(); renameSheet(t, plots); });
   $("wmVisit")?.addEventListener("click", () => visitTown(sel));
   $("wmRel")?.addEventListener("click", () => relSheet(sel));
@@ -1531,7 +1533,7 @@ async function enterWorldTown() {
   restoreTownCamera(S.cam);
   startPlaying();
   save(); worldSync(true);
-  if (!marketPreview) setTimeout(zeroEnter, 1200); // the war trailer the first time, then the countdown to zero hour (or its announcement)
+  if (!marketPreview) setTimeout(() => playTruceTrailer(zeroEnter), 1200); // the trailer once (the owner, 8 Dec 2026), then the world's notices and countdown or announcement
   if (S.world.syncConflict) return;
   if (report && gap > 1) deputyReport(report);
   if (!marketPreview) warBack(!!report && gap > 1);
@@ -1551,6 +1553,7 @@ function warGone(x, y) {
 export function warApply(st) {
   if (st.openAt != null) setWarOpen(st.openAt);
   if (st.foodStats) marketFoodHud(st.foodStats);
+  if (st.truceEnd != null) setTruceEnd(st.truceEnd);
   const home = visiting ? visiting.home : S;
   home.war ||= { seq: 0 };
   let paid = 0, supportPaid = 0, posted = false;
@@ -1816,7 +1819,7 @@ export function switchTown(id) {
 $("mWhatsNew").addEventListener("click", () => { sfx.tap(); whatsNewSheet(); });
 $("mShare").addEventListener("click", () => { sfx.tap(); shareGameSheet(); });
 $("mContinue").addEventListener("click", async (e) => {
-  sfx.tap();
+  sfx.tap(); primeTrailer(); // the tap lets the trailer play with its sound in the town
   const button = e.currentTarget; button.disabled = true;
   try {
     if (marketPreview) {
@@ -2240,6 +2243,7 @@ function solidAt(x, y) {
   return false;
 }
 function townCovered(now) {
+  if ($("introVid")) return true;
   const sh = $("sheet").hidden;
   if (sh !== coverSheet) { coverSheet = sh; coverAt = 0; } // a sheet opened or closed: look again now
   if (now < coverAt) return covered;

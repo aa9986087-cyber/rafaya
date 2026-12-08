@@ -57,14 +57,19 @@ export function changeMoney(s, amount, kind, detail) {
   recordMoney(s, amount, kind, detail);
 }
 
-export function buyPlot(s, id) {
+/** Why this plot cannot be bought now ("" when it can): checked before a state plot's dinars are paid, and again by buyPlot. */
+export function plotBlocker(s, id) {
   if (!PLOTS.some((p) => p.id === id)) return "ما فيه أرض كذا";
   if (s.owned[id]) return "الأرض لك من قبل";
   if (PLOTS.find((p) => p.id === id).state && !s.state) return "هالأرض للدولة بس: تنفتح لما تصير مدينتك دولة";
   const need = PLOTS.find((p) => p.id === id).needs;
   if (need && !s.owned[need]) return `اشترِ «${PLOTS.find((p) => p.id === need).name}» أول`;
+  if (s.money < plotPriceOf(s, id)) return "ما يكفي المال";
+  return "";
+}
+export function buyPlot(s, id) {
+  const why = plotBlocker(s, id); if (why) return why;
   const price = plotPriceOf(s, id);
-  if (s.money < price) return "ما يكفي المال";
   changeMoney(s, -price, "land", PLOTS.find((p) => p.id === id).name);
   s.owned[id] = true;
   return "";
@@ -761,6 +766,13 @@ export function moveBlocker(s, fx, fy, tx, ty) {
  * moving costs nothing there (and rocks must be cleared first).
  */
 export function layoutBlocker(s, x, y, b) {
+  if (b?.span > 1) { // a big building (the state's 2×2 and 3×3): every tile of it (the owner, 8 Dec 2026)
+    for (let dy = 0; dy < b.span; dy++) for (let dx = 0; dx < b.span; dx++) {
+      const why = layoutBlocker(s, x + dx, y + dy, { id: b.id });
+      if (why) return why;
+    }
+    return "";
+  }
   if (!inMap(x, y)) return "خارج الأرض";
   if (!owns(s, x, y)) return "الأرض هذي مو لك";
   const t = s.tiles[idx(x, y)];
@@ -840,7 +852,13 @@ export function repairAll(s) {
 }
 /** A building is lost (fire, flood, collapse): insurance pays part of it back. Returns the refund. */
 /** Clear the other tiles of a big decoration. */
-function dropParts(s, at) { for (const t of s.tiles) if (t.b?.id === "decopart" && t.b.of === at) t.b = null; }
+/** Lay the other tiles of a big building standing on tile at. */
+export function placeParts(s, at) {
+  const b = s.tiles[at]?.b, x = at % N, y = Math.floor(at / N);
+  if (!b?.span) return;
+  for (let dy = 0; dy < b.span; dy++) for (let dx = 0; dx < b.span; dx++) if ((dx || dy) && inMap(x + dx, y + dy)) s.tiles[idx(x + dx, y + dy)].b = { id: "decopart", of: at, cond: 100 };
+}
+export function dropParts(s, at) { for (const t of s.tiles) if (t.b?.id === "decopart" && t.b.of === at) t.b = null; }
 export function lose(s, t) {
   if (t.b?.span) dropParts(s, s.tiles.indexOf(t));
   const refund = s.insured && t.b ? Math.round(B[t.b.id].cost * UPKEEP_RULES.insurePays) : 0;

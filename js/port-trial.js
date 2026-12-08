@@ -118,7 +118,7 @@ import { warRoom } from "./ui-warroom.js";
   ];
 
   // ---------- the models ----------
-  let root, sea, seaG, seaBase, ready = false;
+  let root, sea, seaG, ready = false; const seaT = { value: 0 }; // the sea's clock (its waves are drawn by the graphics card)
   const BOW_FIX = { "m/watercraft/boat-row-small.glb": -Math.PI / 2, "m/watercraft/ship-ocean-liner.glb": Math.PI, "m/pirate/boat-row-large.glb": Math.PI, "m/pirate/ship-small.glb": Math.PI, "m/pirate/ship-large.glb": Math.PI, "m/watercraft/boat-tow-a.glb": Math.PI };
   async function place(f, len, x, z, { ry = 0, y = 0, water = false, parent = root } = {}) {
     const o = (await get(f)).clone(true);
@@ -324,8 +324,11 @@ import { warRoom } from "./ui-warroom.js";
     const col = [], p = seaG.attributes.position;
     for (let i = 0; i < p.count; i++) { const d = Math.max(0, Math.min(1, -p.getZ(i) / 30 + 0.5)); const c = new THREE.Color("#4fc3d9").lerp(new THREE.Color("#0b5f8f"), d); col.push(c.r, c.g, c.b); }
     seaG.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    sea = new THREE.Mesh(seaG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.15, flatShading: true }));
-    sea.position.set(0, 0.16, SHORE - 45); sea.receiveShadow = true; root.add(sea); seaBase = p.array.slice();
+    const seaMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.15, flatShading: true });
+    // the small waves move on the graphics card (nothing per frame on the phone's processor); flat shading takes its light from the moved faces
+    seaMat.onBeforeCompile = (sh) => { sh.uniforms.uSeaT = seaT; sh.vertexShader = "uniform float uSeaT;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.y = sin(position.x * 0.5 + uSeaT * 1.3) * 0.035 + cos(position.z * 0.45 + uSeaT) * 0.03;"); };
+    sea = new THREE.Mesh(seaG, seaMat);
+    sea.position.set(0, 0.16, SHORE - 45); sea.receiveShadow = true; root.add(sea);
     const beach = new THREE.Mesh(new THREE.PlaneGeometry(220, 2.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#efdcae", roughness: 1 }));
     beach.position.set(0, 0.035, SHORE + 0.4); beach.receiveShadow = true; root.add(beach);
     // the stone quay along the whole harbour, with a fort tower at each end
@@ -1272,10 +1275,10 @@ body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
     if (!ready) return; svWatch(); const T = performance.now() / 1000;
     for (let i = anims.length - 1; i >= 0; i--) { const a = anims[i]; a.t += dt; const k = Math.min(1, a.t / a.dur); try { a.fn(k, dt); } catch (e) { console.warn("port fx", e); } if (k >= 1) { anims.splice(i, 1); try { a.end?.(); } catch (e) { console.warn("port fx", e); } } }
     if (P.portDown && (step.pd = (step.pd || 0) - dt) <= 0 && FXo()) { step.pd = 0.22; const p = W(harbour()).add(V((Math.random() - 0.5) * 9, 0.5, (Math.random() - 0.5) * 2)); FXo().emit("smoke", p, { keep: true, size: 1.3, life: 4, color: "#2a2622", alpha: 0.9, grow: 2, v: V(0.25, 1.3, 0.05) }); if (Math.random() < 0.6) FXo().emit("fire", p, { size: 0.9, life: 0.8 }); }
-    const p = seaG.attributes.position; for (let i = 0; i < p.count; i++) { const x = seaBase[i * 3], z = seaBase[i * 3 + 2]; p.array[i * 3 + 1] = Math.sin(x * 0.5 + T * 1.3) * 0.035 + Math.cos(z * 0.45 + T) * 0.03; } p.needsUpdate = true; seaG.computeVertexNormals();
+    seaT.value = T;
     beam.rotation.y = T * 0.9; lamp.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
     let wash = 0; // the sea heard along the ships that sail (soft; the nearer to the camera, the more)
-    for (const s of SHIPS) if (s.g?.visible && ["out", "back", "launch"].includes(s.state)) { const d = world.camera.position.distanceTo(W(s.g.position)); wash = Math.min(1, wash + Math.min(1, 22 / Math.max(1, d)) * 0.7); }
+    for (const s of SHIPS) if (s.g?.visible && (s.state === "out" || s.state === "back" || s.state === "launch")) { const d = world.camera.position.distanceTo(W(s.g.position)); wash = Math.min(1, wash + Math.min(1, 22 / Math.max(1, d)) * 0.7); }
     seaWash.update(wash);
     for (const s of SHIPS) {
       const g = s.g; if (!g?.visible) continue;

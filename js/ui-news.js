@@ -5,7 +5,7 @@ import { $, A, HOUR_MS, S, ar, arrange, closeSheet, inspect, money, quartersShee
 import { showWhatsNewDot, wnMarkAll, wnUnseen } from "./ui-whatsnew.js";
 import { statePlotPay, withFlags, updateGuide } from "./ui-jouf.js";
 import { statePlotPrice, JOUF } from "./jouf.js";
-import { plotPriceOf, buyPlot, dayOf, decide, districtName, districtOf, hourOf, hoursToElection, optionCost, owns, plotAt, plotPrice, seasonOf, startResearch, voteShare, worldEventsAt } from "./sim.js";
+import { plotPriceOf, buyPlot, plotBlocker, dayOf, decide, districtName, districtOf, hourOf, hoursToElection, optionCost, owns, plotAt, plotPrice, seasonOf, startResearch, voteShare, worldEventsAt } from "./sim.js";
 import { FIX_HINT, answerPost, decisionReaction, followUps, moodOf, replyOptions, topicName, writePosts } from "./news.js";
 import { B, DECISIONS, ELECTION_GRANT, ERAS, HOURS, MAP_SIZE as N, PLOTS, PRAYERS, SEASONS, SEASON_DAYS, TECH } from "./data.js";
 import { floatAt, row, toast } from "./ui-build.js";
@@ -337,7 +337,7 @@ export function plotSheet(id) {
     </div>
     <div class="sheet-actions"><button class="btn go block" id="buyPlot" type="button" ${S.money < price ? "disabled" : ""}>${S.money < price ? `تحتاج ${money(price - S.money)} ريال زيادة` : `اشترِ الأرض بـ${money(price)} ريال`}</button></div>`, "plot");
   $("buyPlot").addEventListener("click", () => {
-    if (plot.state) { if (!S.state) { toast("هالأرض للدولة بس: تنفتح لما تصير مدينتك دولة", "bad"); sfx.deny(); return; } statePlotPay(id, () => { const why = buyPlot(S, id); if (why) { toast(why, "bad"); sfx.deny(); return; } sfx.era(); closeSheet(); toast(`صارت ${plot.name} لدولتك!`, "goal"); world.sync(S); refresh(); save(); }); return; }
+    if (plot.state) { const no = plotBlocker(S, id); if (no) { toast(no, "bad"); sfx.deny(); return; } statePlotPay(id, () => { const why = buyPlot(S, id); if (why) { toast(why, "bad"); sfx.deny(); return; } sfx.era(); closeSheet(); toast(`صارت ${plot.name} لدولتك!`, "goal"); world.sync(S); refresh(); save(); }); return; }
     const why = buyPlot(S, id);
     if (why) { toast(why, "bad"); sfx.deny(); return; }
     sfx.era(); closeSheet(); toast(`صارت ${plot.name} لك!`, "goal");

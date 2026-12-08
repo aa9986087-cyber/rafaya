@@ -73,10 +73,17 @@ const CITIZEN5_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة �
 // or a state's war); the wars already running go on to their end. It stays on until the owner
 // says «فك الهدنة»: then set it to false.
 const TRUCE_ALL = true;
+// The owner, 7 Dec 2026: the truce ends by itself 7 hours from then (3:45 UTC = 6:45 in Saudi Arabia, 8 Dec), with a countdown in every town.
+const TRUCE_END = Date.UTC(2026, 11, 8, 3, 45);
+// TRUCE_END is real time; the game's clock (vnow) runs behind it by the time the world was frozen, so the end is
+// compared with the real clock and told to the game on the game's clock.
+const truceOn = (now = Date.now()) => TRUCE_ALL && now < TRUCE_END;
+const truceEndV = () => (truceOn() ? vnow() + (TRUCE_END - Date.now()) : 0);
 const FREEZE = false; // reopened 3 Dec 2026 (the owner: «افتح اللعبة وارسل لهم اشعارات»); frozen for maintenance from 1 Dec
 const FROZEN = { at: 0, total: 0, pauses: [] }; // at: when the freeze began (0: running); total: all the frozen time so far
 const vnow = () => (FROZEN.at || Date.now()) - FROZEN.total;
 const WORLD_OPEN = true; // reopened 2026-11-23 with «صراع الجوف» (owner: «ارفعه ثم تفتح عالم الجوف»)
+const trailerVariant = (now) => WORLD_OPEN && !FREEZE ? (truceOn(now) ? "countdown" : "open") : null;
 // The world's generation. Raising it wipes the whole world once (every town, player name, world
 // comment and report) and tells every phone to forget its old world town. The solo game is never touched.
 //   gen 2 (2026-11-23): the owner wiped the world so everyone starts again.
@@ -266,7 +273,8 @@ export class Board extends DurableObject {
       badText: (t) => badText(t) || this.moderation.blockedChat(t), // the talk between two mayors goes through the chat's own filter
       openAt: () => this.warOpenAt(), // ساعة الصفر: no war, tribute or strike before it
       calmUntil: () => this.calmAt || 0, // a truce for everyone (after a maintenance): no new war and no strike until then
-      truceAll: () => TRUCE_ALL, // «هدنة عامة» until the owner lifts it: no new war, the running ones end as they stand
+      truceAll: () => truceOn(), // «هدنة عامة» until TRUCE_END: no new war, the running ones end as they stand
+      truceEnd: () => truceEndV(),
       ping: (plot) => this.live({ t: "war" }, plot), // a war note for this town: its game asks for the state now
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
@@ -291,7 +299,8 @@ export class Board extends DurableObject {
     this.clockChat();
     this.friendsMsg("friends_msg_v1"); // the owner, 5 Dec 2026: a word from the heart, the game stays in the game
     this.calmStart("calm_reopen_v1");
-    if (TRUCE_ALL) this.chatOnce("truce_all_v1", "🕊️ هدنة عامة: من الحين ما فيه إعلان حرب ولا جزية ولا تهديد على أحد. الحروب المفتوحة تكمل لين تخلص، وبعدها الجوف كلها بهدنة لين نعلن نهايتها."); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
+    if (truceOn()) this.chatOnce("truce_all_v1", "🕊️ هدنة عامة: من الحين ما فيه إعلان حرب ولا جزية ولا تهديد على أحد. الحروب المفتوحة تكمل لين تخلص، وبعدها الجوف كلها بهدنة لين نعلن نهايتها."); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
+    if (truceOn()) this.chatOnce("truce_timer_v1", "🕊️ الهدنة العامة تنتهي بعد ٧ ساعات: الساعة ٦:٤٥ الفجر بتوقيت السعودية. بعدها تنفتح الحرب، بالقوانين الجديدة: حربين بالكثير، و«الصامد»، وجائزة النصر ٣ دنانير. تشوف العداد بمدينتك.");
     if (!FREEZE) this.pushAllOnce("reopen_push_v2", "🎮 رجعت الرافعية!", "خلصت الصيانة واللعبة رجعت ✨ شكل جديد فخم، دولاب للقوائم، ومركز القيادة يتصلح على طول. ومعها هدنة عامة ٢٤ ساعة 🕊️ ادخل وشوف الجديد");
     // «التحالفات موقوفة» (the owner, 6 Dec 2026): every alliance ends once, its towns told, and the world told in the chat
     if (!FREEZE) { try { this.war.allySweep?.(true); } catch { /* the next settle ends them */ } this.chatOnce("ally_off_v1", "🤝 إيقاف التحالفات: قررنا نوقف التحالفات باللعبة بالوقت الحالي، لأنها غيّرت موازين القوى بين المدن، وكثر بسببها الكلام والمشاكل. ما فيه تحالف جديد من الحين، والتحالفات اللي ما عندها حرب انتهت. واللي حلفاؤه بحرب الحين تبقى له مميزات تحالفه لين تخلص حروبه، وبعدها ينتهي تحالفه. وإذا رجّعناها بنعلن لكم 🤍"); }
@@ -1449,7 +1458,8 @@ export class Board extends DurableObject {
       }
       const citizenSupport = this.sql.exec("SELECT day, due, paid_at, recipients FROM citizen_support ORDER BY day")
         .toArray().map(({ day, due, paid_at, recipients }) => ({ day, due, paidAt: paid_at, credited: recipients > 0 }));
-      return json({ ...clock, now, pauses: FROZEN.pauses, gen: WORLD_GEN, citizenSupport, worldVersion: VERSION, warOpenAt: this.warOpenAt() });
+      if (TRUCE_ALL && !truceOn()) this.chatOnce("truce_end_v1", "⚔️ انتهت الهدنة العامة! الحرب مفتوحة الحين بالقوانين الجديدة: حربين بالكثير، و«الصامد» للي تهجم عليه مدينتين، وجائزة النصر ٣ دنانير.");
+      return json({ ...clock, now, pauses: FROZEN.pauses, gen: WORLD_GEN, citizenSupport, worldVersion: VERSION, warOpenAt: this.warOpenAt(), truceEnd: truceEndV() });
     }
     if (!post && p[0] === "chat") {
       const after = int(new URL(request.url).searchParams.get("after"));
@@ -1936,10 +1946,31 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/api/version") return new Response(JSON.stringify({ version: REQUIRED ?? VERSION, latest: VERSION }), { headers: { "content-type": "application/json", "cache-control": "no-store" } }); // the game checks it: an old copy must update
+    if (request.method === "GET" && url.pathname === "/api/truce-trailer") {
+      return Response.json({ variant: trailerVariant(Date.now()) }, { headers: { "cache-control": "no-store" } });
+    }
     if (url.pathname === "/google-back") return googleBack(request); // the iPhone's Google sign-in comes back here
     if (url.pathname.startsWith("/api/")) {
       const board = env.BOARD.get(env.BOARD.idFromName("rafaya"));
       return board.fetch(request);
+    }
+    const opening = request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html");
+    if (opening) {
+      const requestHeaders = new Headers(request.headers);
+      requestHeaders.delete("If-None-Match");
+      requestHeaders.delete("If-Modified-Since");
+      const page = await env.ASSETS.fetch(new Request(request, { headers: requestHeaders }));
+      if (!page.ok || !page.headers.get("Content-Type")?.includes("text/html")) return page;
+      const now = Date.now(), variant = trailerVariant(now);
+      const response = new HTMLRewriter().on("body", { element(body) {
+        body.setAttribute("data-truce-trailer", variant || "off");
+        if (variant === "countdown") body.setAttribute("data-truce-left", String(TRUCE_END - now));
+      } }).transform(page);
+      const headers = new Headers(response.headers);
+      headers.delete("ETag");
+      headers.delete("Last-Modified");
+      headers.set("Cache-Control", "no-store");
+      return new Response(response.body, { status: response.status, headers });
     }
     const response = await env.ASSETS.fetch(request);
     // the game's own code and style: always asked again (a quick «not changed» when it is the same), so an installed

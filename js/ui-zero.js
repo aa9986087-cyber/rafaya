@@ -1,7 +1,6 @@
 // «ساعة الصفر»: the wars of al-Jouf open for everyone at the same moment, set on the server. Until then a
 // countdown (days of al-Jouf, and the real clock to the second) shows in the town; at zero a grand official
-// announcement opens the war. The first time a player enters the world after this release, the war trailer
-// plays first (once, with a skip button), then the countdown.
+// announcement opens the war. The general-truce trailer plays when opening the game.
 import { $, ar, arrange, sheetFor, store, worldMode, worldNow, worldDate } from "./main.js";
 import { maybeWhatsNew, wnSeen } from "./ui-whatsnew.js";
 import { JOUF_DAY } from "./war.js";
@@ -27,11 +26,35 @@ export function setWarOpen(at) {
   ZERO.at = at;
   zeroChip();
 }
-/** Right after entering one's town: the trailer (first time only), then the countdown or the announcement. */
+/** «نهاية الهدنة» (the owner, 7 Dec 2026): a small countdown in the town until the general truce ends. */
+const TRUCE = { at: 0, timer: 0 };
+export function setTruceEnd(at) {
+  at = Number(at) || 0;
+  if (at === TRUCE.at) return;
+  TRUCE.at = at; truceChip();
+}
+function truceChip() {
+  let el = $("truceChip");
+  clearInterval(TRUCE.timer);
+  if (!(TRUCE.at > worldNow())) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement("div"); el.id = "truceChip"; el.className = "zero-chip truce-chip";
+    const goal = document.getElementById("goal");
+    if (goal) goal.after(el); else document.body.append(el);
+  }
+  const draw = () => {
+    const ms = TRUCE.at - worldNow();
+    if (ms <= 0) { TRUCE.at = 0; truceChip(); return; }
+    el.hidden = !worldMode;
+    el.innerHTML = `<i>🕊️</i><span><small>نهاية الهدنة</small><b>${clock(left(ms))}</b></span>`;
+  };
+  draw(); TRUCE.timer = setInterval(draw, 1000);
+}
+/** Right after entering one's town: its notices, then the countdown or the announcement. */
 export function zeroEnter() {
   if (!worldMode || globalThis.RAFAYA_TRIAL_QUIET) return; // the trial: the notices stay in their menus
   const next = () => friendsNotice(() => clockNotice(() => warNotice(() => milNotice(() => { if (ZERO.at > worldNow()) zeroSheet(); else { maybeAnnounce(); updatesOnEnter(); } }))));
-  if (!store.get(INTRO)) { store.set(INTRO, "1"); playIntro(next); } else next();
+  if (globalThis.RAFAYA_PREVIEW && !store.get(INTRO)) { store.set(INTRO, "1"); playIntro(next); } else next();
 }
 
 /**
@@ -211,24 +234,107 @@ function maybeAnnounce(force) {
 }
 
 // ---------- the trailer ----------
+// The owner (8 Dec 2026): right after entering one's own town, once per player (never again once seen), with sound.
+const TRAILER_SEEN = "rafaya-truce-trailer-seen";
+let primed = null; // a video unlocked by the tap that opened the town, so the trailer may play with its sound
+const trailerMedia = (variant) => variant === "countdown" || variant === "open" ? `media/truce-trailer-${variant}.mp4` : null;
+const trailerOff = () => globalThis.RAFAYA_PREVIEW || location.protocol === "file:" || !!store.get(TRAILER_SEEN) || document.body.dataset.truceTrailer === "off";
+/** The trailer the page was served with (the worker writes it on the page), or null to ask the server. */
+function trailerNow() {
+  const config = document.body.dataset;
+  if (!trailerMedia(config.truceTrailer)) return null;
+  const nav = performance.getEntriesByType("navigation")[0], t0 = nav?.responseStart;
+  const ended = config.truceLeft && t0 && performance.now() - t0 >= Number(config.truceLeft);
+  return trailerMedia(ended ? "open" : config.truceTrailer);
+}
+/** Call in the tap that enters the town: a phone lets a video play with sound only after a tap. */
+export function primeTrailer() {
+  if (primed || trailerOff()) return;
+  const v = document.createElement("video");
+  v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", ""); v.preload = "auto";
+  const src = trailerNow();
+  if (src) v.src = src;
+  try { const p = v.play(); v.pause(); p?.catch?.(() => {}); } catch { /* fine */ }
+  primed = v;
+}
+/** After entering one's own town: the trailer once, then `done`. */
+export function playTruceTrailer(done) {
+  if (trailerOff()) { done?.(); return; }
+  playIntro(done, { portrait: true, video: primed, seen: () => store.set(TRAILER_SEEN, "1"), load: async () => {
+    const src = trailerNow();
+    if (src) return src;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+      const res = await fetch("/api/truce-trailer", { cache: "no-store", signal: controller.signal });
+      if (!res.ok) return null;
+      const { variant } = await res.json();
+      return trailerMedia(variant);
+    } finally { clearTimeout(timer); }
+  } });
+  primed = null;
+}
+
 /** Full screen, to its end (no skip), sound on when the phone allows (else a button for it); then `done`. */
-export function playIntro(done) {
+export function playIntro(done, { load = () => globalThis.RAFAYA_WAR_INTRO || "media/war-intro.mp4", portrait = false, video = null, seen = null } = {}) {
   if ($("introVid")) return;
-  const src = globalThis.RAFAYA_WAR_INTRO || "media/war-intro.mp4";
-  const el = document.createElement("div");
-  el.className = "intro-vid"; el.id = "introVid";
-  // no native controls, no play button: the video shows only once it really plays (a gold ring meanwhile)
-  el.innerHTML = `<i class="iv-wait"></i><video playsinline webkit-playsinline disablepictureinpicture disableremoteplayback preload="auto" src="${src}"></video><button type="button" class="iv-sound" hidden>🔊 شغّل الصوت</button>`;
-  document.body.append(el); warMusic.play(); // the war's message comes with the war theme (the owner)
+  const el = document.createElement("dialog");
+  el.className = portrait ? "intro-vid portrait" : "intro-vid"; el.id = "introVid";
+  el.setAttribute("aria-label", "مقطع صراع الجوف");
+  el.innerHTML = `<i class="iv-wait" aria-hidden="true"></i>${video ? "" : `<video playsinline webkit-playsinline disablepictureinpicture disableremoteplayback preload="auto"></video>`}<button type="button" class="iv-start" hidden>▶ شغّل المقطع</button><button type="button" class="iv-sound" hidden>🔊 شغّل الصوت</button>`;
+  el.addEventListener("cancel", (event) => event.preventDefault());
+  document.body.append(el);
+  if (el.showModal) el.showModal(); else el.setAttribute("open", "");
+  if (!portrait) warMusic.play();
+  if (video) { video.setAttribute("disablepictureinpicture", ""); video.setAttribute("disableremoteplayback", ""); el.querySelector(".iv-wait").after(video); }
   const v = el.querySelector("video");
-  let ended = false;
-  const end = () => { if (ended) return; ended = true; v.pause(); el.classList.add("out"); setTimeout(() => { el.remove(); done?.(); }, 350); };
+  const start = el.querySelector(".iv-start"), snd = el.querySelector(".iv-sound");
+  let ended = false, timer, position = 0;
+  const watch = () => {
+    clearTimeout(timer);
+    if (!document.hidden && start.hidden) timer = setTimeout(end, 15000);
+  };
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", visibility);
+    v.pause(); v.removeAttribute("src"); v.load();
+    el.classList.add("out");
+    setTimeout(() => { el.close?.(); el.remove(); done?.(); }, 350);
+  };
+  const play = async () => {
+    if (ended || document.hidden || !v.getAttribute("src")) return;
+    start.hidden = true;
+    watch();
+    try { await v.play(); }
+    catch (error) {
+      if (ended || document.hidden) return;
+      if (error.name !== "NotAllowedError") { end(); return; }
+      if (!v.muted) { v.muted = true; void play(); return; }
+      clearTimeout(timer);
+      start.hidden = false;
+    }
+  };
+  const visibility = () => {
+    if (document.hidden) { clearTimeout(timer); v.pause(); }
+    else if (start.hidden) void play();
+  };
+  v.muted = false; // with its sound at once (the owner, 8 Dec 2026); a phone that refuses: muted, with «🔊 شغّل الصوت»
   v.addEventListener("ended", end);
-  v.addEventListener("playing", () => el.classList.add("live"));
-  v.addEventListener("error", end); // no video (offline): straight on
-  const snd = el.querySelector(".iv-sound");
-  snd.addEventListener("click", () => { v.muted = false; v.play().catch(() => {}); snd.hidden = true; });
-  v.play().catch(() => { v.muted = true; snd.hidden = false; v.play().catch(end); }); // a phone that blocks sound: muted, with the button
+  v.addEventListener("playing", () => { seen?.(); el.classList.add("live"); snd.hidden = !v.muted; watch(); });
+  v.addEventListener("timeupdate", () => {
+    if (v.currentTime > position) { position = v.currentTime; watch(); }
+  });
+  v.addEventListener("error", end);
+  start.addEventListener("click", () => { v.muted = false; void play(); });
+  snd.addEventListener("click", () => { v.muted = false; snd.hidden = true; void play(); });
+  document.addEventListener("visibilitychange", visibility);
+  Promise.resolve().then(load).then((src) => {
+    if (!src) { end(); return; }
+    if (v.getAttribute("src") !== src) v.src = src;
+    void play();
+  }).catch(end);
 }
 
 // ---------- a war won ----------

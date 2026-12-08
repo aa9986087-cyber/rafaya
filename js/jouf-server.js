@@ -32,6 +32,16 @@ export const joufMixin = {
     return a;
   },
   isState(plot) { return !!this.acct(plot).state; },
+  /** A state plot paid for whose state plot before it is not the town's (the game used to take the dinars first and only then
+   *  refuse «اشترِ … أول»; the owner, 7 Dec 2026, الصالحية): the dinars go back and the plot is unpaid again. Saves when it changes. */
+  plotsHeal(plot, a) {
+    const list = a.plots || [], keep = []; let back = 0;
+    list.forEach((id, i) => { const need = PLOTS.find((x) => x.id === id)?.needs, np = need && PLOTS.find((x) => x.id === need);
+      if (np?.state && !list.includes(need)) back += statePlotPrice(i).dinar; else keep.push(id); });
+    if (keep.length === list.length) return false;
+    a.plots = keep; this.addDinar(plot, back, "رجعت لك دنانير أرض ما انشرت (اللي قبلها مو لك)", a); this.saveAcct(plot, a);
+    return true;
+  },
   /** A town's row without reading its save (cheap: names and stages for lists). */
   townRow(plot) { return this.world.townLite?.(plot) ?? this.world.town(plot); },
   eraOf(plot) { return this.townRow(plot)?.era || 0; },
@@ -117,7 +127,7 @@ export const joufMixin = {
   },
 
   // ---------- after a war is judged ----------
-  /** The winner of a war with real strikes gets 2 dinars (not again from the same town within 3 days); its helper 1. */
+  /** The winner of a war with real strikes gets 3 dinars (JOUF.winDinar) (not again from the same town within 3 days); its helper 1. */
   joufWin(w, l, hl, now, war = null) {
     if (!(hl > 0)) return;
     const wa = this.acct(w);
@@ -499,6 +509,8 @@ export const joufMixin = {
       if (!p?.state) return { error: "هالأرض مو من أراضي الدولة" };
       a.plots ||= [];
       if (a.plots.includes(id)) return { ok: true, paid: 0 };
+      const need = PLOTS.find((x) => x.id === p.needs);
+      if (need?.state && !a.plots.includes(need.id)) return { error: `اشترِ «${need.name}» أول` };
       const price = statePlotPrice(a.plots.length);
       if ((a.dinar || 0) < price.dinar) return { error: `تحتاج ${jNf(price.dinar)} ${DINAR.name}` };
       this.addDinar(me.plot, -price.dinar, "أرض للدولة", a);
@@ -1018,6 +1030,7 @@ export const joufMixin = {
   },
   joufState(me, now) {
     const a = this.acct(me.plot), c = this.cycleNow(now), al = this.allyOf(me.plot);
+    this.plotsHeal(me.plot, a);
     const mine = this.mineTick(me.plot, a, now);
     const fac = this.facTick(me.plot, a);
     // «قناة التلجرام» (the owner, 30 Nov 2026): 2 dinars once, a quarter of an hour after the link was opened

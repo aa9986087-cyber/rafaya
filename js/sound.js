@@ -74,11 +74,13 @@ export function filmSound(onFilm) {
   } catch { /* no audio */ }
 }
 /** The sea along a moving hull and in its wake (the port's ships): soft, only while a ship sails near the camera. level 0 … 1. */
-let sea = null;
+let sea = null, seaLast = 0;
 export const seaWash = {
   update(level) {
     if (!on || filmOn) level = 0;
     if (!sea && level <= 0) return;
+    if (sea && Math.abs(level - seaLast) < 0.03) return; // called every frame: the gain is only re-aimed when the level really moves
+    seaLast = level;
     try {
       const a = ac();
       if (!sea) { // the water made here: soft noise in the middle of the hearing, coming and going like small waves on the hull

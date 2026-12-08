@@ -16,7 +16,19 @@ const workerLoader = `export function resolve(specifier, context, next) {
   return next(specifier, context);
 }`;
 register(`data:text/javascript,${encodeURIComponent(workerLoader)}`);
-const { Board } = await import("../src/worker.js");
+const { default: worker, Board } = await import("../src/worker.js");
+
+test("the opening trailer switches at the actual Riyadh truce deadline", async (t) => {
+  const deadline = Date.parse("2026-12-08T06:45:00+03:00");
+  const now = t.mock.method(Date, "now", () => deadline - 1);
+  const request = () => new Request("https://rafaya.test/api/truce-trailer");
+  const before = await worker.fetch(request(), {});
+  assert.deepEqual(await before.json(), { variant: "countdown" });
+  assert.equal(before.headers.get("cache-control"), "no-store");
+  now.mock.mockImplementation(() => deadline);
+  const after = await worker.fetch(request(), {});
+  assert.deepEqual(await after.json(), { variant: "open" });
+});
 
 function worldFixture(t, clockMeta = {}) {
   const db = new DatabaseSync(":memory:");
