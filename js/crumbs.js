@@ -42,7 +42,10 @@ function crumbPush(kind, data) { crumbWrite(CRUMB_Q, [...crumbQueue(), { kind, a
 (() => {
   crumbLast = crumbRead(CRUMB_KEY);
   // cut off in the middle: written within the last three minutes, never marked as ended well
-  if (crumbLast && !crumbLast.clean && Date.now() - (crumbLast.t || 0) < 180000) crumbPush("crash", { ...crumbLast, gap: Date.now() - crumbLast.t });
+  // only real faults (the owner, 8 Dec 2026): a script error, or a page that fell while played and came straight back;
+  // not the phone closing a game that was sent to the background (it had been there: «why»), or one opened again much later
+  const gap = Date.now() - (crumbLast?.t || 0), fault = crumbLast?.errs?.length || (gap < 15000 && !crumbLast?.why);
+  if (crumbLast && !crumbLast.clean && gap < 180000 && fault) crumbPush("crash", { ...crumbLast, gap });
   else if (crumbLast?.why === "gl") crumbPush("glreload", crumbLast);
   crumbPut();
   setInterval(() => { if (!document.hidden) crumbPut(); }, 4000);
