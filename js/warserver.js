@@ -181,6 +181,28 @@ export class WarServer {
     const town = (p) => ({ plot: p, town: this.townInfo(p)?.town || "مدينة" });
     return { a: town(r.a), b: town(r.b), start: r.warStart, end: now, side };
   }
+  /**
+   * «📊 نتيجة الحرب» (the owner, 8 Dec 2026): the numbers of the last war between two towns for anyone reading the
+   * bulletin: each side's harm (what judges the war), what it fired, what landed and what its defence stopped.
+   */
+  warScore(a, b, now = this.now()) {
+    if (a == null || b == null || a === b) return { error: "ما لقيت الحرب" };
+    const r = this.rel(a, b);
+    if (!r?.warStart) return { error: "ما صار بينهم حرب" };
+    const v = relNow(r, now, this.cfg), key = `${pairId(a, b)}:${r.warStart}`;
+    const state = v.state === "war" ? "war" : v.state === "warning" ? "soon" : "over";
+    this.scoreCache ||= new Map();
+    const c = this.scoreCache.get(key);
+    if (c && now - c.at < 60000 && c.v.state === state) return c.v;
+    const end = Math.min(now, r.warEnd || now), hurt = this.hurtNow(r, now), card = this.warCard(r, end, hurt);
+    const last = (r.hist || []).filter((h) => h.at >= r.warStart - this.cfg.T.warning).pop()?.kind || "";
+    const judged = r.judged === r.warStart, gaveUp = r.surrender?.warStart === r.warStart ? r.surrender.by : null;
+    const how = state !== "over" ? "" : gaveUp != null ? "surrender" : judged && r.result ? "time" : judged ? "draw" : ["truce", "peace"].includes(last) ? last : "judging";
+    const out = { ...card, state, warStart: r.warStart, warEnd: r.warEnd, now, how, winner: how === "surrender" ? (gaveUp === r.a ? r.b : r.a) : how === "time" ? r.result?.winner ?? null : null, gaveUp };
+    this.scoreCache.set(key, { at: now, v: out });
+    if (this.scoreCache.size > 200) this.scoreCache.clear();
+    return out;
+  }
   cardSafe(r, now, hurt, extra = {}) { try { return { ...this.warCard(r, now, hurt), ...extra }; } catch { return null; } }
   judge(r, now, how = "time") {
     if (!r?.warStart || r.judged === r.warStart) return r;

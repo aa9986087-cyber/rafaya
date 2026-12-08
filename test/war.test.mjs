@@ -988,3 +988,21 @@ test("a repair starts the count of hits on a spot again (the owner, 8 Dec 2026: 
   W.tick(r.ms + 1);
   assert.equal(W.war.handle("launch", { op: "o2", to: 30, x: 30, y: 30, load: { missile: 1 } }, a).ok, true);
 });
+
+test("«📊 نتيجة الحرب»: the bulletin reads a war's harm, its missiles and what was stopped (the owner, 8 Dec 2026)", () => {
+  const W = makeWorld({ rolls: [] });
+  const a = W.addTown(10, "الرافعية", { mil: BASE, money: 1e7 }), b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [30, 30, "generator"]], money: 1e7 });
+  assert.match(W.war.warScore(10, 30).error, /حرب/);
+  W.war.handle("buy", { req: "b1", kind: "missile", n: 1 }, a);
+  atWar(W, a, b);
+  const r = W.war.handle("launch", { op: "o1", to: 30, x: 30, y: 30, load: { missile: 1 } }, a);
+  assert.equal(r.ok, true, r.error);
+  W.tick(r.op.arriveAt - W.now() + 1); W.war.settle();
+  const s = W.war.warScore(30, 10);
+  assert.equal(s.state, "war");
+  assert.equal(s.side[10].fired, 1);
+  assert.equal(s.side[10].landed + s.side[10].stopped, 1);
+  assert.ok(s.side[30].hurtPct > 0 || s.side[10].stopped === 1);
+  assert.equal(s.side[30].fired, 0);
+  assert.equal(W.war.warScore(10, 10).error, "ما لقيت الحرب");
+});

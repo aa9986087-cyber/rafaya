@@ -1570,6 +1570,12 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (hid.size) return json({ plots: plots.filter((t) => !hid.has(t.plot)), fronts: fronts.filter((f) => !hid.has(f.a) && !hid.has(f.b)), flights: flights.filter((f) => !hid.has(f.from) && !hid.has(f.to)), tags: Object.fromEntries(Object.entries(tags).filter(([k]) => !hid.has(Number(k)))) , allies, medals, wanted });
       return json({ plots, fronts, flights, tags, allies, medals, wanted });
     }
+    if (!post && p[0] === "warscore" && p[1] && p[2]) { // «📊 نتيجة الحرب» from the bulletin: two towns by name (or plot)
+      const hid = this.hiddenPlots(), plotOf = (v) => { try { v = decodeURIComponent(v).trim(); } catch { return null; } if (/^\d+$/.test(v)) return int(v); return this.sql.exec("SELECT plot FROM plots WHERE town = ?", v).toArray()[0]?.plot ?? null; };
+      const a = plotOf(p[1]), b = plotOf(p[2]);
+      if (a == null || b == null || hid.has(a) || hid.has(b)) return json({ error: "ما لقيت المدينة" });
+      return json(this.war.warScore(a, b));
+    }
     if (!post && p[0] === "town" && p[1]) {
       const plot = int(p[1]);
       const town = this.sql.exec("SELECT plot, owner, town, terrain, pop, happy, money, era, updated, snapshot, restarted, save_version AS saveVersion FROM plots WHERE plot = ?", plot).toArray()[0];

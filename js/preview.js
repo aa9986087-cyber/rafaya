@@ -667,6 +667,11 @@ function pvRoute(p, body) {
   }
   if (post && p[0] === "me") { const pl = pvState.players[body?.name]; return { name: body?.name, started: pl?.created || Date.now() - 3 * 86400000, played: pl?.played ?? 4 * 3600 + 25 * 60, renamed: !!pl?.renamed }; } // the trial: the player's own time
   if (!post && p[0] === "map") return { plots: Object.values(pvState.plots).map(({ snapshot, ...t }) => t), fronts: pvWar.fronts(), flights: pvWar.flights(), tags: pvWar.mapTags(), allies: pvWar.allyBoard?.() || [], medals: pvWar.medalBoard?.() || null, wanted: pvWar.wantedBoard?.() || [] };
+  if (!post && p[0] === "warscore") { // the bulletin's «📊 نتيجة الحرب», like the live one (src/worker.js)
+    const plotOf = (v) => { try { v = decodeURIComponent(v || "").trim(); } catch { return null; } if (/^\d+$/.test(v)) return Number(v); return Object.values(pvState.plots).find((t) => t.town === v)?.plot ?? null; };
+    const a = plotOf(p[1]), b = plotOf(p[2]);
+    return a == null || b == null ? { error: "ما لقيت المدينة" } : pvWar.warScore(a, b);
+  }
   if (!post && p[0] === "town") {
     const t = pvState.plots[Number(p[1])];
     if (!t) throw new Error("404");
