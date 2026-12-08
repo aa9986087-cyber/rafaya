@@ -251,6 +251,10 @@ function pvStrike(bot, n, load) {
   return { sent, why };
 }
 const PV_SCENARIOS = [
+  ["fullcity", "🏙️ مدينة مليانة (لمخططاتي)", "تتعبى كل أرض مدينتك بمباني وشوارع، عشان تجرب «✏️ تعديل ← 📐 مخططاتي»: رتّب شوي، احفظ، اطلع، وارجع كمّل.", () => {
+    pvFullCity(S); S.era = 5; world.sync(S); refresh(); // the numbers at the top show the full town at once
+    return { msg: "🏙️ تعبّت المدينة. افتح ✏️ تعديل ← 📐 مخططاتي", room: "none" };
+  }],
   // ---------- the state update (docs/STATE_PLAN.md) ----------
   ["jguide", "📖 شرح التحديث (اللي يطلع للاعبين)", "الصفحات اللي تطلع لكل لاعب أول ما يفتح اللعبة بعد التحديث، وتبقى بـ«النشرة ← التحديثات».", () => {
     setTimeout(() => stateGuide(0), 300);
@@ -904,6 +908,32 @@ function pvGreaterCity(s, put) {
     [28,43,"bigstadium",1], [40,47,"skyline",1], [37,47,"themepark",1], [52,35,"desal",1], [48,38,"powerplant",1]]) put(x, y, id, lvl);
   for (let x = 35; x <= 42; x++) put(x, 48, "avenue", 1);
   s.era = 5; s.money = 30000000; // the trial: enough for a state and its buildings
+}
+
+/** The plans trial (the owner, 8 Dec 2026: «ابن مدينه كبيره خله تعبي كل الخريطه»): fills every empty sand tile of the city's land (rings 1-3) with a neat dense city: streets every 3 rows, so every lot is on a road. */
+function pvFullCity(s, lo = 14, hi = 85) {
+  const made = new Set(); const put = (x, y, id, lvl = 0, res = 0) => { made.add(idx(x, y)); s.tiles[idx(x, y)].b = { id, lvl, res, cond: 100 }; };
+  const free = (x, y) => { const t = s.tiles[idx(x, y)]; return !t.b && t.t === "sand"; };
+  const svc = ["mosque", "school", "clinic", "park", "police", "bigmosque", "hospital", "civil"];
+  for (let y = lo; y <= hi; y++) for (let x = lo; x <= hi; x++) {
+    if (!free(x, y)) continue;
+    const ry = (y - lo) % 3, rx = (x - lo) % 10;
+    if (ry === 0 || rx === 0) { put(x, y, (y - lo) % 12 === 0 || (x - lo) % 30 === 0 ? "avenue" : "asphalt", (y - lo) % 12 === 0 || (x - lo) % 30 === 0 ? 1 : 0); continue; }
+    const bx = Math.floor((x - lo) / 10), by = Math.floor((y - lo) / 3), kind = (bx * 2 + by) % 3;
+    const k = (ry - 1) * 9 + (rx - 1); // 0..17 inside the block
+    if (k === 4) { put(x, y, by % 2 ? "desal" : "windfarm", 1); continue; }
+    if (kind !== 0) { put(x, y, k % 4 === 1 ? "mall" : "hotel", 2); continue; } // the work streets
+    if (k === 13) { put(x, y, svc[(bx + by * 3) % svc.length]); continue; }
+    put(x, y, "house", 7, 300);
+  }
+  // a lot the streets miss (beside the old town) gets a palm or a lantern instead
+  const mine = new Set(), road = (x, y) => ["asphalt", "avenue", "road", "roundabout", "signal", "parking", "powerroad"].includes(s.tiles[idx(x, y)]?.b?.id);
+  for (let y = lo; y <= hi; y++) for (let x = lo; x <= hi; x++) {
+    const b = s.tiles[idx(x, y)].b;
+    if (!b || !made.has(idx(x, y)) || road(x, y) || ["windfarm", "desal"].includes(b.id)) continue;
+    if (!road(x - 1, y) && !road(x + 1, y) && !road(x, y - 1) && !road(x, y + 1)) s.tiles[idx(x, y)].b = { id: (x + y) % 2 ? "streetpalm" : "lantern", lvl: 0, res: 0, cond: 100 };
+  }
+  s.pop = s.tiles.reduce((sum, t) => sum + (t.b?.res || 0), 0);
 }
 
 function pvSample() {

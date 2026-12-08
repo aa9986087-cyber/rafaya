@@ -882,7 +882,7 @@ export function onRoad(s, x, y) {
 }
 
 /** Needs a road to work: homes, shops and services. Farms and utilities work on their own. */
-const needsRoad = (def) => ["home", "shop", "serv"].includes(def.cat) || def.jobs && def.cat !== "farm";
+export const needsRoad = (def) => ["home", "shop", "serv"].includes(def.cat) || def.jobs && def.cat !== "farm";
 /**
  * Why a building stands idle, in the player's words ("" when it works). A service also closes when the council
  * is broke or its staff strike: then the road is not the reason, and saying so sent players looking for a road they had.

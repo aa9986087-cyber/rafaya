@@ -1898,3 +1898,12 @@ body:not(.at-menu) .lux-dust { display: none; }
 .wr-stand b { color: #f0d48c; }
 /* «نهاية الهدنة» (the owner, 7 Dec 2026): the truce's countdown, in the same place as the zero hour's */
 .truce-chip { border-color: #8fd0aa; cursor: default; } .truce-chip small { color: #9fdcb8 !important; }
+/* «📐 المخططات» (the owner, 8 Dec 2026) */
+.arr-plans { pointer-events: auto; margin: 0 auto; }
+.pl-slots { display: grid; gap: 8px; }
+.pl-slot { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; padding: 10px 12px; border-radius: 14px; background: var(--card, rgba(255,255,255,.6)); border: 1px solid rgba(0,0,0,.08); }
+.pl-slot small { grid-column: 1; color: var(--ink-2, #8a7a66); }
+.pl-slot .pl-acts { grid-row: 1 / span 2; grid-column: 2; }
+.pl-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.pl-slot .pl-acts { margin: 0; }
+.pl-acts .btn { padding: 8px 12px; font-size: 13px; }
