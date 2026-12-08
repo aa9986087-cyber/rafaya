@@ -41,6 +41,7 @@ export const airMixin = {
     if (!info?.snap.list.length) return { error: "زامن مدينتك أول" };
     const p = this.profileOf(info);
     if (!p.airbase) return { error: "ابنِ «المطار العسكري» أول" };
+    if (!air.permit) return { error: "ادفع رسوم «المطار العسكري» أول (٣ دنانير)" }; // the building's dinars: never skipped by a changed game
     if (air.planes[id]) return { error: `عندك ${P.name} بالحظيرة` };
     if (this.available(info, a) < P.money) return { error: `${P.name} بـ${airNf(P.money)} ريال` };
     if ((a.dinar || 0) < P.dinar) return { error: `${P.name} تحتاج ${airNf(P.dinar)} ${DINAR.name} (عندك ${airNf(a.dinar || 0)})` };
@@ -73,8 +74,9 @@ export const airMixin = {
       if (pl.error) return { error: pl.error };
       plans.push(pl);
     }
-    const { to, p, mine, them } = plans[0];
+    const { to, p, mine, them, pass } = plans[0];
     if (!p.airbase) return { error: "ابنِ «المطار العسكري» أول" };
+    if (!air.permit) return { error: "ادفع رسوم «المطار العسكري» أول (٣ دنانير)" };
     if (p.airbase.wd >= 85) return { error: "المطار العسكري متعطل: أصلحه أول" };
     const ops = milStat("milhq", p.hq.lvl).ops;
     if (this.flying({ k1: String(me.plot) }) >= ops) return { error: `القيادة تدير ${airNf(ops)} عملية بالجو بس` };
@@ -84,6 +86,7 @@ export const airMixin = {
     const flight = Math.max(...plans.map((pl) => pl.flight));
     air.ready[plane] = now + flight * 2 + P.rest * AIR_HOUR; // there, back, and its rest
     this.breakShield(me.plot, a, now);
+    if (pass) this.revengeUse(a, to, mine, them); // «هجمة وحدة»: the sortie is the one strike it gives
     const ch = this.charge(me.plot, a, fee, `طلعة ${P.name} على «${P.anon ? "هدف سري" : them.town}»`);
     this.saveAcct(me.plot, a);
     const detected = P.anon ? this.sovLevel(to, "intel") >= 3 : detects(this.profileOf(them)) || this.sovLevel(to, "intel") > 0;
@@ -91,7 +94,7 @@ export const airMixin = {
       const op = {
         id: `${id}-${i}`, salvo: id, plane, anon: !!P.anon, from: me.plot, to, fromTown: P.anon ? ANON_TOWN : mine.town, realTown: mine.town, toTown: them.town,
         x: pl.x, y: pl.y, bid: pl.target.id, blvl: pl.target.lvl, bname: pl.target.name, load: pl.load, launchAt: now, arriveAt: now + pl.flight,
-        status: "flying", fee: pl.fee, value: 0, detected, pads: [], bases: [], base: [p.airbase.x, p.airbase.y]
+        status: "flying", fee: pl.fee, value: 0, detected, pads: [], bases: [], base: [p.airbase.x, p.airbase.y], ...(pass ? { revenge: true } : {})
       };
       this.db.put("op", op.id, op, { k1: String(me.plot), k2: String(to), at: now });
       this.db.put("fly", op.id, { id: op.id, at: op.arriveAt }, { at: op.arriveAt });

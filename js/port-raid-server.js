@@ -1,11 +1,11 @@
 // «السرقة» between real towns' ports (the owner, 5–7 Dec 2026; docs/PORT_PLAN.md): a docked ship of yours robs another
 // town's ship at sea for 3 minutes; its owner can catch it; caught by a bigger town, the thief owes it (one hour to pick:
 // sink the thief's ship, twice the fish in 15 minutes, or forgive; unpaid: war or forgive). Decided here, never in the game.
-import { PORT_ERA, PORT_FISH, PORT_LEVELS, PORT_SHIPS, PORT_RAID, portCap, portSum, portAtSea, portRaidMs, portRightMs, portCompMs, portSteal } from "./port.js";
+import { PORT_CLOCK, PORT_ERA, PORT_FISH, PORT_LEVELS, PORT_SHIPS, PORT_RAID, portCap, portSum, portAtSea, portRaidMs, portRightMs, portCompMs, portSteal } from "./port.js";
 
 const raidNf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 const raidFish = (load) => Object.entries(load || {}).filter(([, n]) => n > 0).map(([k, n]) => `${raidNf(n)} ${PORT_FISH[k].name}`).join("، ") || "ولا سمكة";
-const raidId = (v) => String(v ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+const raidId = (v) => String(v ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
 
 export const portRaidMixin = {
   /** Fish into a warehouse, as far as it has room; returns what did not fit. */
@@ -87,7 +87,8 @@ export const portRaidMixin = {
     if (!vp.built) return { error: "ما عنده ميناء" };
     const take = portSteal(portAtSea(i, vs, now).load, portSum(portCap(j, ts.up)));
     if (!portSum(take)) return { error: "ما فيها شي يستاهل" };
-    const mine = this.townInfo(me.plot), id = `raid${raidId(body.req)}`;
+    const mine = this.townInfo(me.plot), id = `raid${me.plot}-${raidId(body.req).slice(0, 40)}`; // the raider's own: another town's request can never overwrite it
+    if (this.db.get("raid", id)) return { error: "هالطلب انرسل قبل" };
     const r = { id, from: me.plot, to, i, j, start: now, end: now + portRaidMs(), take, status: "on", fromTown: mine?.town || "", toTown: them.town, fromEra: mine ? mine.snap.era || mine.era || 0 : 0, toEra: them.snap.era || them.era || 0 };
     vs.robbed = true; ts.state = "raid";
     this.saveAcct(me.plot, ta); this.saveAcct(to, va);
@@ -104,8 +105,11 @@ export const portRaidMixin = {
     if (tp.ships[r.j]?.state === "raid") tp.ships[r.j].state = "dock";
     if (vp.ships[r.i]) vp.ships[r.i].robbed = true; // once per trip, caught or not
     r.status = "caught"; r.caughtAt = now;
-    const reward = PORT_RAID.reward[Math.max(PORT_ERA, Math.min(5, r.toEra))];
-    const ch = this.charge(me.plot, va, -reward, `مكافأة كشف سارق «${r.fromTown}»`);
+    // the reward once a day per thief: two towns robbing each other on purpose never make riyals out of nothing
+    va.catchPaid ||= {}; for (const [k, t] of Object.entries(va.catchPaid)) if (now - t >= 24 * 60 * PORT_CLOCK.min) delete va.catchPaid[k];
+    const reward = va.catchPaid[r.from] ? 0 : PORT_RAID.reward[Math.max(PORT_ERA, Math.min(5, r.toEra))];
+    if (reward) va.catchPaid[r.from] = now;
+    const ch = reward ? this.charge(me.plot, va, -reward, `مكافأة كشف سارق «${r.fromTown}»`) : null;
     if (r.fromEra < r.toEra) { vp.rights ||= []; vp.rights.push({ raid: r.id, thief: r.from, thiefTown: r.fromTown, j: r.j, ship: PORT_SHIPS[r.j].name, take: r.take, until: now + portRightMs() }); }
     this.saveAcct(r.from, ta); this.saveAcct(me.plot, va);
     this.db.put("raid", r.id, r, { k1: String(r.from), k2: String(r.to), at: r.start });

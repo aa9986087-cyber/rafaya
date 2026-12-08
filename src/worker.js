@@ -259,7 +259,7 @@ export class Board extends DurableObject {
     this.war = new WarServer(warDb, {
       town: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated, snapshot FROM plots WHERE plot = ?", plot).toArray()[0] || null,
       townLite: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated FROM plots WHERE plot = ?", plot).toArray()[0] || null, // names and stages, without the save
-      portTowns: () => this.sql.exec("SELECT plot FROM plots WHERE era >= 3 AND owner IS NOT NULL ORDER BY updated DESC LIMIT 200").toArray().map((r) => r.plot), // the towns old enough for a port (the war keeps who has built one)
+      portTowns: () => { const hid = this.hiddenPlots(); return this.sql.exec("SELECT plot FROM plots WHERE era >= 3 AND owner IS NOT NULL ORDER BY updated DESC LIMIT 200").toArray().map((r) => r.plot).filter((p) => !hid.has(p)); }, // the towns old enough for a port (the war keeps who has built one)
       foodHour,
       foodWallNow: Date.now,
       foodWallHour: (at) => foodHour(worldVirtualTime(at, FROZEN.pauses, FROZEN.at)),
@@ -1867,7 +1867,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (hid.size) { // a hidden town: nobody reaches it, and it reaches nobody
         const target = [body.other, body.to, body.plot, body.enemy, body.from, body.target, body.cand].map((v) => (v == null ? null : Math.round(Number(v)))).find((v) => v != null && hid.has(v));
         if (target != null && p[1] !== "state") return json({ error: "ما لقيت المدينة" });
-        if (who && hid.has(who.plot) && ["rel", "launch", "salvo", "air", "ally", "council"].includes(p[1])) return json({ error: "مدينتك موقوفة مؤقتًا من الحروب" });
+        if (who && hid.has(who.plot) && (["rel", "launch", "salvo", "air", "ally", "council", "navy"].includes(p[1]) || (p[1] === "port" && ["raid", "right"].includes(body.kind)))) return json({ error: "مدينتك موقوفة مؤقتًا من الحروب" });
       }
       if (p[1] === "trade") {
         if (who?.plot == null) return json({ error: "أسس مدينتك عشان تدخل السوق" });

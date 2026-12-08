@@ -157,6 +157,7 @@ export const portNavyMixin = {
     const { to, p, mine, them } = pl;
     const ops = milStat("milhq", p.hq.lvl).ops;
     if (this.flying({ k1: String(me.plot) }) >= ops) return { error: `القيادة تدير ${ops} عملية بالجو بس` };
+    if (this.flying({ k2: String(to) }) >= this.cfg.caps.inFlightTo) return { error: "الجو فوق المدينة زحمة عمليات: جرّب بعد شوي" };
     if ((a.pearl || 0) < S.pearl) return { error: `الطلقة تحتاج ${navyNf(S.pearl)} لولو (عندك ${navyNf(a.pearl || 0)})` };
     if (this.available(mine, a) < S.money) return { error: `الطلقة بـ${navyNf(S.money)} ريال` };
     a.pearl = Math.round(((a.pearl || 0) - S.pearl) * 10) / 10;

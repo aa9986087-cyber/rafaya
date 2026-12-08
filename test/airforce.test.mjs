@@ -18,6 +18,7 @@ function makeWorld() {
     for (const [x, y, id, lvl = 0] of mil) s.tiles[idx(x, y)].b = { id, lvl, res: 0, cond: 100 };
     players.set(name, { name, plot, created: now - 3 * 24 * HOUR });
     towns.set(plot, { plot, owner: name, town: name, era, pop: 2000, updated: now, snapshot: pack(s), s });
+    if (mil.some((m) => m[2] === "airbase")) { const x = war.acct(plot); war.airOf(x).permit = now; war.saveAcct(plot, x); } // its 3 dinars paid
     return { name, plot, created: now - 3 * 24 * HOUR };
   };
   return { war, addTown, tick: (ms) => { now += ms; }, now: () => now };
@@ -127,4 +128,11 @@ test("pearls: a plane asks them of a greater city only (where its pearls come fr
   { const x = W.war.acct(g.plot); x.pearl = 12; W.war.saveAcct(g.plot, x); }
   assert.equal(W.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, g).ok, true);
   assert.equal(W.war.acct(g.plot).pearl, PEARL_ON ? 2 : 12);
+});
+
+test("no plane is bought before the airport's 3 dinars are paid", () => {
+  const W = makeWorld(), a = W.addTown(10, "الرافعية", { mil: [...BASE, [50, 50, "airbase"]] });
+  { const x = W.war.acct(a.plot); x.pearl = 100; delete W.war.airOf(x).permit; W.war.saveAcct(a.plot, x); }
+  W.war.addDinar(a.plot, 40, "test");
+  assert.match(W.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, a).error, /ادفع رسوم/);
 });

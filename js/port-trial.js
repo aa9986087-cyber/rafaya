@@ -766,7 +766,8 @@ import { warRoom } from "./ui-warroom.js";
     t.asking = true; const r = await srv("catch", { raid: t.id }); t.asking = false;
     if (!r || thief !== t) return;
     t.state = "caught"; endAlarm(); P.caught++;
-    log(`كشفت «${t.bot.name}» وهو يسرق «${t.victim.name}»: رجع فاضي وأخذت مكافأة ${riyal(r.reward)}`, "good"); say(`كشفته! مكافأة ${riyalT(r.reward)}`);
+    if (r.reward) { log(`كشفت «${t.bot.name}» وهو يسرق «${t.victim.name}»: رجع فاضي وأخذت مكافأة ${riyal(r.reward)}`, "good"); say(`كشفته! مكافأة ${riyalT(r.reward)}`); }
+    else { log(`كشفت «${t.bot.name}» وهو يسرق «${t.victim.name}»: رجع فاضي (مكافأته أخذتها اليوم)`, "good"); say("كشفته! رجع فاضي"); }
     if (r.right) { tab = "raid"; openPort(); say(`«${t.bot.name}» أصغر منك: لك حق عليه ساعة وحدة`); }
     t.d.textContent = "انكشف"; t.d.style.pointerEvents = "none";
   }
