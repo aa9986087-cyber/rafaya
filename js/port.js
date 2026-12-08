@@ -64,8 +64,8 @@ export function portAtSea(id, s, now) {
 }
 
 // A robbery (the owner, 5–6 Dec 2026): one of your ships goes to another town's ship at sea and takes 30% of what it
-// holds (up to its own hold) over 3 minutes; the owner can catch it in that time. Caught by a bigger town, the thief owes:
-// for one hour the bigger one picks the ship's sinking, twice the fish within 15 minutes, or to forgive (unpaid: war or forgive).
+// holds (up to its own hold) over 3 minutes; the owner can catch it in that time. Caught by a town of its stage or bigger (the owner, 8 Dec 2026: the same stage too), the thief owes:
+// for one hour that town picks the ship's sinking, twice the fish within 15 minutes, or to forgive (unpaid: war or forgive).
 export const PORT_RAID = { take: 0.3, mins: 3, reward: { 3: 15000, 4: 40000, 5: 100000 }, rightHours: 1, compMins: 15 };
 export const portRaidMs = () => PORT_RAID.mins * PORT_CLOCK.min;
 export const portRightMs = () => PORT_RAID.rightHours * 60 * PORT_CLOCK.min;

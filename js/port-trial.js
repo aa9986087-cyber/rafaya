@@ -780,7 +780,7 @@ import { helpButton } from "./ui-help.js";
     t.state = "caught"; endAlarm(); P.caught++;
     if (r.reward) { log(`كشفت «${t.bot.name}» وهو يسرق «${t.victim.name}»: رجع فاضي وأخذت مكافأة ${riyal(r.reward)}`, "good"); say(`كشفته! مكافأة ${riyalT(r.reward)}`); }
     else { log(`كشفت «${t.bot.name}» وهو يسرق «${t.victim.name}»: رجع فاضي (مكافأته أخذتها اليوم)`, "good"); say("كشفته! رجع فاضي"); }
-    if (r.right) { tab = "raid"; openPort(); say(`«${t.bot.name}» أصغر منك: لك حق عليه ساعة وحدة`); }
+    if (r.right) { tab = "raid"; openPort(); say(`كشفت «${t.bot.name}»: لك حق عليه ساعة وحدة`); }
     t.d.textContent = "انكشف"; t.d.style.pointerEvents = "none";
   }
   /** The server's robberies on this town, each time its state comes: a new one brings a thief, an ended one sends it away. */
@@ -883,7 +883,7 @@ import { helpButton } from "./ui-help.js";
     r.d.remove(); raid = null;
     if (r.s.owned && r.s.state === "raid") { r.s.state = "dock"; r.s.g.position.set(r.s.berth[0], 0.14, r.s.berth[1]); r.s.g.rotation.y = BERTH_RY; splash(r.s.g.position); }
     if (end.status === "caught") {
-      log(`«${r.b.bot.name}» كشفك ورجعت «${r.s.name}» فاضية${r.b.bot.era > myEra() ? ". هو أكبر منك: له حق عليك ساعة (يدمّر سفينتك أو يطالبك بتعويض أو يسامحك)" : ""}`, "bad"); say("انكشفت ورجعت سفينتك فاضية", "bad");
+      log(`«${r.b.bot.name}» كشفك ورجعت «${r.s.name}» فاضية${r.b.bot.era >= myEra() ? ". له حق عليك ساعة (يدمّر سفينتك أو يطالبك بتعويض أو يسامحك)" : ""}`, "bad"); say("انكشفت ورجعت سفينتك فاضية", "bad");
     } else {
       P.stolen += loadCount(end.took); r.b.leave = true;
       log(`سرقت ${loadText(end.took)} من «${r.b.bot.name}»، وصارت بمخزنك`, "good"); say(`سرقت ${ar(loadCount(end.took))} سمكة!`);
@@ -1021,7 +1021,7 @@ import { helpButton } from "./ui-help.js";
     return `${(R.revenge || []).map((v) => `<div class="pt-card hot"><b>⚔️ هجمتك الوحدة على «${v.town}»</b><p class="pt-note">ادخل مدينته واضرب بكل اللي تقدر تطلقه مرة وحدة (المنصات والمسيّرات، أو البارجة والغواصة). مو حرب: ضربة رد بس. باقي <bdi>${sec(v.until)}</bdi>.</p>
         <div class="pt-acts"><button class="pt-btn red" type="button" data-act="revenge" data-p="${v.to}">ادخل مدينته واهجم</button></div></div>`).join("")}${d ? `<div class="pt-card hot"><b>«${d.toTown}» كشفك ويطالبك بتعويض</b><div class="pt-cost">${fishCost(d.amount)}</div><p class="pt-note">ادفع خلال ربع ساعة (باقي <bdi>${sec(d.until)}</bdi>). إذا ما دفعت، هو يختار: يعلن عليك الحرب أو يسامحك.</p>
         <div class="pt-acts"><button class="pt-btn" type="button" data-act="debtPay" ${hasFish(d.amount) ? "" : "disabled"}>ادفع</button><button class="pt-btn ghost" type="button" data-act="debtNo">ارفض</button></div></div>` : ""}
-      ${R.rights.map((x) => `<div class="pt-card hot"><b>كشفت «${x.thiefTown}» يسرقك</b><p class="pt-note">${x.unpaid ? "خلصت ربع الساعة وما دفع التعويض." : x.asked ? `طالبته بتعويض ${loadText(x.asked)}: باقي <bdi>${sec(x.compUntil)}</bdi> يدفع.` : `هو أصغر منك، فلك حق عليه ساعة وحدة (باقي <bdi>${sec(x.until)}</bdi>): هجمة وحدة على مدينته بقوة إطلاقك (مو حرب)، أو تدمّر سفينته «${x.ship}»، أو تعويض ضعف السمك اللي حاول يسرقه، أو تسامحه.`}</p>
+      ${R.rights.map((x) => `<div class="pt-card hot"><b>كشفت «${x.thiefTown}» يسرقك</b><p class="pt-note">${x.unpaid ? "خلصت ربع الساعة وما دفع التعويض." : x.asked ? `طالبته بتعويض ${loadText(x.asked)}: باقي <bdi>${sec(x.compUntil)}</bdi> يدفع.` : `لك حق عليه ساعة وحدة (باقي <bdi>${sec(x.until)}</bdi>): هجمة وحدة على مدينته بقوة إطلاقك (مو حرب)، أو تدمّر سفينته «${x.ship}»، أو تعويض ضعف السمك اللي حاول يسرقه، أو تسامحه.`}</p>
         ${x.unpaid ? `<div class="pt-acts"><button class="pt-btn red" type="button" data-act="right" data-r="${x.raid}" data-how="war">أعلن عليه الحرب</button><button class="pt-btn" type="button" data-act="right" data-r="${x.raid}" data-how="forgive">سامحه</button></div>`
           : x.asked ? "" : `<div class="pt-acts"><button class="pt-btn red" type="button" data-act="right" data-r="${x.raid}" data-how="attack">هجمة وحدة</button><button class="pt-btn red" type="button" data-act="right" data-r="${x.raid}" data-how="sink">دمّر سفينته</button><button class="pt-btn" type="button" data-act="right" data-r="${x.raid}" data-how="comp">تعويض ضعف</button><button class="pt-btn ghost" type="button" data-act="right" data-r="${x.raid}" data-how="forgive">سامحه</button></div>`}</div>`).join("")}
       <p class="pt-note">ادخل ميناء أي مدينة، واضغط على سفينة طالعة عندها، واختر سفينة من سفنك الراسية تروح تسرقها على طول.</p>

@@ -56,8 +56,16 @@ test("caught in time: nothing taken, a reward by stage, and a bigger town gets i
   assert.equal(W.war.handle("state", {}, W.T).port.ships[0].own, false);
 });
 
-test("same stage: caught, but no right", () => {
+test("same stage: caught, and the same right as a bigger town (the owner, 8 Dec 2026)", () => {
   const W = two({ thiefEra: 4, victimEra: 4 });
+  W.act(W.V, "send", { ship: 0 }); W.tick(15 * MIN);
+  const id = W.act(W.T, "raid", { to: 20, ship: 0, with: 0 }).raid.id;
+  const c = W.act(W.V, "catch", { raid: id });
+  assert.equal(c.right, true); assert.equal(c.port.raids.rights.length, 1);
+});
+
+test("a bigger thief: caught, but no right", () => {
+  const W = two({ thiefEra: 5, victimEra: 4 });
   W.act(W.V, "send", { ship: 0 }); W.tick(15 * MIN);
   const id = W.act(W.T, "raid", { to: 20, ship: 0, with: 0 }).raid.id;
   const c = W.act(W.V, "catch", { raid: id });

@@ -110,11 +110,11 @@ export const portRaidMixin = {
     const reward = va.catchPaid[r.from] ? 0 : PORT_RAID.reward[Math.max(PORT_ERA, Math.min(5, r.toEra))];
     if (reward) va.catchPaid[r.from] = now;
     const ch = reward ? this.charge(me.plot, va, -reward, `مكافأة كشف سارق «${r.fromTown}»`) : null;
-    if (r.fromEra < r.toEra) { vp.rights ||= []; vp.rights.push({ raid: r.id, thief: r.from, thiefTown: r.fromTown, j: r.j, ship: PORT_SHIPS[r.j].name, take: r.take, until: now + portRightMs() }); }
+    if (r.fromEra <= r.toEra) { vp.rights ||= []; vp.rights.push({ raid: r.id, thief: r.from, thiefTown: r.fromTown, j: r.j, ship: PORT_SHIPS[r.j].name, take: r.take, until: now + portRightMs() }); }
     this.saveAcct(r.from, ta); this.saveAcct(me.plot, va);
     this.db.put("raid", r.id, r, { k1: String(r.from), k2: String(r.to), at: r.start });
-    this.note(r.from, "port", `🚨 «${r.toTown}» كشفك وأنت تسرق: رجعت «${PORT_SHIPS[r.j].name}» فاضية.${r.fromEra < r.toEra ? " وهو أكبر منك: له حق عليك ساعة." : ""}`);
-    return { ok: true, reward, charge: ch, right: r.fromEra < r.toEra };
+    this.note(r.from, "port", `🚨 «${r.toTown}» كشفك وأنت تسرق: رجعت «${PORT_SHIPS[r.j].name}» فاضية.${r.fromEra <= r.toEra ? ` و${r.fromEra < r.toEra ? "هو أكبر منك" : "هو بمرحلتك"}: له حق عليك ساعة.` : ""}`);
+    return { ok: true, reward, charge: ch, right: r.fromEra <= r.toEra };
   },
   /** The bigger town picks, within its hour: sink the thief's ship, ask twice the fish, or forgive; unpaid: war or forgive. */
   portRight(body, me) {
