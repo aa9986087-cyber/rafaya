@@ -336,6 +336,21 @@ test("the compensation count: strikes aimed at a spot already rubble, at the att
   assert.deepEqual(r.weapons, { [WEAPONS.missile.name]: 2 });
 });
 
+test("war hurt counts every strike of the war (not only the newest 500), and rubble struck again adds nothing", () => {
+  const W = makeWorld();
+  W.addTown(10, "الماوي", {}); W.addTown(30, "شاهر", {});
+  const total = W.war.townInfo(30).snap.list.filter((b) => !(b.build > 0)).reduce((n, b) => n + worthOf(b.id, b.lvl), 0);
+  const t0 = W.now(), r = { a: 10, b: 30, warStart: t0 };
+  const op = (id, at, area) => W.db.put("op", id, { id, from: 10, to: 30, x: area[0].x, y: area[0].y, status: "done", launchAt: at, arriveAt: at + 1000, result: { dmg: 1, area } }, { k1: "10", k2: "30", at });
+  for (let i = 0; i < 600; i++) op(`o${i}`, t0 + i * 2000, [{ x: i % 100, y: 60 + Math.floor(i / 100), id: "house", lvl: 0, dmg: 10 }]);
+  const want = 600 * worthOf("house", 0) * 0.1 / total;
+  assert.ok(Math.abs(W.war.warHurt(r)[30] - Math.min(1, want)) < 1e-9);
+  op("flat", t0 + 2e6, [{ x: 5, y: 90, id: "house", lvl: 0, dmg: 100, flat: true }]);
+  const once = W.war.warHurt(r)[30];
+  op("again", t0 + 3e6, [{ x: 5, y: 90, id: "house", lvl: 0, dmg: 100 }]); // old rubble that looked whole
+  assert.equal(W.war.warHurt(r)[30], once);
+});
+
 test("the world: every town gets the same rain, dust, Ramadan and Eid at the same hour", async () => {
   const { worldEventsAt, step, SHARED_EVENTS } = await import("../js/sim.js");
   const a = newGame(101, { site: "world" }), b = newGame(202, { site: "world" });

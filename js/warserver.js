@@ -79,11 +79,20 @@ export class WarServer {
       const info = this.townInfo(me), list = info?.snap.list || [];
       const lvlAt = new Map(list.map((b) => [`${b.x}:${b.y}`, b]));
       let total = list.filter((b) => !(b.build > 0)).reduce((n, b) => n + worthOf(b.id, b.lvl), 0), hurt = 0;
-      const gone = new Set();
-      for (const o of this.db.list("op", { k1: String(other), k2: String(me), limit: 500 })) {
+      const gone = new Set(), rubble = new Map(); // a spot left as rubble in this war (and when), until its rubble is cleared
+      const cleared = new Map(this.db.list("dmg", { k1: String(me), limit: DMG_ALL }).filter((d) => d.flat && d.clr).map((d) => [`${d.x}:${d.y}`, d.clr.start]));
+      // every strike of the war, oldest first (only the newest 500 were read: a war of 1,286 strikes on «هجرة شاهر»
+      // showed 25%, 8 Dec 2026); a hit on what was already rubble adds nothing (while the server read only the newest
+      // 500 damage rows, old rubble looked whole and was struck again)
+      const ops = this.db.list("op", { k1: String(other), k2: String(me), since: from - 1, limit: DMG_ALL }).sort((p, q) => (p.arriveAt || 0) - (q.arriveAt || 0));
+      for (const o of ops) {
         if (o.status !== "done" || o.launchAt < from || !(o.result?.dmg > 0)) continue;
+        const at = o.arriveAt || o.launchAt || 0;
         for (const a of o.result.area || []) {
-          const b = lvlAt.get(`${a.x}:${a.y}`), lvl = a.lvl ?? (b && b.id === a.id ? b.lvl : 0), v = worthOf(a.id, lvl);
+          const k0 = `${a.x}:${a.y}`;
+          if (rubble.has(k0) && !(cleared.get(k0) < at)) continue;
+          if (a.flat) rubble.set(k0, at);
+          const b = lvlAt.get(k0), lvl = a.lvl ?? (b && b.id === a.id ? b.lvl : 0), v = worthOf(a.id, lvl);
           hurt += v * Math.min(100, a.dmg || 0) / 100;
           const k = `${a.x}:${a.y}:${a.id}`;
           if ((!b || b.id !== a.id) && a.flat && !gone.has(k)) { gone.add(k); total += v; } // gone since (its rubble cleared): still part of what the town was
@@ -161,7 +170,7 @@ export class WarServer {
     const from = (r.warStart || 0) - this.cfg.T.warning, side = {};
     for (const [me, other] of [[r.a, r.b], [r.b, r.a]]) {
       const s = { fired: 0, landed: 0, stopped: 0, bhit: 0, flat: 0, dead: 0, hurt: 0, weapons: {}, hurtPct: Math.round((hurt[me] || 0) * 1000) / 10 };
-      for (const o of this.db.list("op", { k1: String(me), k2: String(other), limit: 500 })) {
+      for (const o of this.db.list("op", { k1: String(me), k2: String(other), since: from - 1, limit: DMG_ALL })) {
         if (o.status !== "done" || o.launchAt < from || o.launchAt > now || !o.result) continue;
         const res = o.result;
         for (const h of res.hits || []) { s.fired++; s.weapons[h.w] = (s.weapons[h.w] || 0) + 1; if (h.intercepted) s.stopped++; else if (h.dmg > 0) s.landed++; }
