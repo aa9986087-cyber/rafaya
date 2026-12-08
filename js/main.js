@@ -33,7 +33,7 @@ import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, 
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
 import { SOV, joufMult, JOUF } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
-import { setWarOpen, setTruceEnd, victoryScreen, zeroEnter } from "./ui-zero.js";
+import { playTruceTrailer, primeTrailer, setWarOpen, setTruceEnd, victoryScreen, zeroEnter } from "./ui-zero.js";
 import { warCardSheet } from "./ui-warcard.js";
 import { warGuide } from "./ui-warguide.js";
 import { MENU, budget, maybeWhatsNew, menuBackdrop, shareGameSheet, showWhatsNewDot, whatsNewSheet } from "./ui-whatsnew.js";
@@ -1405,7 +1405,7 @@ export async function worldMapSheet(pick) {
   $("wmRank")?.addEventListener("click", () => { sfx.tap(); rankSheet(); });
   $("wmFeed")?.addEventListener("click", () => { sfx.tap(); feedSheet(); });
   $("wmFollow")?.addEventListener("click", () => { sfx.tap(); followTown(sel, t.town); worldMapSheet(sel); });
-  $("wmEnter")?.addEventListener("click", () => enterWorldTown());
+  $("wmEnter")?.addEventListener("click", () => { primeTrailer(); enterWorldTown(); });
   $("wmRename")?.addEventListener("click", () => { sfx.tap(); renameSheet(t, plots); });
   $("wmVisit")?.addEventListener("click", () => visitTown(sel));
   $("wmRel")?.addEventListener("click", () => relSheet(sel));
@@ -1507,7 +1507,7 @@ async function enterWorldTown() {
   restoreTownCamera(S.cam);
   startPlaying();
   save(); worldSync(true);
-  setTimeout(zeroEnter, 1200); // the war trailer the first time, then the countdown to zero hour (or its announcement)
+  setTimeout(() => playTruceTrailer(zeroEnter), 1200); // the trailer once (the owner, 8 Dec 2026), then the world's notices and countdown or announcement
   if (S.world.syncConflict) return;
   if (report && gap > 1) deputyReport(report);
   warBack(!!report && gap > 1);
@@ -1788,7 +1788,7 @@ export function switchTown(id) {
 $("mWhatsNew").addEventListener("click", () => { sfx.tap(); whatsNewSheet(); });
 $("mShare").addEventListener("click", () => { sfx.tap(); shareGameSheet(); });
 $("mContinue").addEventListener("click", async (e) => {
-  sfx.tap();
+  sfx.tap(); primeTrailer(); // the tap lets the trailer play with its sound in the town
   const button = e.currentTarget; button.disabled = true;
   try {
     if (globalThis.RAFAYA_PREVIEW_SAMPLE) { await enterWorldTown(); return; }
@@ -2184,6 +2184,7 @@ function solidAt(x, y) {
   return false;
 }
 function townCovered(now) {
+  if ($("introVid")) return true;
   const sh = $("sheet").hidden;
   if (sh !== coverSheet) { coverSheet = sh; coverAt = 0; } // a sheet opened or closed: look again now
   if (now < coverAt) return covered;

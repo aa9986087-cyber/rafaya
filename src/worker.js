@@ -77,12 +77,13 @@ const TRUCE_ALL = true;
 const TRUCE_END = Date.UTC(2026, 11, 8, 3, 45);
 // TRUCE_END is real time; the game's clock (vnow) runs behind it by the time the world was frozen, so the end is
 // compared with the real clock and told to the game on the game's clock.
-const truceOn = () => TRUCE_ALL && Date.now() < TRUCE_END;
+const truceOn = (now = Date.now()) => TRUCE_ALL && now < TRUCE_END;
 const truceEndV = () => (truceOn() ? vnow() + (TRUCE_END - Date.now()) : 0);
 const FREEZE = false; // reopened 3 Dec 2026 (the owner: «افتح اللعبة وارسل لهم اشعارات»); frozen for maintenance from 1 Dec
 const FROZEN = { at: 0, total: 0, pauses: [] }; // at: when the freeze began (0: running); total: all the frozen time so far
 const vnow = () => (FROZEN.at || Date.now()) - FROZEN.total;
 const WORLD_OPEN = true; // reopened 2026-11-23 with «صراع الجوف» (owner: «ارفعه ثم تفتح عالم الجوف»)
+const trailerVariant = (now) => WORLD_OPEN && !FREEZE ? (truceOn(now) ? "countdown" : "open") : null;
 // The world's generation. Raising it wipes the whole world once (every town, player name, world
 // comment and report) and tells every phone to forget its old world town. The solo game is never touched.
 //   gen 2 (2026-11-23): the owner wiped the world so everyone starts again.
@@ -1947,10 +1948,31 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/api/version") return new Response(JSON.stringify({ version: REQUIRED ?? VERSION, latest: VERSION }), { headers: { "content-type": "application/json", "cache-control": "no-store" } }); // the game checks it: an old copy must update
+    if (request.method === "GET" && url.pathname === "/api/truce-trailer") {
+      return Response.json({ variant: trailerVariant(Date.now()) }, { headers: { "cache-control": "no-store" } });
+    }
     if (url.pathname === "/google-back") return googleBack(request); // the iPhone's Google sign-in comes back here
     if (url.pathname.startsWith("/api/")) {
       const board = env.BOARD.get(env.BOARD.idFromName("rafaya"));
       return board.fetch(request);
+    }
+    const opening = request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html");
+    if (opening) {
+      const requestHeaders = new Headers(request.headers);
+      requestHeaders.delete("If-None-Match");
+      requestHeaders.delete("If-Modified-Since");
+      const page = await env.ASSETS.fetch(new Request(request, { headers: requestHeaders }));
+      if (!page.ok || !page.headers.get("Content-Type")?.includes("text/html")) return page;
+      const now = Date.now(), variant = trailerVariant(now);
+      const response = new HTMLRewriter().on("body", { element(body) {
+        body.setAttribute("data-truce-trailer", variant || "off");
+        if (variant === "countdown") body.setAttribute("data-truce-left", String(TRUCE_END - now));
+      } }).transform(page);
+      const headers = new Headers(response.headers);
+      headers.delete("ETag");
+      headers.delete("Last-Modified");
+      headers.set("Cache-Control", "no-store");
+      return new Response(response.body, { status: response.status, headers });
     }
     const response = await env.ASSETS.fetch(request);
     // the game's own code and style: always asked again (a quick «not changed» when it is the same), so an installed
