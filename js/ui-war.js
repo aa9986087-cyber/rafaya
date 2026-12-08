@@ -506,7 +506,13 @@ async function fireStrike() {
   const send = () => tg.navy ? warApi("navy", { op, w: tg.navy, to: tg.plot, x: tg.points[0].x, y: tg.points[0].y }).then((r) => r.op ? { ...r, ops: [r.op] } : r) : tg.plane ? warApi("air", { op, kind: "sortie", plane: tg.plane, to: tg.plot, targets: targets.map(({ x, y }) => ({ x, y })) }) : warApi("salvo", { op, to: tg.plot, targets });
   let r = await send();
   if (r.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي") { await new Promise((ok) => setTimeout(ok, 1500)); r = await send(); } // the same id: never twice
-  if (r.error) { toast(r.error, "bad"); sfx.deny(); if ($("tbGo")) $("tbGo").disabled = false; return; }
+  if (r.error) {
+    toast(r.error, "bad"); sfx.deny(); if ($("tbGo")) $("tbGo").disabled = false;
+    // the spot that cannot be hit is taken off (the others stay ready) and marked where it is
+    const bad = Number.isInteger(r.spot) && WARX.targeting === tg ? tg.points[r.spot] : null;
+    if (bad) { tg.points.splice(r.spot, 1); tg.sel = -1; world.fx?.badSpot?.(bad.x, bad.y); targetBar(); }
+    return;
+  }
   const plane = tg.plane, navy = tg.navy, layout = plane || navy ? filmTown(tg) : null;
   if (layout) try { layout.snap = world.filmSnapshot(); } catch (e) { console.warn("film town", e); } // his town as drawn now (still visiting)
   stopTargeting(!plane && !navy && !WARX.scene); // a salvo keeps the target in hand: its scene shows it again without reading it anew
@@ -648,6 +654,7 @@ export function stopTargeting(keep) {
 export function targetTap(x, y) {
   const tg = WARX.targeting, b = S.tiles[idx(x, y)]?.b;
   if (b && !canTarget(b.id)) { world.fx?.badSpot?.(x, y); toast("المساجد محمية: ما تنقصف", "bad"); sfx.deny(); return; }
+  if (b?.repEnd > warNow() && !(b.build > 0)) { world.fx?.badSpot?.(x, y); toast(`${B[b.id]?.name || "المبنى"} يتصلح الحين: محمي لين يخلص إصلاحه (باقي ${minutesText(b.repEnd - warNow())})`, "bad"); sfx.deny(); return; }
   if (!tg.list.some((t) => Math.hypot(t.x - x, t.y - y) <= 3)) { world.fx?.badSpot?.(x, y); toast("اختر مكان قريب من مباني المدينة", "bad"); sfx.deny(); return; }
   const at = tg.points.findIndex((p) => Math.abs(p.x - x) <= 0 && Math.abs(p.y - y) <= 0);
   if (at >= 0) { tg.points.splice(at, 1); tg.sel = -1; sfx.tap(); targetBar(); return; } // a chosen spot tapped again: taken off

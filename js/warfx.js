@@ -129,7 +129,7 @@ export class WarFX {
     m.traverse((o) => {
       if (!o.isSprite) o.geometry?.dispose(); // a sprite's geometry is three's shared one
       if (o.userData.ownMap) o.material?.map?.dispose();
-      o.material?.dispose();
+      if (!o.userData.sharedMat) o.material?.dispose();
     });
   }
 
@@ -292,7 +292,9 @@ export class WarFX {
     if (this.clearing?.get(`${x}:${y}`)) this.addRepairSign(x, y);
   }
   addRepairSign(x, y) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTexture("wrench"), depthTest: false, transparent: true }));
+    // one material for every sign (a big town under repair had 45 of them, 8 Dec 2026)
+    this.repairMat ||= new THREE.SpriteMaterial({ map: fxTexture("wrench"), depthTest: false, transparent: true });
+    const sp = new THREE.Sprite(this.repairMat); sp.userData.sharedMat = true;
     const c = tileCenter(x, y); sp.position.set(c.x, 1.1, c.z); sp.scale.set(0.45, 0.45, 1); sp.renderOrder = 6;
     sp.userData.bob = Math.random() * 6; sp.userData.repair = true;
     this.marks.add(sp);
@@ -470,7 +472,9 @@ export class WarFX {
   async playLaunch(o) {
     const part = this.parts.get(idx(o.x, o.y));
     if (part) part.held = true;
+    const was = this.inScene; this.inScene = true; // the repair signs step aside for it too
     try { await this.launchScene(o, part); } finally {
+      this.inScene = was;
       if (part) { part.held = false; if (this.state && this.parts.get(idx(o.x, o.y)) === part) this.syncTown(this.state); }
     }
   }
@@ -864,10 +868,12 @@ export class WarFX {
       this.emit("smoke", b.p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.4, (b.top ?? 0.45) + 0.05, (Math.random() - 0.5) * 0.4)), { amb: true, size: 0.3 + b.wd * 0.004, life: 2.2 + b.wd * 0.01, color: b.wd >= 60 ? "#2f2b27" : "#6b665f", alpha: 0.35 + b.wd * 0.004, v: new THREE.Vector3(0.12, 0.35 + Math.random() * 0.2, 0.05) });
       if (b.wd >= 45) this.emit("fire", b.p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.35, (b.top ?? 0.35) + Math.random() * 0.08, (Math.random() - 0.5) * 0.35)), { amb: true, size: 0.22 + Math.random() * 0.12, life: 0.45, v: new THREE.Vector3(0, 0.6, 0) });
     }
-    // marks: target rings turn, signs bob
+    // marks: target rings turn, signs bob. A repair sign keeps to about 38 px on the screen however close the camera
+    // comes (it used to grow with the zoom: in a launch scene 45 of them covered «حاره ابو النار» and the phone gave up)
+    const cam = this.w.camera, upp = (cam.top - cam.bottom) / (cam.zoom || 1) / (this.w.h || 800), sign = Math.min(0.45, 38 * upp);
     for (const m of this.marks.children) {
       if (m.userData.spin) m.rotation.z += dt * m.userData.spin;
-      if (m.userData.repair) m.visible = !this.inScene; // repair signs step aside while a scene plays
+      if (m.userData.repair) { m.visible = !this.inScene; if (m.visible) m.scale.set(sign, sign, 1); } // repair signs step aside while a scene plays
       if (m.isSprite && m.userData.bob !== undefined) { m.userData.bob += dt * 3; m.position.y = (m.userData.high ?? (m.userData.target ? 1.25 : 1.1)) + Math.sin(m.userData.bob) * 0.08; }
       if (m.userData.pulse) m.material.opacity = m.userData.pulse * (0.65 + 0.35 * Math.sin(this.w.clock * 5 + m.position.x));
     }

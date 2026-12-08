@@ -1007,13 +1007,14 @@ export function showVisit(code, info, comments, town, opts = {}) {
 function warDamageOnto(town, rows, snapshot = "") {
   // a town the server still keeps on the old, smaller map: its spots move with it into the middle of ours
   let off = 0; try { const n = Math.round(Math.sqrt(JSON.parse(snapshot || "{}").tiles?.length || N)); off = n < N ? (N - n) / 2 : 0; } catch { off = 0; }
-  for (const t of town.tiles) if (t.b) { delete t.b.wd; delete t.b.flat; }
+  for (const t of town.tiles) if (t.b) { delete t.b.wd; delete t.b.flat; delete t.b.repEnd; }
   for (const r0 of rows || []) {
     const r = off ? { ...r0, x: r0.x + off, y: r0.y + off } : r0;
     const t = town.tiles[idx(r.x, r.y)];
     if (!t?.b || t.b.id !== r.bid) continue;
     if (r.gone) { if (!(t.b.build > 0)) raze(town, r.x, r.y); continue; }
     t.b.wd = r.wd; if (r.flat) t.b.flat = true;
+    if (r.rep?.end) t.b.repEnd = r.rep.end; // being repaired: protected till then (the aiming refuses it at once)
   }
 }
 /** The town being visited changed (its owner built something): show it as it is now, camera and sheet left alone. */

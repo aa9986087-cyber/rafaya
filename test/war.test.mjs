@@ -864,6 +864,22 @@ test("a building under repair is protected: no strike chosen on it, and a blast 
   assert.ok(after.rep && after.wd <= before, `left alone: ${before} → ${after.wd}`);
 });
 
+test("a salvo refused for one spot says which spot it was", () => {
+  const W = makeWorld({ rolls: Array(60).fill(0.99) });
+  const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2], [25, 20, "missilepad", 2]] });
+  const b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [40, 40, "factory"], [44, 40, "factory"]] });
+  W.war.handle("buy", { req: "m", kind: "missile2", n: 6 }, a);
+  W.war.handle("settings", { repair: false, refill: false, budget: 0 }, b);
+  atWar(W, a, b);
+  const r1 = W.war.handle("launch", { op: "sp1", to: 30, x: 40, y: 40, load: { missile2: 1 } }, a);
+  assert.equal(r1.ok, true); W.tick(r1.op.arriveAt - W.now() + 1000); W.war.handle("state", {}, a);
+  assert.equal(W.war.handle("repair", { req: "fix", x: 40, y: 40 }, b).ok, true);
+  const ac = W.war.acct(10); ac.reload = {}; W.war.saveAcct(10, ac);
+  const r = W.war.handle("salvo", { op: "sp2", to: 30, targets: [{ x: 44, y: 40, load: { missile2: 1 } }, { x: 40, y: 40, load: { missile2: 1 } }] }, a);
+  assert.equal(r.spot, 1);
+  assert.match(r.error, /^المكان رقم ٢: .*يتصلح الحين/);
+});
+
 test("the 100 × 100 map: an old 72 × 72 town is laid out 14 tiles in, and its war moves with it", () => {
   // the save: a building at (20, 20) on the old map stands at (34, 34) on the new one, nothing lost
   const s = newGame(5, { site: "world" }); s.world = { plot: 3 };

@@ -1018,12 +1018,13 @@ export class WarServer {
     const list = (Array.isArray(body.targets) ? body.targets : []).slice(0, SALVO_MAX);
     if (!list.length) return { error: "اختر هدف واحد على الأقل" };
     const seen = new Set(), plans = [];
-    for (const t of list) {
+    for (const [i, t] of list.entries()) {
       const key = `${Math.round(Number(t.x))}:${Math.round(Number(t.y))}`;
       if (seen.has(key)) return { error: "نفس الهدف مكرر بالدفعة" };
       seen.add(key);
       const pl = this.plan({ to: body.to, x: t.x, y: t.y, load: t.load }, me, { batch: true });
-      if (pl.error) return { error: pl.error };
+      // which spot it was (8 Dec 2026: «فندق يتصلح الحين» among six spots, two of them hotels: the mayor could not tell which)
+      if (pl.error) return list.length > 1 ? { error: `المكان رقم ${nf(i + 1)}: ${pl.error}`, spot: i } : { error: pl.error, spot: i };
       plans.push(pl);
     }
     const { now, to, a, p, mine, them, readyBases, readyPads, pass } = plans[0];
