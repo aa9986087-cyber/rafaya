@@ -225,7 +225,7 @@ function pvStrike(bot, n, load) {
 }
 const PV_SCENARIOS = [
   ["fullcity", "🏙️ مدينة مليانة (للمخططات)", "تتعبى كل أرض مدينتك بمباني وشوارع، عشان تجرب «✏️ تعديل ← 📐 المخططات» وتشوف الفرق واضح.", () => {
-    pvFullCity(S); world.sync(S);
+    pvFullCity(S); S.era = 5; world.sync(S); refresh(); // the numbers at the top show the full town at once
     return { msg: "🏙️ تعبّت المدينة. افتح ✏️ تعديل ← 📐 المخططات", room: "none" };
   }],
   // ---------- the state update (docs/STATE_PLAN.md) ----------
