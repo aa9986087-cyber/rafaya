@@ -1078,9 +1078,20 @@ export function leaveVisit() {
   A = analyze(S);
   document.body.classList.remove("visiting"); $("visitBar").hidden = true;
   closeSheet();
-  world.newTown(); world.sync(S, { tiles: true, roads: true, buildings: true });
+  world.newTown();
+  if (heavyTown(S)) {
+    // a big town (the owner, 8 Dec 2026, «حاره ابو النار»: the phone let the page go on the way home): the town he looked at
+    // is let go first (his ground with no buildings), and home is built a moment later
+    world.sync({ ...S, tiles: S.tiles.map((t) => (t.b ? { ...t, b: null } : t)) }, { tiles: true, roads: true, buildings: true });
+    world.blankFor = S;
+    try { world.renderer.renderLists.dispose(); } catch { /* fine */ }
+    clearTimeout(leaveVisit.t);
+    leaveVisit.t = setTimeout(() => { if (!world.blankFor || visiting) return; world.blankFor = null; crumb({ phase: "home-build" }); world.sync(S, { tiles: true, roads: true, buildings: true }); }, 350);
+  } else world.sync(S, { tiles: true, roads: true, buildings: true });
   restoreTownCamera(cam);
   refresh();
+  // attacks on a big town wait while he is away (ui-war.js warWatch): they play now he is home
+  if (WARX.heldIn?.size) setTimeout(() => { if (!visiting && !WARX.scene && WARX.st) { WARX.heldIn.clear(); warWatch(WARX.st); } }, 1500);
 }
 $("visitBack").addEventListener("click", () => { sfx.tap(); leaveVisit(); });
 $("visitComments").addEventListener("click", () => { sfx.tap(); visitComments(); });
