@@ -115,6 +115,31 @@ test("the new citizen support round credits cities based on gross hourly income 
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM citizen_support WHERE round = 'c6'").get().count, 1);
 });
 
+test("the owner's panel sends a citizen account round by hourly income and amount, once per tap", async (t) => {
+  const { db, board, request } = worldFixture(t);
+  await request("clock");
+  db.prepare("UPDATE citizen_support SET paid_at = ?, recipients = 0").run(Date.now()); // the rounds in the code were all paid long ago
+  const player = db.prepare("INSERT INTO players (name, plot, banned) VALUES (?, ?, ?)");
+  const town = db.prepare("INSERT INTO plots (plot, owner, town, money, snapshot, ledger) VALUES (?, ?, ?, ?, ?, ?)");
+  const hourly = (shops) => JSON.stringify({ hour: { shops, tax: 0, farms: 0, net: 0 } });
+  [[1, 500], [2, 4999], [3, 5000], [4, 90000]].forEach(([plot, income]) => { player.run(`M${plot}`, plot, 0); town.run(plot, `M${plot}`, `T${plot}`, 100, "{}", hourly(income)); });
+  const token = "test-owner-citizen";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), Date.now());
+  const admin = async (route, body) => (await board.fetch(new Request(`https://example.test/api/admin/${route}`, { method: body ? "POST" : "GET", headers: { "x-admin": token }, body: body && JSON.stringify(body) }))).json();
+  assert.deepEqual(await admin("citizencheck", { lim: 5000, amount: 300 }), { n: 2, towns: 4 });
+  assert.equal((await admin("citizencheck", { all: true })).n, 4);
+  const sent = await admin("citizen", { lim: 5000, amount: 300, text: "دعم الشتاء" });
+  assert.deepEqual(sent, { ok: true, n: 2 });
+  assert.deepEqual(db.prepare("SELECT money FROM plots ORDER BY plot").all().map(({ money }) => money), [400, 400, 100, 100]);
+  assert.ok((await admin("citizen", { lim: 5000, amount: 300 })).error, "a second tap within the minute pays nothing");
+  assert.deepEqual(db.prepare("SELECT money FROM plots ORDER BY plot").all().map(({ money }) => money), [400, 400, 100, 100]);
+  const notes = db.prepare("SELECT data FROM war WHERE tbl = 'note'").all().map(({ data }) => JSON.parse(data)).filter((x) => x.kind === "citizenSupport");
+  assert.equal(notes.length, 2); assert.ok(notes.every((x) => x.text.includes("دعم الشتاء")));
+  assert.equal((await request("news")).items.filter(({ kind, text }) => kind === "citizenSupport" && text.includes("٣٠٠") && text.includes("٥٬٠٠٠")).length, 1);
+  const list = (await admin("citizen")).list.filter((r) => r.n);
+  assert.equal(list[0].amount, 300); assert.equal(list[0].lim, 5000);
+});
+
 test("market starter begins in the city and stays with the same player across device handoff", async (t) => {
   const { db, request } = worldFixture(t);
   const plot = 17, name = "starterMayor", town = "Starter town";
