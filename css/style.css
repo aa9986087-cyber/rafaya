@@ -1943,3 +1943,5 @@ details.wn-war > summary .ws-btn { align-self: end; }
 .ws-how > summary::-webkit-details-marker { display: none; }
 .ws-how ul { margin: 8px 0 0; padding-inline-start: 18px; display: grid; gap: 6px; font-size: 13px; line-height: 1.7; color: #e9dcc0; }
 .ws-how b { color: #fff4d8; }
+.ws details.ws-how { margin: 2px 0 0; padding: 10px 12px; border: 1px solid rgba(214, 178, 92, 0.35); border-radius: 12px; background: rgba(255, 255, 255, 0.05); box-shadow: none; color: #e9dcc0; }
+.ws details.ws-how li { color: #e9dcc0; }
