@@ -15,6 +15,9 @@ Object.assign(JOUF, { cycleMs: 10 * 60000, winAgainMs: 10 * 60000, allyCool: 2 *
 for (const d of COUNCIL_DECISIONS) d.ms = 10 * 60000;
 const pvLoad = () => { try { return JSON.parse(localStorage.getItem(PV_KEY) || "null"); } catch { return null; } };
 const pvState = pvLoad() || { players: {}, plots: {}, comments: [], war: {}, bots: false, made: Date.now() };
+/** The trial's made-up players are always "playing": a trial opened again days later never finds their towns asleep (protected). */
+const pvWake = () => { for (const p of Object.values(pvState.players)) if (p.bot && p.plot != null && pvState.plots[p.plot]) pvState.plots[p.plot].updated = Date.now(); };
+pvWake(); setInterval(pvWake, 60000);
 globalThis.__ROOM = () => ROOM; // the trial's checks look at the war room's map
 globalThis.__AIR = { run: (id) => pvRun(id), sheet: () => airbaseSheet(), room: () => warRoom("air"), tap: (x, y) => targetTap(x, y), tg: () => WARX.targeting, st: () => WARX.st, buy: (id) => warApi("air", { req: warReq(), kind: "buy", plane: id }), go: (plane) => startTargeting(pvBot("enemy").plot, { plane }), fire: () => fireStrike(), calm: () => { globalThis.__QUIET = 1; } }; // the trial's checks: the airport
 globalThis.__RUBBLE = () => { const out = []; S.tiles.forEach((t, i) => { if (t.b?.flat) out.push({ x: i % MAP_SIZE, y: Math.floor(i / MAP_SIZE), id: t.b.id }); }); return out; }; // the trial's checks: the rubble on the town
