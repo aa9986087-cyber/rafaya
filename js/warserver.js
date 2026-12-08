@@ -292,14 +292,27 @@ export class WarServer {
   knockout(op, now) {
     const stored = this.rel(op.from, op.to), r = stored && relNow(stored, now, this.cfg);
     if (!r || r.state !== "war" || !r.warStart || r.judged === r.warStart) return;
-    const key = `${pairId(stored.a, stored.b)}:${stored.warStart}`;
-    if ((this.hurtNow(stored, now)[op.to] || 0) < 0.9) return; // far from it (kept a minute): no need to count it all
-    this.hurtCache?.delete(key);
-    if ((this.hurtNow(stored, now)[op.to] || 0) < 0.9995) return;
+    // no delay (the owner, 8 Dec 2026): the whole count is made at most once a minute for a war, and each strike in between
+    // adds its own share to it (a spot may count twice there: never less than the truth); near 100%, the whole count decides
+    const key = `${pairId(stored.a, stored.b)}:${stored.warStart}:${op.to}`;
+    this.koCache ||= new Map();
+    let c = this.koCache.get(key);
+    if (c && now - c.at < 60000 && c.seen !== op.id) {
+      const info = this.townInfo(op.to), list = info?.snap.list || [];
+      const total = c.total || (c.total = list.filter((b) => !(b.build > 0)).reduce((n, b) => n + worthOf(b.id, b.lvl), 0));
+      c.v += total ? (op.result.area || []).reduce((n, x) => n + worthOf(x.id, x.lvl) * Math.min(100, x.dmg || 0) / 100, 0) / total : 0;
+      c.seen = op.id;
+    } else { c = { at: now, v: this.warHurt(stored)[op.to] || 0, seen: op.id }; this.koCache.set(key, c); }
+    if (this.koCache.size > 400) this.koCache.clear();
+    if (c.v < 0.9995) return;
+    const exact = this.warHurt(stored)[op.to] || 0;
+    c.at = now; c.v = exact; c.total = 0;
+    if (exact < 0.9995) return;
     const ended = { ...stored, warEnd: now, ko: { by: op.to, warStart: stored.warStart, at: now, until: stored.warEnd } };
     const out = { ...this.judge(ended, now), state: "hostile", since: now, warCool: now + this.cfg.T.warCool, offer: null };
     this.saveRel(stored.a, stored.b, out);
-    this.hurtCache?.delete(key); this.scoreCache?.delete(key);
+    const k2 = `${pairId(stored.a, stored.b)}:${stored.warStart}`;
+    this.hurtCache?.delete(k2); this.scoreCache?.delete(k2); this.koCache.delete(key);
   }
   /** A stored war whose time ran out since: judge it now (once). */
   judgeEnded(r, now) {
