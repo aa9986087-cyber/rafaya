@@ -78,7 +78,8 @@ async function plTry(id, more = 0) {
   $("sheetBody").querySelectorAll("button").forEach((b) => { b.disabled = true; });
   let r;
   try {
-    r = await makePlan(S, id, { budgetMs: more ? 30000 : 15000, seed: 1 + more, tick: (p) => { const bar = $("plProg"); if (bar) bar.style.width = `${Math.round(p * 100)}%`; } });
+    globalThis.RAFAYA_PLAN_BUSY = true;
+    try { r = await makePlan(S, id, { budgetMs: more ? 30000 : 15000, seed: 1 + more, tick: (p) => { const bar = $("plProg"); if (bar) bar.style.width = `${Math.round(p * 100)}%`; } }); } finally { globalThis.RAFAYA_PLAN_BUSY = false; }
   } catch (e) { r = { ok: false, why: "صار خطأ بالحساب" }; }
   plBusy.on = false;
   if (!arrange) return;
