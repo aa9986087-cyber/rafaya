@@ -300,6 +300,19 @@ export async function makePlan(s, styleId, { budgetMs = 9000, tick = () => {}, s
 
   // look for better places: move or swap buildings while the town's numbers get better
   let m = planMetrics(w), sc = planScore(m0, m);
+  // the wide roads where the traffic is: the plain road pieces change places by the cars each street carries
+  // (the wired roads and the parking stay where they are, they light and serve their own corner)
+  const regrade = () => {
+    const load = m.a?.trafficLoad; if (!load) return;
+    const cells = [];
+    w.tiles.forEach((t, i) => { if (t.b && orig.has(t.b) && ["avenue", "asphalt", "road"].includes(t.b.id)) cells.push(i); });
+    const was = cells.map((i) => w.tiles[i].b);
+    const bycap = [...was].sort((a, b) => (B[b.id].cap || 45) - (B[a.id].cap || 45));
+    [...cells].sort((a, b) => load[b] - load[a]).forEach((i, k) => { w.tiles[i].b = bycap[k]; });
+    const m2 = planMetrics(w), s2 = planScore(m0, m2);
+    if (s2 > sc) { m = m2; sc = s2; } else cells.forEach((i, k) => { w.tiles[i].b = was[k]; });
+  };
+  regrade();
   const cs = [...place.keys()].filter((c) => !c.span), t0 = Date.now();
   let tries = 0, gain = 0, lastYield = Date.now();
   const near = (i, r) => { const x = i % N, y = Math.floor(i / N); return idx(Math.max(0, Math.min(N - 1, x + Math.round((R() * 2 - 1) * r))), Math.max(0, Math.min(N - 1, y + Math.round((R() * 2 - 1) * r)))); };
@@ -337,6 +350,7 @@ export async function makePlan(s, styleId, { budgetMs = 9000, tick = () => {}, s
     } else continue;
     const m2 = planMetrics(w), s2 = planScore(m0, m2);
     if (s2 > sc) { m = m2; sc = s2; gain++; } else undo();
+    if (tries % 150 === 0) regrade(); // the traffic moves with the buildings
     if (Date.now() - lastYield > 150) { tick(0.15 + 0.85 * Math.min(1, (Date.now() - t0) / budgetMs)); await new Promise((r) => setTimeout(r, 0)); lastYield = Date.now(); } // the screen stays alive, the reckoning gets most of the time
   }
   tick(1);
