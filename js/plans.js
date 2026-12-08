@@ -232,7 +232,8 @@ export async function makePlan(s, styleId, { budgetMs = 9000, tick = () => {}, s
   }
   if (styleId === "avenue") movers.filter((b) => B[b.id]?.cat === "deco" || B[b.id]?.cat === "proj").forEach((b) => { const [x] = want.get(b); want.set(b, [x, cy + (R() < 0.5 ? -1 : 3)]); });
   // the war plan: the important buildings spread to every side (one missile never takes them together)
-  const vital = movers.filter((b) => (B[b.id]?.reach && (B[b.id].water > 0 || B[b.id].power > 0)) || B[b.id]?.cat === "state" || b.id === "milhq");
+  // (the wells and generators stay by the quarters they serve: there are many of them, and moved away the homes go dry and dark)
+  const vital = movers.filter((b) => B[b.id]?.cat === "state" || b.id === "milhq" || B[b.id]?.cat === "proj");
   if (styleId === "war" && vital.length) {
     const spots = [[cx, cy]];
     while (spots.length < vital.length + 1) {
@@ -300,7 +301,7 @@ export async function makePlan(s, styleId, { budgetMs = 9000, tick = () => {}, s
   // look for better places: move or swap buildings while the town's numbers get better
   let m = planMetrics(w), sc = planScore(m0, m);
   const cs = [...place.keys()].filter((c) => !c.span), t0 = Date.now();
-  let tries = 0, gain = 0;
+  let tries = 0, gain = 0, lastYield = Date.now();
   const near = (i, r) => { const x = i % N, y = Math.floor(i / N); return idx(Math.max(0, Math.min(N - 1, x + Math.round((R() * 2 - 1) * r))), Math.max(0, Math.min(N - 1, y + Math.round((R() * 2 - 1) * r)))); };
   while (Date.now() - t0 < budgetMs) {
     if (planOk(m0, m) && tries > 60 && Date.now() - t0 > budgetMs * 0.35) break; // good already: a little polish is enough
@@ -336,7 +337,7 @@ export async function makePlan(s, styleId, { budgetMs = 9000, tick = () => {}, s
     } else continue;
     const m2 = planMetrics(w), s2 = planScore(m0, m2);
     if (s2 > sc) { m = m2; sc = s2; gain++; } else undo();
-    if (tries % 8 === 0) { tick(0.15 + 0.85 * Math.min(1, (Date.now() - t0) / budgetMs)); await new Promise((r) => setTimeout(r, 0)); }
+    if (Date.now() - lastYield > 150) { tick(0.15 + 0.85 * Math.min(1, (Date.now() - t0) / budgetMs)); await new Promise((r) => setTimeout(r, 0)); lastYield = Date.now(); } // the screen stays alive, the reckoning gets most of the time
   }
   tick(1);
   m = planMetrics(w);
