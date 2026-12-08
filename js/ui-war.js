@@ -3,7 +3,7 @@ import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge } from "./ui-warroom.js";
 import { LIVE, api, me, worldSync } from "./ui-online.js";
-import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, playing, setTool, sheet, sheetFor, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
+import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, playing, setTool, sheet, sheetFor, showVisit, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
 import { NAVY_SHOT } from "./port.js";
 import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee, PLANES } from "./war.js";
 import { filmSound, filmAudioEnd, sfx, warSfx } from "./sound.js";
@@ -509,7 +509,7 @@ async function fireStrike() {
   if (r.error) { toast(r.error, "bad"); sfx.deny(); if ($("tbGo")) $("tbGo").disabled = false; return; }
   const plane = tg.plane, navy = tg.navy, layout = plane || navy ? filmTown(tg) : null;
   if (layout) try { layout.snap = world.filmSnapshot(); } catch (e) { console.warn("film town", e); } // his town as drawn now (still visiting)
-  stopTargeting(!plane && !navy && !WARX.scene && bigTown(visiting?.home));
+  stopTargeting(!plane && !navy && !WARX.scene); // a salvo keeps the target in hand: its scene shows it again without reading it anew
   // the owner, 7 Dec 2026: a plane or a warship has only its film. The plane takes off (the stick is his if he wants it),
   // the warship fires at sea; the strike lands on his real town when it really does, as the server decided; then the report.
   if (plane || navy) { filmReport(await filmStrike(r.ops, "out", { layout }), true); warPoll(true); return; }
@@ -874,7 +874,8 @@ export async function warDefenseScene(op, replay = false) {
 function filmGroups(ops) { const by = new Map(); for (const o of ops) { const k = o.salvo || o.id; if (!by.has(k)) by.set(k, []); by.get(k).push(o); } return [...by.values()]; }
 /** Our salvo: the launch at home, the flight on the map, then every spot at the target together. */
 /** A town heavy to build on a phone (many buildings): built as few times as can be in a scene. */
-const bigTown = (town) => (town?.tiles || []).reduce((n, t) => n + (t.b && !(t.b.build > 0) ? 1 : 0), 0) > 1200; // roads counted: «حاره ابو النار» has about 5000
+/** A short breath between two towns: the phone lets go of the one just taken down before the next is built. */
+const breath = () => new Promise((ok) => { try { world.renderer.renderLists.dispose(); } catch { /* fine */ } setTimeout(ok, 250); });
 export async function warSalvoScene(ops, launch) {
   ops = (ops || []).filter((o) => !seaOp(o));
   if (WARX.scene || !ops?.length) { if (launch && visiting && !WARX.targeting && !WARX.scene) leaveVisit(); return; } // never left on the target with no way back
@@ -883,15 +884,13 @@ export async function warSalvoScene(ops, launch) {
   ROOM.back = true; ROOM.tab = "log";
   sceneUi(true); closeSheet(); setTool(null);
   world.fx.speed = sceneMode() === "fast" ? 2.2 : 1;
-  // Launched while looking at the target (the usual way): a big home town (ابو النار's, 8 Dec 2026: the page started
-  // again as his missiles flew) is not built again for the launch and then the target again: the phone built three whole
-  // towns one after the other and ran out of memory. Then it stays on the target, already drawn: the flight, the strike, home.
-  const stay = !!(launch && visiting && ops.every((o) => String(o.to) === String(visiting.code)) && bigTown(visiting.home));
+  // The target he aimed at is kept as it was read (8 Dec 2026, «حاره ابو النار»: the page started again as his missiles
+  // flew): it is not downloaded and unpacked again for the strike, and each town is let go before the next is built.
+  const back = launch && visiting && ops.every((o) => String(o.to) === String(visiting.code)) ? { code: visiting.code, info: visiting.info, comments: visiting.comments, town: S } : null;
   try {
     if (launch && ops.some((o) => Object.keys(o.load).some((w) => WEAPONS[w].plane || WEAPONS[w].navy))) { if (visiting) leaveVisit(); }
-    else if (launch && stay) { /* a big town: his launch is not drawn (the town is not built twice more), the flight and the strike are */ }
     else if (launch) {
-      if (visiting) leaveVisit();
+      if (visiting) { leaveVisit(); await breath(); }
       const load = {}; for (const o of ops) for (const [w, n] of Object.entries(o.load)) load[w] = (load[w] || 0) + n;
       const missile = Object.keys(load).some((w) => WEAPONS[w].kind === "missile");
       const wid = Object.keys(load).find((w) => WEAPONS[w].kind === (missile ? "missile" : "drone"));
@@ -907,7 +906,10 @@ export async function warSalvoScene(ops, launch) {
     for (const o of ops) { const d = o.result ? o : await opResult(o); if (d) done.push(d); }
     if (!done.length) { toast("النتيجة تتأخر: تلقاها بالسجل", ""); return; }
     for (const d of done) { markPlayed(d.id); WARX.watched.add(d.id); }
-    if (stay && visiting && String(visiting.code) === String(done[0].to) ? true : await sceneTown(done[0].to)) {
+    let there;
+    if (back && String(back.code) === String(done[0].to) && !visiting) { await breath(); showVisit(back.code, back.info, back.comments, back.town, { scene: true }); there = !!visiting; }
+    else there = await sceneTown(done[0].to);
+    if (there) {
       salvoBefore(done);
       if (done.every((d) => d.result.blocked)) banner({ gone: "الهدف ما عاد موجود", shield: "المدينة دخلت درع الحماية", truce: "دخلت الهدنة قبل الوصول" }[done[0].result.blocked], "bad");
       else await world.fx.playIncoming(salvoOpts(done, defenceOf(S)));
