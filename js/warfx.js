@@ -144,6 +144,8 @@ export class WarFX {
     for (const m of [...this.marks.children]) this.dropMark(m); // decals, rubble, signs, rings: drawn again below
     this.burning = [];
     this.rubble = [];
+    this.scorch = [];
+    this.signs = [];
     for (let y = 0; y < FX_N; y++) for (let x = 0; x < FX_N; x++) {
       const t = s.tiles[idx(x, y)], b = t.b;
       if (!b || b.build > 0) continue;
@@ -209,6 +211,8 @@ export class WarFX {
       if (rep) this.addRepairSign(x, y);
     }
     this.buildRubble();
+    this.buildScorch();
+    this.buildSigns();
     if (this.targets) this.showTargets(this.targets.list, this.targets.sel);
   }
 
@@ -257,9 +261,7 @@ export class WarFX {
     if (wd >= 35) for (let k = 0; k < Math.round(wd * 0.08); k++) this.rubble.push({ p: new THREE.Vector3(c.x + (rnd() - 0.5) * 0.4, top + rnd() * 0.03, c.z + (rnd() - 0.5) * 0.4), rx: rnd() * 3, ry: rnd() * 3, rz: rnd() * 3, s: 0.6 + rnd() * 0.6, c: rnd() < 0.5 ? "#2e2a26" : "#4a443d" });
     if (wd >= 50) for (let k = 0; k < Math.round((wd - 40) * 0.12); k++) this.rubble.push({ bar: true, p: new THREE.Vector3(c.x + (rnd() - 0.5) * 0.45, top + 0.05, c.z + (rnd() - 0.5) * 0.45), rx: (rnd() - 0.5) * 1.4, ry: rnd() * 3, rz: (rnd() - 0.5) * 1.4, s: 0.6 + rnd() * 0.7 });
     void b;
-    const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), new THREE.MeshBasicMaterial({ map: fxTexture("scorch"), transparent: true, depthWrite: false, opacity: Math.min(0.95, 0.35 + wd / 120) }));
-    decal.rotation.x = -Math.PI / 2; decal.position.set(c.x, 0.03, c.z); decal.renderOrder = 2;
-    this.marks.add(decal);
+    this.scorch.push({ x: c.x, z: c.z, s: 1.15, op: Math.min(0.95, 0.35 + wd / 120) });
     this.burning.push({ p: c, wd, t: Math.random(), top });
   }
   /** A building flattened by a destructive weapon: a heap of broken concrete, slabs and bent steel, scorched, a thin smoke. */
@@ -285,19 +287,40 @@ export class WarFX {
     }
     if (!mud) for (let k = 0, n = Math.round(12 * span); k < n; k++) // bent steel bars sticking out
       this.rubble.push({ bar: true, p: new THREE.Vector3(c.x + (rnd() - 0.5) * R * 1.4, heap * 0.6 + 0.04, c.z + (rnd() - 0.5) * R * 1.4), rx: (rnd() - 0.5) * 1.8, ry: rnd() * 3, rz: (rnd() - 0.5) * 1.8, s: 0.8 + rnd() * 0.9 });
-    const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.35 * span, 1.35 * span), new THREE.MeshBasicMaterial({ map: fxTexture("scorch"), transparent: true, depthWrite: false, opacity: 0.95 }));
-    decal.rotation.x = -Math.PI / 2; decal.position.set(c.x, 0.03, c.z); decal.renderOrder = 2;
-    this.marks.add(decal);
+    this.scorch.push({ x: c.x, z: c.z, s: 1.35 * span, op: 0.95 });
     if ((x + y) % 2 === 0) this.burning.push({ p: c, wd: 8, t: Math.random(), top: heap }); // a thin smoke from some of the heaps
     if (this.clearing?.get(`${x}:${y}`)) this.addRepairSign(x, y);
   }
-  addRepairSign(x, y) {
-    // one material for every sign (a big town under repair had 45 of them, 8 Dec 2026)
-    this.repairMat ||= new THREE.SpriteMaterial({ map: fxTexture("wrench"), depthTest: false, transparent: true });
-    const sp = new THREE.Sprite(this.repairMat); sp.userData.sharedMat = true;
-    const c = tileCenter(x, y); sp.position.set(c.x, 1.1, c.z); sp.scale.set(0.45, 0.45, 1); sp.renderOrder = 6;
-    sp.userData.bob = Math.random() * 6; sp.userData.repair = true;
-    this.marks.add(sp);
+  addRepairSign(x, y) { const c = tileCenter(x, y); this.signs.push({ x: c.x, z: c.z, bob: Math.random() * 6 }); }
+
+  /** The scorch under every damaged building as one drawing (each its own strength, in its colour's alpha): «حاره ابو
+   *  النار» had 457 of them, each a mesh of its own, and his iPhone gave up as the town came back after a launch (8 Dec 2026). */
+  buildScorch() {
+    const list = this.scorch;
+    if (!list.length) return;
+    const n = list.length, pos = new Float32Array(n * 12), uv = new Float32Array(n * 8), col = new Float32Array(n * 16), ix = new Uint32Array(n * 6);
+    list.forEach((d, i) => {
+      const h = d.s / 2, cs = [[-h, -h, 0, 0], [h, -h, 1, 0], [h, h, 1, 1], [-h, h, 0, 1]]; // the plane laid flat: its top is to the north (-z)
+      cs.forEach(([dx, dz, u, v], k) => { pos.set([d.x + dx, 0.03, d.z - dz], i * 12 + k * 3); uv.set([u, v], i * 8 + k * 2); col.set([1, 1, 1, d.op], i * 16 + k * 4); });
+      const o = i * 4; ix.set([o, o + 1, o + 2, o, o + 2, o + 3], i * 6);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.setAttribute("color", new THREE.BufferAttribute(col, 4)); g.setIndex(new THREE.BufferAttribute(ix, 1));
+    this.scorchMat ||= new THREE.MeshBasicMaterial({ map: fxTexture("scorch"), transparent: true, depthWrite: false, vertexColors: true });
+    const m = new THREE.Mesh(g, this.scorchMat); m.renderOrder = 2; m.frustumCulled = false; m.userData.sharedMat = true;
+    this.marks.add(m);
+  }
+  /** Every repair sign as one drawing: points that face the camera and keep their size on the screen (438 at once in that town). */
+  buildSigns() {
+    const list = this.signs;
+    if (!list.length) return;
+    const g = new THREE.BufferGeometry(), pos = new Float32Array(list.length * 3);
+    list.forEach((s, i) => pos.set([s.x, 1.1, s.z], i * 3));
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    this.signMat ||= new THREE.PointsMaterial({ map: fxTexture("wrench"), size: 38, sizeAttenuation: false, depthTest: false, transparent: true });
+    const p = new THREE.Points(g, this.signMat); p.renderOrder = 6; p.frustumCulled = false; p.userData.sharedMat = true; p.userData.signs = list;
+    this.marks.add(p);
   }
 
   /** Target mode: rings on what may be hit, a big sight on the chosen one. list: [{ x, y }]. */
@@ -870,10 +893,17 @@ export class WarFX {
     }
     // marks: target rings turn, signs bob. A repair sign keeps to about 38 px on the screen however close the camera
     // comes (it used to grow with the zoom: in a launch scene 45 of them covered «حاره ابو النار» and the phone gave up)
-    const cam = this.w.camera, upp = (cam.top - cam.bottom) / (cam.zoom || 1) / (this.w.h || 800), sign = Math.min(0.45, 38 * upp);
+    const cam = this.w.camera, upp = (cam.top - cam.bottom) / (cam.zoom || 1) / (this.w.h || 800);
     for (const m of this.marks.children) {
       if (m.userData.spin) m.rotation.z += dt * m.userData.spin;
-      if (m.userData.repair) { m.visible = !this.inScene; if (m.visible) m.scale.set(sign, sign, 1); } // repair signs step aside while a scene plays
+      if (m.userData.signs) { // repair signs step aside while a scene plays; they bob together
+        m.visible = !this.inScene;
+        if (m.visible) {
+          m.material.size = Math.min(38, 0.45 / upp) * (this.w.renderer?.getPixelRatio?.() || 1);
+          const a = m.geometry.attributes.position, t = this.w.clock * 3;
+          m.userData.signs.forEach((s, i) => a.setY(i, 1.1 + Math.sin(s.bob + t) * 0.08)); a.needsUpdate = true;
+        }
+      }
       if (m.isSprite && m.userData.bob !== undefined) { m.userData.bob += dt * 3; m.position.y = (m.userData.high ?? (m.userData.target ? 1.25 : 1.1)) + Math.sin(m.userData.bob) * 0.08; }
       if (m.userData.pulse) m.material.opacity = m.userData.pulse * (0.65 + 0.35 * Math.sin(this.w.clock * 5 + m.position.x));
     }
