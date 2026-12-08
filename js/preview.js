@@ -224,9 +224,9 @@ function pvStrike(bot, n, load) {
   return { sent, why };
 }
 const PV_SCENARIOS = [
-  ["fullcity", "🏙️ مدينة مليانة (للمخططات)", "تتعبى كل أرض مدينتك بمباني وشوارع، عشان تجرب «✏️ تعديل ← 📐 المخططات» وتشوف الفرق واضح.", () => {
+  ["fullcity", "🏙️ مدينة مليانة (لمخططاتي)", "تتعبى كل أرض مدينتك بمباني وشوارع، عشان تجرب «✏️ تعديل ← 📐 مخططاتي»: رتّب شوي، احفظ، اطلع، وارجع كمّل.", () => {
     pvFullCity(S); S.era = 5; world.sync(S); refresh(); // the numbers at the top show the full town at once
-    return { msg: "🏙️ تعبّت المدينة. افتح ✏️ تعديل ← 📐 المخططات", room: "none" };
+    return { msg: "🏙️ تعبّت المدينة. افتح ✏️ تعديل ← 📐 مخططاتي", room: "none" };
   }],
   // ---------- the state update (docs/STATE_PLAN.md) ----------
   ["jguide", "📖 شرح التحديث (اللي يطلع للاعبين)", "الصفحات اللي تطلع لكل لاعب أول ما يفتح اللعبة بعد التحديث، وتبقى بـ«النشرة ← التحديثات».", () => {
@@ -493,7 +493,7 @@ const PV_SCENARIOS = [
   }],
 ];
 /** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
-const PV_NEW = { key: "plans-1", ids: ["fullcity"], first: "fullcity" };
+const PV_NEW = { key: "plans-2", ids: ["fullcity"], first: "fullcity" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
   const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>

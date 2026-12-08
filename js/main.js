@@ -2196,7 +2196,6 @@ function townCovered(now) {
   return covered;
 }
 function frame(now) {
-  if (globalThis.RAFAYA_PLAN_BUSY) { requestAnimationFrame(frame); return; } // a plan is being worked out: the town waits (its drawing took most of the phone's time)
   const busy = pointers.size > 0 || drag || world.fx?.tasks.length || world.fx?.activeParts || world.floodAnim || world.anims?.size || Math.abs(world.view.yaw - world.view.yawTarget) > 1e-3 || arrange;
   // behind an open sheet, or on the main menu, the town barely needs to move
   const quiet = !busy && (!playing || (!$("sheet").hidden && !WARX.scene));
