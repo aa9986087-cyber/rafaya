@@ -974,3 +974,17 @@ test("the military HQ: fixed at once for money, priced by its level and the town
   assert.equal(W.war.handle("state", {}, b).damage.some((d) => d.x === 20 && d.y === 20), false);
 });
 
+
+test("a repair starts the count of hits on a spot again (the owner, 8 Dec 2026: the HQ, fixed at once, stood «محمي»)", () => {
+  const W = makeWorld({ rolls: [] });
+  const a = W.addTown(10, "الرافعية", { mil: BASE, money: 1e7 }), b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [30, 30, "generator"]], money: 1e7 });
+  W.war.handle("buy", { req: "b1", kind: "missile", n: 1 }, a);
+  atWar(W, a, b);
+  for (const id of ["h1", "h2"]) W.db.put("hit", id, { x: 30, y: 30, at: W.now() - MIN, from: 10, dmg: 10 }, { k1: "30", at: W.now() - MIN });
+  W.db.put("dmg", "30:30:30", { x: 30, y: 30, bid: "generator", wd: 20, by: 10, at: W.now() - MIN }, { k1: "30", at: W.now() - MIN });
+  assert.match(W.war.handle("launch", { op: "o1", to: 30, x: 30, y: 30, load: { missile: 1 } }, a).error, /كثير/);
+  const r = W.war.handle("repair", { req: "r1", x: 30, y: 30 }, b);
+  assert.equal(r.ok, true, r.error);
+  W.tick(r.ms + 1);
+  assert.equal(W.war.handle("launch", { op: "o2", to: 30, x: 30, y: 30, load: { missile: 1 } }, a).ok, true);
+});
