@@ -123,6 +123,16 @@ export class WarFX {
     return g;
   }
 
+  /** Take a mark off the town and give the GPU its memory back (everything in marks is made for it; fxTexture maps are shared). */
+  dropMark(m) {
+    this.marks.remove(m);
+    m.traverse((o) => {
+      if (!o.isSprite) o.geometry?.dispose(); // a sprite's geometry is three's shared one
+      if (o.userData.ownMap) o.material?.map?.dispose();
+      o.material?.dispose();
+    });
+  }
+
   // ---------- the town: moving parts and damage ----------
   /** Called after the buildings are redrawn. */
   syncTown(s) {
@@ -131,8 +141,7 @@ export class WarFX {
     const held = [...this.parts.entries()].filter(([, p]) => p.held);
     for (const p of this.parts.values()) if (!p.held) this.root.remove(p.group);
     this.parts = new Map(held);
-    for (const m of this.marks.children) if (m.userData.rubble) { m.geometry.dispose(); m.material.dispose(); }
-    this.marks.clear();
+    for (const m of [...this.marks.children]) this.dropMark(m); // decals, rubble, signs, rings: drawn again below
     this.burning = [];
     this.rubble = [];
     for (let y = 0; y < FX_N; y++) for (let x = 0; x < FX_N; x++) {
@@ -292,7 +301,7 @@ export class WarFX {
   /** Target mode: rings on what may be hit, a big sight on the chosen one. list: [{ x, y }]. */
   showTargets(list, sel) {
     this.targets = list ? { list, sel } : null;
-    for (const m of [...this.marks.children]) if (m.userData.target) this.marks.remove(m);
+    for (const m of [...this.marks.children]) if (m.userData.target && !m.userData.strike) this.dropMark(m);
     if (!list) return;
     for (const t of list) {
       const c = tileCenter(t.x, t.y), on = sel && sel.x === t.x && sel.y === t.y;
@@ -314,12 +323,7 @@ export class WarFX {
    * points: [{ x, y, r, on }], hit: [{ x, y, f }] (f: how hard, 0 … 1).
    */
   showStrike(points, hit) {
-    for (const m of [...this.marks.children]) if (m.userData.strike) { // drawn again often (each hit): give the GPU its memory back each time
-      this.marks.remove(m);
-      if (!m.isSprite) m.geometry?.dispose(); // a sprite's geometry is three's shared one
-      if (m.userData.ownMap) m.material.map?.dispose();
-      if (m.userData.own) m.material.dispose();
-    }
+    for (const m of [...this.marks.children]) if (m.userData.strike) this.dropMark(m); // drawn again often (each hit): give the GPU its memory back each time
     if (!points) return;
     const flat = (w, h, color, opacity, map = null, add = true) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, opacity, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false }));

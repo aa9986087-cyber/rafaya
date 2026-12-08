@@ -185,6 +185,7 @@ function glReload() {
   if (!glLost) return;
   if (sheetFor && (!marketPreview || sheetFor === "jouf-market")) { glWait = setTimeout(glReload, 1500); return; } // reading a sheet: wait until it closes
   if (globalThis.RAFAYA_FILM || document.querySelector(".film-box")) { glWait = setTimeout(glReload, 1500); return; } // a film is playing: never cut it; once it ends and frees its drawing, the town usually gets its own back
+  if (WARX.scene && Date.now() - glLost < 60000) { glWait = setTimeout(glReload, 1500); return; } // his strike is flying (8 Dec 2026): never start again in the middle of it; the scene ends and frees its drawing
   let tries = [];
   try { tries = JSON.parse(sessionStorage.getItem("rafaya-gl") || "[]").filter((t) => Date.now() - t < 120000); } catch { /* none */ }
   if (tries.length >= 2) { drawFailed(true); return; }
@@ -196,12 +197,14 @@ canvas.addEventListener("webglcontextlost", (e) => {
   e.preventDefault(); glLost = Date.now();
   if (marketPreview) { previewDrawReady = false; canvas.style.visibility = "hidden"; }
   clearTimeout(glWait); glWait = setTimeout(glReload, 8000);
+  setTimeout(() => { if (glLost) try { glExt?.restoreContext(); } catch { /* the browser decides */ } }, 2500); // ask for it back once
 });
 canvas.addEventListener("webglcontextrestored", () => {
   glLost = 0; clearTimeout(glWait);
   try { world.shadowDirty = true; world.resize?.(); } catch { /* drawn on the next frame anyway */ }
 });
 export const world = (() => { try { return new World(canvas, { quality: RENDER.world, ultra: !!RENDER.ultra }); } catch (e) { drawFailed(false); throw e; } })();
+const glExt = (() => { try { return world.renderer.getContext().getExtension("WEBGL_lose_context"); } catch { return null; } })();
 // ?debug: the renderer's numbers for measuring (draw calls, triangles, memory, frame time); nothing changes in the game
 if (new URLSearchParams(location.search).has("debug")) globalThis.RAFAYA_DEBUG = { world, get perf() { return { ...perf, fpsBusy }; }, info: () => ({ ...world.renderer.info.render, ...world.renderer.info.memory, programs: world.renderer.info.programs?.length, dpr: world.renderer.getPixelRatio(), size: [world.w, world.h] }) };
 world.fx = new WarFX(world, () => worldNow()); // «صراع الجوف»: moving military parts, war damage and the war scenes
@@ -1031,7 +1034,7 @@ for (const type of ["click", "input", "change"]) $("sheetBody").addEventListener
 }, true);
 export function leaveVisit() {
   if (!visiting) return;
-  if (WARX.targeting) { WARX.targeting = null; document.body.classList.remove("targeting"); world.fx?.showTargets(null); $("targetBar").hidden = true; }
+  if (WARX.targeting) { WARX.targeting = null; document.body.classList.remove("targeting"); world.fx?.showTargets(null); world.fx?.showStrike(null); $("targetBar").hidden = true; }
   S = visiting.home; const cam = visiting.cam; visiting = null;
   if (worldMode && me()?.plot != null) nameLandmarks(worldPlace(me().plot));
   A = analyze(S);
