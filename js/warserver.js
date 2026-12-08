@@ -989,7 +989,8 @@ export class WarServer {
     if (shield) return { error: `المدينة عليها درع حماية: باقي ${minutesText(shield - now)}` };
     const away = this.awayBlock(them, now);
     if (away) return { error: away };
-    const rehits = this.db.list("hit", { k1: String(to) }).filter((h) => h.x === x && h.y === y && now - h.at < this.cfg.caps.rehitWindow);
+    const fixed = this.db.get("fix", `${to}:${x}:${y}`)?.at || 0; // a repair starts the count again (the owner, 8 Dec 2026: the HQ, fixed at once, stood «محمي»)
+    const rehits = this.db.list("hit", { k1: String(to) }).filter((h) => h.x === x && h.y === y && now - h.at < this.cfg.caps.rehitWindow && h.at > fixed);
     if (rehits.length >= this.cfg.caps.rehitMax) return { error: "هالمكان انضرب كثير: محمي فترة" };
     }
     // what is sent
@@ -1310,6 +1311,7 @@ export class WarServer {
   startRepair(plot, r, a, cost, now, byDeputy) {
     const ms = Math.round(repairMsOf(r.wd, this.cfg, r.bid) * this.repairFactor(plot));
     this.db.put("dmg", `${plot}:${r.x}:${r.y}`, { x: r.x, y: r.y, bid: r.bid, wd: r.wd, by: r.by, at: r.at, rep: { start: now, end: now + ms, from: r.wd } }, { k1: String(plot), at: now });
+    this.db.put("fix", `${plot}:${r.x}:${r.y}`, { at: now }, { k1: String(plot), at: now });
     this.charge(plot, a, cost, `${byDeputy ? "النائب بدأ " : ""}إصلاح ${B[r.bid]?.name || "مبنى"}`);
     this.note(plot, "repair", ms ? `🔧 ${byDeputy ? "النائب بدأ " : "بدأ "}إصلاح ${B[r.bid]?.name || "مبنى"} (${nf(cost)} ريال)، يخلص بعد ${minutesText(ms)}.` : `🔧 ${byDeputy ? "النائب صلّح " : "تصلّح "}${B[r.bid]?.name || "مبنى"} على طول (${nf(cost)} ريال).`, { x: r.x, y: r.y });
     return ms;

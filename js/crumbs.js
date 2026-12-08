@@ -23,10 +23,17 @@ let crumbLast = null;
 /** What the last session left (read once, before this one writes over it). */
 export function lastNote() { return crumbLast; }
 
-function crumbPut() { CRUMB.t = Date.now(); const h = performance.memory?.usedJSHeapSize; if (h) CRUMB.heapMB = Math.round(h / 1048576); crumbWrite(CRUMB_KEY, CRUMB); }
+let crumbGauge = null;
+/** What the drawing holds now (geometries, textures, shader programs, draws, rubble pieces), noted with each write. */
+export function crumbStats(f) { crumbGauge = f; }
+function crumbPut() {
+  CRUMB.t = Date.now(); const h = performance.memory?.usedJSHeapSize; if (h) CRUMB.heapMB = Math.round(h / 1048576);
+  try { const g = crumbGauge?.(); if (g) CRUMB.gl = g; } catch { /* the drawing is not up yet */ }
+  crumbWrite(CRUMB_KEY, CRUMB);
+}
 
 /** Note what the game is doing now: crumb({ phase: "launch" }), crumb({ sheet: "war" }) … */
-export function crumb(o) { Object.assign(CRUMB, o); if (!document.hidden) CRUMB.clean = false; crumbPut(); } // in the background a close is the phone's right, not a fault
+export function crumb(o) { if (o.phase && o.phase !== CRUMB.phase) CRUMB.pt = Date.now(); Object.assign(CRUMB, o); if (!document.hidden) CRUMB.clean = false; crumbPut(); } // in the background a close is the phone's right, not a fault
 
 /** Count something in the note (a lost 3D drawing …). */
 export function crumbAdd(k) { CRUMB[k] = (CRUMB[k] || 0) + 1; if (!document.hidden) CRUMB.clean = false; crumbPut(); }

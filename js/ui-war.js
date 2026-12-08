@@ -3,7 +3,7 @@ import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge } from "./ui-warroom.js";
 import { LIVE, api, me, worldSync } from "./ui-online.js";
-import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, playing, setTool, sheet, sheetFor, showVisit, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
+import { $, A, S, ar, arrange, closeSheet, fine, heavyTown, inspect, launchStage, leaveVisit, money, playing, setTool, sheet, sheetFor, showVisit, store, visitRedraw, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
 import { NAVY_SHOT } from "./port.js";
 import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee, PLANES } from "./war.js";
 import { filmSound, filmAudioEnd, sfx, warSfx } from "./sound.js";
@@ -145,6 +145,13 @@ export function warWatch(st) {
     // it plays at once, wherever the mayor is (the report then has the way back to the war room); only choosing targets,
     // a decision to answer or another scene make it wait (it plays right after them)
     if (WARX.targeting || WARX.scene || sheetFor === "decision") continue;
+    // a big town (the owner, 8 Dec 2026, «حاره ابو النار»: the page started again as strikes on his town pulled him home from
+    // another town): an attack on it waits while he looks at another town, and plays once he is home (main.js leaveVisit)
+    if (o.side === "in" && visiting && heavyTown(visiting.home)) {
+      WARX.heldIn ||= new Set();
+      if (!WARX.heldIn.has(o.id)) { WARX.heldIn.add(o.id); if (Date.now() - (WARX.heldSaid || 0) > 60000) { WARX.heldSaid = Date.now(); toast(`🚨 انضربت مدينتك من «${o.fromTown}»: المشهد يشتغل لا رجعت لمدينتك`, "bad"); } }
+      continue;
+    }
     WARX.watched.add(o.id);
     if (o.side === "in") warDefenseScene(o);
     else { for (const x of salvoOf(o)) { markPlayed(x.id); WARX.watched.add(x.id); } resultScene(o); }
@@ -741,9 +748,11 @@ export async function opResult(op) {
   }
   return null;
 }
+/** A big town on its way home is built a moment after the town before is let go (main.js leaveVisit): a scene at home waits for it. */
+const homeBuilt = () => (world.blankFor ? new Promise((ok) => setTimeout(ok, 400)) : null);
 /** Look at a town for a scene (like a visit, without the visit bar). */
 export async function sceneTown(plot) {
-  if (plot === me()?.plot) { if (visiting) leaveVisit(); return true; }
+  if (plot === me()?.plot) { if (visiting) leaveVisit(); await homeBuilt(); return true; }
   await visitTown(plot, { scene: true });
   return !!visiting;
 }
@@ -830,24 +839,28 @@ export async function warOpScene(op, launch) {
 async function resultScene(op) {
   if (WARX.scene || !op.result) return;
   const ops = salvoOf(op).filter((o) => o.result);
-  if (sceneMode() === "off" || (filmOf(ops) && ops.every((o) => WARX.filmSkip.has(o.id)))) { if (ops.length > 1) salvoReport(ops, true); else opReport(op, true); return; }
+  const report = () => { if (ops.length > 1) salvoReport(ops, true); else opReport(op, true); };
+  // a big town (the owner, 8 Dec 2026, «حاره ابو النار»): no town is built for a result he was not watching; it plays only on
+  // the target he is looking at already, and he stays there
+  const heavy = heavyTown(visiting ? visiting.home : S), onIt = !!visiting && String(visiting.code) === String(op.to);
+  if (sceneMode() === "off" || (filmOf(ops) && ops.every((o) => WARX.filmSkip.has(o.id))) || (heavy && !onIt)) { report(); return; }
   if (filmOf(ops)) { filmReport(await filmStrike(ops, "landed"), true); return; } // a plane or a warship: its film
   WARX.scene = { op };
   sceneUi(true); closeSheet(); setTool(null);
   world.fx.speed = sceneMode() === "fast" ? 2.2 : 1;
   try {
     banner(`🎯 ضربتك على «${op.toTown}» وصلت`, "");
-    if (await sceneTown(op.to)) {
+    if (heavy || await sceneTown(op.to)) {
       salvoBefore(ops);
       if (ops.some((o) => !o.result.blocked)) await world.fx.playIncoming(salvoOpts(ops, defenceOf(S)));
       else banner({ gone: "الهدف ما عاد موجود", shield: "المدينة دخلت درع الحماية", truce: "دخلت الهدنة قبل الوصول" }[op.result.blocked] || "ما أصابت", "bad");
     }
     world.fx.clear();
-    if (visiting) leaveVisit();
-    if (ops.length > 1) salvoReport(ops, true); else opReport(op, true);
+    if (visiting && !heavy) leaveVisit();
+    report();
   } finally {
     sceneUi(false); WARX.scene = null; world.fx.clear();
-    if (visiting && !WARX.targeting) leaveVisit();
+    if (visiting && !WARX.targeting) { if (heavy) $("visitBar").hidden = false; else leaveVisit(); }
   }
 }
 /** An attack on us that just landed, played in our own town. */
@@ -864,6 +877,7 @@ export async function warDefenseScene(op, replay = false) {
   sceneUi(true); closeSheet(); setTool(null);
   world.fx.speed = mode === "fast" ? 2.2 : 1;
   try {
+    await homeBuilt();
     const towns = [...new Set(ops.map((o) => o.fromTown))];
     banner(towns.length > 1 ? `🚨 هجمات من ${towns.map((t) => `«${t}»`).join(" و")}!` : ops.length > 1 ? `🚨 ${ar(ops.length)} ضربات من «${towns[0]}»!` : `🚨 هجوم من «${towns[0]}»!`, "bad");
     const keys = ops.flatMap((o) => (o.result.area || [{ x: o.x, y: o.y }]).map((a) => `${a.x}:${a.y}`)), reps = keys.map((k) => [k, world.fx.repairs.get(k)]).filter(([, r]) => r);
@@ -896,15 +910,21 @@ export async function warSalvoScene(ops, launch) {
   // The target he aimed at is kept as it was read (8 Dec 2026, «حاره ابو النار»: the page started again as his missiles
   // flew): it is not downloaded and unpacked again for the strike, and each town is let go before the next is built.
   const back = launch && visiting && ops.every((o) => String(o.to) === String(visiting.code)) ? { code: visiting.code, info: visiting.info, comments: visiting.comments, town: S } : null;
+  // a big town launching from the target (the owner, 8 Dec 2026, «حاره ابو النار»): its launch is seen on the pad's quarter
+  // only, and the target stays as read; the whole town is built again only once the scene is over
+  let staged = false, stay = false;
+  const heavy = heavyTown(visiting ? visiting.home : S);
   try {
     if (launch && ops.some((o) => Object.keys(o.load).some((w) => WEAPONS[w].plane || WEAPONS[w].navy))) { if (visiting) leaveVisit(); }
     else if (launch) {
-      if (visiting) { leaveVisit(); await breath(); }
-      crumb({ phase: "launch" });
       const load = {}; for (const o of ops) for (const [w, n] of Object.entries(o.load)) load[w] = (load[w] || 0) + n;
       const missile = Object.keys(load).some((w) => WEAPONS[w].kind === "missile");
       const wid = Object.keys(load).find((w) => WEAPONS[w].kind === (missile ? "missile" : "drone"));
       const at = (missile ? ops[0].pads?.[0] : ops[0].bases?.[0]) || [N / 2, N / 2];
+      staged = !!(visiting && heavy); // aimed from another town too: home is never built whole for the launch
+      if (staged) { crumb({ phase: "launch-stage" }); await breath(); launchStage(visiting.home, at[0], at[1]); await breath(); }
+      else if (visiting) { leaveVisit(); await breath(); }
+      crumb({ phase: "launch" });
       const d = dirFrom(ops[0].to, ops[0].from);
       await world.fx.playLaunch({ x: at[0], y: at[1], kind: missile ? "missile" : "drone", wid, n: Math.min(4, load[wid]), dir: { x: d.x, z: d.z }, sfx: fxSfx() });
       world.fx.clear();
@@ -913,12 +933,14 @@ export async function warSalvoScene(ops, launch) {
     crumb({ phase: "map" });
     const arrived = await mapFlight({ ...last, load: ops.reduce((l, o) => { for (const [w, n] of Object.entries(o.load)) l[w] = (l[w] || 0) + n; return l; }, {}), bname: ops.length > 1 ? `${ar(ops.length)} أماكن` : last.bname }, !launch && !!last.result);
     if (!arrived) { toast("الدفعة مكمّلة بالجو، وتوصلك النتيجة لا وصلت", ""); return; }
+    crumb({ phase: "result" });
     const done = [];
     for (const o of ops) { const d = o.result ? o : await opResult(o); if (d) done.push(d); }
     if (!done.length) { toast("النتيجة تتأخر: تلقاها بالسجل", ""); return; }
     for (const d of done) { markPlayed(d.id); WARX.watched.add(d.id); }
     let there;
-    if (back && String(back.code) === String(done[0].to) && !visiting) { await breath(); showVisit(back.code, back.info, back.comments, back.town, { scene: true }); there = !!visiting; }
+    if (staged && visiting && String(visiting.code) === String(done[0].to)) { await breath(); visitRedraw(); there = true; }
+    else if (back && String(back.code) === String(done[0].to) && !visiting) { await breath(); showVisit(back.code, back.info, back.comments, back.town, { scene: true }); there = !!visiting; }
     else there = await sceneTown(done[0].to);
     if (there) {
       salvoBefore(done);
@@ -926,13 +948,15 @@ export async function warSalvoScene(ops, launch) {
       else { crumb({ phase: "strike" }); await world.fx.playIncoming(salvoOpts(done, defenceOf(S))); }
     }
     world.fx.clear();
-    if (visiting) leaveVisit();
+    // a big town stays on the target after its strike (the owner, 8 Dec 2026): home is built once, when he goes back himself
+    stay = !!(heavy && there && visiting);
+    if (visiting && !stay) leaveVisit();
     crumb({ phase: "report" });
     ROOM.back = false;
     salvoReport(done, true);
   } finally {
     sceneUi(false); WARX.scene = null; world.fx.clear();
-    if (visiting && !WARX.targeting) leaveVisit();
+    if (visiting && !WARX.targeting) { if (stay) $("visitBar").hidden = false; else leaveVisit(); }
   }
 }
 // ---------- «تابع»: watching a war from outside ----------
