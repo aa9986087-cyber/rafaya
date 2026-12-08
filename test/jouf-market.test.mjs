@@ -124,7 +124,7 @@ test("offers reserve stock, enforce price, protect provisions and transfer buyer
   assert.equal(trade(seller, "cancel", { item: "wheat", rev: remaining.rev, req: "cancel" }).ok, true);
   assert.equal(trade(seller, "view").food.stock.wheat, 460);
   assert.equal(war.acct(10).seq, 1);
-  assert.deepEqual(trade(seller, "view").foodStats, { need: 480, production: 0, stock: 460, gap: 20, sales: 60, starterMs: 0, cap: 1920, capDays: 4, full: false });
+  assert.deepEqual(trade(seller, "view").foodStats, { need: 480, production: 0, stock: 460, gap: 20, sales: 60, starterMs: 0, cap: 1000000, full: false });
   assert.equal(war.state({}, seller).foodStats.sales, 60);
   tick(24);
   assert.equal(trade(seller, "view").foodStats.sales, 0);
@@ -148,7 +148,7 @@ test("the port can transfer edible fish once including a retried request", () =>
   const [town] = add(10, 600);
   let hold = 30;
   const withdraw = n => { if (hold < n) return false; hold -= n; return true; };
-  assert.equal(war.importMarketFish(10, 5000, "huge", withdraw).error, "مخزون السمك ما فيه مساحة كافية");
+  assert.equal(war.importMarketFish(10, 2000000, "huge", withdraw).error, "مخزن الأكل ما فيه مكان كافي للسمك: كبّره بـ«صوامع ومطحنة»");
   assert.equal(hold, 30);
   assert.equal(war.importMarketFish(10, 25, "catch-1", withdraw).fish, 25);
   assert.equal(war.importMarketFish(10, 25, "catch-1", withdraw).fish, 25);
@@ -290,11 +290,17 @@ test("food farms upgrade, and each level costs more than the last", async () => 
   assert.equal(upgradeCost({ id: "veg", lvl: 0 }), Math.round(B.veg.cost * 0.7)); // other farms keep their prices
 });
 
-test("the pantry's room: 4 days of need per food, and working silos add a day per level", () => {
-  const { trade, add } = marketWorld();
+test("the pantry: one store for all food; working silos make it bigger; what is kept is never taken", () => {
+  const { war, trade, add, tick } = marketWorld();
   const [plain] = add(40, 1200), [silo] = add(50, 1200, [["mill", 3]]), [building] = add(60, 1200, [["mill", 3, 5]]);
   const a = trade(plain, "view"), b = trade(silo, "view"), c = trade(building, "view");
-  assert.equal(a.food.capDays, 4); assert.equal(a.food.cap, foodNeed(1200) * 96); assert.equal(a.foodStats.cap, a.food.cap);
-  assert.equal(b.food.capDays, 8); assert.equal(b.food.cap, foodNeed(1200) * 24 * 8); assert.equal(b.food.silos, 1);
-  assert.equal(c.food.capDays, 4); // a silo still being built adds nothing yet
+  assert.equal(a.food.cap, 1000000); assert.equal(a.foodStats.cap, 1000000);
+  assert.equal(b.food.cap, 3000000); assert.deepEqual(b.food.silos, [4]);
+  assert.equal(c.food.cap, 1000000); // a silo still being built adds nothing yet
+  // a store over the top keeps its food: the harvest only stops growing it
+  const [grower] = add(70, 25, [["pivot", 3], ["veg", 3]], 3, 0);
+  war.saveMarketFood({ plot: 70, hour: war.marketHour(), stock: { wheat: 1200000 }, coverage: 100, version: FOOD_BALANCE_VERSION });
+  tick(5);
+  const d = trade(grower, "view").food;
+  assert.ok(d.total >= 1199990 && d.total <= 1200000, String(d.total)); assert.equal(trade(grower, "view").foodStats.full, true);
 });

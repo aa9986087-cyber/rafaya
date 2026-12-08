@@ -63,15 +63,14 @@ function jmFood(food, daily, gap, request, quote) {
     <div class="jm-actions"><button type="button" class="btn" id="jmFarms">🌱 ابنِ مصدر أكل</button>
     ${quote ? `<button type="button" class="btn go" id="jmCover" data-offer="${quote.i}" data-quantity="${quote.n}">${quote.n === quote.gap ? "جهّز أكل اليوم" : "غطّ جزء من العجز"}</button>` : ""}</div></section>${ask}`;
 }
-/** The pantry's room: how much of each food it keeps, how full the fullest kind is, and how the silos make it bigger. */
+/** The pantry: one store for every kind of food together, how full it is, and what the silos add. */
 function jmStore(food) {
   if (!Number.isFinite(food.cap)) return "";
-  const top = Math.max(0, ...FOOD_IDS.map((id) => food.stock[id] || 0)), pct = Math.min(100, Math.round(top / food.cap * 100));
-  const more = (food.capDays || 4) < FOOD_STORE.maxDays;
-  return `<div class="jm-store${pct >= 100 ? " full" : ""}"><div class="jm-store-top"><span>🏚️ سعة المخزن</span><b><bdi>${money(food.cap)}</bdi> لكل صنف، تكفي ${ar(food.capDays || 4)} أيام</b></div>
+  const pct = Math.min(100, Math.round(food.total / food.cap * 100)), silos = food.silos || [];
+  return `<div class="jm-store${food.total >= food.cap ? " full" : ""}"><div class="jm-store-top"><span>🏚️ مخزن الأكل</span><b><bdi>${money(food.total)}</bdi> من <bdi>${money(food.cap)}</bdi></b></div>
     <div class="jm-store-bar"><i style="width:${pct}%"></i></div>
-    <small>${pct >= 100 ? "المخزن مليان: الإنتاج الزايد يروح. بيعه بالسوق أو كبّر المخزن." : `أكثر صنف مليان ${ar(pct)}٪`}${food.silos ? `، والصوامع الشغّالة عندك: ${ar(food.silos)}` : ""}</small>
-    <p class="hint">${more ? `تكبر السعة بـ«صوامع ومطحنة» (من «زراعة وصناعة»): كل صوامع تزيد يوم أكل، وكل تطوير لها يزيد يوم زيادة (المستوى ٤ = ٤ أيام). الحد ${ar(FOOD_STORE.maxDays)} يوم.` : "وصلت أعلى سعة للمخزن."}</p></div>`;
+    <small>${food.total >= food.cap ? "المخزن مليان: الإنتاج الزايد يروح. بيع من أكلك بالسوق أو كبّر المخزن." : `فاضي فيه <bdi>${money(food.cap - food.total)}</bdi>، وكل الأصناف تتخزن فيه مع بعض`}</small>
+    <p class="hint">المخزن يبدأ بـ<bdi>${money(FOOD_STORE.base)}</bdi>. كل «صوامع ومطحنة» تبنيها (من «زراعة وصناعة») تزيده <bdi>${money(FOOD_STORE.perLevel)}</bdi>، وكل تطوير لها يزيده <bdi>${money(FOOD_STORE.perLevel)}</bdi> زيادة.${silos.length ? ` صوامعك: ${silos.map((l) => `مستوى ${ar(l)} تزيده <bdi>${money(l * FOOD_STORE.perLevel)}</bdi>`).join("، ")}.` : " ما عندك صوامع للحين."}</p></div>`;
 }
 function jmShop(data) {
   const food = JM.page === "food";
@@ -81,7 +80,7 @@ function jmShop(data) {
   const gap = food ? foodDayGap(daily, data.food.total) : 0;
   let quote;
   if (gap) for (const [i, offer] of data.list.entries()) {
-    const n = Math.min(gap, offer.n, marketQuantityLimit(offer.id), data.food.cap - data.food.stock[offer.id], Math.floor(data.money / offer.price));
+    const n = Math.min(gap, offer.n, marketQuantityLimit(offer.id), data.food.cap - data.food.total, Math.floor(data.money / offer.price));
     if (n > 0 && (!quote || n > quote.n)) quote = { i, n, gap };
     if (n === gap) break;
   }

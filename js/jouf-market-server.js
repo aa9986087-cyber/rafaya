@@ -1,6 +1,6 @@
 import { bizLevel } from "./data.js";
 import { dayOf } from "./sim.js";
-import { FOOD, FOOD_IDS, FOOD_FARMS, foodStoreDays, foodStoreCap, FOOD_REGIONS, FOOD_BALANCE_VERSION, FOOD_STARTER_MS, foodNeed, foodDaily, foodDayGap, foodPlace, foodReserve, marketQuantityLimit } from "./jouf-market.js";
+import { FOOD, FOOD_IDS, FOOD_FARMS, foodStoreCap, FOOD_REGIONS, FOOD_BALANCE_VERSION, FOOD_STARTER_MS, foodNeed, foodDaily, foodDayGap, foodPlace, foodReserve, marketQuantityLimit } from "./jouf-market.js";
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
 
 const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
@@ -21,7 +21,7 @@ export const marketMixin = {
     if (!food) return null;
     const daily = foodDaily(food);
     const sales = account.foodSales?.day === dayOf(this.marketHour()) ? account.foodSales.total : 0;
-    return { need: daily.need, production: daily.production, stock: food.total, gap: foodDayGap(daily, food.total), sales, starterMs: food.starterMs || 0, cap: food.cap, capDays: food.capDays, full: FOOD_IDS.some((id) => food.stock[id] >= food.cap) };
+    return { need: daily.need, production: daily.production, stock: food.total, gap: foodDayGap(daily, food.total), sales, starterMs: food.starterMs || 0, cap: food.cap, full: food.total >= food.cap };
   },
   settleMarketFood(plot, info) {
     const stored = this.db.get("food", String(plot));
@@ -66,7 +66,7 @@ export const marketMixin = {
       if (hurt?.bid === b.id && (hurt.flat || hurt.wd >= 85)) continue;
       production[farm.id] += Math.round(farm.rate * bizLevel(b).income * (hurt?.bid === b.id && hurt.wd >= 30 ? 0.5 : 1));
     }
-    const capDays = foodStoreDays(silos), cap = foodStoreCap(need, capDays); // per kind of food (was 4 days, the base)
+    const cap = foodStoreCap(silos); // all the kinds of food together
     const hours = Math.max(0, Math.min(168, hour - food.hour));
     if (hours > 0) {
       const hourlyProduction = countFood(production);
@@ -78,19 +78,23 @@ export const marketMixin = {
       const beforeLastHour = Math.max(0, countFood(food.stock) + (hourlyProduction - need) * (hours - 1) + shortfall * (coveredHours - Number(coveredLastHour)));
       const missedLastHour = coveredLastHour ? 0 : Math.max(0, shortfall - beforeLastHour);
       let left = need * hours - shortfall * coveredHours;
+      const kept = {}, gain = {};
       for (const id of FOOD_IDS) {
         const before = food.stock[id], total = before + production[id] * hours;
-        const eaten = Math.min(left, total);
-        food.stock[id] = Math.min(total - eaten, Math.max(cap, before - eaten));
+        const eaten = Math.min(left, total), after = total - eaten;
+        kept[id] = Math.min(before, after); gain[id] = after - kept[id]; // what was there stays; the new harvest needs room
         left -= eaten;
       }
+      const room = Math.max(0, cap - FOOD_IDS.reduce((n, id) => n + kept[id], 0)), grown = FOOD_IDS.reduce((n, id) => n + gain[id], 0);
+      const share = grown > room ? room / grown : 1; // a full store: the harvest that has no room is lost, shared across the kinds
+      for (const id of FOOD_IDS) food.stock[id] = kept[id] + Math.floor(gain[id] * share);
       food.coverage = need ? Math.round((1 - missedLastHour / need) * 100) : 100;
       food.hour = hour;
     }
     const coverageChanged = starterMs && food.coverage < 100;
     if (coverageChanged) food.coverage = 100;
     if (persist && (rebalanced || previous !== food.hour || coverageChanged)) this.saveMarketFood(food);
-    return { ...food, production, need, starterMs, starterHours, cap, capDays, silos: silos.length, total: countFood(food.stock), region, specialty: FOOD_REGIONS[region] ?? null };
+    return { ...food, production, need, starterMs, starterHours, cap, silos: silos.map((l) => l + 1), total: countFood(food.stock), region, specialty: FOOD_REGIONS[region] ?? null };
   },
   saveMarketFood({ plot, stock, hour, coverage, requested, bonusUntil, version }) {
     this.db.put("food", String(plot), { plot, stock, hour, coverage, requested, bonusUntil, version }, { k1: String(plot), at: this.now() });
@@ -123,7 +127,7 @@ export const marketMixin = {
     if (typeof withdraw !== "function" || !validUnits(quantity) || typeof operation !== "string" || !/^[A-Za-z0-9_-]{1,34}$/.test(operation)) return { error: "طلب صيد غير صالح" };
     return this.once(plot, "fish-" + operation, () => {
       const food = this.foodTown(this.townInfo(plot));
-      if (!food || food.stock.fish + quantity > food.cap) return { error: "مخزون السمك ما فيه مساحة كافية" };
+      if (!food || food.total + quantity > food.cap) return { error: "مخزن الأكل ما فيه مكان كافي للسمك: كبّره بـ«صوامع ومطحنة»" };
       if (!withdraw(quantity)) return { error: "مخزون الميناء ما يكفي" };
       food.stock.fish += quantity;
       this.saveMarketFood(food);
@@ -192,7 +196,7 @@ export const marketMixin = {
     if (!info?.snapshot || this.available(info, a) < cost) return { error: "الرصيد المتاح ما يكفي" };
     const food = FOOD_IDS.includes(id) ? this.foodTown(info) : null;
     if (food) {
-      if (food.stock[id] + n > food.cap) return { error: "ما فيه مساحة كافية للصنف في مخزون الأكل" };
+      if (food.total + n > food.cap) return { error: `مخزن الأكل ما فيه مكان كافي (فيه ${(food.cap - food.total).toLocaleString("ar-SA")} بس). كبّره بـ«صوامع ومطحنة»` };
       food.stock[id] += n;
       this.saveMarketFood(food);
     } else {

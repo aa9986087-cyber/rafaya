@@ -15,11 +15,11 @@ export const FOOD_STARTER_MS = 24 * 60 * 60 * 1000;
 export const FOOD_BALANCE_VERSION = 3;
 export const foodNeed = (population) => Math.max(0, Math.min(20000, Math.ceil((Number(population) || 0) / FOOD_PEOPLE_PER_UNIT)));
 export const FOOD_IDS = Object.keys(FOOD);
-/** The pantry's room (the owner, 8 Dec 2026): each kind of food keeps up to 4 days of the town's need, and every working
- *  «صوامع ومطحنة» adds a day more per level (level 1: +1 day … level 4: +4 days), up to 18 days in all. */
-export const FOOD_STORE = { baseDays: 4, perLevelDays: 1, maxDays: 18, least: 240 };
-export const foodStoreDays = (silos = []) => Math.min(FOOD_STORE.maxDays, FOOD_STORE.baseDays + silos.reduce((n, lvl) => n + ((lvl || 0) + 1) * FOOD_STORE.perLevelDays, 0));
-export const foodStoreCap = (need, days) => Math.max(Math.round(FOOD_STORE.least * days / FOOD_STORE.baseDays), need * 24 * days);
+/** The pantry (the owner, 8 Dec 2026): ONE store for every kind of food together, in plain numbers. A million to start;
+ *  every working «صوامع ومطحنة» adds half a million, and half a million more for each level it is upgraded
+ *  (level 1: +500,000 … level 4: +2,000,000). Food already kept above it is never taken: it only stops growing. */
+export const FOOD_STORE = { base: 1000000, perLevel: 500000 };
+export const foodStoreCap = (silos = []) => FOOD_STORE.base + silos.reduce((n, lvl) => n + ((lvl || 0) + 1) * FOOD_STORE.perLevel, 0);
 export const marketQuantityLimit = (id) => Object.hasOwn(FOOD, id) ? 200000 : 2000;
 /** All values use the same in-game day as the rest of the town. */
 export function foodDaily({ need, production, starterHours = 0 }) {
