@@ -196,9 +196,9 @@ export class WarServer {
     if (c && now - c.at < 60000 && c.v.state === state) return c.v;
     const end = Math.min(now, r.warEnd || now), hurt = this.hurtNow(r, now), card = this.warCard(r, end, hurt);
     const last = (r.hist || []).filter((h) => h.at >= r.warStart - this.cfg.T.warning).pop()?.kind || "";
-    const judged = r.judged === r.warStart, gaveUp = r.surrender?.warStart === r.warStart ? r.surrender.by : null;
-    const how = state !== "over" ? "" : gaveUp != null ? "surrender" : judged && r.result ? "time" : judged ? "draw" : ["truce", "peace"].includes(last) ? last : "judging";
-    const out = { ...card, state, warStart: r.warStart, warEnd: r.warEnd, now, how, winner: how === "surrender" ? (gaveUp === r.a ? r.b : r.a) : how === "time" ? r.result?.winner ?? null : null, gaveUp };
+    const judged = r.judged === r.warStart, ko = r.ko?.warStart === r.warStart ? r.ko.by : null, gaveUp = r.surrender?.warStart === r.warStart ? r.surrender.by : ko;
+    const how = state !== "over" ? "" : ko != null ? "knockout" : gaveUp != null ? "surrender" : judged && r.result ? "time" : judged ? "draw" : ["truce", "peace"].includes(last) ? last : "judging";
+    const out = { ...card, state, warStart: r.warStart, warEnd: r.warEnd, now, how, winner: how === "surrender" || how === "knockout" ? (gaveUp === r.a ? r.b : r.a) : how === "time" ? r.result?.winner ?? null : null, gaveUp };
     this.scoreCache.set(key, { at: now, v: out });
     if (this.scoreCache.size > 200) this.scoreCache.clear();
     return out;
@@ -211,7 +211,8 @@ export class WarServer {
     const hurt = this.warHurt(r), ha = hurt[r.a] || 0, hb = hurt[r.b] || 0;
     const an = this.townInfo(r.a)?.town || "مدينة", bn = this.townInfo(r.b)?.town || "مدينة";
     const pct = (v) => `${nf(Math.round(v * 100))}٪`;
-    const gaveUp = r.surrender?.warStart === r.warStart ? r.surrender.by : null; // «🏳️ استسلم»: its enemy wins, whatever the harm
+    const ko = r.ko?.warStart === r.warStart ? r.ko.by : null; // «💥 الضربة القاضية»: a town at 100% harm loses at once
+    const gaveUp = r.surrender?.warStart === r.warStart ? r.surrender.by : ko; // «🏳️ استسلم»: its enemy wins, whatever the harm
     if (gaveUp == null && Math.abs(ha - hb) < 0.0005) {
       out.hist = [...(r.hist || []), { at: now, by: r.a, kind: "draw", text: "تعادل" }].slice(-30);
       const card = this.cardSafe(r, now, hurt);
@@ -239,7 +240,7 @@ export class WarServer {
         `🦅 الجوف تشهد: مدينة «${wn}» تنتصر على مدينة «${ln}» بعد حرب طاحنة`,
         `🏰 سقطت دفاعات مدينة «${ln}» وانتهت الحرب بنصر مدينة «${wn}»`
       ];
-      this.news("victory", gaveUp != null ? `🏳️ «${ln}» رفعت الراية البيضاء واستسلمت لـ«${wn}»: انتهت الحرب بنصر «${wn}»` : lines[(r.a * 7 + r.b * 13 + Math.floor(r.warStart / 1000)) % lines.length], l);
+      this.news("victory", ko != null ? `💥🏆 ضربة قاضية! «${wn}» دمّرت «${ln}» عن بكرة أبيها: ضرر «${ln}» وصل ١٠٠٪، وانتهت الحرب بنصر «${wn}»` : gaveUp != null ? `🏳️ «${ln}» رفعت الراية البيضاء واستسلمت لـ«${wn}»: انتهت الحرب بنصر «${wn}»` : lines[(r.a * 7 + r.b * 13 + Math.floor(r.warStart / 1000)) % lines.length], l);
     }
     try { this.bountyHeld?.(r, out.result?.winner ?? null, hurt); } catch { /* the bounty never stops the war */ }
     // half a town or more out of action at the war's end: it drops a stage (wars declared under the new rules)
@@ -282,6 +283,23 @@ export class WarServer {
     const out = { ...this.judge(ended, now), state: "hostile", since: now, warCool: now + this.cfg.T.warCool, offer: null };
     this.saveRel(stored.a, stored.b, out);
     return { ok: true, cool: out.warCool };
+  }
+  /**
+   * «💥 الضربة القاضية» (the owner, 8 Dec 2026): a town whose harm in a war reaches 100% loses it at once, and its enemy
+   * wins as at the war's end (the prize, the dinars). The war keeps its place among each side's two wars until its own
+   * day is over, as a surrender does: no third war in its place.
+   */
+  knockout(op, now) {
+    const stored = this.rel(op.from, op.to), r = stored && relNow(stored, now, this.cfg);
+    if (!r || r.state !== "war" || !r.warStart || r.judged === r.warStart) return;
+    const key = `${pairId(stored.a, stored.b)}:${stored.warStart}`;
+    if ((this.hurtNow(stored, now)[op.to] || 0) < 0.9) return; // far from it (kept a minute): no need to count it all
+    this.hurtCache?.delete(key);
+    if ((this.hurtNow(stored, now)[op.to] || 0) < 0.9995) return;
+    const ended = { ...stored, warEnd: now, ko: { by: op.to, warStart: stored.warStart, at: now, until: stored.warEnd } };
+    const out = { ...this.judge(ended, now), state: "hostile", since: now, warCool: now + this.cfg.T.warCool, offer: null };
+    this.saveRel(stored.a, stored.b, out);
+    this.hurtCache?.delete(key); this.scoreCache?.delete(key);
   }
   /** A stored war whose time ran out since: judge it now (once). */
   judgeEnded(r, now) {
@@ -540,7 +558,7 @@ export class WarServer {
     const n = this.db.list("rel", { either: String(plot) }).filter((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state)).filter((r) => { const s = this.starterOf(r); return s != null && s !== plot; }).length;
     return n >= (this.cfg.besieged?.from || 99);
   }
-  warsOf(plot, now) { return this.db.list("rel", { either: String(plot) }).filter((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state) || r.surrender?.until > now).length; }
+  warsOf(plot, now) { return this.db.list("rel", { either: String(plot) }).filter((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state) || r.surrender?.until > now || r.ko?.until > now).length; }
   /**
    * حماية الغايب: an owner away (no game open for a while) takes only so many hits in a window, unless the town
    * attacked someone itself in that time. Returns why a strike stops here, or "".
@@ -1196,6 +1214,7 @@ export class WarServer {
       this.db.del("fly", t.id);
       if (!op || op.status !== "flying") continue;
       this.resolve(op, t.at);
+      try { const d = this.db.get("op", t.id); if (d?.status === "done" && d.result?.dmg > 0) this.knockout(d, t.at); } catch { /* the war ends at its time then */ }
     }
     this.joufSettle(now);
   }
