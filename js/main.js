@@ -30,6 +30,7 @@ import { F, FIX, NAME_KEEP, face, floatAt, here, nameLandmarks, renderCards, row
 import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, showNewsCount, whenSheet, wnewsPoll } from "./ui-news.js";
 import { googleResume, deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
+import { plansSheet } from "./ui-plans.js";
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
 import { SOV, joufMult, JOUF } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
@@ -518,6 +519,7 @@ $("arrUndo").addEventListener("click", () => {
   sfx.tap(); arrSync(); arrRender();
 });
 $("arrCancel").addEventListener("click", () => { sfx.tap(); leaveArrange(false); });
+$("arrPlans").addEventListener("click", () => { sfx.tap(); if (arrange?.held) arrDrop(null); plansSheet(); }); // «📐 المخططات» (the owner, 8 Dec 2026)
 $("arrSave").addEventListener("click", () => {
   if (!arrange) return;
   const left = arrange.tray.length + (arrange.held ? 1 : 0);
