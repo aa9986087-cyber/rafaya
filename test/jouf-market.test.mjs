@@ -87,12 +87,12 @@ test("larger farms open by stage, produce only when complete, and farms can sell
   const [province, town] = add(10, 7100, [["grainfarm", 0]]);
   const [metro, bigTown] = add(20, 23000, [["grainestate", 0], ["grainestate", 0, 2]], GREATER_CITY_STAGE);
   const [grower] = add(30, 1200, [["grainfarm", 0]]);
-  assert.equal(trade(province, "view").food.production.wheat, 144);
+  assert.equal(trade(province, "view").food.production.wheat, 72);
   assert.match(cantBuild(town, 35, 35, "grainestate"), /الحاضرة الكبرى/);
-  assert.equal(trade(metro, "view").food.production.wheat, 480);
+  assert.equal(trade(metro, "view").food.production.wheat, 240);
   bigTown.era = 4;
   rows.get(metro.plot).snapshot = pack(bigTown);
-  assert.equal(trade(metro, "view").food.production.wheat, 480);
+  assert.equal(trade(metro, "view").food.production.wheat, 240);
   const initial = trade(grower, "view");
   assert.equal(initial.items.wheat.sellable, initial.food.stock.wheat);
   assert.ok(trade(grower, "list", { item: "wheat", n: initial.items.wheat.sellable, price: 2, req: "farm-stock" }).ok);

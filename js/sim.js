@@ -3,6 +3,8 @@ import { foodEffects, foodPlace, localSalesLoss } from "./jouf-market.js";
 import { B, TECH, EVENTS, DECISIONS, ACHIEVEMENTS, GOALS, ERAS, MAP_SIZE, START_MONEY, SEASONS, SEASON_DAYS, HOURS, OWN_START, RINGS, PLOTS, PLOT_PRICES, UPKEEP_RULES, PROVINCE_FEES, YEAR_HOURS, LOANS, BIZ_LEVELS, BIZ_UP, bizLevel, MIL, MIL_UP, VAULT, VAULT_MORE, BASE_VAULT, PRAYERS, DISTRICT_NAMES, ELECTION_GRANT, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TRAFFIC, TERRAINS, RAIN_NAMES, LIGHTNING } from "./data.js";
 import { SOV, sovCost, sovMax, joufMult, statePlotPrice } from "./jouf.js";
 import { upCostX, milSlotsMax, milSlotsUsed, fortPrice, CENTRAL_VAULT_LEVEL, GREATER_CITY_PROJECTS, GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
+/** عالم الجوف: what a town earns, against the solo game (0.65: a third lower, 8 Dec 2026). */
+export const WORLD_INCOME = 0.65;
 
 const N = MAP_SIZE;
 export const idx = (x, y) => y * N + x;
@@ -1138,6 +1140,10 @@ export function analyze(s) {
   }
   // Tax per person falls a little as the town grows, so big cities do not drown in money.
   a.tax = s.pop * (s.tax / 100) * (3 - Math.min(1.2, s.pop / 2500));
+  if (s.world) { // عالم الجوف: every kind of income a third lower (the owner, 8 Dec 2026: big towns filled their vault in 10–15 minutes); costs stay
+    for (const k of ["shopIncome", "visitorIncome", "industryIncome", "farmIncome", "tax"]) a[k] *= WORLD_INCOME;
+    a.income = a.shopIncome + a.visitorIncome + a.industryIncome;
+  }
   a.net = Math.round(a.income + a.farmIncome + a.tax - a.upkeep);
 
   // How happy people are where they live.

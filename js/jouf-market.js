@@ -2,7 +2,7 @@ import { HOURS, worldPlace } from "./data.js";
 
 // The trial puts a full wheat import bill near 25–45% of default tax across city stages.
 export const FOOD = {
-  wheat: { name: "قمح", icon: "🌾", min: 1, max: 3, price: 2, farms: { wheatfield: 8, pivot: 48, grainfarm: 144, grainestate: 480 } },
+  wheat: { name: "قمح", icon: "🌾", min: 1, max: 3, price: 2, farms: { wheatfield: 8, pivot: 24, grainfarm: 72, grainestate: 240 } }, // the big farms halved (the owner, 8 Dec 2026: towns grew 3–7× their need)
   vegetables: { name: "خضار", icon: "🥬", min: 1, max: 4, price: 2, farms: { veg: 10 } },
   meat: { name: "لحوم", icon: "🥩", min: 2, max: 6, price: 3, farms: { pen: 8 } },
   fish: { name: "أسماك", icon: "🐟", min: 2, max: 7, price: 4, farms: {} },
