@@ -770,7 +770,7 @@ export class Board extends DurableObject {
     const fixed = [];
     try {
       for (const t of this.sql.exec("SELECT plot, snapshot FROM plots WHERE snapshot IS NOT NULL AND snapshot != ''").toArray()) {
-        const rows = this.war.db.list("dmg", { k1: String(t.plot) });
+        const rows = this.war.db.list("dmg", { k1: String(t.plot), limit: 10000 });
         if (rows.length < 3) continue;
         const list = snapBuildings(t.snapshot).list, at = new Map(list.map((b) => [`${b.x}:${b.y}`, b.id]));
         const fit = (off) => rows.filter((r) => at.get(`${r.x + off}:${r.y + off}`) === r.bid).length;
@@ -1127,7 +1127,7 @@ export class Board extends DurableObject {
     this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(vnow()));
     for (const { plot } of this.sql.exec(`SELECT plot FROM plots WHERE town IN (${towns.map(() => "?").join(",")})`, ...towns).toArray()) {
       const back = [];
-      for (const r of this.war.db.list("dmg", { k1: String(plot) })) {
+      for (const r of this.war.db.list("dmg", { k1: String(plot), limit: 10000 })) {
         if (!r.flat) continue;
         if (r.clr && vnow() >= r.clr.end) back.push({ x: r.x, y: r.y, id: r.bid, lvl: r.lvl || 0 }); // cleared: the land is empty now
         this.war.db.del("dmg", `${plot}:${r.x}:${r.y}`);

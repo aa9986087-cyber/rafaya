@@ -324,7 +324,7 @@ export const joufMixin = {
       a.help ||= {};
       if (a.help.rebuild === jDay(now)) return { error: "ساعدته اليوم: بكرة مرة ثانية" };
       let n = 0;
-      for (const r of this.db.list("dmg", { k1: String(other) })) {
+      for (const r of this.db.list("dmg", { k1: String(other), limit: 10000 })) {
         const key = `${other}:${r.x}:${r.y}`;
         if (r.rep && now < r.rep.end) { r.rep.end = now + Math.round((r.rep.end - now) * (1 - JOUF.rebuildCut)); this.db.put("dmg", key, r, { k1: String(other), at: r.at }); n++; }
         else if (r.clr && now < r.clr.end) { r.clr.end = now + Math.round((r.clr.end - now) * (1 - JOUF.rebuildCut)); this.db.put("dmg", key, r, { k1: String(other), at: r.at }); n++; }

@@ -305,6 +305,21 @@ test("the same rules on SQLite storage (as in the Durable Object)", async () => 
   assert.equal(W.war.publicDamage(30).length, 1);
 });
 
+test("a much-hit town keeps all its rubble, not only the newest 500 (both storages)", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const dbs = new DatabaseSync(":memory:");
+  const sql = { exec: (q, ...args) => { const st = dbs.prepare(q); if (/^\s*SELECT/i.test(q)) { const rows = st.all(...args); return { toArray: () => rows }; } st.run(...args); return { toArray: () => [] }; } };
+  sql.exec("CREATE TABLE IF NOT EXISTS war (tbl TEXT, id TEXT, k1 TEXT, k2 TEXT, at INTEGER, data TEXT, PRIMARY KEY (tbl, id))");
+  for (const db of [memWarDb(), sqlWarDb(sql)]) {
+    const W = makeWorld({ db });
+    W.addTown(30, "هجرة", {});
+    for (let i = 0; i < 700; i++) { const x = i % 100, y = Math.floor(i / 100); W.db.put("dmg", `30:${x}:${y}`, { x, y, bid: "house", wd: 100, flat: true, by: 10, at: W.now() + i }, { k1: "30", at: W.now() + i }); }
+    assert.equal(W.war.damage(30).size, 700);
+    assert.equal(W.war.damage(30).get("0:0").flat, true); // the oldest rubble is still rubble
+    assert.equal(W.war.publicDamage(30).length, 700);
+  }
+});
+
 test("the world: every town gets the same rain, dust, Ramadan and Eid at the same hour", async () => {
   const { worldEventsAt, step, SHARED_EVENTS } = await import("../js/sim.js");
   const a = newGame(101, { site: "world" }), b = newGame(202, { site: "world" });

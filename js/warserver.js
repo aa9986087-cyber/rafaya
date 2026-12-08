@@ -25,6 +25,9 @@ import { SOV, JOUF } from "./jouf.js";
 import { marketMixin } from "./jouf-market-server.js";
 
 const SALVO_MAX = 6; // targets in one «دفعة»
+// every damage row of a town (a 100×100 town has at most 10,000 spots). Reading only the newest 500 (the default) let the
+// older rubble of a much-hit town («هجرة شاهر», 8 Dec 2026) stand again as whole buildings, and be hit again.
+const DMG_ALL = 10000;
 /** The rules a war was declared under: 2 = the war of 28 Nov 2026 (a prize, a stage lost). Wars from before end as they began. */
 const WAR_RULES = 2;
 const pairId = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
@@ -266,7 +269,7 @@ export class WarServer {
   /** War damage rows of a town, with repairs counted to now: Map "x:y" → { x, y, bid, wd, rep }. */
   damage(plot, now = this.now()) {
     const out = new Map();
-    for (const r of this.db.list("dmg", { k1: String(plot) })) {
+    for (const r of this.db.list("dmg", { k1: String(plot), limit: DMG_ALL })) {
       if (r.flat) { if (!this.rubbleDone(r, now)) out.set(`${r.x}:${r.y}`, r); continue; } // rubble stays at 100 until cleared
       const wd = this.wdNow(r, now);
       if (wd <= 0) { this.db.del("dmg", `${plot}:${r.x}:${r.y}`); continue; }
@@ -282,7 +285,7 @@ export class WarServer {
    */
   cleared(plot, snapList = null) {
     const now = this.now(), out = [];
-    for (const r of this.db.list("dmg", { k1: String(plot) })) {
+    for (const r of this.db.list("dmg", { k1: String(plot), limit: DMG_ALL })) {
       if (!r.flat && snapList && !snapList.some((b) => b.x === r.x && b.y === r.y && b.id === r.bid)) { this.db.del("dmg", `${plot}:${r.x}:${r.y}`); continue; } // the damaged building is gone (taken down by its town): its damage goes with it
       if (!this.rubbleDone(r, now)) continue;
       const still = snapList ? snapList.some((b) => b.x === r.x && b.y === r.y && b.id === r.bid && !(b.build > 0)) : true;
@@ -379,7 +382,7 @@ export class WarServer {
   shiftTown(plot, off) {
     const P = String(plot), mv = (v) => (Number.isFinite(v) ? v + off : v), key = (k) => k.replace(/^([bp])(\d+):(\d+)$/, (m, c, x, y) => `${c}${Number(x) + off}:${Number(y) + off}`);
     let n = 0;
-    for (const r of this.db.list("dmg", { k1: P })) { this.db.del("dmg", `${P}:${r.x}:${r.y}`); const row = { ...r, x: r.x + off, y: r.y + off }; this.db.put("dmg", `${P}:${row.x}:${row.y}`, row, { k1: P, at: r.at || this.now() }); n++; }
+    for (const r of this.db.list("dmg", { k1: P, limit: DMG_ALL })) { this.db.del("dmg", `${P}:${r.x}:${r.y}`); const row = { ...r, x: r.x + off, y: r.y + off }; this.db.put("dmg", `${P}:${row.x}:${row.y}`, row, { k1: P, at: r.at || this.now() }); n++; }
     // the other rows, with their ids, from the town's raw rows
     for (const r of this.db.rowsOf(P)) {
       const row = r.row;
@@ -1331,7 +1334,7 @@ export function sqlWarDb(sql) {
       if (q.either != null) { where.push("(k1 = ? OR k2 = ?)"); args.push(q.either, q.either); }
       if (q.upTo != null) { where.push("at <= ?"); args.push(q.upTo); }
       if (q.since != null) { where.push("at > ?"); args.push(q.since); }
-      return rows(sql.exec(`SELECT data FROM war WHERE ${where.join(" AND ")} ORDER BY at DESC LIMIT ${Math.max(1, Math.min(500, q.limit || 500))}`, ...args));
+      return rows(sql.exec(`SELECT data FROM war WHERE ${where.join(" AND ")} ORDER BY at DESC LIMIT ${Math.max(1, Math.min(10000, q.limit || 500))}`, ...args));
     }
   };
 }
@@ -1351,7 +1354,7 @@ export function memWarDb(seed) {
     list: (tbl, q = {}) => Object.values(key(tbl))
       .filter((r) => (q.k1 == null || r.k1 === q.k1) && (q.k2 == null || r.k2 === q.k2) && (q.either == null || r.k1 === q.either || r.k2 === q.either)
         && (q.upTo == null || r.at <= q.upTo) && (q.since == null || r.at > q.since))
-      .sort((a, b) => b.at - a.at).slice(0, Math.max(1, Math.min(500, q.limit || 500))).map((r) => JSON.parse(JSON.stringify(r.row)))
+      .sort((a, b) => b.at - a.at).slice(0, Math.max(1, Math.min(10000, q.limit || 500))).map((r) => JSON.parse(JSON.stringify(r.row)))
   };
 }
 
