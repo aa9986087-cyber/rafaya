@@ -2136,13 +2136,14 @@ ${WAR_MUSIC_ON ? `
   });
   $("loadSave").addEventListener("click", function first() { // the first tap shows the box; the next one restores (it used to clear what was typed)
     this.removeEventListener("click", first);
-    $("backupBox").innerHTML = `<label class="rg-name">الكود <input id="restoreCode" type="text" autocomplete="off" dir="ltr" placeholder="ABCD-EFGH" style="text-transform:uppercase"></label>`;
-    $("restoreCode").focus();
+    const codeBox = () => { $("backupBox").innerHTML = `<label class="rg-name">الكود <input id="restoreCode" type="text" autocomplete="off" dir="ltr" placeholder="ABCD-EFGH" style="text-transform:uppercase"></label>`; $("restoreCode").focus(); };
+    codeBox();
     $("loadSave").textContent = "استرجع الحين";
     $("loadSave").onclick = async (event) => {
       if (arrange || visiting) { toast("ارجع لمدينتك وخلّص ترتيبها أول", "bad"); return; }
       const button = event.currentTarget, current = S, id = me();
-      const raw = $("restoreCode").value.trim();
+      const raw = $("restoreCode")?.value.trim(); // «اطلع كود» in between replaces the box (crash log, 8 Dec 2026): show it again
+      if (!raw) { if (!$("restoreCode")) codeBox(); else toast("اكتب الكود أول", "bad"); return; }
       button.disabled = true;
       try {
         let text;
