@@ -3,7 +3,7 @@ import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge } from "./ui-warroom.js";
 import { LIVE, api, me, worldSync } from "./ui-online.js";
-import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, playing, setTool, sheet, sheetFor, showVisit, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
+import { $, A, S, ar, arrange, closeSheet, fine, heavyTown, inspect, launchStage, leaveVisit, money, playing, setTool, sheet, sheetFor, showVisit, store, visitRedraw, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
 import { NAVY_SHOT } from "./port.js";
 import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee, PLANES } from "./war.js";
 import { filmSound, filmAudioEnd, sfx, warSfx } from "./sound.js";
@@ -896,15 +896,20 @@ export async function warSalvoScene(ops, launch) {
   // The target he aimed at is kept as it was read (8 Dec 2026, «حاره ابو النار»: the page started again as his missiles
   // flew): it is not downloaded and unpacked again for the strike, and each town is let go before the next is built.
   const back = launch && visiting && ops.every((o) => String(o.to) === String(visiting.code)) ? { code: visiting.code, info: visiting.info, comments: visiting.comments, town: S } : null;
+  // a big town launching from the target (the owner, 8 Dec 2026, «حاره ابو النار»): its launch is seen on the pad's quarter
+  // only, and the target stays as read; the whole town is built again only once the scene is over
+  let staged = false;
   try {
     if (launch && ops.some((o) => Object.keys(o.load).some((w) => WEAPONS[w].plane || WEAPONS[w].navy))) { if (visiting) leaveVisit(); }
     else if (launch) {
-      if (visiting) { leaveVisit(); await breath(); }
-      crumb({ phase: "launch" });
       const load = {}; for (const o of ops) for (const [w, n] of Object.entries(o.load)) load[w] = (load[w] || 0) + n;
       const missile = Object.keys(load).some((w) => WEAPONS[w].kind === "missile");
       const wid = Object.keys(load).find((w) => WEAPONS[w].kind === (missile ? "missile" : "drone"));
       const at = (missile ? ops[0].pads?.[0] : ops[0].bases?.[0]) || [N / 2, N / 2];
+      staged = !!(back && heavyTown(visiting.home));
+      if (staged) { crumb({ phase: "launch-stage" }); await breath(); launchStage(visiting.home, at[0], at[1]); await breath(); }
+      else if (visiting) { leaveVisit(); await breath(); }
+      crumb({ phase: "launch" });
       const d = dirFrom(ops[0].to, ops[0].from);
       await world.fx.playLaunch({ x: at[0], y: at[1], kind: missile ? "missile" : "drone", wid, n: Math.min(4, load[wid]), dir: { x: d.x, z: d.z }, sfx: fxSfx() });
       world.fx.clear();
@@ -913,12 +918,14 @@ export async function warSalvoScene(ops, launch) {
     crumb({ phase: "map" });
     const arrived = await mapFlight({ ...last, load: ops.reduce((l, o) => { for (const [w, n] of Object.entries(o.load)) l[w] = (l[w] || 0) + n; return l; }, {}), bname: ops.length > 1 ? `${ar(ops.length)} أماكن` : last.bname }, !launch && !!last.result);
     if (!arrived) { toast("الدفعة مكمّلة بالجو، وتوصلك النتيجة لا وصلت", ""); return; }
+    crumb({ phase: "result" });
     const done = [];
     for (const o of ops) { const d = o.result ? o : await opResult(o); if (d) done.push(d); }
     if (!done.length) { toast("النتيجة تتأخر: تلقاها بالسجل", ""); return; }
     for (const d of done) { markPlayed(d.id); WARX.watched.add(d.id); }
     let there;
-    if (back && String(back.code) === String(done[0].to) && !visiting) { await breath(); showVisit(back.code, back.info, back.comments, back.town, { scene: true }); there = !!visiting; }
+    if (staged && visiting && String(visiting.code) === String(done[0].to)) { await breath(); visitRedraw(); there = true; }
+    else if (back && String(back.code) === String(done[0].to) && !visiting) { await breath(); showVisit(back.code, back.info, back.comments, back.town, { scene: true }); there = !!visiting; }
     else there = await sceneTown(done[0].to);
     if (there) {
       salvoBefore(done);

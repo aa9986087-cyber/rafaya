@@ -40,7 +40,7 @@ import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui
 import { playTruceTrailer, primeTrailer, setWarOpen, setTruceEnd, victoryScreen, zeroEnter } from "./ui-zero.js";
 import { warCardSheet } from "./ui-warcard.js";
 import { warGuide } from "./ui-warguide.js";
-import { crumb, crumbAdd, crumbEnd } from "./crumbs.js";
+import { crumb, crumbAdd, crumbEnd, crumbStats } from "./crumbs.js";
 import { MENU, budget, maybeWhatsNew, menuBackdrop, shareGameSheet, showWhatsNewDot, whatsNewSheet } from "./ui-whatsnew.js";
 import { noteNeighbours } from "./ui-region.js";
 
@@ -80,6 +80,7 @@ export const RENDER = {
   ultra: { world: "high", busy: 60, idle: 30, adapt: false, ultra: true }
 }[settings.quality];
 crumb({ q: settings.quality }); // which drawing the phone asked for (a report says it)
+crumbStats(() => { const i = world.renderer?.info; return i ? { geo: i.memory.geometries, tex: i.memory.textures, progs: i.programs?.length || 0, calls: i.render.calls, rub: world.fx?.rubble?.length || 0 } : null; }); // how heavy the drawing was when the page went
 
 // ---------- state ----------
 
@@ -983,6 +984,7 @@ export async function visitTown(code, opts = {}) {
   if (arrange) { toast("احفظ الترتيب أو ألغِه قبل الزيارة", "bad"); return; }
   if (!onlineOk()) { toast("الأونلاين يشتغل من رابط اللعبة", "bad"); return; }
   let data;
+  crumb({ phase: "visit-load" }); // read and unpacked before it is drawn (a report then tells which)
   try { data = await api(`/world/town/${code}`); } catch { toast("ما لقيت المدينة", "bad"); return; }
   data.town = { ...data.town, name: data.town.town, mayor: data.town.owner };
   if (!data.town.snapshot) { toast("صاحبها للحين ما بدأ يلعب فيها", ""); return; }
@@ -1009,6 +1011,29 @@ export function showVisit(code, info, comments, town, opts = {}) {
   $("visitBar").hidden = !!(opts.target || opts.scene);
   refresh();
   if (!opts.target && !opts.scene) toast(`أهلًا بك في ${info.name}`, "goal");
+}
+/** A big town (≈ «حاره ابو النار», 5000 buildings, 8 Dec 2026): its iPhone fell building it whole for a launch from the target. */
+export const heavyTown = (s) => (s?.tiles || []).reduce((n, t) => n + (t.b ? 1 : 0), 0) >= 3000;
+/**
+ * The launch of a big town, seen from the target: only the quarter round the launch pad is drawn (its buildings, roads
+ * and the pad's moving parts), not the whole town; the save and S are not touched (S stays the town being visited).
+ */
+export function launchStage(home, x, y, r = 9) {
+  const keep = (i) => Math.abs(i % N - x) <= r && Math.abs(Math.floor(i / N) - y) <= r;
+  const tiles = home.tiles.map((t, i) => {
+    if (!t.b) return t;
+    const at = t.b.id === "decopart" ? t.b.of : i; // a piece of a big decoration goes with its anchor
+    return keep(at) ? t : { ...t, b: null };
+  });
+  world.stopFollow?.(); world.newTown(); world.sync({ ...home, tiles }, { tiles: true, roads: true, buildings: true });
+}
+/** Back to the visited town after a launch stage: drawn again from what was read (not downloaded again). */
+export function visitRedraw() {
+  if (!visiting) return;
+  crumb({ phase: "visit-scene", visit: S.tiles.reduce((n, t) => n + (t.b ? 1 : 0), 0) });
+  world.newTown(); world.sync(S, { tiles: true, roads: true, buildings: true });
+  focusTown(); world.view.zoom = 0.9; world.updateCamera();
+  refresh();
 }
 /** War damage onto a visited town (the server's, never the town's own save): rubble flat, cleared spots empty. */
 function warDamageOnto(town, rows, snapshot = "") {

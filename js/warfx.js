@@ -128,6 +128,7 @@ export class WarFX {
     this.marks.remove(m);
     m.traverse((o) => {
       if (!o.isSprite) o.geometry?.dispose(); // a sprite's geometry is three's shared one
+      if (o.isInstancedMesh) o.dispose(); // its places and colours too: left to the phone's clean-up they piled up (22 MB a visit to «هجرة شاهر»)
       if (o.userData.ownMap) o.material?.map?.dispose();
       if (!o.userData.sharedMat) o.material?.dispose();
     });
@@ -252,14 +253,14 @@ export class WarFX {
     const top = this.topOf(i) * warSquash(wd);
     const greys = ["#8f877b", "#a49b8c", "#6f685e", "#b8ae9c", "#5a544c"];
     // rubble on the ground: more and further out the worse it is
-    const n = Math.round(4 + wd * 0.32);
+    const n = Math.round(3 + wd * 0.13); // fewer, a little bigger (8 Dec 2026: a town with 1500 damaged buildings drew 55 000 of them)
     for (let k = 0; k < n; k++) {
       const a = rnd() * Math.PI * 2, d = 0.28 + rnd() * (0.15 + wd * 0.003);
-      this.rubble.push({ p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.02 + rnd() * 0.02, c.z + Math.sin(a) * d), rx: rnd() * 3, ry: rnd() * 3, rz: rnd() * 3, s: 0.45 + rnd() * (0.5 + wd * 0.008), c: greys[Math.floor(rnd() * greys.length)] });
+      this.rubble.push({ p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.02 + rnd() * 0.02, c.z + Math.sin(a) * d), rx: rnd() * 3, ry: rnd() * 3, rz: rnd() * 3, s: 0.6 + rnd() * (0.65 + wd * 0.01), c: greys[Math.floor(rnd() * greys.length)] });
     }
     // the broken top: blackened chunks where the roof was, and bent bars from 50%
-    if (wd >= 35) for (let k = 0; k < Math.round(wd * 0.08); k++) this.rubble.push({ p: new THREE.Vector3(c.x + (rnd() - 0.5) * 0.4, top + rnd() * 0.03, c.z + (rnd() - 0.5) * 0.4), rx: rnd() * 3, ry: rnd() * 3, rz: rnd() * 3, s: 0.6 + rnd() * 0.6, c: rnd() < 0.5 ? "#2e2a26" : "#4a443d" });
-    if (wd >= 50) for (let k = 0; k < Math.round((wd - 40) * 0.12); k++) this.rubble.push({ bar: true, p: new THREE.Vector3(c.x + (rnd() - 0.5) * 0.45, top + 0.05, c.z + (rnd() - 0.5) * 0.45), rx: (rnd() - 0.5) * 1.4, ry: rnd() * 3, rz: (rnd() - 0.5) * 1.4, s: 0.6 + rnd() * 0.7 });
+    if (wd >= 35) for (let k = 0; k < Math.round(wd * 0.05); k++) this.rubble.push({ p: new THREE.Vector3(c.x + (rnd() - 0.5) * 0.4, top + rnd() * 0.03, c.z + (rnd() - 0.5) * 0.4), rx: rnd() * 3, ry: rnd() * 3, rz: rnd() * 3, s: 0.6 + rnd() * 0.6, c: rnd() < 0.5 ? "#2e2a26" : "#4a443d" });
+    if (wd >= 50) for (let k = 0; k < Math.round((wd - 40) * 0.08); k++) this.rubble.push({ bar: true, p: new THREE.Vector3(c.x + (rnd() - 0.5) * 0.45, top + 0.05, c.z + (rnd() - 0.5) * 0.45), rx: (rnd() - 0.5) * 1.4, ry: rnd() * 3, rz: (rnd() - 0.5) * 1.4, s: 0.6 + rnd() * 0.7 });
     void b;
     this.scorch.push({ x: c.x, z: c.z, s: 1.15, op: Math.min(0.95, 0.35 + wd / 120) });
     this.burning.push({ p: c, wd, t: Math.random(), top });
@@ -273,19 +274,21 @@ export class WarFX {
     const R = 0.44 * span, mud = ["house", "tent"].includes(b.id) && (b.lvl || 0) < 2;
     const greys = mud ? ["#c4a47a", "#b08f66", "#d2b48c", "#9c7d58", "#dcc39e"] : ["#b9b1a3", "#cbc3b4", "#a39b8d", "#d8d0c0", "#8d857a", "#6d665d"];
     const heap = 0.16 * span; // a low mound (the building is gone: its model is not drawn, so its height is not known here)
-    for (let k = 0, n = Math.round(110 * span); k < n; k++) { // a low mound: higher in the middle
+    // fewer, bigger pieces (the owner, 8 Dec 2026: «هجرة شاهر» had 1727 heaps of 140 pieces, 240 000 in all, and his iPhone
+    // gave up in his own town): about 34 a heap now, the same low mound
+    for (let k = 0, n = Math.round(22 * span); k < n; k++) { // a low mound: higher in the middle
       const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * R, h = heap * (1 - d / R) * (0.55 + rnd() * 0.45);
-      this.rubble.push({ p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.02 + h, c.z + Math.sin(a) * d), rx: rnd() * 3, ry: rnd() * 3, rz: rnd() * 3, s: 0.5 + rnd() * 1.1, c: greys[Math.floor(rnd() * greys.length)] });
+      this.rubble.push({ p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.02 + h, c.z + Math.sin(a) * d), rx: rnd() * 3, ry: rnd() * 3, rz: rnd() * 3, s: 0.9 + rnd() * 1.6, c: greys[Math.floor(rnd() * greys.length)] });
     }
-    for (let k = 0, n = Math.round(14 * span); k < n; k++) { // big broken slabs leaning on the heap
+    for (let k = 0, n = Math.round(6 * span); k < n; k++) { // big broken slabs leaning on the heap
       const a = rnd() * Math.PI * 2, d = rnd() * R * 0.8;
       this.rubble.push({ slab: true, p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.03 + heap * (1 - d / R) * 0.75, c.z + Math.sin(a) * d), rx: (rnd() - 0.5) * 1.3, ry: rnd() * 3, rz: (rnd() - 0.5) * 1.3, s: 0.8 + rnd() * 0.9, c: greys[Math.floor(rnd() * 4)] });
     }
-    for (let k = 0, n = Math.round(4 * span); k < n; k++) { // pieces of wall still half standing at the edge of the heap
+    for (let k = 0, n = Math.round(2 * span); k < n; k++) { // pieces of wall still half standing at the edge of the heap
       const a = rnd() * Math.PI * 2, d = R * (0.55 + rnd() * 0.35);
       this.rubble.push({ slab: true, p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.06 + rnd() * 0.03, c.z + Math.sin(a) * d), rx: 1.25 + rnd() * 0.3, ry: -a + (rnd() - 0.5) * 0.5, rz: (rnd() - 0.5) * 0.4, s: 1.3 + rnd() * 0.9, c: greys[Math.floor(rnd() * 3)] });
     }
-    if (!mud) for (let k = 0, n = Math.round(12 * span); k < n; k++) // bent steel bars sticking out
+    if (!mud) for (let k = 0, n = Math.round(4 * span); k < n; k++) // bent steel bars sticking out
       this.rubble.push({ bar: true, p: new THREE.Vector3(c.x + (rnd() - 0.5) * R * 1.4, heap * 0.6 + 0.04, c.z + (rnd() - 0.5) * R * 1.4), rx: (rnd() - 0.5) * 1.8, ry: rnd() * 3, rz: (rnd() - 0.5) * 1.8, s: 0.8 + rnd() * 0.9 });
     this.scorch.push({ x: c.x, z: c.z, s: 1.35 * span, op: 0.95 });
     if ((x + y) % 2 === 0) this.burning.push({ p: c, wd: 8, t: Math.random(), top: heap }); // a thin smoke from some of the heaps
