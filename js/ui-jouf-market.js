@@ -1,6 +1,6 @@
 import { $, A, ar, money, sheet, sheetFor, worldMode, visiting, openMarketFarms } from "./main.js";
 import { HOURS } from "./data.js";
-import { FOOD, FOOD_IDS, foodDaily, foodDayGap, marketQuantityLimit, FOOD_PEOPLE_PER_UNIT } from "./jouf-market.js";
+import { FOOD, FOOD_IDS, FOOD_STORE, foodDaily, foodDayGap, marketQuantityLimit, FOOD_PEOPLE_PER_UNIT } from "./jouf-market.js";
 import { helpButton, helpHeading } from "./ui-help.js";
 import { marketSheet } from "./ui-arms.js";
 import { warApi, warReq, warSyncNow, warPoll } from "./ui-war.js";
@@ -15,7 +15,7 @@ const jmBody = () => `<div class="jm-shell"><header class="jm-hero">${helpHeadin
 export function marketFoodHud(stats) {
   if (!worldMode || visiting) return;
   for (const [id, value] of [["foodNeed", stats?.need], ["foodProduction", stats?.production], ["foodStock", stats?.stock]]) {
-    const field = $(id), text = Number.isFinite(value) ? money(value) : "—";
+    const field = $(id), text = Number.isFinite(value) ? money(value) + (id === "foodStock" && stats?.full ? " (مليان)" : "") : "—";
     if (field.textContent !== text) field.textContent = text;
   }
   $("foodAlert").classList.toggle("food-short", stats?.gap > 0);
@@ -56,11 +56,22 @@ function jmFood(food, daily, gap, request, quote) {
     <div><small>إنتاجك باليوم</small><strong data-jm-daily="production"><bdi>${money(daily.production)}</bdi></strong></div>
     <div><small>بالمخزون الحين</small><strong data-jm-daily="stock"><bdi>${money(food.total)}</bdi></strong></div>
     </div><div class="jm-stock">${FOOD_IDS.filter(id => !FOOD[id].region || food.stock[id] || id === food.specialty).map(id => `<span>${FOOD[id].icon} ${FOOD[id].name} <b>${money(food.stock[id])}</b></span>`).join("")}</div>
+    ${jmStore(food)}
     ${food.coverage < 100 ? gap ? `<p class="jm-shortage">الأكل ما كفى الأهالي الساعة اللي راحت. إذا استمر النقص، ينزل الرضا وتقل مبيعات المحلات.</p>` : '<p class="hint">أثر نقص الأكل على الرضا يخف تدريجيًا بعد ما وفّرت الأكل.</p>' : ""}
     ${A.shopMoodLoss >= 1 ? `<p class="hint">مبيعات المحلات أقل بـ${money(A.shopMoodLoss)} ريال بالساعة بسبب الرضا.</p>` : ""}
     <details class="jm-food-math"><summary>كيف نحسب أكل الأهالي؟</summary><p>كل ${ar(FOOD_PEOPLE_PER_UNIT)} ساكن يحتاجون ${ar(HOURS)} باليوم داخل اللعبة. نحسب إنتاج مزارعك والأكل اللي عندك بالمخزون. اللي يبقى هو اللي تحتاج توفّره.${daily.support ? " إمداد البداية محسوب تلقائيًا." : ""}</p></details>
     <div class="jm-actions"><button type="button" class="btn" id="jmFarms">🌱 ابنِ مصدر أكل</button>
     ${quote ? `<button type="button" class="btn go" id="jmCover" data-offer="${quote.i}" data-quantity="${quote.n}">${quote.n === quote.gap ? "جهّز أكل اليوم" : "غطّ جزء من العجز"}</button>` : ""}</div></section>${ask}`;
+}
+/** The pantry's room: how much of each food it keeps, how full the fullest kind is, and how the silos make it bigger. */
+function jmStore(food) {
+  if (!Number.isFinite(food.cap)) return "";
+  const top = Math.max(0, ...FOOD_IDS.map((id) => food.stock[id] || 0)), pct = Math.min(100, Math.round(top / food.cap * 100));
+  const more = (food.capDays || 4) < FOOD_STORE.maxDays;
+  return `<div class="jm-store${pct >= 100 ? " full" : ""}"><div class="jm-store-top"><span>🏚️ سعة المخزن</span><b><bdi>${money(food.cap)}</bdi> لكل صنف، تكفي ${ar(food.capDays || 4)} أيام</b></div>
+    <div class="jm-store-bar"><i style="width:${pct}%"></i></div>
+    <small>${pct >= 100 ? "المخزن مليان: الإنتاج الزايد يروح. بيعه بالسوق أو كبّر المخزن." : `أكثر صنف مليان ${ar(pct)}٪`}${food.silos ? `، والصوامع الشغّالة عندك: ${ar(food.silos)}` : ""}</small>
+    <p class="hint">${more ? `تكبر السعة بـ«صوامع ومطحنة» (من «زراعة وصناعة»): كل صوامع تزيد يوم أكل، وكل تطوير لها يزيد يوم زيادة (المستوى ٤ = ٤ أيام). الحد ${ar(FOOD_STORE.maxDays)} يوم.` : "وصلت أعلى سعة للمخزن."}</p></div>`;
 }
 function jmShop(data) {
   const food = JM.page === "food";

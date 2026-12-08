@@ -1,6 +1,6 @@
 import { bizLevel } from "./data.js";
 import { dayOf } from "./sim.js";
-import { FOOD, FOOD_IDS, FOOD_FARMS, FOOD_REGIONS, FOOD_BALANCE_VERSION, FOOD_STARTER_MS, foodNeed, foodDaily, foodDayGap, foodPlace, foodReserve, marketQuantityLimit } from "./jouf-market.js";
+import { FOOD, FOOD_IDS, FOOD_FARMS, foodStoreDays, foodStoreCap, FOOD_REGIONS, FOOD_BALANCE_VERSION, FOOD_STARTER_MS, foodNeed, foodDaily, foodDayGap, foodPlace, foodReserve, marketQuantityLimit } from "./jouf-market.js";
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
 
 const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
@@ -21,7 +21,7 @@ export const marketMixin = {
     if (!food) return null;
     const daily = foodDaily(food);
     const sales = account.foodSales?.day === dayOf(this.marketHour()) ? account.foodSales.total : 0;
-    return { need: daily.need, production: daily.production, stock: food.total, gap: foodDayGap(daily, food.total), sales, starterMs: food.starterMs || 0 };
+    return { need: daily.need, production: daily.production, stock: food.total, gap: foodDayGap(daily, food.total), sales, starterMs: food.starterMs || 0, cap: food.cap, capDays: food.capDays, full: FOOD_IDS.some((id) => food.stock[id] >= food.cap) };
   },
   settleMarketFood(plot, info) {
     const stored = this.db.get("food", String(plot));
@@ -54,15 +54,19 @@ export const marketMixin = {
     food.version = FOOD_BALANCE_VERSION;
     // A save from the first market build only has the original pantry keys.
     food.stock = { ...emptyFood(), ...food.stock };
-    const production = emptyFood(), damage = this.damage(plot), region = foodPlace(plot);
+    const production = emptyFood(), damage = this.damage(plot), region = foodPlace(plot), silos = [];
     for (const b of info.snap.list) {
+      if (b.id === "mill" && !(b.build > 0) && b.cond >= 40) { // the silos: a working one adds room to the pantry
+        const hit = damage.get(b.x + ":" + b.y);
+        if (!(hit?.bid === b.id && (hit.flat || hit.wd >= 85))) silos.push(b.lvl || 0);
+      }
       const farm = FOOD_FARMS.get(b.id);
       if (!farm || (FOOD[farm.id].region && FOOD[farm.id].region !== region) || b.build > 0 || b.cond < 40) continue;
       const hurt = damage.get(b.x + ":" + b.y);
       if (hurt?.bid === b.id && (hurt.flat || hurt.wd >= 85)) continue;
       production[farm.id] += Math.round(farm.rate * bizLevel(b).income * (hurt?.bid === b.id && hurt.wd >= 30 ? 0.5 : 1));
     }
-    const cap = Math.max(240, need * 96);
+    const capDays = foodStoreDays(silos), cap = foodStoreCap(need, capDays); // per kind of food (was 4 days, the base)
     const hours = Math.max(0, Math.min(168, hour - food.hour));
     if (hours > 0) {
       const hourlyProduction = countFood(production);
@@ -86,7 +90,7 @@ export const marketMixin = {
     const coverageChanged = starterMs && food.coverage < 100;
     if (coverageChanged) food.coverage = 100;
     if (persist && (rebalanced || previous !== food.hour || coverageChanged)) this.saveMarketFood(food);
-    return { ...food, production, need, starterMs, starterHours, cap, total: countFood(food.stock), region, specialty: FOOD_REGIONS[region] ?? null };
+    return { ...food, production, need, starterMs, starterHours, cap, capDays, silos: silos.length, total: countFood(food.stock), region, specialty: FOOD_REGIONS[region] ?? null };
   },
   saveMarketFood({ plot, stock, hour, coverage, requested, bonusUntil, version }) {
     this.db.put("food", String(plot), { plot, stock, hour, coverage, requested, bonusUntil, version }, { k1: String(plot), at: this.now() });
