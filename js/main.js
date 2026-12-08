@@ -33,7 +33,7 @@ import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, 
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
 import { SOV, joufMult, JOUF } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
-import { setWarOpen, setTruceEnd, victoryScreen, zeroEnter } from "./ui-zero.js";
+import { playTruceTrailer, setWarOpen, setTruceEnd, victoryScreen, zeroEnter } from "./ui-zero.js";
 import { warCardSheet } from "./ui-warcard.js";
 import { warGuide } from "./ui-warguide.js";
 import { MENU, budget, maybeWhatsNew, menuBackdrop, shareGameSheet, showWhatsNewDot, whatsNewSheet } from "./ui-whatsnew.js";
@@ -1506,7 +1506,7 @@ async function enterWorldTown() {
   restoreTownCamera(S.cam);
   startPlaying();
   save(); worldSync(true);
-  setTimeout(zeroEnter, 1200); // the war trailer the first time, then the countdown to zero hour (or its announcement)
+  setTimeout(zeroEnter, 1200); // the world's notices and countdown or announcement
   if (S.world.syncConflict) return;
   if (report && gap > 1) deputyReport(report);
   warBack(!!report && gap > 1);
@@ -2183,6 +2183,7 @@ function solidAt(x, y) {
   return false;
 }
 function townCovered(now) {
+  if ($("introVid")) return true;
   const sh = $("sheet").hidden;
   if (sh !== coverSheet) { coverSheet = sh; coverAt = 0; } // a sheet opened or closed: look again now
   if (now < coverAt) return covered;
@@ -2299,6 +2300,7 @@ armsUp(); luxMenu(); luxPull(); // the state missiles market (js/ui-arms.js); th
 refresh();
 showMenu();
 menuBackdrop();
+playTruceTrailer();
 $("loading").classList.add("done");
 setTimeout(() => { if ($("loading")?.classList.contains("done")) $("loading").remove(); }, 700);
 requestAnimationFrame(frame);
