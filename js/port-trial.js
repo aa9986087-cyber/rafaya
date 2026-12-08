@@ -1051,7 +1051,12 @@ import { helpButton } from "./ui-help.js";
     return [[`${ar(own.length)} من ${ar(PORT[P.lv].ships)}`, "السفن"], [ar(atSea), "بالبحر"], [`${ar(Math.round(stored() / cap() * 100))}٪`, "المخزن"], [protOn() ? "شغالة" : "لا", "الحماية"]]
       .map(([b, s]) => `<div class="pt-chip"><b>${b}</b><span>${s}</span></div>`).join("");
   }
-  function draw(force) {
+  // iPad (the owner, 8 Dec 2026): a rebuild under the finger kills the scroll, so background redraws wait while the list is touched or still moving
+  let touchOn = false, scrolledAt = 0, drawLater = false;
+  const scrolling = () => touchOn || performance.now() - scrolledAt < 700;
+  function draw(force, user) {
+    if (!user && open && scrolling()) { if (force) drawLater = true; return; }
+    if (drawLater) { drawLater = false; force = true; }
     const sig = String(SV?.built) + (SV?.building ? Math.floor(P.now) : "") + JSON.stringify(SV?.down || "") + tab + SHIPS.map((s) => s.state + s.owned + s.up + !!s.dmg + !!s.fixEnd + (s.rot || 0)).join() + (P.war?.name || "") + (tab === "navy" ? JSON.stringify(NV) + Math.floor(P.now) + navBusy : "") + JSON.stringify(P.bag) + P.lv + protOn() + canProt() + P.log.length + (tab === "raid" ? JSON.stringify(SV?.raids || "") + TOWNS.length + Math.floor(P.now) : "") + (thief?.state || "") + !!P.building + Math.floor(money() / 50000) + P.portDown + myEra();
     if (!force && sig === lastSig) return dyn(); lastSig = sig;
     $p("ptChips").innerHTML = chips();
@@ -1061,7 +1066,7 @@ import { helpButton } from "./ui-help.js";
     body.scrollTop = top;
   }
   function dyn() { for (const s of SHIPS) { const st = $p("ptSt" + s.i), pb = $p("ptPb" + s.i); if (st) st.textContent = statusText(s); if (pb) pb.style.width = progress(s) + "%"; } }
-  function openPort(focus) { popClose(); open = true; psheet.style.transform = ""; if (focus != null) tab = "fleet"; draw(true); psheet.classList.add("on"); if (focus != null) setTimeout(() => $p("ptShip" + focus)?.scrollIntoView({ block: "center", behavior: "smooth" }), 250); }
+  function openPort(focus) { popClose(); open = true; psheet.style.transform = ""; if (focus != null) tab = "fleet"; draw(true, true); psheet.classList.add("on"); if (focus != null) setTimeout(() => $p("ptShip" + focus)?.scrollIntoView({ block: "center", behavior: "smooth" }), 250); }
   function closePort() { open = false; psheet.classList.remove("on"); dimSync(); }
   // like the game's sheets (js/ui-lux.js luxPull): no ✕; pull it down from the top, or tap outside it
   function pullClose(box, scroller, close) {
@@ -1072,10 +1077,11 @@ import { helpButton } from "./ui-help.js";
       box.style.translate = ""; if (dy > 110 || (fast && dy > 40)) close(); };
     box.addEventListener("touchend", end); box.addEventListener("touchcancel", end);
   }
+  { const pb = $p("ptBody"); pb.addEventListener("touchstart", () => { touchOn = true; }, { passive: true }); const up = () => { touchOn = false; scrolledAt = performance.now(); }; pb.addEventListener("touchend", up); pb.addEventListener("touchcancel", up); pb.addEventListener("scroll", () => { scrolledAt = performance.now(); }, { passive: true }); }
   pullClose(psheet, $p("ptBody"), closePort); pullClose(pop, null, popClose);
   psheet.addEventListener("click", (e) => {
     const b = e.target.closest("[data-act],[data-tab]"); if (!b || b.disabled) return;
-    if (b.dataset.tab) { tab = b.dataset.tab; $p("ptBody").scrollTop = 0; draw(true); return; }
+    if (b.dataset.tab) { tab = b.dataset.tab; $p("ptBody").scrollTop = 0; draw(true, true); return; }
     const s = SHIPS[+b.dataset.i], a = b.dataset.act;
     if (a === "close") return closePort();
     if (a === "buildPort") { srv("buildPort", {}, "بدأ بناء الميناء"); return; }
@@ -1099,7 +1105,7 @@ import { helpButton } from "./ui-help.js";
     if (a === "right") { settleRight(b.dataset.r, b.dataset.how); return; }
     if (a === "debtPay") { payDebt("pay"); return; } if (a === "debtNo") { payDebt("no"); return; }
     if (a === "where") { closePort(); fly(s.g.position, 0.42); return; }
-    draw(true);
+    draw(true, true);
   });
 
   // ---------- «القيادة»: every launch and the whole war are in the command room, like the game (owner, 6 Dec 2026) ----------

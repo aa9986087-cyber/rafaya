@@ -131,7 +131,7 @@ export const portRaidMixin = {
     } else {
       if (now > x.until) { x.done = "خلصت الساعة"; this.saveAcct(me.plot, va); return { error: "خلصت الساعة وما اخترت شي" }; }
       if (how === "sink") {
-        if (tp.ships[x.j] && tp.ships[x.j].state !== "sea") { delete tp.ships[x.j]; this.saveAcct(x.thief, ta); }
+        if (tp.ships[x.j]) { delete tp.ships[x.j]; this.saveAcct(x.thief, ta); } // at sea too: it sinks with its load (the owner, 8 Dec 2026)
         x.done = "دمّرت سفينته";
         this.note(x.thief, "port", `💥 «${this.townInfo(me.plot)?.town || ""}» دمّر «${x.ship}» حقتك عقاب على السرقة: تبنيها من جديد من الحوض.`);
       } else if (how === "comp") {
