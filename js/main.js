@@ -24,7 +24,7 @@ import { API, LIVE, PUSH, VISIT_OK, VISIT_SHEETS, WORLD_GEN_KEY, WORLD_ID, WORLD
 import { idleClamp, perf, perfHud, perfWatch, runHour } from "./ui-idle.js";
 import { focusTown, howTo, pauseMenu, reachClose, reachView } from "./ui-settings.js";
 import { canDo, canTurn, hoverAt, isMulti, paintAt, paintStarts, pointers, reachLine, roadAim, roadAimStart, roadNext, roadUpWhy, showPending, tileCost, upFits, upgradeWhy, whyNot } from "./ui-tools.js";
-import { arrBill, arrDrop, arrMovable, arrMove, arrPush, arrRemove, arrRender, arrRestore, arrSnapshot, arrUnstroke, arrUp, clearPreview, mosqueGaps, mosqueMap, nearRoad, showMove, showReach } from "./ui-arrange.js";
+import { arrBill, arrDrop, arrMovable, arrOff, arrMove, arrPush, arrRemove, arrRender, arrRestore, arrSnapshot, arrUnstroke, arrUp, clearPreview, mosqueGaps, mosqueMap, nearRoad, showMove, showReach } from "./ui-arrange.js";
 import { WARX, apologyBox, cityMilestonePopup, followTown, milHtml, relSheet, startTargeting, targetTap, warBack, warDamageHtml, warKey, warNews, warPoll, warRepairAt, warRubbleHtml, warClearAt, warSeen, warSheet, warTownKey, warWatch } from "./ui-war.js";
 import { F, FIX, NAME_KEEP, face, floatAt, here, nameLandmarks, renderCards, row, toast, toolsBar } from "./ui-build.js";
 import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, showNewsCount, whenSheet, wnewsPoll } from "./ui-news.js";
@@ -458,7 +458,8 @@ export function leaveArrange(keep) {
 }
 function arrDown(e) {
   const t = world.pick(e.clientX, e.clientY);
-  const i = inMap(t.x, t.y) ? idx(t.x, t.y) : -1;
+  let i = inMap(t.x, t.y) ? idx(t.x, t.y) : -1;
+  if (i >= 0 && S.tiles[i].b?.id === "decopart") i = S.tiles[i].b.of; // a big building: any of its tiles takes the whole
   // only the building already chosen (tapped) moves with the finger; any other drag moves the land,
   // so panning over a crowded town never picks up a building by mistake
   drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, painting: false, done: new Set(), grab: i >= 0 && i === arrange.sel && arrMovable(S.tiles[i].b) ? i : -1 };
@@ -499,7 +500,7 @@ $("arrAll").addEventListener("click", () => {
   if (!arrange) return;
   if (arrange.held) arrDrop(null);
   const one = arrange.sel != null && arrMovable(S.tiles[arrange.sel]?.b) ? arrange.sel : null; // one chosen: only it goes to the store
-  if (one != null) { arrPush(); arrange.tray.push(S.tiles[one].b); S.tiles[one].b = null; arrange.sel = null; sfx.remove(); arrSync(); arrRender(); return; }
+  if (one != null) { arrPush(); arrange.tray.push(arrOff(one)); arrange.sel = null; sfx.remove(); arrSync(); arrRender(); return; }
   // none chosen: the store mode, the finger sweeps buildings into the store (the owner, 4 Dec 2026)
   sfx.tap(); arrange.store = !arrange.store; arrange.erase = false; arrange.del = false; arrange.sel = null; arrRender();
 });
@@ -508,7 +509,7 @@ $("arrAllNow").addEventListener("click", () => {
   if (!arrange) return;
   if (arrange.held) arrDrop(null);
   arrPush();
-  S.tiles.forEach((t) => { if (arrMovable(t.b)) { arrange.tray.push(t.b); t.b = null; } });
+  S.tiles.forEach((t, i) => { if (arrMovable(t.b)) arrange.tray.push(arrOff(i)); });
   arrange.sel = null; arrange.store = false; sfx.remove(); arrSync(); arrRender();
 });
 $("arrUndo").addEventListener("click", () => {

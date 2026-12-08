@@ -1,7 +1,7 @@
 // The layout editor «✏️ تعديل» and moving buildings.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { $, S, ar, arrSync, arrange, closeSheet, drag, money, pending, setTool, sheet, tool, world } from "./main.js";
-import { ROCK_CLEAR, idx, inMap, layoutBlocker, levelName, moveBlocker, moveCost, upgradeEffect } from "./sim.js";
+import { ROCK_CLEAR, dropParts, idx, inMap, layoutBlocker, placeParts, levelName, moveBlocker, moveCost, upgradeEffect } from "./sim.js";
 import { B, MAP_SIZE as N, ROAD_IDS } from "./data.js";
 import { sfx } from "./sound.js";
 import { canTurn, roadAim, roadAimStart } from "./ui-tools.js";
@@ -14,7 +14,11 @@ import { helpButton } from "./ui-help.js";
 // A tap selects one (↻ turns it). «شيل الكل» lifts every building into the tray at the bottom (with one chosen, only it: «شيله للمخزن»); a tap
 // on the tray picks one up, a tap on the land puts it down. ↶ undoes, ✕ puts everything back as it was,
 // ✓ keeps it (once the tray is empty). The town waits while you arrange; roads stay where they are.
-export const arrMovable = (b) => !!b && !(b.build > 0) && !(b.wd > 0) && !b.span && b.id !== "decopart";
+export const arrMovable = (b) => !!b && !(b.build > 0) && !(b.wd > 0) && b.id !== "decopart"; // big ones (the state's) move too, with all their tiles (the owner, 8 Dec 2026)
+/** Set b on tile i, with the other tiles of a big one. */
+export const arrPut = (i, b) => { S.tiles[i].b = b; if (b?.span) placeParts(S, i); };
+/** Take what stands on tile i off the land (a big one: all its tiles). */
+export const arrOff = (i) => { const b = S.tiles[i].b; if (b?.span) dropParts(S, i); S.tiles[i].b = null; return b; };
 /** Lay the next one of the same kind from the tray (roads are laid by dragging a finger along). */
 export function arrNext(id) {
   const k = arrange.tray.findIndex((b) => b.id === id);
@@ -101,9 +105,8 @@ export function arrRemove(i) {
 export const arrPush = () => { arrange.hist.push(arrSnapshot()); arrange.future = []; if (arrange.hist.length > 40) arrange.hist.shift(); };
 /** Lift a building: off its tile (or out of the tray), into the hand. */
 export function arrLift(i) {
-  const b = S.tiles[i].b;
   arrPush();
-  S.tiles[i].b = null;
+  const b = arrOff(i);
   arrange.held = { b, from: i };
   arrange.sel = null;
   arrSync();
@@ -114,10 +117,10 @@ export function arrDrop(t) {
   if (!h) return;
   if (h.from < 0 && t && !layoutBlocker(S, t.x, t.y, h.b)) arrPush();
   arrange.held = null; arrange.dragging = false;
-  const back = () => { if (h.from >= 0) S.tiles[h.from].b = h.b; else arrange.tray.push(h.b); };
+  const back = () => { if (h.from >= 0) arrPut(h.from, h.b); else arrange.tray.push(h.b); };
   if (!t || !inMap(t.x, t.y)) { back(); arrSync(); arrRender(); return; }
   const i = idx(t.x, t.y), there = S.tiles[i].b;
-  if (there && arrMovable(there) && h.from >= 0) {
+  if (there && arrMovable(there) && h.from >= 0 && !there.span && !h.b.span) {
     // swap: each goes to the other's place, if both fit there
     S.tiles[i].b = null;
     const ok1 = !layoutBlocker(S, t.x, t.y, h.b), ok2 = !layoutBlocker(S, h.from % N, Math.floor(h.from / N), there);
@@ -126,8 +129,8 @@ export function arrDrop(t) {
   } else {
     const why = layoutBlocker(S, t.x, t.y, h.b);
     if (why) { if (h.from < 0) arrange.held = h; else back(); toast(why, "bad"); sfx.deny(); } // from the store: still in hand, tap another place
-    else if (h.from < 0) { S.tiles[i].b = h.b; arrange.sel = null; sfx.build(); arrNext(h.b.id); } // the next of its kind is in hand at once (the owner, 4 Dec 2026)
-    else { S.tiles[i].b = h.b; arrange.sel = i; sfx.build(); }
+    else if (h.from < 0) { arrPut(i, h.b); arrange.sel = null; sfx.build(); arrNext(h.b.id); } // the next of its kind is in hand at once (the owner, 4 Dec 2026)
+    else { arrPut(i, h.b); arrange.sel = i; sfx.build(); }
   }
   arrSync(); arrRender();
 }
@@ -138,7 +141,7 @@ export function arrStore(t) {
     if (!inMap(c.x, c.y)) continue;
     const i = idx(c.x, c.y), b = S.tiles[i].b;
     if (!arrMovable(b) || B[b.id].cat === "road") continue;
-    arrange.tray.push(b); S.tiles[i].b = null; any = true;
+    arrange.tray.push(arrOff(i)); any = true;
   }
   if (any) { sfx.remove(); arrSync(); arrRender(); }
 }
@@ -179,8 +182,8 @@ export function arrMove(e) {
     const t = world.pick(e.clientX, e.clientY);
     if (inMap(t.x, t.y)) {
       const there = S.tiles[idx(t.x, t.y)].b;
-      const ok = there ? arrMovable(there) : !layoutBlocker(S, t.x, t.y, arrange.held.b);
-      world.setHover(t, ok); world.setGhost(t, modelKey(arrange.held.b.id, arrange.held.b.lvl), ok, S.tiles[idx(t.x, t.y)].t, canTurn(arrange.held.b.id) ? world.faceAngle(S, t.x, t.y) + (arrange.held.b.rot || 0) * Math.PI / 2 : 0);
+      const ok = there ? arrMovable(there) && !there.span && !arrange.held.b.span : !layoutBlocker(S, t.x, t.y, arrange.held.b), sp = arrange.held.b.span || 1;
+      world.setHover(t, ok, sp); world.setGhost(t, modelKey(arrange.held.b.id, arrange.held.b.lvl), ok, S.tiles[idx(t.x, t.y)].t, canTurn(arrange.held.b.id) ? world.faceAngle(S, t.x, t.y) + (arrange.held.b.rot || 0) * Math.PI / 2 : 0, sp);
     }
     return true;
   }

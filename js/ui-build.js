@@ -3,6 +3,7 @@
 import { HEAVY_ON } from "./war.js";
 import { ACHIEVEMENTS, B, CATS, ERAS, EVENTS, FILL_COST, GOALS, GREATER_CITY_STAGE, MAP_SIZE as N, milSlotsMax, milSlotsUsed, SUBSIDY, TECH, VAULT } from "./data.js";
 import { $, S, ar, money, openCat, scheduleLayout, setTool, sheet, sheetFor, speed, tool, world, worldMode } from "./main.js";
+import { sovCost } from "./jouf.js";
 import { greaterCityProjectBlocker, housePrice, houseTop, priceOf, techUnlocked, upgradeCost } from "./sim.js";
 import { PLACE_STYLE, modelKey, setLandStyle } from "./models.js";
 import { thumbnail } from "./world3d.js";
@@ -62,6 +63,7 @@ export function renderCards() {
     return helpCard(`<button type="button" class="card ${tool?.id === id && !tool.lvl ? "on" : ""} ${lock ? "locked" : ""} ${!lock && !afford ? "poor" : ""}" data-build="${id}" style="--i:${i}">
       <img alt="" src="${thumbnail(modelKey(id, 0))}"><b>${B[id].name}</b>
       ${lock ? `<span class="lock">${lock}</span>` : `<span class="price">${B[id].fullCost ? `<s>${money(B[id].fullCost)}</s> ` : ""}${money(priceOf(S, id))} ريال</span>`}
+      ${B[id].sov && sovCost(id, 0)?.dinar ? `<span class="price dinar">${(S.war?.jouf?.perm?.[id] || 0) > 0 ? "الدنانير مدفوعة ✓" : `+ 🪙 ${ar(sovCost(id, 0)?.dinar || 0)} دينار`}</span>` : ""}
       ${B[id].fullCost && !lock ? `<span class="hours">دعم الدولة −${ar(Math.round(SUBSIDY[B[id].cat] * 100))}٪</span>` : ""}
       ${B[id].buildHours && !lock ? `<span class="hours">يُبنى في ${ar(B[id].buildHours / 24)} أيام</span>` : ""}
       ${B[id].slot && !lock ? `<span class="hours">🎖️ عسكري ${ar(milSlotsUsed(S))} من ${ar(milSlotsMax(S))}</span>` : ""}

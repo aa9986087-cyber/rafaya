@@ -716,15 +716,17 @@ export function rankHtml(map, where = "sheet") {
   const mine = me()?.plot, home = visiting ? visiting.home : S, my = map.plots.find((t) => t.plot === mine), myEra = my ? my.era || 0 : home?.era || 0;
   const list = [...map.plots].sort((a, b) => (b.era || 0) - (a.era || 0) || (b.pop || 0) - (a.pop || 0));
   const why = (t) => t.plot === mine ? ["me", "📍 مدينتك"] : (t.era || 0) < WAR.minEra ? ["safe", "🛡️ قرية محمية"] : myEra < WAR.minEra ? ["safe", "🛡️ أنت قرية"] : eraGap(myEra, t.era) ? ["no", eraGap(myEra, t.era).startsWith("مدينتك أكبر") ? "🚫 أصغر منك بكثير" : "🚫 أكبر منك بكثير"] : ["ok", "⚔️ تقدر تحاربها"];
+  const tags = WARX.st?.jouf?.tags || map.tags || {}, stateOf = (t) => !!tags[t.plot]?.flag; // a state shows as one, not as a greater city (the owner, 8 Dec 2026)
+  const nStates = list.filter(stateOf).length;
   const only = ROOM.rankOnly && where === "room";
-  const rows = list.map((t, i) => { const [k, w] = why(t); if (only && k !== "ok") return ""; return `<div class="rk-row ${k}"><span class="rk-n">${ar(i + 1)}</span><span class="rk-t"><b>${t.town}</b><small>${ERAS[t.era || 0].name} · ${money(t.pop || 0)} ساكن</small></span><span class="rk-w">${w}</span>${k === "ok" ? `<button type="button" class="rk-go" data-rkgo="${t.plot}">🗺️ روح لها</button>` : ""}</div>`; }).join("");
+  const rows = list.map((t, i) => { const [k, w] = why(t); if (only && k !== "ok") return ""; return `<div class="rk-row ${k}"><span class="rk-n">${ar(i + 1)}</span><span class="rk-t"><b>${t.town}</b><small>${stateOf(t) ? "👑 دولة" : ERAS[t.era || 0].name} · ${money(t.pop || 0)} ساكن</small></span><span class="rk-w">${w}</span>${k === "ok" ? `<button type="button" class="rk-go" data-rkgo="${t.plot}">🗺️ روح لها</button>` : ""}</div>`; }).join("");
   const stages = ERAS.slice(WAR.minEra).map((e) => e.id);
   const top = (e) => Math.min(e, ERAS.length - 2); // the greater city counts as a حاضرة
   const grid = `<div class="rk-grid" style="grid-template-columns: 74px repeat(${stages.length}, 1fr)"><span></span>${stages.map((e) => `<b>${ERAS[e].name}</b>`).join("")}
     ${stages.map((a) => `<b>${ERAS[a].name}</b>${stages.map((b) => `<i class="${Math.abs(top(a) - top(b)) >= WAR.bully ? "no" : "ok"}">${Math.abs(top(a) - top(b)) >= WAR.bully ? "🚫" : "⚔️"}</i>`).join("")}`).join("")}</div>`;
   const count = list.filter((t) => why(t)[0] === "ok").length, byEra = ERAS.map((e) => list.filter((t) => (t.era || 0) === e.id).length);
   return `<div class="rk">
-    <div class="rk-head"><b>🏆 ترتيب مدن الجوف</b><small>يتحدث لحاله · ${ar(list.length)} مدينة · ${ERAS.map((e, i) => byEra[i] ? `${ERAS[i].name} ${ar(byEra[i])}` : "").filter(Boolean).join(" · ")}</small></div>
+    <div class="rk-head"><b>🏆 ترتيب مدن الجوف</b><small>يتحدث لحاله · ${ar(list.length)} مدينة · ${ERAS.map((e, i) => byEra[i] ? `${ERAS[i].name} ${ar(byEra[i])}` : "").filter(Boolean).join(" · ")}${nStates ? ` · منها 👑 ${ar(nStates)} ${nStates === 1 ? "دولة" : "دول"}` : ""}</small></div>
     ${my ? `<div class="rk-me">مدينتك «${my.town}» ${ERAS[myEra].name}: تقدر تحارب <b>${ar(count)}</b> ${count === 1 ? "مدينة" : "مدن"}${myEra < WAR.minEra ? " (لا صرت بلدة تدخل الحروب)" : ""}</div>` : ""}
     <h3>⚔️ مين يقدر يحارب مين</h3>${grid}
     <p class="hint">القرى محمية من الحروب. والفرق مستويين أو أكثر: ولا وحدة تبدأ على الثانية. الحاضرة الكبرى تنحسب حاضرة.</p>

@@ -3499,6 +3499,30 @@ const SOV_MAKERS = {
     b.box(.03, .03, .03, "#ff5a3a", { x: .3, z: .2, y: .45 + lvl * .06 }, "glow");
     flag(b, -.4, .4, .45);
     sovLamp(b, .44, .44, .14); sovLamp(b, -.44, -.44, .14);
+    // each level shows (the owner, 8 Dec 2026: «مو ظاهر تطويراته»)
+    if (lvl >= 1) {
+      // the advanced works: a radar on the hall, a launcher truck with two missiles on the pads, a second chimney
+      b.cyl(.012, .012, .08, "#5c6366", { x: -.3, y: .025 + H, z: -.3 }, 8, "metal");
+      b.add(new THREE.SphereGeometry(.07, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), "#eef1ef", { x: -.3, y: .1 + H, z: -.3, rx: -.9 }, "paint");
+      b.box(.2, .04, .07, "#59613f", { x: -.2, y: .04, z: .3 }, "paint"); // the truck
+      b.box(.05, .05, .07, "#4c5336", { x: -.32, y: .04, z: .3 }, "paint");
+      for (const dz of [-.018, .018]) b.lathe([[0, 0], [.014, 0], [.014, .17], [.008, .2], [0, .22]], "#e2dfd5", { x: -.12, y: .09, z: .3 + dz, rz: Math.PI / 2 + .35 }, 10, "paint");
+      b.cyl(.025, .03, .3, "#9a9487", { x: .05, z: -.4, y: .025 }, 12, "stone");
+      b.box(.026, .026, .026, "#ffb347", { x: .05, z: -.4, y: .33 }, "glow");
+    }
+    if (lvl >= 2) {
+      // the missile industries: a tall assembly tower with a crane, a second stand with a black missile, a gold dome, a blast wall
+      b.box(.16, .62, .16, "#c9c4b4", { x: .3, y: .025, z: -.12 }, "plaster");
+      for (let i = 0; i < 5; i++) b.box(.165, .008, .165, "#7d8a91", { x: .3, y: .1 + i * .12, z: -.12 }, "metal");
+      b.box(.012, .2, .012, "#c9a227", { x: .3, y: .645, z: -.12 }, "metal");
+      b.box(.34, .012, .012, "#c9a227", { x: .2, y: .84, z: -.12 }, "metal"); // the crane arm
+      b.box(.004, .14, .004, "#3b4146", { x: .05, y: .7, z: -.12 }, "metal");
+      b.dome(.1, SOVC.gold, { x: -.12, y: .025 + H + .08, z: -.22 }, "metal");
+      for (const [x, z] of [[.06, .12], [.06, .28]]) b.box(.016, .5, .016, "#5c6366", { x, z, y: .025 }, "metal");
+      b.lathe([[0, 0], [.03, 0], [.03, .38], [.018, .44], [0, .48]], "#1c1e22", { x: .1, z: .2, y: .03 }, 14, "paint");
+      b.box(.5, .1, .03, "#8d8778", { x: .05, y: .025, z: .42 }, "stone"); // the blast wall
+      for (const x of [-.3, -.1, .1]) b.box(.024, .024, .024, "#ff5a3a", { x, z: .42, y: .13 }, "glow");
+    }
   },
   dinarmine(b, lvl = 0) {
     b.box(.98, .025, .98, "#a68a63", {}, "stone");
