@@ -4,6 +4,7 @@ import { $, S, closeSheet, refresh, sheet, sheetFor, world } from "./main.js";
 import { PORT_CLOCK, PORT_RAID } from "./port.js";
 import { WEAPONS } from "./war.js";
 import { moneyCap } from "./sim.js";
+import { MAP_SIZE } from "./data.js";
 import { toast } from "./ui-build.js";
 import { warSfx, seaWash } from "./sound.js";
 import { WARX, warApi, warPoll, warReq, startTargeting } from "./ui-war.js";
@@ -28,7 +29,8 @@ import { warRoom } from "./ui-warroom.js";
     try { globalThis.createImageBitmap = undefined; loader.parse(bytes(k), f.slice(0, f.lastIndexOf("/") + 1), (g) => ok(g.scene), bad); }
     catch (e) { bad(e); } finally { globalThis.createImageBitmap = cib; }
   }));
-  const SHORE = -38.6, CX = -6;
+  // the shore lies just past the land's north edge (the map grew from 72 to 100 on 29 Nov 2026: the sea at the old edge covered 11 rows of towns)
+  const SHORE = -MAP_SIZE / 2 - 2.6, CX = -6;
   globalThis.RAFAYA_PORT_SEA = true; // the camera may go out over the sea, north of the land (js/world3d.js)
   const TRIAL = !!globalThis.RAFAYA_PORT_TRIAL; // the trial copy: its clock runs a minute a second, with its demos and made-up players
   const tri = (t) => (TRIAL ? t : "");
@@ -148,14 +150,16 @@ import { warRoom } from "./ui-warroom.js";
     });
   }
   const zero = new THREE.Matrix4().makeScale(0, 0, 0), m4 = new THREE.Matrix4(), v3 = new THREE.Vector3();
+  const seen = new WeakMap(); // an instanced mesh is looked at again only when its places change (no work on the phone otherwise)
   function drown() {
     world.scene.traverse((o) => {
-      if (!o.isInstancedMesh || o.parent === root) return; let hit = false;
+      if (!o.isInstancedMesh || o.parent === root || seen.get(o) === o.instanceMatrix.version) return; let hit = false;
       for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); v3.setFromMatrixPosition(m4).applyMatrix4(o.matrixWorld); if (v3.z < SHORE - 0.2 && v3.z > -150) { o.setMatrixAt(i, zero); hit = true; } }
       if (hit) o.instanceMatrix.needsUpdate = true;
+      seen.set(o, o.instanceMatrix.version);
     });
   }
-  setInterval(() => { try { if (ready) drown(); } catch { /* trial */ } }, 1500);
+  setInterval(() => { try { if (root) drown(); } catch { /* trial */ } }, 1500); // from the start: the desert's plants and rocks never stand in the sea while the harbour loads
 
   let lamp, beam, yard, patrol, quayTop = 0.3;
   const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 5, 2.4), toneMapped: false });
@@ -467,12 +471,19 @@ import { warRoom } from "./ui-warroom.js";
   document.head.append(css);
   const tagBox = (cls) => { const d = document.createElement("div"); d.className = "pt-tag " + (cls || ""); d.style.display = "none"; document.body.append(d); return d; };
   const tag = () => tagBox();
+  let uiRects = [], uiAt = 0;
+  function overUi(x, y) { // the badge's box (about 130 × 44 above its spot) against the town's bars and buttons, measured twice a second
+    if (performance.now() - uiAt > 500) { uiAt = performance.now(); uiRects = [...document.querySelectorAll(".hud, .side, .dock, .time, .goal, .event, .speeds, #truceEnd, .pt-alarm")].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect()); }
+    return uiRects.some((r) => x + 66 > r.left && x - 66 < r.right && y > r.top && y - 46 < r.bottom);
+  }
   function pin(el, obj, lift) {
     obj.getWorldPosition(v3); v3.y += lift; v3.project(world.camera);
     // a sheet over the town («القيادة» and the rest), aiming in his town, a launch film: the port's marks stay hidden
-    const on = !sheetFor && !WARX.targeting && !document.querySelector(".film-box") && v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1;
+    const x = (v3.x * 0.5 + 0.5) * innerWidth, y = (-v3.y * 0.5 + 0.5) * innerHeight;
+    // only when its spot is on the screen and clear of the bars and the side buttons (it never sits over them)
+    const on = !sheetFor && !WARX.targeting && !document.querySelector(".film-box") && v3.z < 1 && x > 50 && x < innerWidth - 50 && y > 40 && y < innerHeight && !overUi(x, y);
     el.style.display = on ? "" : "none"; if (!on) return;
-    el.style.left = (v3.x * 0.5 + 0.5) * innerWidth + "px"; el.style.top = (-v3.y * 0.5 + 0.5) * innerHeight + "px";
+    el.style.left = x + "px"; el.style.top = y + "px";
   }
 
   // ---------- what the ships do ----------
@@ -895,7 +906,7 @@ import { warRoom } from "./ui-warroom.js";
 .pt-visit b{color:#e8c06a;font-size:15px}.pt-visit span{opacity:.8}
 .pt-visit button{justify-self:center;border:1px solid #b88a2e;background:linear-gradient(#f0d184,#c8952e);color:#2a1d08;font:800 13px Tajawal,system-ui,sans-serif;border-radius:10px;padding:5px 14px;cursor:pointer}
 .pt-pop{position:fixed;z-index:62;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);transform:translate(-50%,130%);width:min(94vw,440px);background:linear-gradient(180deg,#1d1812,#14110d);border:1px solid rgba(232,192,106,.6);border-radius:20px;color:#fff8ea;font:14px/1.5 Tajawal,system-ui,sans-serif;direction:rtl;padding:14px;transition:transform .28s;box-shadow:0 -10px 30px rgba(0,0,0,.45)}
-.pt-pop.on{transform:translate(-50%,0)}.pt-pop h3{margin:0 0 6px;color:#e8c06a;font-size:17px}.pt-pop .pt-x{top:10px}
+.pt-pop:not(.on){transform:translate(-50%,calc(100% + 40px + env(safe-area-inset-bottom,0px)));visibility:hidden;pointer-events:none;transition:transform .28s,visibility 0s .3s}.pt-pop.on{transform:translate(-50%,0)}.pt-pop h3{margin:0 0 6px;color:#e8c06a;font-size:17px}.pt-pop .pt-x{top:10px}
 .pt-ups{display:flex;gap:4px;margin:4px 0}.pt-ups i{width:22px;height:6px;border-radius:4px;background:rgba(255,255,255,.14)}.pt-ups i.on{background:#e8c06a}
 .pt-lvls{width:100%;border-collapse:collapse;font-size:12.5px}.pt-sheet .pt-lvls td,.pt-sheet .pt-lvls th{padding:6px 4px;border:0;border-bottom:1px solid rgba(255,255,255,.07);color:#fff8ea!important;background:none!important;text-align:right;font-weight:400}
 .pt-sheet .pt-lvls th{opacity:.6;font-size:11px}.pt-sheet .pt-lvls tr.on td{color:#e8c06a!important;font-weight:800}
