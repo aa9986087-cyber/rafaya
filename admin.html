@@ -89,7 +89,7 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["players", "👥 اللاعبين"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["players", "👥 اللاعبين"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
 function frame(inner) {
   $("app").innerHTML = `<header><h1>🛠️ لوحة تحكم الجوف</h1><button id="out">خروج</button></header>
     <nav>${TABS.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav><main>${inner}</main>`;
@@ -99,7 +99,7 @@ function frame(inner) {
 async function show() {
   if (!token) return login();
   frame(`<p class="muted">نحمّل…</p>`);
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, players, play, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, players, play, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
@@ -133,6 +133,30 @@ async function chat() {
   };
   bindActs();
   document.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => { await api("chat", { del: b.dataset.del }); toast("انمسحت"); show(); }));
+}
+// 🧯 pages cut off on players' phones (js/crumbs.js): what the game was doing at that moment
+const PHASES = { start: "بداية التشغيل", home: "بمدينته", aim: "يصوّب على مدينة", visit: "يزور مدينة", "visit-scene": "مشهد بمدينة العدو", launch: "مشهد الإطلاق", map: "الصاروخ على الخريطة", strike: "الضربة على العدو", report: "تقرير الضربة", "film-end": "بعد فلم" };
+const WHY = { gl: "الجوال وقّف الرسم واللعبة أعادت الصفحة" };
+async function clientlog() {
+  const session = token;
+  const { list, error } = await api("clientlog");
+  if (tab !== "clientlog" || token !== session) return;
+  if (error || !list) throw new Error(error || "تعذّر تحميل الأعطال");
+  const row = (m) => { let d = {}; try { d = JSON.parse(m.data); } catch { /* shown raw */ }
+    const phase = PHASES[d.phase] || (String(d.phase || "").startsWith("film") ? "فلم ضربة" : esc(d.phase || "؟"));
+    const head = m.kind === "crash" ? "📵 الصفحة انسكرت فجأة" : m.kind === "glreload" ? "🔄 " + WHY.gl : "❔ " + esc(m.kind);
+    const facts = [["وين كان", phase + (d.scene ? " · مشهد حرب" : "") + (d.sheet ? " · نافذة: " + esc(d.sheet) : "")], ["الجودة", esc(d.q || "؟")],
+      ["الجهاز", (d.ios ? "iOS " + esc(d.ios) : "") + (d.app ? " · تطبيق من الشاشة الرئيسية" : " · متصفح") + " · شاشة " + esc(d.screen || "") + " ×" + esc(d.dpr || "")],
+      ["حجم مدينته", (d.town || "؟") + " مبنى وشارع" + (d.visit ? " · المدينة المعروضة " + d.visit : "")], ["توقف الرسم بالجلسة", String(d.lost || 0)],
+      ["طول الجلسة", d.start && d.t ? Math.round((d.t - d.start) / 60000) + " دقيقة" : "؟"], ["النسخة", esc(d.v || "")]];
+    return `<article class="card"><div class="row"><span><b>${esc(m.name)}</b> <small>${esc(m.town)}</small></span><small>${ago(m.at)}</small></div>
+      <p><b>${head}</b></p><p class="muted">${facts.map(([k, v]) => `${k}: ${v}`).join("<br>")}</p>
+      ${(d.errs || []).length ? `<p class="feedback-text" dir="ltr">${d.errs.map(esc).join("\n")}</p>` : ""}
+      <details><summary class="muted">التفاصيل كاملة</summary><p class="feedback-text" dir="ltr">${esc(JSON.stringify(d, null, 1))}</p></details></article>`; };
+  frame(`<div class="row"><h2>الأعطال على جوالات اللاعبين</h2><button class="btn" id="clRefresh" type="button">حدّث</button></div>
+    <p class="muted">كل مرة تنقفل فيها الصفحة فجأة عند لاعب (مو هو اللي قفلها)، يوصل هنا وش كانت اللعبة تسوي وقتها.</p>
+    ${list.length ? list.map(row).join("") : '<p class="muted">ما فيه أعطال وصلت 👍</p>'}`);
+  $("clRefresh").onclick = () => show();
 }
 async function feedback(before = 0) {
   const session = token;

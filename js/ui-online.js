@@ -8,6 +8,7 @@ import { joufHours, newGame, pack } from "./sim.js";
 import { DECISIONS, worldTerrain } from "./data.js";
 import { WARX, warKey, warPoll, warSyncNow } from "./ui-war.js";
 import { REQUIRED, VERSION } from "./version.js";
+import { crumbEnd, crumbQueue, crumbSent } from "./crumbs.js";
 import { chatCount, chatPoll, mergeChat, removeChat } from "./ui-chat.js";
 import { wnewsPoll, worldNewsSheet } from "./ui-news.js";
 import { pendingSaveMatches } from "./save-version.js";
@@ -278,6 +279,7 @@ export async function takeMove(tokenOrCode) {
   const all = JSON.parse(await gunzipText(r.data));
   for (const [k, v] of Object.entries(all)) if (k !== "rafaya-push-on" && typeof v === "string") localStorage.setItem(k, v);
   sessionStorage.setItem("rafaya-moved", "1");
+  crumbEnd("move");
   location.replace("/");
   return true;
 }
@@ -291,6 +293,12 @@ export async function moveCodeSheet() {
     <button class="btn block" id="mvCopy" type="button">انسخ الرمز</button>
     <p class="hint">ما عندك التطبيق؟ افتح «تنبيهات الآيفون» من الإعدادات تلقى خطوات الإضافة.</p>`, "push");
   $("mvCopy").addEventListener("click", () => navigator.clipboard?.writeText(m.code).then(() => toast("نسخت الرمز ✓", "goal")));
+}
+/** A page cut off last time (see js/crumbs.js): its note to the owner's panel, once, signed as the player. */
+export async function sendCrumbs() {
+  const list = crumbQueue(), id = me();
+  if (!list.length || !id?.name || !id.secret || !onlineOk()) return;
+  try { const r = await api("/world/clientlog", { name: id.name, secret: id.secret, list }); if (r?.ok) crumbSent(list.length); } catch { /* the next start tries again */ }
 }
 export const UPDATE_PARAM = "rafaya-release";
 export async function versionCheck(timed = false) {
@@ -327,6 +335,7 @@ export function updateSheet(v) {
       if (worldMode) await Promise.race([worldSync(true), new Promise((resolve) => setTimeout(resolve, 2500))]);
     } catch { /* the save is on the phone already */ }
     try { sessionStorage.setItem("rafaya-update-tried", v); } catch { /* fine */ }
+    crumbEnd("update");
     const url = new URL(location.href);
     url.searchParams.set(UPDATE_PARAM, v);
     url.searchParams.set("rafaya-retry", String(Date.now()));

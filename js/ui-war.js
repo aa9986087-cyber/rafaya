@@ -7,6 +7,7 @@ import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, pla
 import { NAVY_SHOT } from "./port.js";
 import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee, PLANES } from "./war.js";
 import { filmSound, filmAudioEnd, sfx, warSfx } from "./sound.js";
+import { crumb } from "./crumbs.js";
 import { namefixSheet, townRemoved } from "./ui-account.js";
 import { FIX, floatAt, row, toast } from "./ui-build.js";
 import { addPosts, recordsSheet, WNEWS } from "./ui-news.js";
@@ -618,10 +619,10 @@ function filmScene(html, tag, go, feed = null) {
     skip.type = "button"; skip.textContent = "تخطّى ⏭";
     skip.style.cssText = "position:absolute;top:calc(env(safe-area-inset-top) + 56px);left:12px;z-index:2;border:1px solid #8a6a3a;border-radius:999px;padding:6px 12px;background:#241c15dd;color:#f3e2bd;font:700 12px Almarai,system-ui";
     let timer = 0, over = false;
-    filmSound(true); globalThis.RAFAYA_FILM = true;
+    filmSound(true); globalThis.RAFAYA_FILM = true; crumb({ phase: `film:${tag || ""}` });
     const end = (why) => {
       if (over) return; over = true; // ended once only
-      filmSound(false); filmAudioEnd(); globalThis.RAFAYA_FILM = false; clearTimeout(timer); removeEventListener("message", on);
+      filmSound(false); filmAudioEnd(); globalThis.RAFAYA_FILM = false; crumb({ phase: "film-end" }); clearTimeout(timer); removeEventListener("message", on);
       // free the film before it goes: its 3D drawing given back to the phone and its page emptied. A removed frame
       // otherwise keeps its whole town and models in memory a while, and a few films in a war made the phone start the page again.
       try { fr.contentWindow?.document.querySelectorAll("canvas").forEach((c) => { const g = c.getContext("webgl2") || c.getContext("webgl"); g?.getExtension("WEBGL_lose_context")?.loseContext(); }); } catch { /* its own page: fine */ }
@@ -687,6 +688,7 @@ export function sceneUi(on) {
   if (world.fx) world.fx.onFlash = screenFlash;
   ui.hidden = !on;
   document.body.classList.toggle("war-scene", !!on);
+  crumb({ scene: on ? (WARX.scene?.watch ? "watch" : WARX.scene?.replay ? "replay" : "war") : "" });
   if (!on) { $("warBanner").hidden = true; $("warMap").hidden = true; roomAfterScene(); setTimeout(() => { if (!WARX.scene && WARX.st && sheetFor !== "war-report") warWatch(WARX.st); }, 1500); }
 }
 export function banner(text, cls = "") {
@@ -898,6 +900,7 @@ export async function warSalvoScene(ops, launch) {
     if (launch && ops.some((o) => Object.keys(o.load).some((w) => WEAPONS[w].plane || WEAPONS[w].navy))) { if (visiting) leaveVisit(); }
     else if (launch) {
       if (visiting) { leaveVisit(); await breath(); }
+      crumb({ phase: "launch" });
       const load = {}; for (const o of ops) for (const [w, n] of Object.entries(o.load)) load[w] = (load[w] || 0) + n;
       const missile = Object.keys(load).some((w) => WEAPONS[w].kind === "missile");
       const wid = Object.keys(load).find((w) => WEAPONS[w].kind === (missile ? "missile" : "drone"));
@@ -907,6 +910,7 @@ export async function warSalvoScene(ops, launch) {
       world.fx.clear();
     }
     const last = ops.slice().sort((a, b) => b.arriveAt - a.arriveAt)[0];
+    crumb({ phase: "map" });
     const arrived = await mapFlight({ ...last, load: ops.reduce((l, o) => { for (const [w, n] of Object.entries(o.load)) l[w] = (l[w] || 0) + n; return l; }, {}), bname: ops.length > 1 ? `${ar(ops.length)} أماكن` : last.bname }, !launch && !!last.result);
     if (!arrived) { toast("الدفعة مكمّلة بالجو، وتوصلك النتيجة لا وصلت", ""); return; }
     const done = [];
@@ -919,10 +923,11 @@ export async function warSalvoScene(ops, launch) {
     if (there) {
       salvoBefore(done);
       if (done.every((d) => d.result.blocked)) banner({ gone: "الهدف ما عاد موجود", shield: "المدينة دخلت درع الحماية", truce: "دخلت الهدنة قبل الوصول" }[done[0].result.blocked], "bad");
-      else await world.fx.playIncoming(salvoOpts(done, defenceOf(S)));
+      else { crumb({ phase: "strike" }); await world.fx.playIncoming(salvoOpts(done, defenceOf(S))); }
     }
     world.fx.clear();
     if (visiting) leaveVisit();
+    crumb({ phase: "report" });
     ROOM.back = false;
     salvoReport(done, true);
   } finally {

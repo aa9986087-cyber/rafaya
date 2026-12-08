@@ -143,6 +143,9 @@ export class Board extends DurableObject {
     this.sql.exec("CREATE INDEX IF NOT EXISTS feedback_sender ON feedback (name, at DESC)");
     // a picture with the note (the owner, 5 Dec 2026): the player shows the developer the mistake or the change they want
     this.sql.exec(`CREATE TABLE IF NOT EXISTS feedimg (fid INTEGER PRIMARY KEY, data TEXT NOT NULL)`);
+    // a page cut off on a player's phone (the owner, 8 Dec 2026): what the game was doing at that moment (js/crumbs.js)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS clientlog (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, town TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL)`);
+    this.sql.exec("CREATE INDEX IF NOT EXISTS clientlog_sender ON clientlog (name, at DESC)");
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)`);
     { // the freeze: begun once when FREEZE is set, and its length added to the total when it is lifted
       const get = (k) => Number(this.sql.exec("SELECT value FROM meta WHERE key = ?", k).toArray()[0]?.value || 0);
@@ -1207,6 +1210,9 @@ export class Board extends DurableObject {
       if (post && body.del) { this.sql.exec("DELETE FROM chat WHERE id = ?", int(body.del)); this.live({ t: "chatdel", id: int(body.del) }); return json({ ok: true }); }
       return json({ list: this.sql.exec("SELECT id, name, town, text, at FROM chat ORDER BY id DESC LIMIT 100").toArray() });
     }
+    if (request.method === "GET" && p[0] === "clientlog") { // 🧯 pages cut off on players' phones, newest first
+      return json({ list: this.sql.exec("SELECT id, name, town, kind, data, at FROM clientlog ORDER BY id DESC LIMIT 150").toArray() });
+    }
     if (request.method === "GET" && p[0] === "feedback") {
       const before = int(new URL(request.url).searchParams.get("before"));
       const rows = before > 0
@@ -1617,6 +1623,20 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
         // the newest 300 pictures are kept, and none whose note is gone
         this.sql.exec("DELETE FROM feedimg WHERE fid NOT IN (SELECT id FROM feedback) OR fid NOT IN (SELECT fid FROM feedimg ORDER BY fid DESC LIMIT 300)");
       }
+      return json({ ok: true });
+    }
+    if (post && p[0] === "clientlog") { // the phone's note of a page cut off (js/crumbs.js): kept for the owner's panel only
+      const list = (Array.isArray(body.list) ? body.list : []).slice(0, 5);
+      const now = vnow();
+      const recent = this.sql.exec("SELECT COUNT(*) AS n FROM clientlog WHERE name = ? AND at > ?", name, now - 3600000).toArray()[0].n;
+      if (recent >= 20) return json({ ok: true }); // enough from one phone in an hour: the rest is the same story
+      const town = me.plot == null ? "" : this.sql.exec("SELECT town FROM plots WHERE plot = ?", me.plot).toArray()[0]?.town || "";
+      for (const it of list.slice(0, 20 - recent)) {
+        const kind = ["crash", "glreload"].includes(it?.kind) ? it.kind : "other";
+        let data = ""; try { data = JSON.stringify({ ...(it?.data && typeof it.data === "object" ? it.data : {}), sentAt: int(it?.at) }).slice(0, 3000); } catch { data = "{}"; }
+        this.sql.exec("INSERT INTO clientlog (name, town, kind, data, at) VALUES (?, ?, ?, ?, ?)", name, town, kind, data, now);
+      }
+      this.sql.exec("DELETE FROM clientlog WHERE id NOT IN (SELECT id FROM clientlog ORDER BY id DESC LIMIT 1000)");
       return json({ ok: true });
     }
     if (post && p[0] === "newname") { // the player changes their own name, once only

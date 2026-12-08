@@ -22,7 +22,7 @@ import { modelKey, setLandStyle, PLACE_STYLE } from "./models.js";
 import { sfx, ambience, warSfx, warMusic, WAR_MUSIC_ON } from "./sound.js";
 import { writePosts, followUps, decisionReaction, replyOptions, answerPost, moodOf, FIX_HINT, topicName } from "./news.js";
 import { familiesAt, jobOf, wishOf, familyDay } from "./people.js";
-import { API, LIVE, PUSH, VISIT_OK, VISIT_SHEETS, WORLD_GEN_KEY, WORLD_ID, WORLD_SAVE, activePushWorker, api, b64, checkPush, conflictCopyKey, deviceId, freshWorldTown, gunzipText, gzipText, handoffSheet, iosPrepareMove, keepDeviceSave, liveClose, liveOpen, makeWorldTown, me, moveCodeSheet, onlineOk, onlinePoll, ownsActiveSave, pendingSummary, prepareWorldSave, pushDeniedHelp, pushKey, pushOff, pushOffer, pushOn, pushState, registerPushEndpoint, registerPushWorker, saveWriters, takeMove, unb64, versionCheck, visitComments, worldHourNow, worldHours, worldSnapshot, worldSync } from "./ui-online.js";
+import { API, LIVE, PUSH, VISIT_OK, sendCrumbs, VISIT_SHEETS, WORLD_GEN_KEY, WORLD_ID, WORLD_SAVE, activePushWorker, api, b64, checkPush, conflictCopyKey, deviceId, freshWorldTown, gunzipText, gzipText, handoffSheet, iosPrepareMove, keepDeviceSave, liveClose, liveOpen, makeWorldTown, me, moveCodeSheet, onlineOk, onlinePoll, ownsActiveSave, pendingSummary, prepareWorldSave, pushDeniedHelp, pushKey, pushOff, pushOffer, pushOn, pushState, registerPushEndpoint, registerPushWorker, saveWriters, takeMove, unb64, versionCheck, visitComments, worldHourNow, worldHours, worldSnapshot, worldSync } from "./ui-online.js";
 import { idleClamp, perf, perfHud, perfWatch, runHour } from "./ui-idle.js";
 import { focusTown, howTo, pauseMenu, reachClose, reachView } from "./ui-settings.js";
 import { canDo, canTurn, hoverAt, isMulti, paintAt, paintStarts, pointers, reachLine, roadAim, roadAimStart, roadNext, roadUpWhy, showPending, tileCost, upFits, upgradeWhy, whyNot } from "./ui-tools.js";
@@ -39,6 +39,7 @@ import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui
 import { playTruceTrailer, primeTrailer, setWarOpen, setTruceEnd, victoryScreen, zeroEnter } from "./ui-zero.js";
 import { warCardSheet } from "./ui-warcard.js";
 import { warGuide } from "./ui-warguide.js";
+import { crumb, crumbAdd, crumbEnd } from "./crumbs.js";
 import { MENU, budget, maybeWhatsNew, menuBackdrop, shareGameSheet, showWhatsNewDot, whatsNewSheet } from "./ui-whatsnew.js";
 import { noteNeighbours } from "./ui-region.js";
 
@@ -77,6 +78,7 @@ export const RENDER = {
   high: { world: "high", busy: 60, idle: 30, adapt: false },
   ultra: { world: "high", busy: 60, idle: 30, adapt: false, ultra: true }
 }[settings.quality];
+crumb({ q: settings.quality }); // which drawing the phone asked for (a report says it)
 
 // ---------- state ----------
 
@@ -191,10 +193,11 @@ function glReload() {
   if (tries.length >= 2) { drawFailed(true); return; }
   try { sessionStorage.setItem("rafaya-gl", JSON.stringify([...tries, Date.now()])); } catch { /* fine */ }
   try { save(true); } catch { /* the last save stands */ }
+  crumbEnd("gl");
   location.reload();
 }
 canvas.addEventListener("webglcontextlost", (e) => {
-  e.preventDefault(); glLost = Date.now();
+  e.preventDefault(); glLost = Date.now(); crumbAdd("lost");
   if (marketPreview) { previewDrawReady = false; canvas.style.visibility = "hidden"; }
   clearTimeout(glWait); glWait = setTimeout(glReload, 8000);
   setTimeout(() => { if (glLost) try { glExt?.restoreContext(); } catch { /* the browser decides */ } }, 2500); // ask for it back once
@@ -775,7 +778,7 @@ export function sheet(html, kind) {
   if (sheetFor === "update" && kind !== "update") return; // nothing covers the update
   clearTimeout(sheetHide); // a sheet opened while the last one was closing must stay open
   $("sheetClose").hidden = kind === "update" || kind === "namefix"; // those two can't be closed
-  sheetFor = kind; sheetAt = performance.now();
+  sheetFor = kind; sheetAt = performance.now(); crumb({ sheet: kind || "sheet" });
   $("sheetBody").innerHTML = NAME_KEEP.has(kind) ? html : here(html);
   $("sheetBody").querySelectorAll("input[type=text], textarea").forEach((i) => { i.autocomplete = "off"; }); // no list of old entries over the keyboard
   $("sheet").hidden = false;
@@ -786,6 +789,7 @@ export function closeSheet() {
   if ($("sheet").hidden || sheetFor === "update") return; // the update can't be put off
   if (sheetFor === "namefix" && FIX.ask) return; // nor the owner's name request, until the names are changed
   if (FIX.ask) setTimeout(() => { if (FIX.ask && sheetFor !== "namefix") namefixSheet(FIX.ask); }, 400); // another screen closed: the request comes back
+  crumb({ sheet: "" });
   $("sheet").classList.add("closing");
   sheetHide = setTimeout(() => { $("sheet").hidden = true; $("sheet").classList.remove("closing"); }, 180);
   const was = sheetFor; sheetFor = null;
@@ -991,6 +995,7 @@ export function showVisit(code, info, comments, town, opts = {}) {
   if (visiting) leaveVisit(); // from one visit straight to another: home stays your own town
   save();
   visiting = { code, world: true, info, comments, home: S, cam: S.cam };
+  crumb({ phase: opts.target ? "aim" : opts.scene ? "visit-scene" : "visit", visit: town.tiles.reduce((n, t) => n + (t.b ? 1 : 0), 0) });
   nameLandmarks(worldPlace(Number(code))); // the visited town's landmarks are of its own place
   S = town; A = analyze(S);
   closeSheet(); setTool(null);
@@ -1041,6 +1046,7 @@ export function leaveVisit() {
   if (!visiting) return;
   if (WARX.targeting) { WARX.targeting = null; document.body.classList.remove("targeting"); world.fx?.showTargets(null); world.fx?.showStrike(null); $("targetBar").hidden = true; }
   S = visiting.home; const cam = visiting.cam; visiting = null;
+  crumb({ phase: "home", visit: 0 });
   if (worldMode && me()?.plot != null) nameLandmarks(worldPlace(me().plot));
   A = analyze(S);
   document.body.classList.remove("visiting"); $("visitBar").hidden = true;
@@ -1547,6 +1553,8 @@ async function enterWorldTown() {
   if (report && gap > 1) deputyReport(report);
   if (!marketPreview) warBack(!!report && gap > 1);
   if (!globalThis.RAFAYA_PREVIEW_SAMPLE) setTimeout(maybeWhatsNew, 1200); // after the deputy's report
+  crumb({ phase: "home", town: S.tiles.reduce((n, t) => n + (t.b ? 1 : 0), 0) }); // how big a town the phone draws
+  setTimeout(sendCrumbs, 8000); // a report of a page cut off last time, if there is one
   setTimeout(pushOffer, 6000); // waits for the report or any screen in front to close
   setTimeout(googleOffer, 20000); // after it: once, the Google link
   setTimeout(tgOffer, 45000); // and once, the Telegram channel (the owner, 30 Nov 2026)
@@ -2030,7 +2038,7 @@ ${WAR_MUSIC_ON ? `
     ${me()?.plot != null ? `<details class="set-sec danger"><summary>⚠️ ابدأ مدينتي من جديد</summary><p>تبي تبدأ من الصفر؟ نفس الأرض ونفس الاسم، بس كل شي يرجع من أول.</p><button class="btn danger block" id="worldRestart" type="button">🔄 ابدأ مدينتي من جديد</button></details>` : ""}`, fromMenu ? "settings-menu" : "settings");
   $("sheetBody").querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => {
     store.set("rafaya-quality", b.dataset.q); save();
-    toast("نطبّق الإعداد…"); setTimeout(() => location.reload(), 300);
+    toast("نطبّق الإعداد…"); crumbEnd("setting"); setTimeout(() => location.reload(), 300);
   }));
   $("moveCode")?.addEventListener("click", () => moveCodeSheet());
   googleSection(); nameSection(); townSection();

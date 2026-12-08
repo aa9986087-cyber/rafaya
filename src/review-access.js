@@ -1,4 +1,4 @@
-export const REVIEW_ROUTES = new Set(["stats", "reports", "chat", "feedback", "players", "namefix", "gifts", "statement"]);
+export const REVIEW_ROUTES = new Set(["stats", "reports", "chat", "feedback", "players", "namefix", "gifts", "statement", "clientlog"]);
 
 export function reviewPayload(url, timestamp) {
   return new TextEncoder().encode(`rafaya-review-v1\nGET\n${url.origin}\n${url.pathname}${url.search}\n${timestamp}`);

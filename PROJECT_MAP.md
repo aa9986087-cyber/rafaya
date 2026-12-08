@@ -95,6 +95,7 @@ and import each other's functions. So:
 | `ui-arrange.js` | The layout editor «✏️ تعديل» helpers: snapshots, undo, removing, painting, the tray |
 | `ui-build.js` | The build dock (`renderCards`), the HUD face, `toast`, landmarks and place names |
 | `ui-news.js` | نشرة الرافعية (posts, replies, promises) and نشرة الجوف (`WNEWS`) |
+| `crumbs.js` | The last moment before the page went: a short note on the phone (scene, phase, sheet, quality, lost drawings, errors) written as the game goes; a page cut off in the middle sends it once (`sendCrumbs`) to `/world/clientlog`, shown in admin «🧯 الأعطال» |
 | `ui-online.js` | `api` (adds `device`), `deviceId`, `me`, `worldSync`, world ids and saves, visiting, push notifications, the iPhone app move, `versionCheck`, live hints (`LIVE`) |
 | `ui-account.js` | Name-fix requests (`namefixSheet`), «✏️ اسمك» (`nameSection`), `openWorld` and the join screen, Google sign-in (`googleLogin`, `googleButton`), the world closed and removed screens |
 | `ui-warroom.js` | **«غرفة العمليات»** (the war button opens it): live strip of operations, front map, tabs for the batch attack (`salvo`), defence and refill, enemies, negotiation, log and repairs. Alerts never close it; a watched scene returns to it (`roomAfterScene`). |
