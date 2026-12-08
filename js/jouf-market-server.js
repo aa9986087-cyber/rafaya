@@ -5,11 +5,14 @@ import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js"
 
 const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
 const tradeArms = WEAPON_IDS.filter(id => !WEAPONS[id].state && !WEAPONS[id].plane && !WEAPONS[id].navy); // a plane's bombs are never sold: they come with the plane (js/airforce-server.js)
+// the seller sets the price above the least one (the owner, 8 Dec 2026): no highest price any more, only a ceiling
+// far past any real price so a cost (price × quantity) stays an exact number
+const MARKET_CEIL = 1e9;
 const marketItem = (id) => {
-  if (Object.hasOwn(FOOD, id)) return FOOD[id];
+  if (Object.hasOwn(FOOD, id)) return { ...FOOD[id], max: MARKET_CEIL };
   if (!tradeArms.includes(id)) return null;
   const w = WEAPONS[id];
-  return { name: w.name, icon: w.icon, price: w.price, min: Math.ceil(w.price * 0.75), max: Math.floor(w.price * 1.35) };
+  return { name: w.name, icon: w.icon, price: w.price, min: Math.ceil(w.price * 0.75), max: MARKET_CEIL };
 };
 const emptyFood = () => Object.fromEntries(FOOD_IDS.map(id => [id, 0]));
 const countFood = (stock) => FOOD_IDS.reduce((total, id) => total + stock[id], 0);

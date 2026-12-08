@@ -105,7 +105,7 @@ function jmSales(data) {
     <div class="jm-wares">${cards.map(([id, def]) => `<button type="button" data-jm-item="${id}" aria-pressed="${JM.item === id}">
       <i aria-hidden="true">${def.icon}</i><b>${jmEsc(def.name)}</b><small>متاح ${ar(def.sellable + (data.own.find(o => o.id === id)?.n || 0))}</small></button>`).join("")}</div></section>
     <form class="jm-card jm-list-form" id="jmSell"><h3>${item.icon} ${jmEsc(item.name)}</h3>
-    <p class="hint">المتاح للبيع ${money(available)}. السعر من ${money(item.min)} إلى ${money(item.max)} ريال.${isFood ? " حسبنا أكل أهلك قبل تحديد الفائض للبيع." : ""}</p>
+    <p class="hint">المتاح للبيع ${money(available)}. السعر من ${money(item.min)} ريال وفوق، على كيفك.${isFood ? " حسبنا أكل أهلك قبل تحديد الفائض للبيع." : ""}</p>
     <div class="jm-order"><label>الكمية <input name="quantity" type="number" inputmode="numeric" value="${own?.n ?? 1}" min="1" max="${Math.min(marketQuantityLimit(JM.item), Math.max(1, available))}" required></label>
     <label>سعر الوحدة <input name="price" type="number" inputmode="numeric" value="${own && own.price >= item.min && own.price <= item.max ? own.price : item.price}" min="${item.min}" max="${item.max}" required></label></div>
     <button class="btn go block" type="submit" ${available ? "" : "disabled"}>${own ? "احفظ العرض" : "اعرض للبيع"}</button>

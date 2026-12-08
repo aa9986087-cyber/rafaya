@@ -121,7 +121,7 @@ import { helpButton } from "./ui-help.js";
   ];
 
   // ---------- the models ----------
-  let root, sea, seaG, ready = false; const seaT = { value: 0 }; // the sea's clock (its waves are drawn by the graphics card)
+  let root, sea, seaG, ready = false; const seaA = { value: 0 }, seaB = { value: 0 }; // the sea's two waves, as turns kept within 0..2π (a clock of hours made the phone's graphics card lose them: the sea changed after a long time, 8 Dec 2026)
   const BOW_FIX = { "m/watercraft/boat-row-small.glb": -Math.PI / 2, "m/watercraft/ship-ocean-liner.glb": Math.PI, "m/pirate/boat-row-large.glb": Math.PI, "m/pirate/ship-small.glb": Math.PI, "m/pirate/ship-large.glb": Math.PI, "m/watercraft/boat-tow-a.glb": Math.PI };
   async function place(f, len, x, z, { ry = 0, y = 0, water = false, parent = root } = {}) {
     const o = (await get(f)).clone(true);
@@ -331,7 +331,7 @@ import { helpButton } from "./ui-help.js";
     seaG.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     const seaMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.15, flatShading: true });
     // the small waves move on the graphics card (nothing per frame on the phone's processor); flat shading takes its light from the moved faces
-    seaMat.onBeforeCompile = (sh) => { sh.uniforms.uSeaT = seaT; sh.vertexShader = "uniform float uSeaT;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.y = sin(position.x * 0.5 + uSeaT * 1.3) * 0.035 + cos(position.z * 0.45 + uSeaT) * 0.03;"); };
+    seaMat.onBeforeCompile = (sh) => { sh.uniforms.uSeaA = seaA; sh.uniforms.uSeaB = seaB; sh.vertexShader = "uniform float uSeaA, uSeaB;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.y = sin(position.x * 0.5 + uSeaA) * 0.035 + cos(position.z * 0.45 + uSeaB) * 0.03;"); };
     sea = new THREE.Mesh(seaG, seaMat);
     sea.position.set(0, 0.16, SHORE - 45); sea.receiveShadow = true; root.add(sea);
     const beach = new THREE.Mesh(new THREE.PlaneGeometry(220, 2.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#efdcae", roughness: 1 }));
@@ -1288,7 +1288,7 @@ body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
     if (!ready) return; svWatch(); const T = performance.now() / 1000;
     for (let i = anims.length - 1; i >= 0; i--) { const a = anims[i]; a.t += dt; const k = Math.min(1, a.t / a.dur); try { a.fn(k, dt); } catch (e) { console.warn("port fx", e); } if (k >= 1) { anims.splice(i, 1); try { a.end?.(); } catch (e) { console.warn("port fx", e); } } }
     if (P.portDown && (step.pd = (step.pd || 0) - dt) <= 0 && FXo()) { step.pd = 0.22; const p = W(harbour()).add(V((Math.random() - 0.5) * 9, 0.5, (Math.random() - 0.5) * 2)); FXo().emit("smoke", p, { keep: true, size: 1.3, life: 4, color: "#2a2622", alpha: 0.9, grow: 2, v: V(0.25, 1.3, 0.05) }); if (Math.random() < 0.6) FXo().emit("fire", p, { size: 0.9, life: 0.8 }); }
-    seaT.value = T;
+    seaA.value = (T * 1.3) % (Math.PI * 2); seaB.value = T % (Math.PI * 2);
     beam.rotation.y = T * 0.9; lamp.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
     let wash = 0; // the sea heard along the ships that sail (soft; the nearer to the camera, the more)
     for (const s of SHIPS) if (s.g?.visible && (s.state === "out" || s.state === "back" || s.state === "launch")) { const d = world.camera.position.distanceTo(W(s.g.position)); wash = Math.min(1, wash + Math.min(1, 22 / Math.max(1, d)) * 0.7); }

@@ -4,7 +4,7 @@ import { MAP_SIZE as N, B, ROAD_IDS } from "./data.js";
 import { idx, inMap, seasonOf, owns, plotAt, chainLinks, roadNets, springGreen, powerNet } from "./sim.js";
 import { buildingMaterials } from "./building-surfaces.js";
 import { tileLane, lanePosition, ISLAND_RADIUS } from "./traffic-path.js";
-import { worldWater, rainField, wetSurface } from "./world-weather.js";
+import { worldWater, waterPhases, rainField, wetSurface } from "./world-weather.js";
 import { makeNightLighting, bakeNightLighting, addNightLighting, makeHeadlightMaterial } from "./world-lighting.js";
 import { flagSvg } from "./jouf.js";
 import { FLAG_POLES, setSovFlag, model, modelFar, modelKey, baseKey, makerSeeded, VARIANTS, SETS, FAIR_WHEEL, STREET_LAMP_HEAD, POLE_INSULATORS, POLE_WIRE_HEIGHT } from "./models.js";
@@ -2314,6 +2314,7 @@ export class World {
     if (this.flagTime) this.flagTime.value = this.clock; // the state's flags wave (near or far: they are few)
     const weather = this.waterWeather, rain = this.previewStorm ?? Number(!!this.raining);
     weather.time.value = this.clock;
+    waterPhases(weather, this.clock);
     weather.rain.value += (rain - weather.rain.value) * (1 - Math.exp(-dt * 1.9));
     const wet = this.previewWet ?? rain;
     weather.wet.value += (wet - weather.wet.value) * (1 - Math.exp(-dt * (wet > weather.wet.value ? 0.29 : 0.043)));

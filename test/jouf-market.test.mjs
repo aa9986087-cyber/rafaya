@@ -105,9 +105,9 @@ test("offers reserve stock, enforce price, protect provisions and transfer buyer
   const { db, war, trade, add, tick } = marketWorld();
   const [seller] = add(10, 500), [buyer] = add(20, 400), [other] = add(30, 400);
   const list = (n, price) => trade(seller, "list", { item: "wheat", req: "list-" + n + "-" + price, n, price });
-  assert.ok(list(10, 100).error);
+  assert.ok(list(10, 0).error);         // under the least price
+  assert.ok(list(10, 2e9).error);       // past the ceiling
   assert.ok(list(385, 3).error);
-  assert.ok(list(15, 4).error);
   assert.equal(list(30, 3).ok, true);
   assert.equal(trade(seller, "view").food.stock.wheat, 450);
   assert.equal(trade(buyer, "view", {}, new Set([10])).list.length, 0);
@@ -128,6 +128,14 @@ test("offers reserve stock, enforce price, protect provisions and transfer buyer
   assert.equal(war.state({}, seller).foodStats.sales, 60);
   tick(24);
   assert.equal(trade(seller, "view").foodStats.sales, 0);
+});
+
+test("no highest price: the seller asks what he likes, above the least price", () => {
+  const { trade, add } = marketWorld();
+  const [seller] = add(10, 500), [buyer] = add(20, 400);
+  const r = trade(seller, "list", { item: "wheat", n: 5, price: 40, req: "dear" });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(trade(buyer, "view").list[0].price, 40);
 });
 
 test("ordinary missiles transfer from arsenal while state missiles stay in the existing factory market", () => {
