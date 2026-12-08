@@ -8,6 +8,7 @@ import { sfx } from "./sound.js";
 import { PLANES, PLANE_IDS, AIRBASE_PRICE, PEARL_ON, planePearl, WEAPONS } from "./war.js";
 import { NAVY_ERA } from "./port.js";
 import { DINAR } from "./jouf.js";
+import { helpButton, helpHeading } from "./ui-help.js";
 
 /** Each plane drawn from above (inline SVG, coloured by what it sits in). */
 const PLANE_SVG = {
@@ -76,7 +77,7 @@ export async function airbaseSheet() {
   if (!WARX.st) { sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2><p class="hint">نحمّل…</p>`, "airbase"); await warPoll(true); }
   if (!WARX.st) { sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "airbase"); return; }
   const air = airSt();
-  sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2>
+  sheet(`${helpHeading(`${planeIcon("f15")} المطار العسكري`, "airbase", "المطار العسكري")}
     <div class="rows">${row("عندك", `${money(airHome().money)} ريال، و${ar(airDinar())} ${DINAR.icon}${planePearl(PLANES.spit, airHome().era) ? `، و${ar(Math.floor(WARX.st?.port?.pearl || 0))} 🦪` : ""}`)}${row("بالحظائر", `${ar(Object.keys(air.planes).length)} من ٣ طيارات`)}</div>
     ${air.base ? "" : `<div class="need">المطار للحين ما وصل للسيرفر: انتظر شوي (أو افتح «غرفة العمليات») وارجع.</div>`}
     ${planesHtml(false)}
@@ -90,7 +91,7 @@ export function airTab(st) {
   if (!air.base && !Object.keys(air.planes).length) return `<div class="air-empty">${planeIcon("b52")}<b>ما عندك مطار عسكري</b>
     <p>ابنِه من «البناء ← الدفاع والعسكرية» (${money(AIRBASE_PRICE.money)} ريال و${ar(AIRBASE_PRICE.dinar)} ${DINAR.name})، وبعدها اشترِ طياراتك من المطار نفسه.</p></div>`;
   const wars = (st.rels || []).filter((r) => r.state === "war").length;
-  return `<p class="hint">اختر طيارة جاهزة واضغط «✈️ هجوم»، ثم المدينة، ثم مكان الضربة. ${wars ? "" : "ما بينك وبين أحد حرب الحين: الطلعات وقت الحرب بس."}</p>${planesHtml(true)}`;
+  return `<div style="float:left;margin:0 0 4px 6px">${helpButton("topic", "airbase", "المطار العسكري")}</div><p class="hint">اختر طيارة جاهزة واضغط «✈️ هجوم»، ثم المدينة، ثم مكان الضربة. ${wars ? "" : "ما بينك وبين أحد حرب الحين: الطلعات وقت الحرب بس."}</p>${planesHtml(true)}`;
 }
 export function bindAirTab(redraw) { bindPlanes(redraw); }
 
@@ -103,7 +104,7 @@ export function navyTab(st) {
   if (!nv || !nv.open || (home?.era || 0) < NAVY_ERA) return `<div class="air-empty"><b>🚢 القوة البحرية</b><p>الميناء الحربي ينفتح في «الحاضرة الكبرى»: فيه الغواصة وصاروخها «الكاسر»، والبارجة وصاروخها «توماهوك».</p></div>`;
   if (nv.base.state !== "done") return `<div class="air-empty"><b>🚢 ما عندك ميناء حربي</b><p>${nv.base.state === "yard" ? `ينبني الحين: باقي ${secLeft(Math.max(0, nv.base.end - now))}.` : "ابنِه من «⚓ الميناء ← الحربي»، وبعدها اشترِ منه الغواصة والبارجة."}</p>${toPort}</div>`;
   const pearl = st.port?.pearl || 0;
-  return `<p class="hint">اختر سفينة جاهزة واضغط «🚀 أطلق»، ثم مكان الضربة بمدينتهم. تشوف السفينة تطلق، وتتابع الصاروخ لين يوصل مدينتهم. ${wars ? "" : "ما بينك وبين أحد حرب الحين: الإطلاق وقت الحرب بس."}</p>
+  return `<div style="float:left;margin:0 0 4px 6px">${helpButton("topic", "navyport", "الميناء الحربي")}</div><p class="hint">اختر سفينة جاهزة واضغط «🚀 أطلق»، ثم مكان الضربة بمدينتهم. تشوف السفينة تطلق، وتتابع الصاروخ لين يوصل مدينتهم. ${wars ? "" : "ما بينك وبين أحد حرب الحين: الإطلاق وقت الحرب بس."}</p>
     <div class="air-planes">${NAVY_SHOW.map(([k, ico]) => {
       const v = nv[k], W = WEAPONS[v.fire], s = v.shot, wait = Math.max(0, (v.ready || 0) - now), why = pearl < s.pearl ? "ما عندك لولو يكفي" : home.money < s.money ? "ما عندك فلوس" : !wars ? "ما فيه حرب" : "";
       const act = v.state === "done" ? (wait ? `<b class="air-wait" data-navwait="${v.ready}">⏳ ${secLeft(wait)}</b>` : `<button class="btn ${why ? "" : "go"}" type="button" data-navgo="${v.fire}" ${why ? "disabled" : ""}>🚀 أطلق${why ? `<small>${why}</small>` : ""}</button>`)

@@ -9,6 +9,7 @@ import { toast } from "./ui-build.js";
 import { warSfx, seaWash } from "./sound.js";
 import { WARX, warApi, warPoll, warReq, startTargeting } from "./ui-war.js";
 import { warRoom } from "./ui-warroom.js";
+import { helpButton } from "./ui-help.js";
 // The port beside the town (from «محافظة»): the game loads this module on its own, the first time the town reaches the stage (js/main.js).
 {
   // TRIAL ONLY: «ميناء الرافعية» beside the real city. Models: Kenney (CC0), packed below.
@@ -934,7 +935,7 @@ import { warRoom } from "./ui-warroom.js";
   dim.addEventListener("click", () => { if (pop.classList.contains("on")) popClose(); else closePort(); });
   const psheet = document.createElement("div"); psheet.className = "pt-sheet";
   psheet.innerHTML = `<div class="pt-head"><div class="pt-grab"></div>
-    <div class="pt-title"><div class="pt-seal">⚓</div><div><h2>ميناء الرافعية</h2><small>ميناء صيد على بحر مدينتك، من مرحلة المحافظة${tri(" · بالتجربة: كل دقيقة = ثانية")}</small></div></div>
+    <div class="pt-title"><div class="pt-seal">⚓</div><div><h2 style="display:inline">ميناء الرافعية</h2> ${helpButton("topic", "port", "الميناء")}<br><small>ميناء صيد على بحر مدينتك، من مرحلة المحافظة${tri(" · بالتجربة: كل دقيقة = ثانية")}</small></div></div>
     <div class="pt-chips" id="ptChips"></div><div class="pt-tabs" id="ptTabs"></div></div><div class="pt-body" id="ptBody"></div>`;
   document.body.append(psheet);
   const TABS = [["fleet", "الأسطول"], ["yard", "حوض السفن"], ["port", "الميناء"], ["raid", "السرقة"], ["guard", "الحماية"], ["navy", "الحربي"], ["log", "السجل"]];
@@ -1130,7 +1131,7 @@ body.pt-room .pt-pin,body.pt-room .pt-tag{display:none !important}
   }
   function roomHtml() {
     const e = foe(), atSea = SHIPS.some((x) => ["out", "fish", "full"].includes(x.state));
-    let h = `<div class="wr-head wr-head2"><div class="wr-radar"><i></i></div><div><h2>غرفة العمليات</h2><small>${e ? `🔥 بحرب مع «${e.name}» (${e.city})` : "ما فيه حرب الحين"}</small></div></div>
+    let h = `<div class="wr-head wr-head2"><div class="wr-radar"><i></i></div><div><h2 style="display:inline">غرفة العمليات</h2> ${helpButton("topic", "navyport", "الميناء الحربي")}<br><small>${e ? `🔥 بحرب مع «${e.name}» (${e.city})` : "ما فيه حرب الحين"}</small></div></div>
       <button class="btn block" type="button" data-nr="real" style="margin-bottom:8px">🎯 غرفة العمليات الكاملة (الصواريخ والمسيّرات والطيارات)</button>
 `;
     h += e ? `<div class="wr-enemies"><button type="button" class="on">${e.once ? "⚔️" : "🔥"} «${e.name}»<small>${e.city}</small></button></div>`

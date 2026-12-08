@@ -62,7 +62,34 @@ function startAmbience() {
   amb = { wind: make("bandpass", 420, 0.6), rain: rg, nextChirp: 0 };
 }
 // the launch films (js/ui-war.js filmScene) play through this same audio: it may already play, and the sound setting holds
-globalThis.RAFAYA_AUDIO = () => ({ ac: ac(), on });
+// Each film gets its own channel on it: its output goes to the film's gain, and every sound it starts is noted, so when the
+// film ends (or is skipped) all its sounds stop at once and nothing of it keeps playing or holding memory (a looping motor
+// left running after a skipped film, film after film in a war, filled the phone's memory and the page started again).
+let filmBus = null;
+globalThis.RAFAYA_AUDIO = () => {
+  const a = ac();
+  if (!filmBus) {
+    const out = a.createGain(), nodes = [];
+    out.connect(a.destination);
+    const ctx = new Proxy(a, {
+      get(t, k) {
+        if (k === "destination") return out;
+        const v = t[k];
+        if (typeof v !== "function") return v;
+        if (k === "createBufferSource" || k === "createOscillator" || k === "createConstantSource") return (...x) => { const n = v.apply(t, x); nodes.push(n); return n; };
+        return v.bind(t);
+      }
+    });
+    filmBus = { out, nodes, ctx };
+  }
+  return { ac: filmBus.ctx, on };
+};
+/** The film is over: every sound it started stops, and its channel is cut. */
+export function filmAudioEnd() {
+  const b = filmBus; filmBus = null; if (!b) return;
+  for (const n of b.nodes) { try { n.stop(); } catch { /* already stopped */ } try { n.disconnect(); } catch { /* fine */ } }
+  try { b.out.disconnect(); } catch { /* fine */ }
+}
 let filmOn = false;
 /** While a launch film plays: the war theme (it loops) and the town's wind and rain go quiet, then come back. */
 export function filmSound(onFilm) {

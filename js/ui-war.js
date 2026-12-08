@@ -6,7 +6,7 @@ import { LIVE, api, me, worldSync } from "./ui-online.js";
 import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, playing, setTool, sheet, sheetFor, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
 import { NAVY_SHOT } from "./port.js";
 import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee, PLANES } from "./war.js";
-import { filmSound, sfx, warSfx } from "./sound.js";
+import { filmSound, filmAudioEnd, sfx, warSfx } from "./sound.js";
 import { namefixSheet, townRemoved } from "./ui-account.js";
 import { FIX, floatAt, row, toast } from "./ui-build.js";
 import { addPosts, recordsSheet, WNEWS } from "./ui-news.js";
@@ -611,9 +611,17 @@ function filmScene(html, tag, go, feed = null) {
     fr.title = "مشهد الإطلاق"; fr.allow = "autoplay"; fr.style.cssText = "width:100%;height:100%;border:0;display:block;opacity:0;transition:opacity .35s"; // shown once it has its orders: its own menus never flash up
     skip.type = "button"; skip.textContent = "تخطّى ⏭";
     skip.style.cssText = "position:absolute;top:calc(env(safe-area-inset-top) + 56px);left:12px;z-index:2;border:1px solid #8a6a3a;border-radius:999px;padding:6px 12px;background:#241c15dd;color:#f3e2bd;font:700 12px Almarai,system-ui";
-    let timer = 0;
+    let timer = 0, over = false;
     filmSound(true); globalThis.RAFAYA_FILM = true;
-    const end = (why) => { filmSound(false); globalThis.RAFAYA_FILM = false; clearTimeout(timer); removeEventListener("message", on); box.remove(); done(why); };
+    const end = (why) => {
+      if (over) return; over = true; // ended once only
+      filmSound(false); filmAudioEnd(); globalThis.RAFAYA_FILM = false; clearTimeout(timer); removeEventListener("message", on);
+      // free the film before it goes: its 3D drawing given back to the phone and its page emptied. A removed frame
+      // otherwise keeps its whole town and models in memory a while, and a few films in a war made the phone start the page again.
+      try { fr.contentWindow?.document.querySelectorAll("canvas").forEach((c) => { const g = c.getContext("webgl2") || c.getContext("webgl"); g?.getExtension("WEBGL_lose_context")?.loseContext(); }); } catch { /* its own page: fine */ }
+      try { fr.removeAttribute("srcdoc"); fr.src = "about:blank"; } catch { /* fine */ }
+      box.remove(); done(why);
+    };
     const on = (e) => {
       const d = e.data; if (e.source !== fr.contentWindow || !d?.[tag]) return;
       if (d.t === "ready") {

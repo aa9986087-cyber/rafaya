@@ -67,7 +67,7 @@ function jmFood(food, daily, gap, request, quote) {
 function jmStore(food) {
   if (!Number.isFinite(food.cap)) return "";
   const pct = Math.min(100, Math.round(food.total / food.cap * 100)), silos = food.silos || [];
-  return `<div class="jm-store${food.total >= food.cap ? " full" : ""}"><div class="jm-store-top"><span>🏚️ مخزن الأكل</span><b><bdi>${money(food.total)}</bdi> من <bdi>${money(food.cap)}</bdi></b></div>
+  return `<div class="jm-store${food.total >= food.cap ? " full" : ""}"><div class="jm-store-top"><span>🏚️ مخزن الأكل ${helpButton("topic", "foodstore", "مخزن الأكل")}</span><b><bdi>${money(food.total)}</bdi> من <bdi>${money(food.cap)}</bdi></b></div>
     <div class="jm-store-bar"><i style="width:${pct}%"></i></div>
     <small>${food.total >= food.cap ? "المخزن مليان: الإنتاج الزايد يروح. بيع من أكلك بالسوق أو كبّر المخزن." : `فاضي فيه <bdi>${money(food.cap - food.total)}</bdi>، وكل الأصناف تتخزن فيه مع بعض`}</small>
     <p class="hint">المخزن يبدأ بـ<bdi>${money(FOOD_STORE.base)}</bdi>. كل «صوامع ومطحنة» تبنيها (من «زراعة وصناعة») تزيده <bdi>${money(FOOD_STORE.perLevel)}</bdi>، وكل تطوير لها يزيده <bdi>${money(FOOD_STORE.perLevel)}</bdi> زيادة.${silos.length ? ` صوامعك: ${silos.map((l) => `مستوى ${ar(l)} تزيده <bdi>${money(l * FOOD_STORE.perLevel)}</bdi>`).join("، ")}.` : " ما عندك صوامع للحين."}</p></div>`;

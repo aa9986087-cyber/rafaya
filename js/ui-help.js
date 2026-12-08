@@ -5,7 +5,9 @@ import { BOUNTY, FACTORY, JOUF, MINE, RESEARCH, SOV, allyIntcDay, sovCost, trade
 import { FORT_UP, SURRENDER_AT, WAR, WEAPONS, WEAPON_IDS, flightMs, hitDamage, reloadText, shieldPrice, weaponFee, weaponPrice } from "./war.js";
 import { housePrice, levelName, loanPer, moneyCap, priceOf, upgradePrice } from "./sim.js";
 import { WARX } from "./ui-war.js";
-import { FOOD, FOOD_FARMS, foodPlace } from "./jouf-market.js";
+import { FOOD, FOOD_FARMS, FOOD_STORE, foodPlace } from "./jouf-market.js";
+import { AIRBASE_PRICE, PLANES, PLANE_IDS } from "./war.js";
+import { NAVY, NAVY_SHOT, PORT_BUILD, PORT_LEVELS, PORT_PROTECT, PORT_RAID } from "./port.js";
 import { me } from "./ui-online.js";
 import { sfx } from "./sound.js";
 
@@ -201,6 +203,21 @@ function helpTopic(id, data) {
     news: () => helpView("النشرة", "«مدينتي» لأخبار الأهالي وطلباتهم. «الجوف» لأخبار العالم. «السجلات» فيها التصنيفات والأوسمة والمطلوبون. «التحديثات» توضح وش تغيّر باللعبة."),
     goals: () => helpView("المهام والترقيات", "المهمة الحالية تقرّبك من ترقية المدينة وتبيّن الخطوة المطلوبة. مشاريع الحاضرة الكبرى لها شروطها الخاصة."),
     arrange: () => helpView("ترتيب المدينة", "تقدر تنقل المباني السليمة للمخزن وتعيد وضعها. التراجع يرجع آخر حركة، وحفظ الترتيب يثبّت مواقع المباني."),
+    airbase: () => helpView("المطار العسكري", "تبنيه من «البناء ← الدفاع والعسكرية» بعد «مركز القيادة العسكرية» (من مرحلة «محافظة»)، وتدفع رسومه مرة وحدة. بعدها تشتري طيارات، كل نوع مرة وحدة، وتطلّعها بغارات من «القيادة ← الطيران» على مدينة أنت بحرب معها. الطيارة ما تنباع، وترتاح بعد كل غارة.",
+      [["البناء", helpCash(AIRBASE_PRICE.money, AIRBASE_PRICE.dinar)], ...PLANE_IDS.map((id) => [PLANES[id].name.replace(/[\u2068\u2069]/g, ""), `${helpCash(PLANES[id].money, PLANES[id].dinar)} + ${ar(PLANES[id].pearl)} لولو · ترتاح ${ar(PLANES[id].rest)} ساعات`])],
+      "اللولو يجيك من «سفينة صيد عملاقة» بالميناء. إذا تضرر المطار كثير (٨٥٪ أو أكثر) ما تطلع منه طيارة لين تصلّحه.",
+      `<details class="ch-levels"><summary>وش تسوي كل طيارة؟</summary><ol>${PLANE_IDS.map((id) => `<li><b>${helpEsc(PLANES[id].name)}</b><span>${helpEsc(PLANES[id].text)}</span></li>`).join("")}</ol></details>`),
+    port: () => helpView("الميناء", "ميناء صيد على بحر مدينتك، ينفتح من «محافظة». سفنك تطلع تصيد وأنت برا، وترجع تفرّغ صيدها بمخزن السمك. تبيع السمك أو تنقله لمخزن أكل مدينتك، وتطوّر الميناء والسفن بالسمك نفسه.",
+      [["بناء الميناء", `${helpCash(PORT_BUILD.money)} · ${ar(PORT_BUILD.mins)} دقيقة`], ["السفن", `لين ${ar(Math.max(...PORT_LEVELS.map((l) => l.ships)))} سفن`], ["مخزن السمك", PORT_LEVELS.map((l) => ar(l.wh)).join(" ← ")], ["الحماية", `${ar(PORT_PROTECT.hours)} ساعات بلا سرقة، مرة كل ${ar(PORT_PROTECT.everyHours)} ساعة`]],
+      `السرقة: تقدر تسرق لين ${ar(PORT_RAID.take * 100)}٪ من صيد سفينة لاعب ثاني بالبحر، والسرقة تاخذ ${ar(PORT_RAID.mins)} دقايق. وإذا كشفك ترجع سفينتك فاضية، ويحق له يرد عليك. السفينة المليانة اللي تتأخر بالبحر يخرب صيدها شوي شوي.`),
+    navyport: () => helpView("الميناء الحربي", "ينفتح بـ«الحاضرة الكبرى». تبنيه من الميناء ← «الحربي»، وبعده تبني «البارجة» و«الغواصة». الإطلاق كله من «القيادة ← البحرية» على مدينة أنت بحرب معها: تضرب مدينته أو ميناءه أو سفن صيده بالبحر.",
+      [["الميناء الحربي", `${helpCash(NAVY.base.money)} + ${ar(NAVY.base.pearl)} لولو`], ["البارجة ← «توماهوك»", `${helpCash(NAVY.bs.money)} + ${ar(NAVY.bs.pearl)} لولو · الطلقة ${helpCash(NAVY_SHOT.toma.money)} + نص لولوة`], ["الغواصة ← «الكاسر»", `${helpCash(NAVY.sub.money)} + ${ar(NAVY.sub.pearl)} لولو · الطلقة ${helpCash(NAVY_SHOT.kasir.money)} + لولوة`]],
+      "«توماهوك» يطير فوق السطوح ويضرب هدف واحد بدقة. «الكاسر» أقوى: يغطي منطقة، الوسط يطيح والباقي يتضرر. كل سفينة تتعبّى بين طلقة وطلقة، وتطويرها يقوّي ضربتها ويقصّر وقت التعبئة."),
+    foodstore: () => helpView("مخزن الأكل", "مخزن واحد لكل أكل مدينتك مع بعض: قمح وخضار ولحوم وأسماك وصنف منطقتك. إذا امتلى، اللي تنتجه مزارعك زيادة يروح، والشراء من السوق ونقل السمك من الميناء يوقف لين يصير فيه مكان.",
+      [["بدون صوامع", money(FOOD_STORE.base)], ["كل «صوامع ومطحنة»", `+${money(FOOD_STORE.perLevel)}`], ["كل تطوير للصوامع", `+${money(FOOD_STORE.perLevel)} زيادة`], ["صوامع بالمستوى ٤", `+${money(FOOD_STORE.perLevel * 4)}`]],
+      "تبني الصوامع من «زراعة وصناعة». الصوامع اللي تنبني أو المتعطلة من ضربة ما تحسب لين تشتغل. والأكل اللي عندك ما ينقص لو صار أكثر من المخزن، بس ما يزيد."),
+    feed: () => helpView("سجل حروب الجوف", "كل اللي صار بحروب الجوف قدام الكل: مين أعلن حرب على مين، والضربات ونتايجها، والاستسلام والهدنات. تقدر تشوف إعادة الضربة من السجل.", [], "اللي يضرب بـ«B-52» اسمه ما يطلع: ينكتب «مهاجم مجهول»."),
+    rank: () => helpView("الترتيب ومين يحارب مين", "ترتيب مدن الجوف، وجدول يوضح مين يقدر يعلن الحرب على مين. القرى محمية من الحروب، وإذا الفرق بين مدينتين مرحلتين أو أكثر ما تقدر وحدة تبدأ حرب على الثانية. الحاضرة الكبرى تنحسب حاضرة.", [], "المدينة النايمة (صاحبها غايب من زمان) محمية، وكذلك اللي عليها درع حماية."),
     settings: () => helpView("الإعدادات", "منها تتحكم بالصوت والجودة والتنبيهات. حساب قوقل يربط مدينتك عشان ترجع لها من جهاز ثاني.")
   };
   return topics[id]?.();

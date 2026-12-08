@@ -184,6 +184,7 @@ let glLost = 0, glWait = 0;
 function glReload() {
   if (!glLost) return;
   if (sheetFor && (!marketPreview || sheetFor === "jouf-market")) { glWait = setTimeout(glReload, 1500); return; } // reading a sheet: wait until it closes
+  if (globalThis.RAFAYA_FILM || document.querySelector(".film-box")) { glWait = setTimeout(glReload, 1500); return; } // a film is playing: never cut it; once it ends and frees its drawing, the town usually gets its own back
   let tries = [];
   try { tries = JSON.parse(sessionStorage.getItem("rafaya-gl") || "[]").filter((t) => Date.now() - t < 120000); } catch { /* none */ }
   if (tries.length >= 2) { drawFailed(true); return; }

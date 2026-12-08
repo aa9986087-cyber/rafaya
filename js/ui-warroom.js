@@ -803,7 +803,7 @@ export async function feedSheet() {
     if (sheetFor !== "feed") { clearInterval(ROOM.feedT); return; }
     const feed = await warFeed(); if (sheetFor !== "feed") return;
     const keep = $("sheetBody").scrollTop;
-    sheet(`<h2>📡 سجل حروب الجوف</h2>${feedHtml(feed)}`, "feed"); $("sheetBody").scrollTop = keep;
+    sheet(`${helpHeading("📡 سجل حروب الجوف", "feed", "سجل حروب الجوف")}${feedHtml(feed)}`, "feed"); $("sheetBody").scrollTop = keep;
     feedBind(draw);
   };
   await draw();
@@ -812,7 +812,7 @@ export async function feedSheet() {
 /** The same table on its own (from the world map; anyone, with or without a command centre). */
 export async function rankSheet() {
   sheet(`<h2>🏆 الترتيب ومين يحارب مين</h2><p class="hint">نحمّل…</p>`, "rank");
-  const draw = async () => { if (sheetFor !== "rank") { clearInterval(ROOM.rankT); return; } const map = await worldMap(true); if (sheetFor !== "rank") return; const keep = $("sheetBody").scrollTop; sheet(`<h2>🏆 الترتيب ومين يحارب مين</h2>${rankHtml(map)}`, "rank"); $("sheetBody").scrollTop = keep; rankGo(); };
+  const draw = async () => { if (sheetFor !== "rank") { clearInterval(ROOM.rankT); return; } const map = await worldMap(true); if (sheetFor !== "rank") return; const keep = $("sheetBody").scrollTop; sheet(`${helpHeading("🏆 الترتيب ومين يحارب مين", "rank", "الترتيب ومين يحارب مين")}${rankHtml(map)}`, "rank"); $("sheetBody").scrollTop = keep; rankGo(); };
   await draw();
   clearInterval(ROOM.rankT); ROOM.rankT = setInterval(draw, 20000); // as fresh as the map
 }
