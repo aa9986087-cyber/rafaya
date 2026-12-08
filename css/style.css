@@ -1938,3 +1938,8 @@ details.wn-war > summary .ws-btn { align-self: end; }
 .ws-row.ws-head > b { font-size: 13px; color: #d9b764; overflow-wrap: anywhere; }
 .ws-result { padding: 12px; border-radius: 14px; text-align: center; font-weight: 900; font-size: 15px; color: #1a140c; background: linear-gradient(180deg, #f3d68a, #c9a44c); }
 .ws + .btn { margin-top: 12px; }
+.ws-how { border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 8px; }
+.ws-how > summary { cursor: pointer; color: #f3d68a; font-weight: 800; font-size: 13px; list-style: none; }
+.ws-how > summary::-webkit-details-marker { display: none; }
+.ws-how ul { margin: 8px 0 0; padding-inline-start: 18px; display: grid; gap: 6px; font-size: 13px; line-height: 1.7; color: #e9dcc0; }
+.ws-how b { color: #fff4d8; }

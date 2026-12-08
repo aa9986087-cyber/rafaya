@@ -304,7 +304,16 @@ async function warScoreSheet(a, b, again = false) {
   sheet(`<div class="ws">
       <div class="ws-top"><small>📊 نتيجة الحرب</small>${state}</div>
       <div class="ws-vs">${town(A0)}<div class="ws-x">VS</div>${town(B0)}</div>
-      <div class="ws-sec"><h4>💥 نسبة الضرر</h4><small>الأقل ضرر هو الفايز</small>${bar(A0, pa)}${bar(B0, pb)}</div>
+      <div class="ws-sec"><h4>💥 نسبة الضرر</h4><small>الأقل ضرر هو الفايز</small>${bar(A0, pa)}${bar(B0, pb)}
+        <details class="ws-how"><summary>❓ شلون تنحسب نسبة الضرر؟</summary><ul>
+          <li>كل مبنى بالمدينة له <b>قيمة</b>: سعره مع تطويراته. الشوارع ما تنحسب.</li>
+          <li>كل ضربة تصيب مبنى، ينحسب ضررها <b>من قيمته</b>: مبنى قيمته ١٠٠ ألف وتضرر ٥٠٪ = ٥٠ ألف ضرر، ولو صار ركام = قيمته كاملة.</li>
+          <li><b>النسبة</b> = كل الضرر من بداية الحرب ÷ قيمة المدينة كلها.</li>
+          <li>عشان كذا ضرب المباني الغالية (القصور والأبراج والمنشآت الكبيرة) يرفع النسبة أكثر بواجد من ضرب البيوت والخيام.</li>
+          <li><b>الإصلاح ما ينقصها</b>: الضربة اللي وصلت تبقى محسوبة حتى لو تصلّح المبنى.</li>
+          <li>الصاروخ اللي يصدّه الدفاع ما يحسب شي، والضربة على ركام ما تزيد شي.</li>
+          <li>لا خلصت الحرب: <b>الأقل نسبة يفوز</b>. ولو وصلت مدينة ٣٠٪ تقدر تستسلم وتنهي الحرب لعدوها.</li>
+        </ul></details></div>
       <div class="ws-sec ws-nums"><div class="ws-row ws-head"><b>${withFlags(`«${A0.town}»`)}</b><span></span><b>${withFlags(`«${B0.town}»`)}</b></div>
         ${rowOf("🚀", "أطلقت", sa.fired || 0, sb.fired || 0)}${rowOf("🎯", "أصابت", sa.landed || 0, sb.landed || 0)}${rowOf("🛡️", "صدّت", sb.stopped || 0, sa.stopped || 0)}</div>
       <div class="ws-result">${withFlags(result)}</div>
