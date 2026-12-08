@@ -1239,6 +1239,12 @@ export class Board extends DurableObject {
       if (post && body.del) { this.sql.exec("DELETE FROM chat WHERE id = ?", int(body.del)); this.live({ t: "chatdel", id: int(body.del) }); return json({ ok: true }); }
       return json({ list: this.sql.exec("SELECT id, name, town, text, at FROM chat ORDER BY id DESC LIMIT 100").toArray() });
     }
+    if (request.method === "GET" && p[0] === "comp") { // 🧾 strikes aimed at rubble the server had stopped reading (more than 500 damage rows)
+      const q = new URL(request.url).searchParams, plotOf = (v) => { v = String(v || "").trim(); if (/^\d+$/.test(v)) return int(v); return one("SELECT plot FROM plots WHERE town = ?", v)?.plot ?? one("SELECT plot FROM players WHERE name = ?", v)?.plot ?? null; };
+      const from = plotOf(q.get("from")), to = plotOf(q.get("to"));
+      if (from == null || to == null) return json({ error: "ما لقيت المدينة (اكتب اسم المدينة أو اللاعب)" });
+      return json(this.war.compAudit(from, to));
+    }
     if (request.method === "GET" && p[0] === "clientlog") { // 🧯 pages cut off on players' phones, newest first
       return json({ list: this.sql.exec("SELECT id, name, town, kind, data, at FROM clientlog ORDER BY id DESC LIMIT 150").toArray() });
     }

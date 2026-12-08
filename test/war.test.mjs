@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { newGame, pack, unpack, idx, analyze, cantBuild, build, condFactor, step, riseStage } from "../js/sim.js";
-import { WAR, WEAPONS, HEAVY_ON, interceptChance, milProfile, warFactor, relNow, weaponBlocker, worthOf, ruinOf, warPrize, repairCostOf, deputyBudget } from "../js/war.js";
+import { WAR, WEAPONS, HEAVY_ON, interceptChance, milProfile, warFactor, relNow, weaponBlocker, worthOf, ruinOf, warPrize, repairCostOf, deputyBudget, weaponPrice, weaponFee } from "../js/war.js";
 import { B } from "../js/data.js";
 import { WarServer, memWarDb, sqlWarDb } from "../js/warserver.js";
 
@@ -318,6 +318,22 @@ test("a much-hit town keeps all its rubble, not only the newest 500 (both storag
     assert.equal(W.war.damage(30).get("0:0").flat, true); // the oldest rubble is still rubble
     assert.equal(W.war.publicDamage(30).length, 700);
   }
+});
+
+test("the compensation count: strikes aimed at a spot already rubble, at the attacker's prices", () => {
+  const W = makeWorld();
+  W.addTown(10, "الماوي", { era: 2 }); W.addTown(30, "شاهر", {});
+  const t0 = W.now();
+  const op = (id, at, x, y, load, area) => W.db.put("op", id, { id, from: 10, to: 30, x, y, bname: "بيت", load, status: "done", launchAt: at - 1000, arriveAt: at, result: { area } }, { k1: "10", k2: "30", at });
+  op("a", t0, 5, 5, { quake: 1 }, [{ x: 5, y: 5, flat: true }, { x: 6, y: 5, flat: true }]);
+  op("b", t0 + 1000, 5, 5, { missile: 2 }, [{ x: 5, y: 5 }, { x: 6, y: 5 }]); // aimed at rubble
+  op("c", t0 + 2000, 9, 9, { missile: 1 }, [{ x: 9, y: 9 }]);                 // a whole building
+  const r = W.war.compAudit(10, 30);
+  assert.equal(r.strikes, 3);
+  assert.equal(r.wasted, 1);
+  assert.equal(r.cost, 2 * (weaponPrice("missile", 2) + weaponFee("missile", 2)));
+  assert.equal(r.splash, 1);
+  assert.deepEqual(r.weapons, { [WEAPONS.missile.name]: 2 });
 });
 
 test("the world: every town gets the same rain, dust, Ramadan and Eid at the same hour", async () => {

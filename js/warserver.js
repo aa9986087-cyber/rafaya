@@ -618,6 +618,34 @@ export class WarServer {
     return out;
   }
   /**
+   * «🧾 حساب التعويض» (the owner, 8 Dec 2026): the strikes of one town on another that were aimed at a spot its earlier
+   * strikes (or anyone's) had already left as rubble. While a town had more than 500 damage rows the oldest rubble was
+   * read as whole buildings, so the attacker saw it standing and struck it again. Read only: the owner sends the gift.
+   */
+  compAudit(from, to) {
+    const ops = this.db.list("op", { k2: String(to), limit: DMG_ALL }).filter((o) => o.status === "done" && o.result).sort((p, q) => (p.arriveAt || 0) - (q.arriveAt || 0));
+    const cleared = new Map(this.db.list("dmg", { k1: String(to), limit: DMG_ALL }).filter((r) => r.flat && r.clr).map((r) => [`${r.x}:${r.y}`, r.clr.start]));
+    const rubble = new Map(), list = [], era = this.townInfo(from)?.era || 0;
+    let strikes = 0, cost = 0, weapons = {}, splash = 0;
+    for (const o of ops) {
+      const at = o.arriveAt || o.launchAt || 0, k = `${o.x}:${o.y}`, area = o.result.area || [];
+      const gone = (key) => rubble.has(key) && !(cleared.has(key) && cleared.get(key) < at);
+      if (o.from === from) {
+        strikes++;
+        splash += area.filter((a) => `${a.x}:${a.y}` !== k && gone(`${a.x}:${a.y}`)).length;
+        if (gone(k)) {
+          const c = Math.round(Object.entries(o.load || {}).reduce((n, [w, q]) => n + (WEAPONS[w] ? (q || 0) * (weaponPrice(w, era) + weaponFee(w, era)) : 0), 0)); // the weapon and its launch fee, at the attacker's stage
+          for (const [w, q] of Object.entries(o.load || {})) if (q) weapons[w] = (weapons[w] || 0) + q;
+          cost += c;
+          list.push({ id: o.id, at, x: o.x, y: o.y, bname: o.bname || "", load: Object.fromEntries(Object.entries(o.load || {}).filter(([, q]) => q).map(([w, q]) => [WEAPONS[w]?.name || w, q])), cost: c, since: rubble.get(k) });
+        }
+      }
+      for (const a of area) if (a.flat && !rubble.has(`${a.x}:${a.y}`)) rubble.set(`${a.x}:${a.y}`, at);
+    }
+    const names = Object.fromEntries(Object.entries(weapons).map(([w, q]) => [WEAPONS[w]?.name || w, q]));
+    return { from, to, fromTown: this.townInfo(from)?.town || "", toTown: this.townInfo(to)?.town || "", strikes, wasted: list.length, cost, weapons: names, splash, list: list.reverse().slice(0, 300) };
+  }
+  /**
    * «سجل حروب الجوف» (the owner, 28 Nov 2026): every town sees the strikes between all towns, newest first, and the
    * wars declared and ended. Only what the bulletin and «تابع» already show anyone: towns, weapons, the target, the
    * result and the dead; never budgets, fees or launchers. Kept 15 seconds (everyone's open log asks for it).

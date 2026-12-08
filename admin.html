@@ -89,7 +89,7 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["players", "👥 اللاعبين"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
 function frame(inner) {
   $("app").innerHTML = `<header><h1>🛠️ لوحة تحكم الجوف</h1><button id="out">خروج</button></header>
     <nav>${TABS.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav><main>${inner}</main>`;
@@ -99,7 +99,7 @@ function frame(inner) {
 async function show() {
   if (!token) return login();
   frame(`<p class="muted">نحمّل…</p>`);
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, players, play, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, play, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
@@ -137,6 +137,33 @@ async function chat() {
 // 🧯 pages cut off on players' phones (js/crumbs.js): what the game was doing at that moment
 const PHASES = { start: "بداية التشغيل", home: "بمدينته", aim: "يصوّب على مدينة", visit: "يزور مدينة", "visit-scene": "مشهد بمدينة العدو", launch: "مشهد الإطلاق", map: "الصاروخ على الخريطة", strike: "الضربة على العدو", report: "تقرير الضربة", "film-end": "بعد فلم" };
 const WHY = { gl: "الجوال وقّف الرسم واللعبة أعادت الصفحة" };
+let compQ = { from: "حارة الماوي", to: "هجرة شاهر" };
+/** 🧾 Strikes aimed at rubble the server had stopped reading (a town with more than 500 damage rows, fixed 8 Dec 2026). */
+async function comp() {
+  const session = token, d = await api(`comp?from=${encodeURIComponent(compQ.from)}&to=${encodeURIComponent(compQ.to)}`);
+  if (tab !== "comp" || token !== session) return;
+  const form = `<div class="card"><p class="muted">يحسب الضربات اللي وجّهها المهاجم على مبنى كان أصلًا ركام (المدن اللي فيها أكثر من ٥٠٠ ضرر كان ركامها القديم يبان سليم). يقرأ بس وما يغير شي.</p>
+    <label>المهاجم <input id="cFrom" value="${esc(compQ.from)}"></label> <label>المدينة المضروبة <input id="cTo" value="${esc(compQ.to)}"></label> <button class="btn" id="cGo">احسب</button></div>`;
+  if (d.error) { frame(form + `<p>${esc(d.error)}</p>`); }
+  else {
+    const W = Object.entries(d.weapons || {}).map(([w, q]) => `${esc(w)} × ${n(q)}`).join("، ") || "—";
+    frame(form + `<div class="card"><h3>«${esc(d.fromTown)}» ← «${esc(d.toTown)}»</h3>
+      <p>كل ضرباته عليها: <b>${n(d.strikes)}</b> · منها على ركام: <b>${n(d.wasted)}</b></p>
+      <p>الأسلحة اللي راحت على ركام: ${W}</p>
+      <p>قيمتها (السعر ورسوم الإطلاق): <b>${n(d.cost)}</b> ريال</p>
+      <p class="muted">وطاح على ركام قديم بالشظايا ${n(d.splash)} مرة (ما ينحسب بالمبلغ).</p>
+      ${d.cost > 0 ? `<button class="btn" id="cGift">🎁 أرسل له ${n(d.cost)} ريال تعويض</button>` : ""}</div>
+      ${d.list.length ? `<table><tr><th>الوقت</th><th>الهدف</th><th>السلاح</th><th>القيمة</th></tr>${d.list.map((r) => `<tr><td>${ago(r.at)}</td><td>${esc(r.bname)} (${r.x}، ${r.y})</td><td>${Object.entries(r.load).filter(([, q]) => q).map(([w, q]) => `${esc(w)}×${q}`).join(" ")}</td><td>${n(r.cost)}</td></tr>`).join("")}</table>` : ""}`);
+    if ($("cGift")) $("cGift").onclick = async () => {
+      const text = prompt("رسالة معها", "تعويض عن صواريخ طاحت على مباني كانت أصلًا ركام") ?? null;
+      if (text === null) return;
+      let left = d.cost;
+      while (left > 0) { const amount = Math.min(1000000, left); const r = await api("gift", { plot: d.from, amount, text }); if (r.error) { toast(r.error); return; } left -= amount; }
+      toast(`وصل التعويض لـ«${d.fromTown}» 🎁`);
+    };
+  }
+  $("cGo").onclick = () => { compQ = { from: $("cFrom").value, to: $("cTo").value }; comp(); };
+}
 async function clientlog() {
   const session = token;
   const { list, error } = await api("clientlog");
