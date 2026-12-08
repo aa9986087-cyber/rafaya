@@ -984,9 +984,13 @@ export async function visitTown(code, opts = {}) {
   try { town = unpack(data.town.snapshot); } catch { toast("حفظ المدينة خربان", "bad"); return; }
   // war damage is the server's, never the town's own save
   warDamageOnto(town, data.damage, data.town.snapshot);
+  showVisit(code, data.town, data.comments, town, opts);
+}
+/** Show a town already read (a war scene going back to the target it aimed at: not downloaded and unpacked again). */
+export function showVisit(code, info, comments, town, opts = {}) {
   if (visiting) leaveVisit(); // from one visit straight to another: home stays your own town
   save();
-  visiting = { code, world: true, info: data.town, comments: data.comments, home: S, cam: S.cam };
+  visiting = { code, world: true, info, comments, home: S, cam: S.cam };
   nameLandmarks(worldPlace(Number(code))); // the visited town's landmarks are of its own place
   S = town; A = analyze(S);
   closeSheet(); setTool(null);
@@ -994,10 +998,10 @@ export async function visitTown(code, opts = {}) {
   world.newTown(); world.sync(S, { tiles: true, roads: true, buildings: true });
   focusTown(); world.view.zoom = 0.9; world.updateCamera();
   document.body.classList.add("visiting");
-  $("visitName").textContent = data.town.name; $("visitMayor").textContent = ` · العمدة ${data.town.mayor}`;
+  $("visitName").textContent = info.name; $("visitMayor").textContent = ` · العمدة ${info.mayor}`;
   $("visitBar").hidden = !!(opts.target || opts.scene);
   refresh();
-  if (!opts.target && !opts.scene) toast(`أهلًا بك في ${data.town.name}`, "goal");
+  if (!opts.target && !opts.scene) toast(`أهلًا بك في ${info.name}`, "goal");
 }
 /** War damage onto a visited town (the server's, never the town's own save): rubble flat, cleared spots empty. */
 function warDamageOnto(town, rows, snapshot = "") {
