@@ -36,7 +36,7 @@ if (closed) {
       if (!name.endsWith(".js")) continue;
       const module = new URL(`js/${name}`, out);
       const source = await readFile(module, "utf8");
-      await writeFile(module, source.replace(/(from "\.\/[\w-]+\.js)(?=")/g, `$1?v=${tag}`));
+      await writeFile(module, source.replace(/((?:from |import\()"\.\/[\w-]+\.js)(?=")/g, `$1?v=${tag}`));
     }
   }
   console.log("site copied to dist/site");

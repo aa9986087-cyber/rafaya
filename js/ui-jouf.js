@@ -398,19 +398,51 @@ const GUIDE_ALL = [
 ];
 const GUIDE = GUIDE_ALL.filter((g) => !(JOUF.allyOff && g[1] === "التحالف")); // alliances are off: no page for them
 /** The explainer of the state update, page by page (from the updates' list too, any time). */
-export function stateGuide(page = 0, onDone = null) {
-  const g = GUIDE[page], last = page === GUIDE.length - 1;
+// ---------- «📖 شرح تحديث البحر والسماء» (the owner, 7 Dec 2026): the market, the airport and the port, page by page ----------
+const SEA_GUIDE = [
+  ["🌊", "تحديث البحر والسماء", "أكبر تحديث للجوف بعد الدولة: <b>سوق</b> تبيع وتشتري فيه، <b>مطار عسكري</b> بطيارات حرب، و<b>ميناء</b> على بحر مدينتك.",
+    [["🛒", "سوق الجوف", "أكل وتسليح"], ["🍽️", "أكل الأهالي", "إمداد ٢٤ ساعة"], ["✈️", "المطار", "٣ طيارات"], ["⚓", "الميناء", "من المحافظة"], ["🦪", "اللولو", "عملة البحر"], ["🚢", "الميناء الحربي", "الحاضرة الكبرى"]],
+    "تقدر ترجع لهالشرح أي وقت من «النشرة ← التحديثات»."],
+  ["🛒", "سوق الجوف", "زر «السوق» بالشاشة: تجارة بين المدن الحقيقية، وكل عرض فيه سعر وكمية.",
+    [["🌾", "أكل السكان", "قمح، خضار، لحوم، سمك، تمور، بطاطس، زيتون"], ["⚔️", "التسليح", "بيع وشراء الأسلحة"], ["🧾", "عروضي", "اعرض وعدّل وسحّب"], ["📍", "منتجات المناطق", "تمور سكاكا، بطاطس القريات، زيتون دومة"]],
+    "السعر له حد أدنى وأعلى لكل صنف، وفلوس البيع توصلك على طول."],
+  ["🍽️", "أكل الأهالي", "كل ٢٥ ساكن يحتاجون وحدة أكل بالساعة. إذا نقص الأكل ينزل الرضا وتقل مبيعات المحلات.",
+    [["🛟", "إمداد البداية", "٢٤ ساعة مرة وحدة"], ["🚜", "ازرع", "مزارع وحقول"], ["⬆️", "طوّر المزارع", "٣ تطويرات"], ["🛒", "اشترِ", "من السوق"]],
+    "اضغط شريط الأكل تحت الماء والكهرباء وتشوف احتياجك وإنتاجك ومخزونك، وزر «جهّز أكل اليوم» يشتري لك الناقص."],
+  ["✈️", "المطار العسكري", "من «البناء ← الدفاع والعسكرية»، من المحافظة وفوق، وتحتاج «مركز القيادة» قبله. يكلف <b>٥ مليون + ٣ دنانير</b>.",
+    [["🛩️", "سبيتفاير", "٦ مليون + ٥ دنانير"], ["🚀", "F-15", "٨ مليون + ١٠ دنانير"], ["🥷", "B-52 الشبح", "١٠ مليون + ١٥ دينار"]],
+    "بالحاضرة الكبرى يزيد على سعرها لولو 🦪: ٥ لسبيتفاير، ١٠ لـF-15، ٢٠ لـB-52. سبيتفاير ترمي ٣ قنابل متفرقة، وF-15 تضرب لين ٣ أهداف مرة وحدة، وB-52 الرادار ما يشوفها واسمك ما يطلع. لما ترسلها من «القيادة» تشوفها تقلع وتطير، وتختار: تسوقها بنفسك 🎮 أو تخليها تقصف لحالها 🤖. تشتري كل طيارة مرة وحدة، وما تنصرف: ترجع لحظيرتها ترتاح وتطير مرة ثانية. الهجوم من «غرفة العمليات ← ✈️ الطيران»."],
+  ["⚓", "ميناء مدينتك", "من «المحافظة» يطلع بحر شمال مدينتك. ابنِ الميناء بـ<b>٥٠٠ ألف ريال وساعة</b> ويجيك معه «قارب تجديف». اضغط علامة ⚓ «الميناء» فوق البحر.",
+    [["🚣", "٣ سفن", "تختارها من ٦: من قارب تجديف لسفينة صيد عملاقة"], ["🎣", "تصيد وأنت طالع", "الرحلة من ربع ساعة لساعة"], ["🔨", "حوض السفن", "ابنِ سفن أكبر بالسمك والفلوس"], ["⬆️", "طوّر", "كل تطوير +٢٠٪ صيد"]],
+    "إذا خلّصت السفينة وتركتها بالبحر أكثر من ساعة، يخرب ١٠٪ من صيدها كل ساعة لين النص. رجّعها بوقتها."],
+  ["🐟", "السمك والمخزن واللولو", "صيدك ينحفظ بمخزن الميناء. طوّر الميناء (٥ مستويات) ويكبر المخزن ويزيد عدد السفن.",
+    [["💰", "بيع السمك", "بالريال، أو للسوق كأكل"], ["🏗️", "ابنِ وطوّر", "السفن والميناء بالسمك"], ["🦪", "اللولو", "من سفينة الصيد العملاقة"], ["🚢", "اللولو للحربي والطيارات", "بالحاضرة الكبرى"]],
+    "السفينة العملاقة تجيب لولو بـ٢٥٪ من رحلاتها، ويزيد مع تطويرها لين ٤٠٪."],
+  ["🏴‍☠️", "السرقة والحماية", "اللاعبين يقدرون يدخلون مدينتك ويسرقون <b>٣٠٪</b> من صيد سفينة وهي بالبحر. السرقة تاخذ ٣ دقايق.",
+    [["👀", "اكشف السارق", "اضغطه وترجعه فاضي + مكافأة"], ["⚔️", "حقك عليه", "ساعة وحدة"], ["🛡️", "الحماية", "٨ ساعات، مرة باليوم"], ["🎣", "اسرق أنت", "من تبويب «السرقة»"]],
+    "حقك على اللي كشفته: هجمة وحدة على مدينته بكل اللي تقدر تطلقه (مو حرب)، أو تدمّر سفينته، أو تطالبه بتعويض ضعف اللي حاول ياخذه. إذا ما دفع خلال ربع ساعة، تقدر تعلن عليه الحرب."],
+  ["🚢", "الحرب البحرية", "بالحرب تنضرب سفنك وهي بالبحر والميناء نفسه. ما تتدمر: تتضرر وتتصلّح بفلوس ووقت.",
+    [["🔥", "السفينة", "يحترق نص صيدها"], ["🏚️", "الميناء", "يحترق ٢٠٪ من المخزن ويوقف"], ["🏗️", "الميناء الحربي", "الحاضرة الكبرى"], ["🚀", "توماهوك", "من البارجة"], ["🌊", "الكاسر", "من الغواصة"]],
+    "الميناء الحربي والبارجة والغواصة تنبني باللولو والسمك والفلوس. توماهوك: صاروخ كروز واطي صعب يعترضونه، والطلقة لولو و٣٠٠ ألف. الكاسر: بالستي ينفتح على دائرة كبيرة، والطلقة نص لولو و١٥٠ ألف. تطلقها من «الميناء ← الحربي ← افتح القيادة»."]
+];
+function guideShow(pages, page, onDone, again, doneText) {
+  const g = pages[page], last = page === pages.length - 1;
   sheet(`<div class="sg">
-      <div class="sg-dots">${GUIDE.map((_, i) => `<i class="${i === page ? "on" : i < page ? "done" : ""}"></i>`).join("")}</div>
+      <div class="sg-dots">${pages.map((_, i) => `<i class="${i === page ? "on" : i < page ? "done" : ""}"></i>`).join("")}</div>
       <div class="sg-hero"><span>${g[0]}</span><h2>${g[1]}</h2><p>${g[2]}</p></div>
       <div class="sg-grid">${g[3].map(([ic, t, v]) => `<div><b>${ic}</b><span>${t}</span><small>${v}</small></div>`).join("")}</div>
       ${g[4] ? `<p class="sg-note">${g[4]}</p>` : ""}
-      <div class="sheet-actions two keep">${page ? `<button class="btn" type="button" id="sgBack">→ السابق</button>` : `<button class="btn" type="button" id="sgSkip">تخطَّ</button>`}<button class="btn go" type="button" id="sgNext">${last ? "يلا نبدأ 👑" : "التالي ←"}</button></div>
+      <div class="sheet-actions two keep">${page ? `<button class="btn" type="button" id="sgBack">→ السابق</button>` : `<button class="btn" type="button" id="sgSkip">تخطَّ</button>`}<button class="btn go" type="button" id="sgNext">${last ? doneText : "التالي ←"}</button></div>
     </div>`, "stateguide");
-  $("sgNext").addEventListener("click", () => { sfx.tap(); if (last) { closeSheet(); onDone?.(); } else stateGuide(page + 1, onDone); });
-  $("sgBack")?.addEventListener("click", () => { sfx.tap(); stateGuide(page - 1, onDone); });
+  $("sgNext").addEventListener("click", () => { sfx.tap(); if (last) { closeSheet(); onDone?.(); } else again(page + 1, onDone); });
+  $("sgBack")?.addEventListener("click", () => { sfx.tap(); again(page - 1, onDone); });
   $("sgSkip")?.addEventListener("click", () => { sfx.tap(); closeSheet(); onDone?.(); });
 }
+export function stateGuide(page = 0, onDone = null) { guideShow(GUIDE, page, onDone, stateGuide, "يلا نبدأ 👑"); }
+/** The explainer of the sea and sky update (the market, the airport, the port). */
+export function seaGuide(page = 0, onDone = null) { guideShow(SEA_GUIDE, page, onDone, seaGuide, "يلا نبحر ⚓"); }
+/** The explainer an update's line names (its fifth field). */
+export const updateGuide = (key, onDone) => (key === "sea" ? seaGuide : stateGuide)(0, onDone);
 
 // ---------- «قناة الرافعية بالتلجرام» (the owner, 30 Nov 2026): shown once to every player, and kept in «القائمة» ----------
 export const TG_URL = "https://t.me/players_ar";
@@ -437,7 +469,7 @@ export function tgSheet() {
 }
 /** Once per phone, a while after entering the game (after any screen in front closes). */
 export function tgOffer(tries = 0) {
-  if (store.get("rafaya-tg-seen") === "1") return;
+  if (store.get("rafaya-tg-seen") === "1" || globalThis.RAFAYA_TRIAL_QUIET) return;
   if (sheetFor || visiting || WARX.scene) { if (tries < 40) setTimeout(() => tgOffer(tries + 1), 15000); return; }
   store.set("rafaya-tg-seen", "1");
   tgSheet();

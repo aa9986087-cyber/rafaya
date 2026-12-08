@@ -4,6 +4,10 @@
 // shorter waits, and three rival towns played by simple bots. Nothing here is ever sent anywhere.
 const PV_KEY = "rafaya-visual-preview-v7"; // v7: the state update, everything open (v6: the 100 × 100 map)
 globalThis.RAFAYA_PREVIEW_STORAGE = "rafaya-visual-preview-v7:";
+globalThis.RAFAYA_TRIAL_QUIET = true; // the owner (7 Dec 2026): nothing pops up by itself in the trial; the notices stay in their menus
+globalThis.RAFAYA_PORT_TRIAL = true; // js/port-trial.js: the port beside the city, only in this trial
+PORT_CLOCK.min = 1000; PORT_CLOCK.navy = 0.1; // the port in the trial: a minute of its rules is a second (trips, the yard, the protection); the warships: an hour is 6 seconds
+Object.assign(PORT_RAID, { mins: 12, compMins: 15 }); // a robbery: 12 s to catch the thief, 15 s to pay (as the port's own trial had them)
 const PV_CFG = { ...fastWar(20) };
 Object.assign(WAR, PV_CFG); // the game shows the same short waits the trial server uses
 // The state update in the trial (the owner, 29 Nov 2026: "everything allowed"): its days are minutes.
@@ -11,7 +15,11 @@ Object.assign(JOUF, { cycleMs: 10 * 60000, winAgainMs: 10 * 60000, allyCool: 2 *
 for (const d of COUNCIL_DECISIONS) d.ms = 10 * 60000;
 const pvLoad = () => { try { return JSON.parse(localStorage.getItem(PV_KEY) || "null"); } catch { return null; } };
 const pvState = pvLoad() || { players: {}, plots: {}, comments: [], war: {}, bots: false, made: Date.now() };
+/** The trial's made-up players are always "playing": a trial opened again days later never finds their towns asleep (protected). */
+const pvWake = () => { for (const p of Object.values(pvState.players)) if (p.bot && p.plot != null && pvState.plots[p.plot]) pvState.plots[p.plot].updated = Date.now(); };
+pvWake(); setInterval(pvWake, 60000);
 globalThis.__ROOM = () => ROOM; // the trial's checks look at the war room's map
+globalThis.__AIR = { run: (id) => pvRun(id), sheet: () => airbaseSheet(), room: () => warRoom("air"), tap: (x, y) => targetTap(x, y), tg: () => WARX.targeting, st: () => WARX.st, buy: (id) => warApi("air", { req: warReq(), kind: "buy", plane: id }), go: (plane) => startTargeting(pvBot("enemy").plot, { plane }), fire: () => fireStrike(), calm: () => { globalThis.__QUIET = 1; } }; // the trial's checks: the airport
 globalThis.__RUBBLE = () => { const out = []; S.tiles.forEach((t, i) => { if (t.b?.flat) out.push({ x: i % MAP_SIZE, y: Math.floor(i / MAP_SIZE), id: t.b.id }); }); return out; }; // the trial's checks: the rubble on the town
 globalThis.__PUT = (id, x, y, lvl = 0) => { const t = S.tiles[idx(x, y)]; t.t = "sand"; t.b = { id, lvl, res: 0, cond: 100 }; if (B[id].span) { t.b.span = B[id].span; for (let dy = 0; dy < B[id].span; dy++) for (let dx = 0; dx < B[id].span; dx++) if (dx || dy) S.tiles[idx(x + dx, y + dy)].b = { id: "decopart", of: idx(x, y), cond: 100 }; } world.sync(S); }; // the trial's checks: a building, as is
 globalThis.__INSPECT = (x, y, z = 0, yaw = null, pitch = null) => { world.focus(x, y); if (z) world.view.zoom = z; if (pitch != null) world.view.pitch = pitch; if (yaw != null) { world.view.yaw = yaw; world.view.yawTarget = yaw; } world.updateCamera(); inspect(x, y); };
@@ -19,8 +27,14 @@ globalThis.__OPS = () => pvDb.list("op", {}).map((o) => ({ id: o.id, to: o.to, s
 const pvSave = () => { try { localStorage.setItem(PV_KEY, JSON.stringify({ ...pvState, war: pvDb.dump() })); } catch { /* full: the trial still runs */ } };
 const pvDb = memWarDb(pvState.war);
 const pvWorld = {
+  portTowns: () => Object.values(pvState.players).filter((p) => p.bot && p.plot != null).map((p) => p.plot),
   town: (plot) => { const t = pvState.plots[plot]; return t ? { ...t } : null; },
   player: (name) => pvState.players[name] || null,
+  foodStarterUntil: (name, until) => {
+    const player = pvState.players[name];
+    if (player && until && !player.foodStarterUntil) player.foodStarterUntil = until;
+    return player?.foodStarterUntil || 0;
+  },
   news: (kind, text, plot) => pvNews(kind, text, plot),
   shownOpenAt: () => pvZero(), // what the countdown shows
   openAt: () => (pvState.zeroLock ? pvState.zeroAt || 0 : 0) // the trial shows the countdown but keeps the war open for its scenarios (only «ساعة الصفر» locks it)
@@ -103,6 +117,7 @@ function pvJoufBots(me) {
   const al = pvWar.allyOf(me.plot), bot = al && bots.find((b) => b.plot === al.other);
   if (bot && (al.chat || []).slice(-1)[0]?.by === me.plot && Math.random() < 0.5) pvWar.handle("ally", { req: `pc${now}`, act: "say", text: ["أبشر يا خوي 🤝", "معك لآخر شي", "إذا أحد ضربك علمني", "تمام، نتفق"][Math.floor(Math.random() * 4)] }, bot);
 }
+const PV_LOADED = Date.now();
 function pvBots() {
   const me = Object.values(pvState.players).find((p) => !p.bot && p.plot != null);
   if (!me || !pvState.plots[me.plot]?.snapshot) return;
@@ -125,7 +140,8 @@ function pvBots() {
     else if (rel.state === "hostile") act("war");
     else if (rel.state === "war") {
       const last = pvState.lastStrike || 0;
-      if (Date.now() - last < 100000) continue;
+      if (Date.now() - last < 150000 || Date.now() - PV_LOADED < 240000) continue; // the owner (7 Dec 2026): a calm start to try things
+      if (WARX.targeting || globalThis.RAFAYA_FILM || WARX.scene) continue; // not while he aims or watches
       const targets = mine.list.filter((b) => canTarget(b.id) && !(b.build > 0));
       if (!targets.length) continue;
       const pref = targets.filter((b) => ["generator", "powerplant", "factory", "airdef", "radar", "dronebase", "missilepad", "milhq"].includes(b.id));
@@ -144,6 +160,17 @@ function pvBots() {
 // Each one puts the owner straight into a case, with the same war server the live site runs.
 const pvMe = () => Object.values(pvState.players).find((p) => !p.bot && p.plot != null);
 const pvBot = (mood) => Object.values(pvState.players).find((p) => p.bot === mood);
+/** The trial's enemy town grows up: most of its houses become apartment blocks and towers, to be seen in the air strike (the owner, 7 Dec 2026). */
+function pvTowers(bot) {
+  const t = pvState.plots[bot.plot];
+  try {
+    const o = JSON.parse(t.snapshot); let k = 0;
+    if (o.pvTowers) return; o.pvTowers = 1; // once
+    o.tiles = o.tiles.map((str) => { const q = String(str).split(":"); if (q[1] === "house" && (k++ % 5) !== 4) q[2] = String([4, 5, 6, 4, 5][k % 5]); return q.join(":"); });
+    t.snapshot = JSON.stringify(o);
+  } catch { /* it keeps its houses */ }
+  if ((t.era || 0) < 5) pvSetEra(bot, 5);
+}
 function pvSetEra(bot, era) {
   const t = pvState.plots[bot.plot];
   try {
@@ -265,6 +292,75 @@ const PV_SCENARIOS = [
     const r = pvWar.rel(me.plot, en.plot); r.warEnd = Date.now() - 1; r.warStart = Math.min(r.warStart, Date.now() - 60000); pvWar.saveRel(me.plot, en.plot, r);
     pvWar.settle(); pvWar.rel(me.plot, en.plot); // its end is judged now
     return { msg: errs.length ? `ما زبط: ${errs[0]}` : "⚔️ خلصت الحرب: شوف النتيجة و«📊 بطاقة الحرب»", room: "none" };
+  }],
+  ["jair", "✈️ المطار العسكري والطيارات", "يتبنى لك «المطار العسكري» ومعك ٤٠ مليون و٦٠ دينار، و«هجرة الشعيب» بينك وبينها حرب: اضغط المطار واشترِ الطيارات، وبعدها «غرفة العمليات ← ✈️ الطيران» وأرسلها.", () => {
+    const me = pvMe(), en = pvBot("enemy"), now = Date.now();
+    pvWar.addDinar(me.plot, Math.max(0, 60 - pvWar.dinarOf(me.plot)), "تجربة: دنانير المطار");
+    S.era = Math.max(S.era, 3); S.money = Math.max(S.money, 40000000);
+    if (!S.tiles.some((t) => t.b?.id === "milhq")) globalThis.__PUT("milhq", 2, 2);
+    if (!S.tiles.some((t) => t.b?.id === "airbase")) {
+      const free = (x, y) => [0, 1, 2].every((dx) => [0, 1, 2].every((dy) => { const t = S.tiles[idx(x + dx, y + dy)]; return t && !t.b && t.t !== "water" && t.t !== "lake"; }));
+      const c = Math.floor(MAP_SIZE / 2); let at = null;
+      for (let r = 2; r < c && !at; r++) for (let y = c - r; y <= c + r && !at; y++) for (let x = c - r; x <= c + r && !at; x++) if (x > 0 && y > 0 && x < MAP_SIZE - 3 && y < MAP_SIZE - 3 && free(x, y)) at = [x, y];
+      if (at) globalThis.__PUT("airbase", at[0], at[1]);
+      const a = pvWar.acct(me.plot); a.air = { ...(a.air || {}), permit: now }; pvWar.saveAcct(me.plot, a); // its dinars: as if paid
+    }
+    if (pvWar.rel(me.plot, en.plot)?.state !== "war") pvWar.saveRel(me.plot, en.plot, { a: Math.min(me.plot, en.plot), b: Math.max(me.plot, en.plot), state: "war", since: now, warStart: now, warEnd: now + 3600000, rules: 2, hist: [{ at: now, by: me.plot, kind: "war", text: "إعلان حرب" }], lastThreat: {} });
+    pvTowers(en);
+    refresh(); save(); setTimeout(() => worldSync(true), 50);
+    return { msg: "✈️ المطار جاهز: اضغط عليه واشترِ طياراتك، والحرب مع «هجرة الشعيب» شغالة", room: "none" };
+  }],
+  ["jport", "⚓ الميناء من السيرفر", "مرحلتك «الحاضرة الكبرى» ومعك ٤٠ مليون، والميناء مستوى ٣ وبمخزنه سمك يكفي تبني وتطوّر: اضغط «الميناء» وأرسل السفن (بالتجربة: الدقيقة = ثانية، والسيرفر يحسب الصيد حتى وأنت طالع).", () => {
+    const me = pvMe(); S.era = Math.max(S.era, 5); S.money = Math.max(S.money, 40000000);
+    const a = pvWar.acct(me.plot), port = pvWar.portOf(a);
+    port.built = true; delete port.building; port.ships[0] ||= { up: 0, state: "dock" };
+    port.lvl = Math.max(port.lvl, 2);
+    for (const [k, n] of Object.entries({ sardine: 420, salmon: 520, tuna: 480, flat: 270, safi: 270, clown: 300, hamour: 400, whale: 12 })) port.wh[k] = Math.max(port.wh[k] || 0, n);
+    for (const i of [1, 2]) port.ships[i] ||= { up: 0, state: "dock" };
+    pvWar.saveAcct(me.plot, a);
+    pvPortBotsSetup();
+    refresh(); save(); setTimeout(() => worldSync(true), 50);
+    return { msg: "⚓ الميناء جاهز: اضغط «الميناء» وجرّب", room: "none" };
+  }],
+  ["jnavy", "⚓ الميناء الحربي والحرب البحرية", "مثل «الميناء من السيرفر»، ومعك الميناء الحربي مبني (البارجة والغواصة تشتريها منه) و٤٥ لولو والسمك والفلوس اللي تكفيها، وحرب مع «هجرة الشعيب»: اضرب سفنه بالبحر، وأطلق توماهوك والكاسر على مدينته من «الحربي»، وهو يضرب ميناءك وسفنك.", () => {
+    const me = pvMe(), en = pvBot("enemy"), now = Date.now(); PV_SCENARIOS.find((x) => x[0] === "jport")[3]();
+    const a = pvWar.acct(me.plot), port = pvWar.portOf(a); a.pearl = Math.max(a.pearl || 0, 45);
+    port.navy = { base: { state: "done", up: 0 } }; // the owner: the base comes alone, he buys the ships
+    pvTowers(en); // his town with apartment blocks and towers, to see them hit
+    for (const [k, n] of Object.entries({ whale: 40, hamour: 1200 })) port.wh[k] = Math.max(port.wh[k] || 0, n); S.money = Math.max(S.money, 30000000);
+    a.arsenal.missile = Math.max(a.arsenal.missile || 0, 10); a.arsenal.drone = Math.max(a.arsenal.drone || 0, 10);
+    pvWar.saveAcct(me.plot, a);
+    if (pvWar.rel(me.plot, en.plot)?.state !== "war") pvWar.saveRel(me.plot, en.plot, { a: Math.min(me.plot, en.plot), b: Math.max(me.plot, en.plot), state: "war", since: now, warStart: now, warEnd: now + 3600000, rules: 2, hist: [{ at: now, by: me.plot, kind: "war", text: "إعلان حرب" }], lastThreat: {} });
+    pvSave(); setTimeout(() => worldSync(true), 50);
+    return { msg: "⚓ الميناء الحربي مبني: اشترِ البارجة والغواصة منه، وأنت بحرب مع «هجرة الشعيب»", room: "none" };
+  }],
+  ["jnavyfire", "🚀 الغواصة والبارجة جاهزة: جرّب الإطلاق", "تجربة سريعة: مثل «الميناء الحربي» بس الغواصة والبارجة مشتراة وجاهزة (في اللعبة تشتريها أنت من الميناء الحربي). افتح «القيادة ← 🚢 البحرية» وأطلق على «هجرة الشعيب».", () => {
+    const me = pvMe(); PV_SCENARIOS.find((x) => x[0] === "jnavy")[3]();
+    const a = pvWar.acct(me.plot), port = pvWar.portOf(a);
+    port.navy.sub = { state: "done", up: 0, ready: 0 }; port.navy.bs = { state: "done", up: 0, ready: 0 };
+    pvWar.saveAcct(me.plot, a); pvSave();
+    return { msg: "🚀 جاهزة: افتح «القيادة ← 🚢 البحرية»", room: "navy" };
+  }],
+  ["jsea", "🌊 مدينة كاملة: تحديث البحر والسماء", "مدينتك «الحاضرة الكبرى» ومعك ٨٠ مليون و٨٠ دينار و٦٠ لولو: المطار مبني (اشترِ الطيارات)، الميناء مستوى ٥ وفيه ٣ سفن والمخزن مليان، الميناء الحربي مبني (اشترِ البارجة والغواصة)، حرب مع «هجرة الشعيب»، والسوق فيه عروض.", () => {
+    const me = pvMe();
+    PV_SCENARIOS.find((x) => x[0] === "jair")[3]();
+    PV_SCENARIOS.find((x) => x[0] === "jnavy")[3]();
+    S.era = Math.max(S.era, 5); S.money = Math.max(S.money, 80000000);
+    pvWar.addDinar(me.plot, Math.max(0, 80 - pvWar.dinarOf(me.plot)), "تجربة: دنانير التحديث");
+    const a = pvWar.acct(me.plot), port = pvWar.portOf(a);
+    a.pearl = Math.max(a.pearl || 0, 60); port.lvl = 4;
+    for (const i of Object.keys(port.ships)) if (![0, 2, 5].includes(+i)) delete port.ships[i];
+    for (const i of [0, 2, 5]) port.ships[i] ||= { up: 0, state: "dock" };
+    port.ships[5].up = Math.max(port.ships[5].up || 0, 3); port.ships[2].up = Math.max(port.ships[2].up || 0, 1);
+    for (const [k, n] of Object.entries({ sardine: 1500, salmon: 1500, tuna: 1200, flat: 900, safi: 900, clown: 800, hamour: 900, whale: 30 })) port.wh[k] = Math.max(port.wh[k] || 0, n);
+    pvWar.saveAcct(me.plot, a);
+    pvWar.handle("port", { req: `sea${Date.now()}`, kind: "sendAll" }, me); // the ships go out: a thief comes for one of them a little later
+    refresh(); save(); setTimeout(() => worldSync(true), 50);
+    return { msg: "🌊 مدينتك جاهزة: الميناء من زر «⚓ الميناء»، والطيارات والبارجة والغواصة من «القيادة»", room: "none" };
+  }],
+  ["jseaguide", "📖 شرح تحديث البحر والسماء (اللي يطلع للاعبين)", "الصفحات اللي تطلع لكل لاعب أول ما يدخل الجوف بعد التحديث، وبعدها قائمة «الجديد». وتبقى بـ«النشرة ← التحديثات».", () => {
+    setTimeout(() => seaGuide(0, whatsNewSheet), 300);
+    return { msg: "📖 هذا اللي يشوفه اللاعب أول مرة", room: "none" };
   }],
   ["jdinar", "🪙 دينار الجوف والأوسمة", "يعطيك ٢٥ دينار، ويحط أرقام بسباق الأوسمة، والدورة تخلص بعد دقيقة: تشوف الأبطال ياخذون ٣ دنانير والعداد يتصفر.", () => {
     const me = pvMe(); pvWar.addDinar(me.plot, 25, "تجربة: دنانير للتجربة");
@@ -493,7 +589,7 @@ const PV_SCENARIOS = [
   }],
 ];
 /** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
-const PV_NEW = { key: "plans-2", ids: ["fullcity"], first: "fullcity" };
+const PV_NEW = { key: "sea-1", ids: ["jsea", "jseaguide", "jport", "jnavy", "jnavyfire", "jair"], first: "jsea" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
   const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>
@@ -524,7 +620,7 @@ async function pvRun(scId) {
     if (pvState.newSeen === PV_NEW.key) { clearInterval(go); return; }
     try { store.set("rafaya-tg-seen", "1"); } catch { /* not ready yet */ } // the Telegram page stays out of the way of the new thing
     // once the game is in and the start-up pages (the guide, the news) are closed for a moment
-    const busy = document.body.classList.contains("at-menu") || !worldMode || !pvMe() || !WARX.st || !document.getElementById("sheet")?.hidden || document.getElementById("introVid");
+    const busy = document.body.classList.contains("at-menu") || !worldMode || !pvMe() || !WARX.st || !document.getElementById("sheet")?.hidden || document.getElementById("introVid") || document.querySelector(".zero-ann");
     calm = busy ? 0 : calm + 1;
     if (calm < 6) return;
     clearInterval(go); pvState.newSeen = PV_NEW.key; pvSave();
@@ -556,6 +652,7 @@ async function pvApi(path, body) {
 }
 function pvRoute(p, body) {
   const post = !!body;
+  if (post && p[0] === "clientlog") return { ok: true }; // the trial keeps no reports (js/crumbs.js)
   if (!post && p[0] === "clock") return { epoch: Date.UTC(2026, 10, 1), now: Date.now(), gen: 2, slowAt: Date.UTC(2026, 10, 1), fastAt: Date.UTC(2026, 10, 1), warOpenAt: pvZero() };
   if (!post && p[0].startsWith("chat")) {
     const after = Number((p[0].split("after=")[1]) || 0);
@@ -631,6 +728,7 @@ function pvRoute(p, body) {
     if (!t) throw new Error("400");
     if (t.restarted && (Number(body.restartAt) || 0) < t.restarted) return { ok: false, restarted: t.restarted, town: t.town };
     if ((body.era || 0) > Math.max(t.era || 0, t.peakEra || 0) && ERAS[body.era]) pvNews("era", `🏙️ «${t.town}» صارت ${ERAS[body.era].name}!`, me.plot, body.era);
+    if (t.snapshot) pvWar.settleMarketFood(me.plot);
     Object.assign(t, { pop: body.pop, happy: body.happy, money: body.money, era: body.era, peakEra: Math.max(t.peakEra || 0, t.era || 0, body.era || 0), updated: Date.now() });
     if (body.snapshot) t.snapshot = body.snapshot;
     return { ok: true, town: t.town };
@@ -663,7 +761,17 @@ function pvRoute(p, body) {
     return { ok: true };
   }
   if (p[0] === "report") return { ok: true };
-  if (p[0] === "war") return pvWar.handle(p[1], body, me);
+  if (p[0] === "war") {
+    if (p[1] === "trade" && !pvState.marketSeed) {
+      pvState.marketSeed = true;
+      const offers = [["calm", "wheat", 240, 2], ["loud", "vegetables", 120, 2], ["calm", "meat", 95, 3]];
+      for (const [mood, id, n, price] of offers) {
+        const bot = pvBot(mood);
+        if (bot) pvDb.put("stall", bot.plot + ":" + id, { plot: bot.plot, id, n, price, rev: crypto.randomUUID(), at: Date.now() }, { k1: String(bot.plot), k2: id, at: Date.now() });
+      }
+    }
+    return pvWar.handle(p[1], body, me);
+  }
   throw new Error("404");
 }
 
@@ -852,7 +960,61 @@ const pvWeatherModes = [
 const pvLighting = [{ label: "العصر", time: 0.62 }, { label: "الغروب", time: 0.735 }, { label: "الليل", time: 0.9 }];
 globalThis.RAFAYA_PREVIEW_LIGHT = () => pvLighting[pvLight].time;
 globalThis.RAFAYA_PREVIEW_WEATHER = () => pvWeatherModes[pvWeather];
-setInterval(() => { try { pvWar.settle(); pvBots(); } catch (e) { console.warn(e); } }, 8000);
+// ---------- the port's rivals (js/port-raid-server.js): the three bot towns get ports of their own; they fish, now and
+// then rob one of your ships at sea, catch you robbing them, and pick what a caught thief owes ----------
+const PV_PORT_BOTS = [{ mood: "enemy", era: 3, ships: [0, 1, 2] }, { mood: "calm", era: 4, ships: [1, 3, 4] }, { mood: "loud", era: 5, ships: [3, 4, 5] }];
+function pvPortBotsSetup() {
+  for (const d of PV_PORT_BOTS) {
+    const bot = pvBot(d.mood), t = bot && pvState.plots[bot.plot]; if (!t?.snapshot) continue;
+    try { const s = unpack(t.snapshot); if ((s.era || 0) < d.era) { s.era = d.era; t.snapshot = pack(s); t.era = d.era; } } catch (e) { console.warn(e); continue; }
+    const a = pvWar.acct(bot.plot), port = pvWar.portOf(a); port.lvl = 4; port.built = true; delete port.building;
+    for (const i of d.ships) port.ships[i] ||= { up: 0, state: "dock" };
+    pvWar.saveAcct(bot.plot, a);
+  }
+  pvSave();
+}
+const pvPortSeen = new Set();
+function pvPortBots() {
+  const me = pvMe(); if (!me?.plot || !pvState.plots[me.plot]?.snapshot) return;
+  const now = Date.now(), act = (bot, kind, extra = {}) => pvWar.handle("port", { req: `pb${now}${Math.random()}`, kind, ...extra }, bot);
+  for (const d of PV_PORT_BOTS) {
+    const bot = pvBot(d.mood); if (!bot) continue;
+    if (pvWar.portEra(bot.plot).era < PORT_ERA) continue;
+    const st = pvWar.portState(bot);
+    const keep = Math.max(...d.ships); // the biggest ship stays at the pier, to rob with
+    for (const sh of st.ships) if (sh.own && sh.i !== keep && sh.state === "dock") act(bot, "send", { ship: sh.i });
+    for (const sh of st.ships) if (sh.own && sh.state === "sea" && sh.full && Math.random() < 0.3) act(bot, "recall", { ship: sh.i });
+    // a robbery of mine on this bot: caught a third of the time
+    for (const r of pvDb.list("raid", { k2: String(bot.plot) })) if (r.status === "on" && !pvPortSeen.has(r.id) && now > r.start + 3000) { pvPortSeen.add(r.id); if (Math.random() < 0.35) act(bot, "catch", { raid: r.id }); }
+    // its right on me (it is bigger and caught me): sink, compensation or forgive
+    for (const x of st.raids.rights) if (!pvPortSeen.has(`r${x.raid}`)) { pvPortSeen.add(`r${x.raid}`); act(bot, "right", { raid: x.raid, how: ["sink", "comp", "forgive"][Math.floor(Math.random() * 3)] }); }
+    for (const x of st.raids.rights) if (x.unpaid && !pvPortSeen.has(`u${x.raid}`)) { pvPortSeen.add(`u${x.raid}`); act(bot, "right", { raid: x.raid, how: "forgive" }); }
+    // what it owes me: half the time it pays (the trial gives it the fish), half it refuses
+    for (const dbt of st.raids.debts) if (!pvPortSeen.has(`d${dbt.raid}`) && now > (dbt.until - 9000)) {
+      pvPortSeen.add(`d${dbt.raid}`);
+      if (Math.random() < 0.5) { const a = pvWar.acct(bot.plot), port = pvWar.portOf(a); for (const [f, n] of Object.entries(dbt.amount)) port.wh[f] = (port.wh[f] || 0) + n; pvWar.saveAcct(bot.plot, a); act(bot, "pay", { raid: dbt.raid, how: "pay" }); }
+      else act(bot, "pay", { raid: dbt.raid, how: "no" });
+    }
+  }
+  // now and then a bot comes to rob one of my ships at sea
+  const mine = pvWar.portState(me);
+  if (!mine.open || mine.prot || mine.raids.in.length || Date.now() - PV_LOADED < 240000 || WARX.targeting || globalThis.RAFAYA_FILM || Math.random() > 0.04) return; // a calm start, then now and then
+  const at = mine.ships.filter((s) => s.state === "sea" && s.at < now - 5000 && Object.values(s.load || {}).some((n) => n > 3));
+  const d = PV_PORT_BOTS[Math.floor(Math.random() * PV_PORT_BOTS.length)], bot = pvBot(d.mood);
+  if (at.length && bot && pvWar.portEra(bot.plot).era >= PORT_ERA) act(bot, "raid", { to: me.plot, ship: at[Math.floor(Math.random() * at.length)].i, with: Math.max(...d.ships) });
+}
+// the trial's checks: one round of the bots, or a robbery on one of my ships at sea now
+/** «هجرة الشعيب» (at war with me) fires at my port or at one of my ships at sea (the server decides what it does). */
+function pvSeaHit(sea) {
+  const me = pvMe(), bot = pvBot("enemy"); if (!me || !bot) return { error: "no bot" };
+  const mine = pvWar.portState(me), at = mine.ships.find((s) => s.state === "sea");
+  const target = sea ?? (at ? at.i : "port");
+  const a = pvWar.acct(bot.plot); a.arsenal.missile = Math.max(a.arsenal.missile || 0, 4); a.reload = {}; pvWar.saveAcct(bot.plot, a);
+  return pvWar.handle("launch", { op: `ps${Date.now()}${Math.random()}`.replace(".", ""), to: me.plot, sea: target, load: { missile: 1 } }, bot);
+}
+globalThis.__PORTBOT = { step: pvPortBots, poll: () => warPoll(true), hitMe: pvSeaHit, raidMe: (mood = "loud") => { const me = pvMe(), d = PV_PORT_BOTS.find((x) => x.mood === mood), bot = pvBot(mood), port = pvWar.portOf(pvWar.acct(me.plot)), sh = pvWar.portState(me).ships.find((s) => s.state === "sea" && !port.ships[s.i].robbed); return sh ? pvWar.handle("port", { req: `pr${Date.now()}`, kind: "raid", to: me.plot, ship: sh.i, with: Math.max(...d.ships) }, bot) : { error: "no ship at sea" }; } };
+setInterval(() => { try { if (!globalThis.__QUIET) pvPortBots(); } catch (e) { console.warn(e); } }, 2000);
+setInterval(() => { try { pvWar.settle(); if (!globalThis.__QUIET) pvBots(); } catch (e) { console.warn(e); } }, 8000); // __QUIET: the trial's checks only
 /** Start the trial world again without touching other game saves. */
 globalThis.RAFAYA_PREVIEW_RESET = () => {
   try { for (const k of Object.keys(localStorage)) if (k === PV_KEY || k.startsWith(globalThis.RAFAYA_PREVIEW_STORAGE)) localStorage.removeItem(k); } catch { /* storage can be disabled */ }

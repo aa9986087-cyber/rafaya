@@ -123,6 +123,16 @@ export class WarFX {
     return g;
   }
 
+  /** Take a mark off the town and give the GPU its memory back (everything in marks is made for it; fxTexture maps are shared). */
+  dropMark(m) {
+    this.marks.remove(m);
+    m.traverse((o) => {
+      if (!o.isSprite) o.geometry?.dispose(); // a sprite's geometry is three's shared one
+      if (o.userData.ownMap) o.material?.map?.dispose();
+      if (!o.userData.sharedMat) o.material?.dispose();
+    });
+  }
+
   // ---------- the town: moving parts and damage ----------
   /** Called after the buildings are redrawn. */
   syncTown(s) {
@@ -131,10 +141,11 @@ export class WarFX {
     const held = [...this.parts.entries()].filter(([, p]) => p.held);
     for (const p of this.parts.values()) if (!p.held) this.root.remove(p.group);
     this.parts = new Map(held);
-    for (const m of this.marks.children) if (m.userData.rubble) { m.geometry.dispose(); m.material.dispose(); }
-    this.marks.clear();
+    for (const m of [...this.marks.children]) this.dropMark(m); // decals, rubble, signs, rings: drawn again below
     this.burning = [];
     this.rubble = [];
+    this.scorch = [];
+    this.signs = [];
     for (let y = 0; y < FX_N; y++) for (let x = 0; x < FX_N; x++) {
       const t = s.tiles[idx(x, y)], b = t.b;
       if (!b || b.build > 0) continue;
@@ -200,6 +211,8 @@ export class WarFX {
       if (rep) this.addRepairSign(x, y);
     }
     this.buildRubble();
+    this.buildScorch();
+    this.buildSigns();
     if (this.targets) this.showTargets(this.targets.list, this.targets.sel);
   }
 
@@ -248,9 +261,7 @@ export class WarFX {
     if (wd >= 35) for (let k = 0; k < Math.round(wd * 0.08); k++) this.rubble.push({ p: new THREE.Vector3(c.x + (rnd() - 0.5) * 0.4, top + rnd() * 0.03, c.z + (rnd() - 0.5) * 0.4), rx: rnd() * 3, ry: rnd() * 3, rz: rnd() * 3, s: 0.6 + rnd() * 0.6, c: rnd() < 0.5 ? "#2e2a26" : "#4a443d" });
     if (wd >= 50) for (let k = 0; k < Math.round((wd - 40) * 0.12); k++) this.rubble.push({ bar: true, p: new THREE.Vector3(c.x + (rnd() - 0.5) * 0.45, top + 0.05, c.z + (rnd() - 0.5) * 0.45), rx: (rnd() - 0.5) * 1.4, ry: rnd() * 3, rz: (rnd() - 0.5) * 1.4, s: 0.6 + rnd() * 0.7 });
     void b;
-    const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), new THREE.MeshBasicMaterial({ map: fxTexture("scorch"), transparent: true, depthWrite: false, opacity: Math.min(0.95, 0.35 + wd / 120) }));
-    decal.rotation.x = -Math.PI / 2; decal.position.set(c.x, 0.03, c.z); decal.renderOrder = 2;
-    this.marks.add(decal);
+    this.scorch.push({ x: c.x, z: c.z, s: 1.15, op: Math.min(0.95, 0.35 + wd / 120) });
     this.burning.push({ p: c, wd, t: Math.random(), top });
   }
   /** A building flattened by a destructive weapon: a heap of broken concrete, slabs and bent steel, scorched, a thin smoke. */
@@ -276,23 +287,46 @@ export class WarFX {
     }
     if (!mud) for (let k = 0, n = Math.round(12 * span); k < n; k++) // bent steel bars sticking out
       this.rubble.push({ bar: true, p: new THREE.Vector3(c.x + (rnd() - 0.5) * R * 1.4, heap * 0.6 + 0.04, c.z + (rnd() - 0.5) * R * 1.4), rx: (rnd() - 0.5) * 1.8, ry: rnd() * 3, rz: (rnd() - 0.5) * 1.8, s: 0.8 + rnd() * 0.9 });
-    const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.35 * span, 1.35 * span), new THREE.MeshBasicMaterial({ map: fxTexture("scorch"), transparent: true, depthWrite: false, opacity: 0.95 }));
-    decal.rotation.x = -Math.PI / 2; decal.position.set(c.x, 0.03, c.z); decal.renderOrder = 2;
-    this.marks.add(decal);
+    this.scorch.push({ x: c.x, z: c.z, s: 1.35 * span, op: 0.95 });
     if ((x + y) % 2 === 0) this.burning.push({ p: c, wd: 8, t: Math.random(), top: heap }); // a thin smoke from some of the heaps
     if (this.clearing?.get(`${x}:${y}`)) this.addRepairSign(x, y);
   }
-  addRepairSign(x, y) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTexture("wrench"), depthTest: false, transparent: true }));
-    const c = tileCenter(x, y); sp.position.set(c.x, 1.1, c.z); sp.scale.set(0.45, 0.45, 1); sp.renderOrder = 6;
-    sp.userData.bob = Math.random() * 6; sp.userData.repair = true;
-    this.marks.add(sp);
+  addRepairSign(x, y) { const c = tileCenter(x, y); this.signs.push({ x: c.x, z: c.z, bob: Math.random() * 6 }); }
+
+  /** The scorch under every damaged building as one drawing (each its own strength, in its colour's alpha): «حاره ابو
+   *  النار» had 457 of them, each a mesh of its own, and his iPhone gave up as the town came back after a launch (8 Dec 2026). */
+  buildScorch() {
+    const list = this.scorch;
+    if (!list.length) return;
+    const n = list.length, pos = new Float32Array(n * 12), uv = new Float32Array(n * 8), col = new Float32Array(n * 16), ix = new Uint32Array(n * 6);
+    list.forEach((d, i) => {
+      const h = d.s / 2, cs = [[-h, -h, 0, 0], [h, -h, 1, 0], [h, h, 1, 1], [-h, h, 0, 1]]; // the plane laid flat: its top is to the north (-z)
+      cs.forEach(([dx, dz, u, v], k) => { pos.set([d.x + dx, 0.03, d.z - dz], i * 12 + k * 3); uv.set([u, v], i * 8 + k * 2); col.set([1, 1, 1, d.op], i * 16 + k * 4); });
+      const o = i * 4; ix.set([o, o + 1, o + 2, o, o + 2, o + 3], i * 6);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.setAttribute("color", new THREE.BufferAttribute(col, 4)); g.setIndex(new THREE.BufferAttribute(ix, 1));
+    this.scorchMat ||= new THREE.MeshBasicMaterial({ map: fxTexture("scorch"), transparent: true, depthWrite: false, vertexColors: true });
+    const m = new THREE.Mesh(g, this.scorchMat); m.renderOrder = 2; m.frustumCulled = false; m.userData.sharedMat = true;
+    this.marks.add(m);
+  }
+  /** Every repair sign as one drawing: points that face the camera and keep their size on the screen (438 at once in that town). */
+  buildSigns() {
+    const list = this.signs;
+    if (!list.length) return;
+    const g = new THREE.BufferGeometry(), pos = new Float32Array(list.length * 3);
+    list.forEach((s, i) => pos.set([s.x, 1.1, s.z], i * 3));
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    this.signMat ||= new THREE.PointsMaterial({ map: fxTexture("wrench"), size: 38, sizeAttenuation: false, depthTest: false, transparent: true });
+    const p = new THREE.Points(g, this.signMat); p.renderOrder = 6; p.frustumCulled = false; p.userData.sharedMat = true; p.userData.signs = list;
+    this.marks.add(p);
   }
 
   /** Target mode: rings on what may be hit, a big sight on the chosen one. list: [{ x, y }]. */
   showTargets(list, sel) {
     this.targets = list ? { list, sel } : null;
-    for (const m of [...this.marks.children]) if (m.userData.target) this.marks.remove(m);
+    for (const m of [...this.marks.children]) if (m.userData.target && !m.userData.strike) this.dropMark(m);
     if (!list) return;
     for (const t of list) {
       const c = tileCenter(t.x, t.y), on = sel && sel.x === t.x && sel.y === t.y;
@@ -314,24 +348,20 @@ export class WarFX {
    * points: [{ x, y, r, on }], hit: [{ x, y, f }] (f: how hard, 0 … 1).
    */
   showStrike(points, hit) {
-    for (const m of [...this.marks.children]) if (m.userData.strike) { // drawn again often (each hit): give the GPU its memory back each time
-      this.marks.remove(m);
-      if (!m.isSprite) m.geometry?.dispose(); // a sprite's geometry is three's shared one
-      if (m.userData.ownMap) m.material.map?.dispose();
-      if (m.userData.own) m.material.dispose();
-    }
+    for (const m of [...this.marks.children]) if (m.userData.strike) this.dropMark(m); // drawn again often (each hit): give the GPU its memory back each time
     if (!points) return;
     const flat = (w, h, color, opacity, map = null, add = true) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, opacity, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false }));
       m.rotation.x = -Math.PI / 2; m.renderOrder = 4; m.userData = { strike: true, own: true }; return m;
     };
     for (const h of hit || []) {
-      const c = tileCenter(h.x, h.y), m = flat(0.9, 0.9, new THREE.Color(1.5, 0.2, 0.12), 0.15 + h.f * 0.2);
+      const c = tileCenter(h.x, h.y), m = flat(0.9, 0.9, new THREE.Color(1.5, 0.85, 0.12), 0.15 + h.f * 0.2); // amber: red is kept for a spot that cannot be hit
       m.position.set(c.x, 0.04, c.z); m.userData.pulse = 0.15 + h.f * 0.2; this.marks.add(m);
     }
     points.forEach((p, i) => {
       const c = tileCenter(p.x, p.y), R = p.r + 0.5, on = p.on;
-      const col = on ? new THREE.Color(2.6, 0.35, 0.25) : new THREE.Color(1.9, 1.2, 0.45);
+      // green: a spot that can be hit (the owner, 7 Dec 2026: green where it may land, red where it may not)
+      const col = on ? new THREE.Color(0.35, 2.5, 0.6) : new THREE.Color(0.55, 1.7, 0.7);
       // a thin ring where the blast reaches, a faint disc inside it, four ticks and a dot at the centre
       const ring = new THREE.Mesh(new THREE.RingGeometry(R - (on ? 0.07 : 0.045), R, 48), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: on ? 0.95 : 0.55, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
       ring.rotation.x = -Math.PI / 2; ring.position.set(c.x, 0.07, c.z); ring.renderOrder = 4; ring.userData = { strike: true, own: true, pulse: on ? 0.95 : 0 };
@@ -346,12 +376,31 @@ export class WarFX {
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.02, on ? 0.06 : 0.035, h, 8, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: on ? 0.55 : 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }));
       beam.position.set(c.x, h / 2, c.z); beam.renderOrder = 6; beam.userData = { strike: true, own: true, pulse: on ? 0.55 : 0 }; this.marks.add(beam);
       const cv = document.createElement("canvas"); cv.width = cv.height = 64;
-      const g = cv.getContext("2d"); g.fillStyle = on ? "#d63b2f" : "#8f6a24"; g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fill();
+      const g = cv.getContext("2d"); g.fillStyle = on ? "#1f9d4c" : "#3f7a52"; g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fill();
       g.strokeStyle = "#fff"; g.lineWidth = 4; g.stroke(); g.fillStyle = "#fff"; g.font = "bold 34px system-ui"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(i + 1).replace(/\d/g, (x) => "٠١٢٣٤٥٦٧٨٩"[x]), 32, 34);
       const tex = new THREE.CanvasTexture(cv), sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
       sp.position.set(c.x, h + 0.2, c.z); sp.scale.set(on ? 0.46 : 0.34, on ? 0.46 : 0.34, 1); sp.renderOrder = 8; sp.userData = { strike: true, own: true, ownMap: true, bob: Math.random() * 6, target: true, high: h + 0.2 };
       this.marks.add(sp);
     });
+  }
+
+  /** A tap where nothing may be fired (a mosque, empty land far from the town): a red ring with a cross, fading away. */
+  badSpot(x, y) {
+    const c = tileCenter(x, y), col = new THREE.Color("#ff2a1f"), g = new THREE.Group();
+    const mat = () => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95, depthWrite: false, depthTest: false, toneMapped: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 0.92, 48), mat()); g.add(ring);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.82, 40), mat()); disc.material.opacity = 0.14; g.add(disc);
+    const turn = (this.w.view?.yaw ?? -3 * Math.PI / 4) + 3 * Math.PI / 4; // an ✕ as the camera sees it
+    for (const a of [0, Math.PI / 2]) { const bar = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.1), mat()); bar.rotation.z = a + turn; g.add(bar); }
+    g.rotation.x = -Math.PI / 2; g.position.set(c.x, 0.1, c.z); g.traverse((o) => { o.renderOrder = 9; }); this.marks.add(g);
+    const t0 = performance.now(), step = () => {
+      const k = (performance.now() - t0) / 1400;
+      if (k >= 1 || !g.parent) { this.marks.remove(g); g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); return; }
+      g.scale.setScalar(1 + 0.12 * Math.sin(Math.min(1, k * 4) * Math.PI));
+      g.traverse((o) => { if (o.material) o.material.opacity = (o === disc ? 0.14 : 0.95) * (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4); });
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   // ---------- particles (sprites, so they keep their size in the flat camera) ----------
@@ -446,7 +495,9 @@ export class WarFX {
   async playLaunch(o) {
     const part = this.parts.get(idx(o.x, o.y));
     if (part) part.held = true;
+    const was = this.inScene; this.inScene = true; // the repair signs step aside for it too
     try { await this.launchScene(o, part); } finally {
+      this.inScene = was;
       if (part) { part.held = false; if (this.state && this.parts.get(idx(o.x, o.y)) === part) this.syncTown(this.state); }
     }
   }
@@ -840,10 +891,19 @@ export class WarFX {
       this.emit("smoke", b.p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.4, (b.top ?? 0.45) + 0.05, (Math.random() - 0.5) * 0.4)), { amb: true, size: 0.3 + b.wd * 0.004, life: 2.2 + b.wd * 0.01, color: b.wd >= 60 ? "#2f2b27" : "#6b665f", alpha: 0.35 + b.wd * 0.004, v: new THREE.Vector3(0.12, 0.35 + Math.random() * 0.2, 0.05) });
       if (b.wd >= 45) this.emit("fire", b.p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.35, (b.top ?? 0.35) + Math.random() * 0.08, (Math.random() - 0.5) * 0.35)), { amb: true, size: 0.22 + Math.random() * 0.12, life: 0.45, v: new THREE.Vector3(0, 0.6, 0) });
     }
-    // marks: target rings turn, signs bob
+    // marks: target rings turn, signs bob. A repair sign keeps to about 38 px on the screen however close the camera
+    // comes (it used to grow with the zoom: in a launch scene 45 of them covered «حاره ابو النار» and the phone gave up)
+    const cam = this.w.camera, upp = (cam.top - cam.bottom) / (cam.zoom || 1) / (this.w.h || 800);
     for (const m of this.marks.children) {
       if (m.userData.spin) m.rotation.z += dt * m.userData.spin;
-      if (m.userData.repair) m.visible = !this.inScene; // repair signs step aside while a scene plays
+      if (m.userData.signs) { // repair signs step aside while a scene plays; they bob together
+        m.visible = !this.inScene;
+        if (m.visible) {
+          m.material.size = Math.min(38, 0.45 / upp) * (this.w.renderer?.getPixelRatio?.() || 1);
+          const a = m.geometry.attributes.position, t = this.w.clock * 3;
+          m.userData.signs.forEach((s, i) => a.setY(i, 1.1 + Math.sin(s.bob + t) * 0.08)); a.needsUpdate = true;
+        }
+      }
       if (m.isSprite && m.userData.bob !== undefined) { m.userData.bob += dt * 3; m.position.y = (m.userData.high ?? (m.userData.target ? 1.25 : 1.1)) + Math.sin(m.userData.bob) * 0.08; }
       if (m.userData.pulse) m.material.opacity = m.userData.pulse * (0.65 + 0.35 * Math.sin(this.w.clock * 5 + m.position.x));
     }

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { newGame, pack, unpack, idx, analyze, cantBuild, build, condFactor, step, riseStage } from "../js/sim.js";
-import { WAR, WEAPONS, HEAVY_ON, interceptChance, milProfile, warFactor, relNow, weaponBlocker, worthOf, ruinOf, warPrize, repairCostOf, deputyBudget } from "../js/war.js";
+import { WAR, WEAPONS, HEAVY_ON, interceptChance, milProfile, warFactor, relNow, weaponBlocker, worthOf, ruinOf, warPrize, repairCostOf, deputyBudget, weaponPrice, weaponFee } from "../js/war.js";
 import { B } from "../js/data.js";
 import { WarServer, memWarDb, sqlWarDb } from "../js/warserver.js";
 
@@ -303,6 +303,52 @@ test("the same rules on SQLite storage (as in the Durable Object)", async () => 
   W.tick(r.op.arriveAt - W.now() + 1);
   assert.ok(W.war.handle("op", { op: "s1" }, b).op.result.dmg > 0);
   assert.equal(W.war.publicDamage(30).length, 1);
+});
+
+test("a much-hit town keeps all its rubble, not only the newest 500 (both storages)", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const dbs = new DatabaseSync(":memory:");
+  const sql = { exec: (q, ...args) => { const st = dbs.prepare(q); if (/^\s*SELECT/i.test(q)) { const rows = st.all(...args); return { toArray: () => rows }; } st.run(...args); return { toArray: () => [] }; } };
+  sql.exec("CREATE TABLE IF NOT EXISTS war (tbl TEXT, id TEXT, k1 TEXT, k2 TEXT, at INTEGER, data TEXT, PRIMARY KEY (tbl, id))");
+  for (const db of [memWarDb(), sqlWarDb(sql)]) {
+    const W = makeWorld({ db });
+    W.addTown(30, "هجرة", {});
+    for (let i = 0; i < 700; i++) { const x = i % 100, y = Math.floor(i / 100); W.db.put("dmg", `30:${x}:${y}`, { x, y, bid: "house", wd: 100, flat: true, by: 10, at: W.now() + i }, { k1: "30", at: W.now() + i }); }
+    assert.equal(W.war.damage(30).size, 700);
+    assert.equal(W.war.damage(30).get("0:0").flat, true); // the oldest rubble is still rubble
+    assert.equal(W.war.publicDamage(30).length, 700);
+  }
+});
+
+test("the compensation count: strikes aimed at a spot already rubble, at the attacker's prices", () => {
+  const W = makeWorld();
+  W.addTown(10, "الماوي", { era: 2 }); W.addTown(30, "شاهر", {});
+  const t0 = W.now();
+  const op = (id, at, x, y, load, area) => W.db.put("op", id, { id, from: 10, to: 30, x, y, bname: "بيت", load, status: "done", launchAt: at - 1000, arriveAt: at, result: { area } }, { k1: "10", k2: "30", at });
+  op("a", t0, 5, 5, { quake: 1 }, [{ x: 5, y: 5, flat: true }, { x: 6, y: 5, flat: true }]);
+  op("b", t0 + 1000, 5, 5, { missile: 2 }, [{ x: 5, y: 5 }, { x: 6, y: 5 }]); // aimed at rubble
+  op("c", t0 + 2000, 9, 9, { missile: 1 }, [{ x: 9, y: 9 }]);                 // a whole building
+  const r = W.war.compAudit(10, 30);
+  assert.equal(r.strikes, 3);
+  assert.equal(r.wasted, 1);
+  assert.equal(r.cost, 2 * (weaponPrice("missile", 2) + weaponFee("missile", 2)));
+  assert.equal(r.splash, 1);
+  assert.deepEqual(r.weapons, { [WEAPONS.missile.name]: 2 });
+});
+
+test("war hurt counts every strike of the war (not only the newest 500), and rubble struck again adds nothing", () => {
+  const W = makeWorld();
+  W.addTown(10, "الماوي", {}); W.addTown(30, "شاهر", {});
+  const total = W.war.townInfo(30).snap.list.filter((b) => !(b.build > 0)).reduce((n, b) => n + worthOf(b.id, b.lvl), 0);
+  const t0 = W.now(), r = { a: 10, b: 30, warStart: t0 };
+  const op = (id, at, area) => W.db.put("op", id, { id, from: 10, to: 30, x: area[0].x, y: area[0].y, status: "done", launchAt: at, arriveAt: at + 1000, result: { dmg: 1, area } }, { k1: "10", k2: "30", at });
+  for (let i = 0; i < 600; i++) op(`o${i}`, t0 + i * 2000, [{ x: i % 100, y: 60 + Math.floor(i / 100), id: "house", lvl: 0, dmg: 10 }]);
+  const want = 600 * worthOf("house", 0) * 0.1 / total;
+  assert.ok(Math.abs(W.war.warHurt(r)[30] - Math.min(1, want)) < 1e-9);
+  op("flat", t0 + 2e6, [{ x: 5, y: 90, id: "house", lvl: 0, dmg: 100, flat: true }]);
+  const once = W.war.warHurt(r)[30];
+  op("again", t0 + 3e6, [{ x: 5, y: 90, id: "house", lvl: 0, dmg: 100 }]); // old rubble that looked whole
+  assert.equal(W.war.warHurt(r)[30], once);
 });
 
 test("the world: every town gets the same rain, dust, Ramadan and Eid at the same hour", async () => {
@@ -862,6 +908,22 @@ test("a building under repair is protected: no strike chosen on it, and a blast 
   assert.equal(fire(3, 41, 40).ok, true); // next door: the blast reaches 40:40, which is under repair
   const after = W.war.handle("state", {}, b).damage.find((d) => d.x === 40 && d.y === 40);
   assert.ok(after.rep && after.wd <= before, `left alone: ${before} → ${after.wd}`);
+});
+
+test("a salvo refused for one spot says which spot it was", () => {
+  const W = makeWorld({ rolls: Array(60).fill(0.99) });
+  const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2], [25, 20, "missilepad", 2]] });
+  const b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [40, 40, "factory"], [44, 40, "factory"]] });
+  W.war.handle("buy", { req: "m", kind: "missile2", n: 6 }, a);
+  W.war.handle("settings", { repair: false, refill: false, budget: 0 }, b);
+  atWar(W, a, b);
+  const r1 = W.war.handle("launch", { op: "sp1", to: 30, x: 40, y: 40, load: { missile2: 1 } }, a);
+  assert.equal(r1.ok, true); W.tick(r1.op.arriveAt - W.now() + 1000); W.war.handle("state", {}, a);
+  assert.equal(W.war.handle("repair", { req: "fix", x: 40, y: 40 }, b).ok, true);
+  const ac = W.war.acct(10); ac.reload = {}; W.war.saveAcct(10, ac);
+  const r = W.war.handle("salvo", { op: "sp2", to: 30, targets: [{ x: 44, y: 40, load: { missile2: 1 } }, { x: 40, y: 40, load: { missile2: 1 } }] }, a);
+  assert.equal(r.spot, 1);
+  assert.match(r.error, /^المكان رقم ٢: .*يتصلح الحين/);
 });
 
 test("the 100 × 100 map: an old 72 × 72 town is laid out 14 tiles in, and its war moves with it", () => {

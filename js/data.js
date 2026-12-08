@@ -118,14 +118,13 @@ export const B = {
   hotel: { cat: "shop", visitors: true, name: "فندق", cost: 2600, upkeep: 30, era: 2, tech: "tourism", jobs: 30, income: 150, water: -8, power: -8, text: "يجيب الزوار والدخل." },
   mall: { cat: "shop", name: "مجمع تجاري", cost: 5200, upkeep: 60, era: 2, jobs: 70, income: 270, water: -10, power: -14, radius: 6, happy: 10, text: "وظائف كثيرة ودخل عالي." },
 
-  // Keep existing saves readable while the food preview is offline.
-  wheatfield: { cat: "farm", worldOnly: true, previewFood: true, name: "حقل قمح", cost: 60, era: 0, text: "متوقف مؤقتًا." },
-  potatofield: { cat: "farm", worldOnly: true, previewFood: true, name: "حقل بطاطس القريات", cost: 260, era: 1, text: "متوقف مؤقتًا." },
-  grainfarm: { cat: "farm", worldOnly: true, previewFood: true, name: "مزرعة حبوب", cost: 5000, era: 3, text: "متوقفة مؤقتًا." },
-  grainestate: { cat: "farm", worldOnly: true, previewFood: true, name: "مجمّع الحبوب", cost: 18000, era: GREATER_CITY_STAGE, span: 2, text: "متوقف مؤقتًا." },
+  wheatfield: { cat: "farm", worldOnly: true, name: "حقل قمح", cost: 60, upkeep: 1, era: 0, jobs: 2, water: -2, text: "إمداد بسيط لأهلك متاح في كل مناطق الجوف. إنتاجه يروح لمخزون الأكل." },
+  potatofield: { cat: "farm", worldOnly: true, foodRegion: "القريات", name: "حقل بطاطس القريات", cost: 260, upkeep: 2, era: 1, jobs: 4, water: -4, text: "محصول القريات المحلي. يخدم مخزون مدينتك وتقدر تعرض الفائض في سوق الجوف." },
   palms: { cat: "farm", name: "مزرعة نخل", cost: 150, upkeep: 2, era: 0, jobs: 5, income: 11, water: -5, text: "تمور ودخل. في الوادي تنتج أكثر." },
   veg: { cat: "farm", name: "مزرعة خضار", cost: 200, upkeep: 3, era: 0, jobs: 6, income: 14, water: -6, text: "خضار للسوق." },
   pivot: { cat: "farm", name: "مزرعة محورية", cost: 1500, upkeep: 14, era: 1, jobs: 6, income: 70, water: -6, text: "رشاش دوّار يسقي دايرة قمح كبيرة ويبيعها للصوامع. دخله عالي، بس يسحب من الماء الجوفي كثير." },
+  grainfarm: { cat: "farm", worldOnly: true, name: "مزرعة حبوب", cost: 5000, upkeep: 20, era: 3, jobs: 20, water: -14, buildHours: 12, text: "تنتج قمح لمخزون المحافظة وتوفر عليك نشر حقول صغيرة. تقدر تعرض الفائض بسوق الجوف." },
+  grainestate: { cat: "farm", worldOnly: true, name: "مجمّع الحبوب", cost: 18000, upkeep: 48, era: GREATER_CITY_STAGE, jobs: 45, water: -32, power: -12, span: 2, buildHours: 24, text: "مزرعة وصوامع في أربعة مربعات. تمدّ الحاضرة الكبرى والدولة بالقمح وتقدر تبيع فائضها بالسوق." },
   pen: { cat: "farm", name: "حظيرة حلال", cost: 150, upkeep: 3, era: 0, jobs: 3, income: 10, water: -1, text: "غنم وإبل. في الربيع ترعى في الفيضة القريبة (لين ٤ مربعات) ويزيد دخلها النص." },
   livestock: { cat: "farm", name: "سوق الماشية", cost: 900, upkeep: 12, era: 1, jobs: 10, income: 50, water: -2, radius: 3, happy: 4, text: "يبيع الحلال لبرا البلد. كل حظيرة عندك تزيد دخله ١٠٪ (لين الضعف)." },
   workshop: { cat: "farm", name: "ورشة", cost: 400, upkeep: 6, era: 1, jobs: 12, income: 45, power: -4, radius: 2, pollute: 8, text: "وظائف، بس صوتها يزعج الجيران." },
@@ -133,7 +132,7 @@ export const B = {
   quarry: { cat: "farm", name: "كسارة حجر", cost: 700, upkeep: 10, era: 1, onRock: true, jobs: 8, radius: 2, pollute: 6, text: "تنبني على الصخور. تطلّع حجر = مواد بناء (٣ بالساعة) تحتاجها لتطوير البيوت والمحلات." },
   blockfactory: { cat: "farm", name: "مصنع بلوك", cost: 1600, upkeep: 18, era: 1, jobs: 15, power: -6, radius: 2, pollute: 5, text: "يحوّل حجر الكسارات لبلوك: ٨ مواد بناء بالساعة إذا وصلته كسارتين بطريق." },
   dairy: { cat: "farm", name: "مصنع ألبان ومسلخ", cost: 2200, upkeep: 25, era: 1, jobs: 20, income: 90, water: -4, power: -6, radius: 2, pollute: 3, text: "حليب ولحم من حلال الرافعية. يحتاج ٤ حظائر موصولة به بطريق." },
-  mill: { cat: "farm", name: "صوامع ومطحنة", cost: 2400, upkeep: 25, era: 1, jobs: 15, income: 100, power: -8, radius: 2, pollute: 3, text: "تطحن قمح المزارع المحورية. تحتاج ٣ مزارع محورية موصولة بها بطريق." },
+  mill: { cat: "farm", name: "صوامع ومطحنة", cost: 2400, upkeep: 25, era: 1, jobs: 15, income: 100, power: -8, radius: 2, pollute: 3, text: "تطحن قمح المزارع المحورية. تحتاج ٣ مزارع محورية موصولة بها بطريق. وبعالم الجوف تكبّر مخزن الأكل ٥٠٠ ألف، وكل تطوير لها يزيده ٥٠٠ ألف زيادة." },
   olive: { cat: "farm", name: "مزرعة زيتون", cost: 260, upkeep: 3, era: 1, jobs: 6, income: 20, water: -4, text: "الجوف أرض الزيتون: صفوف زيتون تعطي دخل زين، وإذا وصلتها بمعصرة يصير دخلها أكثر." },
   oilpress: { cat: "farm", name: "معصرة زيتون", cost: 2600, upkeep: 26, era: 1, tech: "oliveoil", jobs: 18, income: 130, water: -3, power: -6, radius: 2, pollute: 2, text: "تعصر زيت الجوف وتصدّره. تحتاج ٥ مزارع زيتون موصولة بها بطريق." },
   factory: { cat: "farm", name: "مصنع", cost: 3500, upkeep: 45, era: 2, jobs: 60, income: 200, water: -8, power: -20, radius: 5, pollute: 14, text: "وظائف كثيرة وتلوّث." },
@@ -196,6 +195,7 @@ export const B = {
   airdef: { cat: "mil", worldOnly: true, hq: true, slot: true, name: "بطارية الدفاع الجوي", cost: 1600, upkeep: 12, era: 1, power: -3, text: "تعترض الصواريخ والمسيّرات الجاية لمدينتك بذخيرة اعتراضية تشتريها. كل مستوى أدق وأقوى ضد الصواريخ." },
   fortdef: { cat: "mil", worldOnly: true, hq: true, slot: true, name: "منظومة الحصن", cost: 40000, upkeep: 60, era: 3, power: -8, text: "الدرع الوحيد ضد الأسلحة المدمّرة (صاروخ الزلزال وصاروخ الإعصار): تعترضها بالصواريخ الاعتراضية قبل لا تسوّي مدينتك ركام. ما تعترض المسيّرات ولا الصواريخ العادية." },
   missilepad: { cat: "mil", worldOnly: true, hq: true, slot: true, name: "منصة الصواريخ", cost: 3000, upkeep: 20, era: 2, power: -5, text: "منصة إطلاق صواريخ بعيدة المدى، تنرفع قبل الإطلاق وتنجهز بعده. كل تطوير يزيد الصواريخ ويقصّر وقت التجهيز." },
+  airbase: { cat: "mil", worldOnly: true, hq: true, unique: true, span: 3, name: "المطار العسكري", cost: 5000000, upkeep: 400, era: 3, power: -12, text: "مدرج وثلاث حظائر محصّنة لطيارات الحرب: سبيتفاير وF-15 وB-52. تشتري الطيارات من المطار، وتهجم فيها من «القيادة»." },
   armory: { cat: "mil", worldOnly: true, hq: true, unique: true, name: "مستودع الذخائر", cost: 1500, upkeep: 5, era: 1, text: "يزيد سعة تخزين المسيّرات والصواريخ والذخيرة الاعتراضية ٥٠٪، ويعرض المخزون كله." },
 
   road: { cat: "road", name: "طريق ترابي", cost: 8, upkeep: 0, era: 0, cap: 45, text: "يوصل البيوت والمحلات ببعض. يتزحم بسرعة." },
@@ -229,6 +229,8 @@ for (const d of Object.values(B)) {
   if (SUBSIDY[d.cat]) { d.fullCost = d.cost; d.cost = Math.round(d.cost * (1 - SUBSIDY[d.cat])); }
 }
 
+// «المطار العسكري»: the owner's price as it is (5 million riyals; its 3 dinars are paid on the server)
+B.airbase.cost = 5000000;
 // These are final prices after the ordinary catalog's price adjustments.
 // The greater city opens at 23,000 people (it was 15,000): its prices, its strongroom and its vaults were all
 // raised by the same ×1.53 (owner, 2026-11-26), so the path costs the same effort for the bigger town.
@@ -271,6 +273,10 @@ export const BIZ_LEVELS = {
   hospital: ["مستشفى", "مستشفى تخصصي", "مدينة طبية", "مدينة طبية جامعية"]
 };
 /** What each step does: its price (× the building's price) and how income, staff and running costs grow. */
+// Food farms (the Jouf market) climb dearer: each level costs much more than the last.
+export const FOOD_UP_COST = { wheatfield: 1, potatofield: 1, pivot: 1, grainfarm: 1, grainestate: 1 };
+export const FOOD_UP_STEPS = [0, 1.5, 3.5, 7];
+export const upCostX = (id, lvl) => (FOOD_UP_COST[id] ? FOOD_UP_STEPS[lvl] : BIZ_UP[lvl]?.cost) || 0;
 export const BIZ_UP = [
   { cost: 0, income: 1, jobs: 1, upkeep: 1, happy: 1, radius: 0 },
   { cost: 0.7, income: 1.6, jobs: 1.4, upkeep: 1.5, happy: 1.35, radius: 1 },
@@ -346,6 +352,7 @@ export const MIL = {
   airdef: [{ name: "دفاع جوي قصير المدى", era: 1, vsDrone: 0.4, vsMissile: 0.15, intc: 4 }, { name: "دفاع جوي متوسط المدى", era: 2, vsDrone: 0.52, vsMissile: 0.35, intc: 8 }, { name: "دفاع جوي متقدم", era: 3, vsDrone: 0.62, vsMissile: 0.5, intc: 12 }],
   fortdef: [{ name: "منظومة الحصن", era: 3, vsHeavy: 0.4, intc: 4 }, { name: "منظومة الحصن المتطورة", era: 4, vsHeavy: 0.55, intc: 6 }, { name: "منظومة الحصن الكبرى", era: 4, vsHeavy: 0.7, intc: 8 }],
   armory: [{ name: "مستودع الذخائر", era: 1, store: 1.5 }],
+  airbase: [{ name: "المطار العسكري", era: 3 }],
 };
 /** A military level's price (× the building's price) and running costs (× its upkeep); nothing else changes. */
 /**

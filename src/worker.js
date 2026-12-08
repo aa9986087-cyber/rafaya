@@ -29,7 +29,7 @@ import { DurableObject } from "cloudflare:workers";
 import { WarServer, sqlWarDb } from "../js/warserver.js";
 import { fastWar, milTrimPlan, milValue, relNow, snapBuildings, stockTrimPlan, WEAPONS } from "../js/war.js";
 import { B, CITY_MILESTONE, ERAS, WORLD, WELCOME, worldPlace, townNameKey, MAP_SIZE } from "../js/data.js";
-import { AWAY_CAP, dayOf, joufHours, joufDayStart, pack, unpack } from "../js/sim.js";
+import { AWAY_CAP, analyze, dayOf, joufHours, joufDayStart, worldVirtualTime, pack, unpack } from "../js/sim.js";
 import { VERSION, REQUIRED } from "../js/version.js";
 import { pendingSaveMatches } from "../js/save-version.js";
 import { encryptPush, pushKeys } from "./web-push.js";
@@ -63,6 +63,9 @@ const CITIZEN4_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة �
 // the fifth round (تعديل أوضاع): 2,500 once to every town whose balance is under 3,000
 const CITIZEN5_AMOUNT = 2500, CITIZEN5_LIMIT = 3000;
 const CITIZEN5_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة ٢٬٥٠٠ ريال تعديل أوضاع 🏃🏻";
+const CITIZEN6_AMOUNT = 6866, CITIZEN6_LIMIT = 3000;
+const CITIZEN6_NOTE = "💰 نزل لك ٦٬٨٦٦ ريال من حساب المواطن في ميزانية مدينتك.";
+const CITIZEN6_NEWS = "💰 نزل حساب المواطن ٦٬٨٦٦ ريال للمدن اللي دخلها بالساعة أقل من ٣٬٠٠٠ ريال.";
 // Maintenance switch for the world of al-Jouf: while false, every /api/world/* call answers 503
 // { error: "maintenance" } and nothing in the world tables is read or changed. Towns stay saved;
 // the solo game keeps working. Set back to true to reopen.
@@ -143,6 +146,9 @@ export class Board extends DurableObject {
     this.sql.exec("CREATE INDEX IF NOT EXISTS feedback_sender ON feedback (name, at DESC)");
     // a picture with the note (the owner, 5 Dec 2026): the player shows the developer the mistake or the change they want
     this.sql.exec(`CREATE TABLE IF NOT EXISTS feedimg (fid INTEGER PRIMARY KEY, data TEXT NOT NULL)`);
+    // a page cut off on a player's phone (the owner, 8 Dec 2026): what the game was doing at that moment (js/crumbs.js)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS clientlog (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, town TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL)`);
+    this.sql.exec("CREATE INDEX IF NOT EXISTS clientlog_sender ON clientlog (name, at DESC)");
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)`);
     { // the freeze: begun once when FREEZE is set, and its length added to the total when it is lifted
       const get = (k) => Number(this.sql.exec("SELECT value FROM meta WHERE key = ?", k).toArray()[0]?.value || 0);
@@ -182,6 +188,7 @@ export class Board extends DurableObject {
     try { this.sql.exec("ALTER TABLE plots ADD COLUMN ledger TEXT"); } catch { /* already there */ } // the town's money moves, as its phone keeps them (the owner's statement)
     try { this.sql.exec("ALTER TABLE players ADD COLUMN banned INTEGER DEFAULT 0"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE players ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ } // the welcome gift, once per player
+    try { this.sql.exec("ALTER TABLE players ADD COLUMN food_starter_until INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE players ADD COLUMN renamed INTEGER DEFAULT 0"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE players ADD COLUMN device TEXT"); } catch { /* already there */ } // the phone's own random number, hashed: a ban keeps the phone out (no name, no number)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS banned_devices (device TEXT PRIMARY KEY, name TEXT, at INTEGER)`); // the player changed their own name (once only) // stopped by the owner
@@ -251,9 +258,23 @@ export class Board extends DurableObject {
       this.sql.exec("DELETE FROM pushsubs"); this.sql.exec("DELETE FROM pushq"); this.sql.exec("DELETE FROM handoff"); this.sql.exec("DELETE FROM keys");
       this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('world_gen', ?)", String(WORLD_GEN));
     }
+    const foodHour = (now) => {
+      const timings = Object.fromEntries(this.sql.exec("SELECT key, value FROM meta WHERE key IN ('slow_at','fast_at')").toArray().map(r => [r.key, Number(r.value)]));
+      return joufHours(now, { epoch: WORLD_EPOCH, slowAt: timings.slow_at || now, fastAt: timings.fast_at || now });
+    };
     this.war = new WarServer(warDb, {
       town: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated, snapshot FROM plots WHERE plot = ?", plot).toArray()[0] || null,
       townLite: (plot) => this.sql.exec("SELECT plot, owner, town, era, pop, updated FROM plots WHERE plot = ?", plot).toArray()[0] || null, // names and stages, without the save
+      portTowns: () => { const hid = this.hiddenPlots(); return this.sql.exec("SELECT plot FROM plots WHERE era >= 3 AND owner IS NOT NULL ORDER BY updated DESC LIMIT 200").toArray().map((r) => r.plot).filter((p) => !hid.has(p)); }, // the towns old enough for a port (the war keeps who has built one)
+      foodHour,
+      foodWallNow: Date.now,
+      foodWallHour: (at) => foodHour(worldVirtualTime(at, FROZEN.pauses, FROZEN.at)),
+      foodStarterUntil: (name, until) => {
+        const prior = this.sql.exec("SELECT food_starter_until AS until FROM players WHERE name = ?", name).toArray()[0];
+        if (!prior || prior.until || !until) return prior?.until || 0;
+        this.sql.exec("UPDATE players SET food_starter_until = ? WHERE name = ? AND food_starter_until = 0", until, name);
+        return until;
+      },
       news: (kind, text, plot) => this.news(kind, text, plot),
       badText: (t) => badText(t) || this.moderation.blockedChat(t), // the talk between two mayors goes through the chat's own filter
       openAt: () => this.warOpenAt(), // ساعة الصفر: no war, tribute or strike before it
@@ -264,7 +285,6 @@ export class Board extends DurableObject {
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
     }, { now: vnow, ...(env?.WAR_TEST === "1" ? { cfg: fastWar(30) } : {}) }); // the war's time is the virtual one too // WAR_TEST: local testing only (wrangler dev --var WAR_TEST:1), never set on the live site
-    this.returnPausedMarketOffers();
     this.refundDebtFix();
     this.warMoveNotice();
     this.shieldNoticeFix();
@@ -585,13 +605,38 @@ export class Board extends DurableObject {
       });
     });
   }
-  /** The third round: one payment, now, of 744 to every town under 1,500 (once). */
+  /** Schedule a single payment now, once per round. */
   startCitizenSupport3(now, round = "c3", amount = CITIZEN3_AMOUNT, note = CITIZEN3_NOTE, lim = CITIZEN3_LIMIT) {
     this.ctx.storage.transactionSync(() => {
       if (this.sql.exec("SELECT 1 FROM citizen_support WHERE round = ? LIMIT 1", round).toArray().length) return;
       const day = (this.sql.exec("SELECT MAX(day) d FROM citizen_support").toArray()[0]?.d || 0) + 1;
       this.sql.exec("INSERT INTO citizen_support (day, due, closes, amount, note, round, lim) VALUES (?, ?, ?, ?, ?, ?, ?)", day, now, now + 24 * 3600000, amount, note, round, lim);
     });
+  }
+  citizenIncomePlots(limit) {
+    const towns = this.sql.exec(`SELECT t.plot, t.snapshot = '' AS fresh, t.ledger
+      FROM plots t JOIN players p ON p.plot = t.plot AND p.name = t.owner
+      WHERE p.banned = 0 ORDER BY t.plot`).toArray();
+    return towns.filter(({ plot, fresh, ledger }) => {
+      if (fresh) return true; // freshly founded or restarted, before the first hour of earnings
+      let saved, income;
+      try { saved = JSON.parse(ledger); } catch { /* try the city save below */ }
+      const { tax, shops, farms } = saved?.hour || {};
+      if ([tax, shops, farms].every(Number.isFinite)) income = tax + shops + farms;
+      // The ledger rounds each component separately. Use the saved city when that could shift it across the cutoff.
+      if (!Number.isFinite(income) || income === limit - 1 || income === limit) {
+        const { snapshot } = this.sql.exec("SELECT snapshot FROM plots WHERE plot = ?", plot).toArray()[0];
+        try {
+          const a = analyze(unpack(snapshot));
+          const gross = a.income + a.farmIncome + a.tax;
+          if (Number.isFinite(gross)) income = gross;
+        } catch { /* an old or unreadable save can still have a ledger */ }
+      }
+      if (!Number.isFinite(income) && Array.isArray(saved?.log)) {
+        income = saved.log.findLast((entry) => entry?.kind === "hour" && Number.isFinite(entry.operating?.income))?.operating.income;
+      }
+      return Number.isFinite(income) && income >= 0 && Math.round(income) < limit;
+    }).map(({ plot }) => plot);
   }
   /** Credit balances, save the player notices and queue phone delivery as one SQLite transaction. */
   payCitizenSupport(now) {
@@ -601,7 +646,8 @@ export class Board extends DurableObject {
       const round = this.sql.exec("SELECT day, amount, note, round, lim FROM citizen_support WHERE paid_at IS NULL AND due <= ? AND closes > ? ORDER BY day LIMIT 1", now, now).toArray()[0];
       if (!round) return null;
       const amount = round.amount || CITIZEN_AMOUNT, note = round.note || CITIZEN_NOTE;
-      const plots = this.sql.exec("SELECT plot FROM plots WHERE money < ? ORDER BY plot", round.lim || CITIZEN_LIMIT).toArray().map((row) => row.plot);
+      const plots = round.round === "c6" ? this.citizenIncomePlots(round.lim)
+        : this.sql.exec("SELECT plot FROM plots WHERE money < ? ORDER BY plot", round.lim || CITIZEN_LIMIT).toArray().map((row) => row.plot);
       for (const plot of plots) {
         const account = this.war.acct(plot);
         this.war.charge(plot, account, -amount, "citizenSupport");
@@ -612,7 +658,7 @@ export class Board extends DurableObject {
       }
       this.sql.exec("UPDATE citizen_support SET paid_at = ?, recipients = ? WHERE day = ?", now, plots.length, round.day);
       this.news("citizenSupport", plots.length
-        ? (round.round === "c5" ? "💰 نزل حساب المواطن ٢٬٥٠٠ ريال تعديل أوضاع للي رصيدهم أقل من ٣٬٠٠٠ 🏃🏻" : round.round === "c4" ? "💰 نزل حساب المواطن ٧٬٦٦٤ ريال لكل مدن الجوف 🏃🏻" : round.round === "c3" ? "💰 نزل حساب المواطن ٧٤٤ ريال للي رصيدهم أقل من ١٬٥٠٠ 🏃🏻" : round.round === "c2" ? "💰 نزل حساب المواطن للي رصيدهم أقل من ألف 🏃🏻" : "💰 صُرفت دفعة حساب المواطن اليوم للمدن المستحقة في عالم الجوف.")
+        ? (round.round === "c6" ? CITIZEN6_NEWS : round.round === "c5" ? "💰 نزل حساب المواطن ٢٬٥٠٠ ريال تعديل أوضاع للي رصيدهم أقل من ٣٬٠٠٠ 🏃🏻" : round.round === "c4" ? "💰 نزل حساب المواطن ٧٬٦٦٤ ريال لكل مدن الجوف 🏃🏻" : round.round === "c3" ? "💰 نزل حساب المواطن ٧٤٤ ريال للي رصيدهم أقل من ١٬٥٠٠ 🏃🏻" : round.round === "c2" ? "💰 نزل حساب المواطن للي رصيدهم أقل من ألف 🏃🏻" : "💰 صُرفت دفعة حساب المواطن اليوم للمدن المستحقة في عالم الجوف.")
         : "💰 جرت مراجعة دفعة حساب المواطن اليوم. ما كانت فيه مدن مستحقة.", null, null, false);
       return plots;
     });
@@ -724,7 +770,7 @@ export class Board extends DurableObject {
     const fixed = [];
     try {
       for (const t of this.sql.exec("SELECT plot, snapshot FROM plots WHERE snapshot IS NOT NULL AND snapshot != ''").toArray()) {
-        const rows = this.war.db.list("dmg", { k1: String(t.plot) });
+        const rows = this.war.db.list("dmg", { k1: String(t.plot), limit: 10000 });
         if (rows.length < 3) continue;
         const list = snapBuildings(t.snapshot).list, at = new Map(list.map((b) => [`${b.x}:${b.y}`, b.id]));
         const fit = (off) => rows.filter((r) => at.get(`${r.x + off}:${r.y + off}`) === r.bid).length;
@@ -764,30 +810,6 @@ export class Board extends DurableObject {
   hiddenNames(hid = this.hiddenPlots()) {
     return hid.size ? this.sql.exec(`SELECT town, owner FROM plots WHERE plot IN (${[...hid].map(Number).join(",")})`).toArray() : [];
   }
-  /** Return reserved stock once, without touching completed trades or the players' saved cities. */
-  returnPausedMarketOffers() {
-    const rows = this.sql.exec("SELECT id, k1, data FROM war WHERE tbl = 'stall'").toArray();
-    if (!rows.length) return;
-    const db = this.war.db;
-    this.ctx.storage.transactionSync(() => {
-      for (const row of rows) {
-        const offer = JSON.parse(row.data);
-        if (!Number.isSafeInteger(offer.plot) || String(offer.plot) !== row.k1 || !Number.isSafeInteger(offer.n) || offer.n <= 0) continue;
-        const account = this.war.acct(offer.plot);
-        if (Object.hasOwn(account.arsenal, offer.id)) {
-          account.arsenal[offer.id] += offer.n;
-          this.war.saveAcct(offer.plot, account);
-        } else {
-          const food = db.get("food", row.k1);
-          if (!food?.stock || !Object.hasOwn(food.stock, offer.id)) continue;
-          food.stock[offer.id] += offer.n;
-          db.put("food", row.k1, food, { k1: row.k1, at: vnow() });
-        }
-        db.del("stall", row.id);
-      }
-    });
-  }
-
   /** The welcome gift (js/data.js WELCOME) to one player's town: once per player, never twice (a fresh start too). */
   welcomeGift(name, plot) {
     const row = this.sql.exec("SELECT welcomed, banned FROM players WHERE name = ?", name).toArray()[0];
@@ -1105,7 +1127,7 @@ export class Board extends DurableObject {
     this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(vnow()));
     for (const { plot } of this.sql.exec(`SELECT plot FROM plots WHERE town IN (${towns.map(() => "?").join(",")})`, ...towns).toArray()) {
       const back = [];
-      for (const r of this.war.db.list("dmg", { k1: String(plot) })) {
+      for (const r of this.war.db.list("dmg", { k1: String(plot), limit: 10000 })) {
         if (!r.flat) continue;
         if (r.clr && vnow() >= r.clr.end) back.push({ x: r.x, y: r.y, id: r.bid, lvl: r.lvl || 0 }); // cleared: the land is empty now
         this.war.db.del("dmg", `${plot}:${r.x}:${r.y}`);
@@ -1216,6 +1238,15 @@ export class Board extends DurableObject {
     if (p[0] === "chat") {
       if (post && body.del) { this.sql.exec("DELETE FROM chat WHERE id = ?", int(body.del)); this.live({ t: "chatdel", id: int(body.del) }); return json({ ok: true }); }
       return json({ list: this.sql.exec("SELECT id, name, town, text, at FROM chat ORDER BY id DESC LIMIT 100").toArray() });
+    }
+    if (request.method === "GET" && p[0] === "comp") { // 🧾 strikes aimed at rubble the server had stopped reading (more than 500 damage rows)
+      const q = new URL(request.url).searchParams, plotOf = (v) => { v = String(v || "").trim(); if (/^\d+$/.test(v)) return int(v); return one("SELECT plot FROM plots WHERE town = ?", v)?.plot ?? one("SELECT plot FROM players WHERE name = ?", v)?.plot ?? null; };
+      const from = plotOf(q.get("from")), to = plotOf(q.get("to"));
+      if (from == null || to == null) return json({ error: "ما لقيت المدينة (اكتب اسم المدينة أو اللاعب)" });
+      return json(this.war.compAudit(from, to));
+    }
+    if (request.method === "GET" && p[0] === "clientlog") { // 🧯 pages cut off on players' phones, newest first
+      return json({ list: this.sql.exec("SELECT id, name, town, kind, data, at FROM clientlog ORDER BY id DESC LIMIT 150").toArray() });
     }
     if (request.method === "GET" && p[0] === "feedback") {
       const before = int(new URL(request.url).searchParams.get("before"));
@@ -1461,6 +1492,7 @@ export class Board extends DurableObject {
       this.startCitizenSupport3(now);
       this.startCitizenSupport3(now, "c4", CITIZEN4_AMOUNT, CITIZEN4_NOTE, CITIZEN4_LIMIT); // the fourth round: everyone
       this.startCitizenSupport3(now, "c5", CITIZEN5_AMOUNT, CITIZEN5_NOTE, CITIZEN5_LIMIT); // the fifth: under 3,000
+      this.startCitizenSupport3(now, "c6", CITIZEN6_AMOUNT, CITIZEN6_NOTE, CITIZEN6_LIMIT);
       this.publishCityMilestone(this.ctx.storage.transactionSync(() => this.celebrateCityCount(now)));
       if (this.sql.exec("SELECT 1 FROM citizen_support WHERE paid_at IS NULL AND due <= ? LIMIT 1", now).toArray().length) {
         await this.armWar();
@@ -1629,6 +1661,20 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       }
       return json({ ok: true });
     }
+    if (post && p[0] === "clientlog") { // the phone's note of a page cut off (js/crumbs.js): kept for the owner's panel only
+      const list = (Array.isArray(body.list) ? body.list : []).slice(0, 5);
+      const now = vnow();
+      const recent = this.sql.exec("SELECT COUNT(*) AS n FROM clientlog WHERE name = ? AND at > ?", name, now - 3600000).toArray()[0].n;
+      if (recent >= 20) return json({ ok: true }); // enough from one phone in an hour: the rest is the same story
+      const town = me.plot == null ? "" : this.sql.exec("SELECT town FROM plots WHERE plot = ?", me.plot).toArray()[0]?.town || "";
+      for (const it of list.slice(0, 20 - recent)) {
+        const kind = ["crash", "glreload"].includes(it?.kind) ? it.kind : "other";
+        let data = ""; try { data = JSON.stringify({ ...(it?.data && typeof it.data === "object" ? it.data : {}), sentAt: int(it?.at) }).slice(0, 3000); } catch { data = "{}"; }
+        this.sql.exec("INSERT INTO clientlog (name, town, kind, data, at) VALUES (?, ?, ?, ?, ?)", name, town, kind, data, now);
+      }
+      this.sql.exec("DELETE FROM clientlog WHERE id NOT IN (SELECT id FROM clientlog ORDER BY id DESC LIMIT 1000)");
+      return json({ ok: true });
+    }
     if (post && p[0] === "newname") { // the player changes their own name, once only
       if (this.sql.exec("SELECT 1 FROM namefix WHERE name = ?", name).toArray().length) return json({ error: "الإدارة طالبة منك تغيير اسمك، غيّره من التنبيه اللي جاك" });
       if (this.sql.exec("SELECT renamed FROM players WHERE name = ?", name).toArray()[0]?.renamed) return json({ error: "غيّرت اسمك قبل، ما يتغير مرة ثانية" });
@@ -1788,6 +1834,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       const pendingCredits = this.sql.exec(`SELECT COALESCE(-SUM(json_extract(data, '$.amount')), 0) total FROM war
         WHERE tbl = 'charge' AND k1 = ? AND json_extract(data, '$.why') IN ('citizenSupport', 'cityMilestone') AND json_extract(data, '$.seq') > ?`,
         String(me.plot), Math.max(0, seen)).toArray()[0].total;
+      if (was.hasSave) this.war.settleMarketFood(me.plot);
       this.sql.exec("UPDATE plots SET pop = ?, happy = ?, money = ?, era = ?, updated = ?, snapshot = CASE WHEN ? = '' THEN snapshot ELSE ? END, save_version = ? WHERE plot = ?",
         int(body.pop), int(body.happy), int(body.money) + pendingCredits, int(body.era), vnow(), snapshot, snapshot, saveVersion, me.plot);
       if (body.pending && typeof body.pending === "object") { const pj = JSON.stringify({ n: int(body.pending.n), who: clean(body.pending.who, 30), text: clean(body.pending.text, 140), decision: clean(body.pending.decision, 60) }); this.sql.exec("UPDATE plots SET pending = ? WHERE plot = ?", pj, me.plot); }
@@ -1876,7 +1923,14 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (hid.size) { // a hidden town: nobody reaches it, and it reaches nobody
         const target = [body.other, body.to, body.plot, body.enemy, body.from, body.target, body.cand].map((v) => (v == null ? null : Math.round(Number(v)))).find((v) => v != null && hid.has(v));
         if (target != null && p[1] !== "state") return json({ error: "ما لقيت المدينة" });
-        if (who && hid.has(who.plot) && ["rel", "launch", "salvo", "ally", "council"].includes(p[1])) return json({ error: "مدينتك موقوفة مؤقتًا من الحروب" });
+        if (who && hid.has(who.plot) && (["rel", "launch", "salvo", "air", "ally", "council", "navy"].includes(p[1]) || (p[1] === "port" && ["raid", "right"].includes(body.kind)))) return json({ error: "مدينتك موقوفة مؤقتًا من الحروب" });
+      }
+      if (p[1] === "trade") {
+        if (who?.plot == null) return json({ error: "أسس مدينتك عشان تدخل السوق" });
+        const trade = () => this.war.tradeMarket(body, who, hid);
+        const res = this.ctx.storage.transactionSync(trade);
+        if (res.ok && body.act === "buy") this.live({ t: "war" }, Number(body.from));
+        return json(res);
       }
       const res = this.war.handle(p[1], body, who);
       if (hid.size && p[1] === "feed" && Array.isArray(res.items)) res.items = res.items.filter((it) => ![it.from, it.to, it.by, it.other].some((x) => hid.has(x)));

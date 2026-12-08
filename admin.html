@@ -89,7 +89,7 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["players", "👥 اللاعبين"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
 function frame(inner) {
   $("app").innerHTML = `<header><h1>🛠️ لوحة تحكم الجوف</h1><button id="out">خروج</button></header>
     <nav>${TABS.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav><main>${inner}</main>`;
@@ -99,7 +99,7 @@ function frame(inner) {
 async function show() {
   if (!token) return login();
   frame(`<p class="muted">نحمّل…</p>`);
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, players, play, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, play, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
@@ -133,6 +133,57 @@ async function chat() {
   };
   bindActs();
   document.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => { await api("chat", { del: b.dataset.del }); toast("انمسحت"); show(); }));
+}
+// 🧯 pages cut off on players' phones (js/crumbs.js): what the game was doing at that moment
+const PHASES = { start: "بداية التشغيل", home: "بمدينته", aim: "يصوّب على مدينة", visit: "يزور مدينة", "visit-scene": "مشهد بمدينة العدو", launch: "مشهد الإطلاق", map: "الصاروخ على الخريطة", strike: "الضربة على العدو", report: "تقرير الضربة", "film-end": "بعد فلم" };
+const WHY = { gl: "الجوال وقّف الرسم واللعبة أعادت الصفحة" };
+let compQ = { from: "حارة الماوي", to: "هجرة شاهر" };
+/** 🧾 Strikes aimed at rubble the server had stopped reading (a town with more than 500 damage rows, fixed 8 Dec 2026). */
+async function comp() {
+  const session = token, d = await api(`comp?from=${encodeURIComponent(compQ.from)}&to=${encodeURIComponent(compQ.to)}`);
+  if (tab !== "comp" || token !== session) return;
+  const form = `<div class="card"><p class="muted">يحسب الضربات اللي وجّهها المهاجم على مبنى كان أصلًا ركام (المدن اللي فيها أكثر من ٥٠٠ ضرر كان ركامها القديم يبان سليم). يقرأ بس وما يغير شي.</p>
+    <label>المهاجم <input id="cFrom" value="${esc(compQ.from)}"></label> <label>المدينة المضروبة <input id="cTo" value="${esc(compQ.to)}"></label> <button class="btn" id="cGo">احسب</button></div>`;
+  if (d.error) { frame(form + `<p>${esc(d.error)}</p>`); }
+  else {
+    const W = Object.entries(d.weapons || {}).map(([w, q]) => `${esc(w)} × ${n(q)}`).join("، ") || "—";
+    frame(form + `<div class="card"><h3>«${esc(d.fromTown)}» ← «${esc(d.toTown)}»</h3>
+      <p>كل ضرباته عليها: <b>${n(d.strikes)}</b> · منها على ركام: <b>${n(d.wasted)}</b></p>
+      <p>الأسلحة اللي راحت على ركام: ${W}</p>
+      <p>قيمتها (السعر ورسوم الإطلاق): <b>${n(d.cost)}</b> ريال</p>
+      <p class="muted">وطاح على ركام قديم بالشظايا ${n(d.splash)} مرة (ما ينحسب بالمبلغ).</p>
+      ${d.cost > 0 ? `<button class="btn" id="cGift">🎁 أرسل له ${n(d.cost)} ريال تعويض</button>` : ""}</div>
+      ${d.list.length ? `<table><tr><th>الوقت</th><th>الهدف</th><th>السلاح</th><th>القيمة</th></tr>${d.list.map((r) => `<tr><td>${ago(r.at)}</td><td>${esc(r.bname)} (${r.x}، ${r.y})</td><td>${Object.entries(r.load).filter(([, q]) => q).map(([w, q]) => `${esc(w)}×${q}`).join(" ")}</td><td>${n(r.cost)}</td></tr>`).join("")}</table>` : ""}`);
+    if ($("cGift")) $("cGift").onclick = async () => {
+      const text = prompt("رسالة معها", "تعويض عن صواريخ طاحت على مباني كانت أصلًا ركام") ?? null;
+      if (text === null) return;
+      let left = d.cost;
+      while (left > 0) { const amount = Math.min(1000000, left); const r = await api("gift", { plot: d.from, amount, text }); if (r.error) { toast(r.error); return; } left -= amount; }
+      toast(`وصل التعويض لـ«${d.fromTown}» 🎁`);
+    };
+  }
+  $("cGo").onclick = () => { compQ = { from: $("cFrom").value, to: $("cTo").value }; comp(); };
+}
+async function clientlog() {
+  const session = token;
+  const { list, error } = await api("clientlog");
+  if (tab !== "clientlog" || token !== session) return;
+  if (error || !list) throw new Error(error || "تعذّر تحميل الأعطال");
+  const row = (m) => { let d = {}; try { d = JSON.parse(m.data); } catch { /* shown raw */ }
+    const phase = PHASES[d.phase] || (String(d.phase || "").startsWith("film") ? "فلم ضربة" : esc(d.phase || "؟"));
+    const head = m.kind === "crash" ? "📵 الصفحة انسكرت فجأة" : m.kind === "glreload" ? "🔄 " + WHY.gl : "❔ " + esc(m.kind);
+    const facts = [["وين كان", phase + (d.scene ? " · مشهد حرب" : "") + (d.sheet ? " · نافذة: " + esc(d.sheet) : "")], ["الجودة", esc(d.q || "؟")],
+      ["الجهاز", (d.ios ? "iOS " + esc(d.ios) : "") + (d.app ? " · تطبيق من الشاشة الرئيسية" : " · متصفح") + " · شاشة " + esc(d.screen || "") + " ×" + esc(d.dpr || "")],
+      ["حجم مدينته", (d.town || "؟") + " مبنى وشارع" + (d.visit ? " · المدينة المعروضة " + d.visit : "")], ["توقف الرسم بالجلسة", String(d.lost || 0)],
+      ["طول الجلسة", d.start && d.t ? Math.round((d.t - d.start) / 60000) + " دقيقة" : "؟"], ["النسخة", esc(d.v || "")]];
+    return `<article class="card"><div class="row"><span><b>${esc(m.name)}</b> <small>${esc(m.town)}</small></span><small>${ago(m.at)}</small></div>
+      <p><b>${head}</b></p><p class="muted">${facts.map(([k, v]) => `${k}: ${v}`).join("<br>")}</p>
+      ${(d.errs || []).length ? `<p class="feedback-text" dir="ltr">${d.errs.map(esc).join("\n")}</p>` : ""}
+      <details><summary class="muted">التفاصيل كاملة</summary><p class="feedback-text" dir="ltr">${esc(JSON.stringify(d, null, 1))}</p></details></article>`; };
+  frame(`<div class="row"><h2>الأعطال على جوالات اللاعبين</h2><button class="btn" id="clRefresh" type="button">حدّث</button></div>
+    <p class="muted">كل مرة تنقفل فيها الصفحة فجأة عند لاعب (مو هو اللي قفلها)، يوصل هنا وش كانت اللعبة تسوي وقتها.</p>
+    ${list.length ? list.map(row).join("") : '<p class="muted">ما فيه أعطال وصلت 👍</p>'}`);
+  $("clRefresh").onclick = () => show();
 }
 async function feedback(before = 0) {
   const session = token;

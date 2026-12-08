@@ -61,10 +61,72 @@ function startAmbience() {
   recording("sound/rain.mp3").then((buf) => { if (buf) { first.stop(); play(buf); } });
   amb = { wind: make("bandpass", 420, 0.6), rain: rg, nextChirp: 0 };
 }
+// the launch films (js/ui-war.js filmScene) play through this same audio: it may already play, and the sound setting holds
+// Each film gets its own channel on it: its output goes to the film's gain, and every sound it starts is noted, so when the
+// film ends (or is skipped) all its sounds stop at once and nothing of it keeps playing or holding memory (a looping motor
+// left running after a skipped film, film after film in a war, filled the phone's memory and the page started again).
+let filmBus = null;
+globalThis.RAFAYA_AUDIO = () => {
+  const a = ac();
+  if (!filmBus) {
+    const out = a.createGain(), nodes = [];
+    out.connect(a.destination);
+    const ctx = new Proxy(a, {
+      get(t, k) {
+        if (k === "destination") return out;
+        const v = t[k];
+        if (typeof v !== "function") return v;
+        if (k === "createBufferSource" || k === "createOscillator" || k === "createConstantSource") return (...x) => { const n = v.apply(t, x); nodes.push(n); return n; };
+        return v.bind(t);
+      }
+    });
+    filmBus = { out, nodes, ctx };
+  }
+  return { ac: filmBus.ctx, on };
+};
+/** The film is over: every sound it started stops, and its channel is cut. */
+export function filmAudioEnd() {
+  const b = filmBus; filmBus = null; if (!b) return;
+  for (const n of b.nodes) { try { n.stop(); } catch { /* already stopped */ } try { n.disconnect(); } catch { /* fine */ } }
+  try { b.out.disconnect(); } catch { /* fine */ }
+}
+let filmOn = false;
+/** While a launch film plays: the war theme (it loops) and the town's wind and rain go quiet, then come back. */
+export function filmSound(onFilm) {
+  filmOn = !!onFilm;
+  try {
+    const t = ac().currentTime;
+    if (warTheme.gain) { const g = warTheme.gain.gain; g.cancelScheduledValues(t); g.setTargetAtTime(filmOn ? 0.0001 : Math.max(0.001, warVol * 0.9), t, 0.25); }
+    if (amb && filmOn) { amb.wind.gain.setTargetAtTime(0, t, 0.3); amb.rain.gain.setTargetAtTime(0, t, 0.3); }
+  } catch { /* no audio */ }
+}
+/** The sea along a moving hull and in its wake (the port's ships): soft, only while a ship sails near the camera. level 0 … 1. */
+let sea = null, seaLast = 0;
+export const seaWash = {
+  update(level) {
+    if (!on || filmOn) level = 0;
+    if (!sea && level <= 0) return;
+    if (sea && Math.abs(level - seaLast) < 0.03) return; // called every frame: the gain is only re-aimed when the level really moves
+    seaLast = level;
+    try {
+      const a = ac();
+      if (!sea) { // the water made here: soft noise in the middle of the hearing, coming and going like small waves on the hull
+        const src = a.createBufferSource(); src.buffer = noiseBuffer(a); src.loop = true;
+        const f = a.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 520; f.Q.value = 0.8;
+        const hi = a.createBiquadFilter(); hi.type = "highpass"; hi.frequency.value = 160;
+        const g = a.createGain(); g.gain.value = 0; const wave = a.createGain(); wave.gain.value = 1;
+        const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 0.38; lg.gain.value = 0.35; lfo.connect(lg).connect(wave.gain); lfo.start();
+        src.connect(hi).connect(f).connect(wave).connect(g).connect(a.destination); src.start();
+        sea = { g };
+      }
+      sea.g.gain.setTargetAtTime(0.05 * Math.max(0, Math.min(1, level)), a.currentTime, 0.6);
+    } catch { /* no audio */ }
+  }
+};
 export const ambience = {
   /** Call a few times a second with what is going on. */
   update({ playing, night, raining, season, dusty }) {
-    if (!on || !playing) { if (amb) { const t = ctx.currentTime; amb.wind.gain.setTargetAtTime(0, t, 0.3); amb.rain.gain.setTargetAtTime(0, t, 0.3); } return; }
+    if (!on || !playing || filmOn) { if (amb) { const t = ctx.currentTime; amb.wind.gain.setTargetAtTime(0, t, 0.3); amb.rain.gain.setTargetAtTime(0, t, 0.3); } return; }
     try {
       if (!amb) startAmbience();
       const t = ctx.currentTime;
@@ -104,7 +166,7 @@ export const warMusic = {
     try {
       const a = ac(), src = a.createBufferSource(), g = a.createGain(), t = a.currentTime;
       src.buffer = buf; src.loop = true; // it plays over and over while the war lasts (the owner)
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.001, warVol * 0.9), t + 2.5);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(filmOn ? 0.0001 : Math.max(0.001, warVol * 0.9), t + 2.5);
       src.connect(g).connect(a.destination); src.start(t);
       warTheme.src = src; warTheme.gain = g; warTheme.until = Infinity;
       src.onended = () => { if (warTheme.src === src) { warTheme.src = null; warTheme.gain = null; warTheme.until = 0; warTell(); } };
@@ -249,7 +311,8 @@ function rumble(name, { at = 0, rate = 0.75, gain = 0.6, lp = 900, echo = 0.4 } 
 // Every weapon has its own launch and its own blast (vendor/sound/war-l-<id>.mp3 and war-b-<id>.mp3): each one is
 // mixed from CC0 recordings (see vendor/ASSETS-LICENSE.txt), so a cheap drone buzzes away and pops, and «النيزك» shakes the ground.
 const WAR_IDS = ["drone", "drone2", "missile", "missile2", "quake", "storm", "thunder", "hyper", "ghost", "cruise", "flood", "meteor"];
-const wid = (w) => (WAR_IDS.includes(w) ? w : "missile");
+const JET_SND = { spitb: "missile2", f15m: "missile", b52b: "thunder" }; // the planes' bombs sound like the nearest weapon
+const wid = (w) => (WAR_IDS.includes(w) ? w : JET_SND[w] || "missile");
 // how big each one feels: the punch you feel under the blast, the far thunder after it, and how loud it is
 const WAR_SIZE = { drone: 0.4, drone2: 0.6, missile: 0.9, missile2: 1.2, quake: 2, storm: 1.9, thunder: 1.7, hyper: 1.1, ghost: 1, cruise: 1, flood: 2.2, meteor: 2.5 };
 const WAR_GAIN = { drone: 0.75, drone2: 0.8, ghost: 0.55 };

@@ -3,15 +3,18 @@ import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge } from "./ui-warroom.js";
 import { LIVE, api, me, worldSync } from "./ui-online.js";
-import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, setTool, sheet, sheetFor, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
-import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee } from "./war.js";
-import { sfx, warSfx } from "./sound.js";
+import { $, A, S, ar, arrange, closeSheet, fine, inspect, leaveVisit, money, playing, setTool, sheet, sheetFor, showVisit, store, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
+import { NAVY_SHOT } from "./port.js";
+import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee, PLANES } from "./war.js";
+import { filmSound, filmAudioEnd, sfx, warSfx } from "./sound.js";
+import { crumb } from "./crumbs.js";
 import { namefixSheet, townRemoved } from "./ui-account.js";
 import { FIX, floatAt, row, toast } from "./ui-build.js";
 import { addPosts, recordsSheet, WNEWS } from "./ui-news.js";
 import { MEDALS } from "./war.js";
 import { medalSvg } from "./icons.js";
 import { JOUF } from "./jouf.js";
+import { planeIcon } from "./ui-air.js";
 import { warCardSheet } from "./ui-warcard.js";
 import { B, CITY_MILESTONE, ERAS, MAP_SIZE as N, MIL, WORLD, worldXY } from "./data.js";
 import { idx, levelName } from "./sim.js";
@@ -22,7 +25,8 @@ export const WARX = {
   busy: false,
   targeting: null,   // { plot, town, owner, era, list, sel } while choosing a building in an enemy town
   scene: null,       // { op, kind } while a war scene plays
-  watched: new Set() // operations whose result was already shown
+  watched: new Set(), // operations whose result was already shown
+  filmSkip: new Set() // a plane or warship film skipped before it landed: only its report when it lands
 };
 export const warKey = (k) => `rafaya-war-${k}-${me()?.plot ?? "x"}`;
 export const warSeen = () => Number(store.get(warKey("seen")) || 0);
@@ -98,7 +102,7 @@ export async function warPoll(force) {
   if (!worldMode || WARX.busy || (!force && Date.now() - WARX.polled < (LIVE.ok ? 180000 : 25000))) return WARX.st; // live: pushed at once, this is only a safety net
   WARX.busy = true; WARX.polled = Date.now();
   if (force) await warSyncNow(false);
-  const st = await warApi("state", { since: warSeen(), seq: (visiting ? visiting.home : S).war?.seq || 0 });
+  const st = await warApi("state", { since: warSeen(), seq: (visiting ? visiting.home : S).war?.seq || 0, foodStarter: playing && !visiting && !S.world?.syncConflict });
   WARX.busy = false;
   syncWorldTime(st.now);
   if (st.noTown && worldMode) { townRemoved(st.namefix); return WARX.st; }
@@ -219,11 +223,11 @@ export async function warSheet(tab = "home") {
       ${!p.airdefs.length ? `<div class="need">💡 مدينتك بلا دفاع جوي: أي هجوم يوصل. ابنِ بطارية دفاع جوي ورادار، واشترِ صواريخ اعتراضية.</div>` : !ars.intc ? `<div class="need">💡 الدفاع الجوي بلا ذخيرة: اشترِ صواريخ اعتراضية من «الدفاع».</div>` : ""}
       <p class="hint">للهجوم: افتح خريطة الجوف، اختر مدينة بينك وبينها حرب، واضغط «🎯 استهداف المدينة».</p>`;
   } else if (tab === "arms") {
-    body = `${helpHeading("التسليح", "arsenal")}<p class="hint">الأسعار من ميزانية مدينتك. المسيّرات تنحفظ بالقاعدة، والصواريخ على المنصات.</p><button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: الطوفان، البرق، الشبح، الرعد، الحرّة</button><div class="rows">` + WEAPON_IDS.filter((w) => !WEAPONS[w].state || st.jouf?.fac?.makes?.includes(w)).map((w) => { // the state missiles: a state with its factory (the owner, 4 Dec 2026)
+    body = `${helpHeading("التسليح", "arsenal")}<p class="hint">الأسعار من ميزانية مدينتك. المسيّرات تنحفظ بالقاعدة، والصواريخ على المنصات.</p><button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: الطوفان، البرق، الشبح، الرعد، الحرّة</button><div class="rows">` + WEAPON_IDS.filter((w) => !WEAPONS[w].plane && !WEAPONS[w].navy && (!WEAPONS[w].state || st.jouf?.fac?.makes?.includes(w))).map((w) => { // the state missiles: a state with its factory (the owner, 4 Dec 2026)
       const W = WEAPONS[w], why = weaponBlocker(p, w), kind = W.kind === "drone" ? "drones" : "missiles", room = caps[kind] - (W.kind === "drone" ? drones : missiles);
-      return `<div class="war-arm ch-corner ${why ? "locked" : ""}">${helpButton("weapon", w, W.name, { lock: why })}<b class="ic">${weaponIcon(w)}</b><span><b>${W.name}</b><small>${W.text}</small><small>القوة ${ar(W.power)} · السعر ${money(weaponPrice(w, home.era))} ريال${W.state ? ` و${ar(W.dinar)} دينار` : ""} · تشغيل ${money(weaponFee(w, home.era))} · عندك <b>${ar(ars[w])}</b></small>${why ? `<small class="minus">${why}</small>` : ""}</span>
+      return `<div class="war-arm ch-corner ${why ? "locked" : ""}">${helpButton("weapon", w, W.name, { lock: why })}<b class="ic">${weaponIcon(w)}</b><span><b>${W.name}</b><small>${W.text}</small><small>القوة ${ar(W.power)}، السعر ${money(weaponPrice(w, home.era))} ريال${W.state ? ` و${ar(W.dinar)} دينار` : ""} · تشغيل ${money(weaponFee(w, home.era))} · عندك <b>${ar(ars[w])}</b></small>${why ? `<small class="minus">${why}</small>` : ""}</span>
         ${why ? "" : `<button class="btn go" type="button" data-buy="${w}" ${room <= 0 || home.money < weaponPrice(w, home.era) ? "disabled" : ""}>+١</button>`}</div>`;
-    }).join("") + `</div><p class="hint">${caps.open ? "⚔️ الحرب مفتوحة: خزّن اللي تبي من المسيّرات والصواريخ. المنصة والقاعدة تحددان كم ينطلق بكل تجهيز." : `مكان للمسيّرات: ${ar(Math.max(0, caps.drones - drones))} · للصواريخ: ${ar(Math.max(0, caps.missiles - missiles))}`}</p>`;
+    }).join("") + `</div><p class="hint">${caps.open ? "⚔️ الحرب مفتوحة: خزّن اللي تبي من المسيّرات والصواريخ. المنصة والقاعدة تحددان كم ينطلق بكل تجهيز." : `مكان للمسيّرات: ${ar(Math.max(0, caps.drones - drones))}، للصواريخ: ${ar(Math.max(0, caps.missiles - missiles))}`}</p>`;
   } else if (tab === "def") {
     body = `${helpHeading("الدفاع الجوي", "defense")}<div class="rows">${list(p.airdefs, "airdef") || row("بطاريات الدفاع الجوي", "✕ ما فيه")}${list(p.radars, "radar") || row("الرادار", "✕ ما فيه")}
         ${row("صواريخ اعتراضية", `${ar(ars.intc)} من ${ar(caps.intc)}`)}
@@ -325,21 +329,28 @@ export function threatSheet(plot, info) {
     toast("وصل التهديد 😠", ""); relSheet(plot);
   }));
 }
-export async function startTargeting(plot) {
+export async function startTargeting(plot, opt = {}) {
+  if (opt.navy && !NAVY_SHOT[opt.navy]) return;
   const st = WARX.st || await warPoll(true);
   const r = st?.rels.find((x) => x.other === plot);
-  if (!r || r.state !== "war") { toast(r?.state === "warning" ? `الحرب تبدأ بعد ${fmtLeft(r.warStart - warNow())}` : "لازم تكون بينكم حرب", "bad"); return; }
+  const once = (st?.port?.raids?.revenge || []).some((x) => x.to === plot && x.until > warNow()); // «هجمة وحدة» after a caught robbery: no war needed
+  if (!once && (!r || r.state !== "war")) { toast(r?.state === "warning" ? `الحرب تبدأ بعد ${fmtLeft(r.warStart - warNow())}` : "لازم تكون بينكم حرب", "bad"); return; }
   if (!(visiting ? visiting.home : S).tiles.some((t) => t.b?.id === "milhq")) { toast("تحتاج مركز القيادة العسكرية", "bad"); return; }
   await visitTown(plot, { target: true });
   if (!visiting) return;
   const list = [];
-  S.tiles.forEach((t, i) => { if (t.b && !(t.b.build > 0)) list.push({ x: i % N, y: Math.floor(i / N), id: t.b.id }); });
-  WARX.targeting = { plot, town: visiting.info.name, owner: visiting.info.mayor, era: visiting.info.era, list, points: [], sel: -1 };
+  S.tiles.forEach((t, i) => { if (t.b && !(t.b.build > 0)) list.push({ x: i % N, y: Math.floor(i / N), id: t.b.id, lvl: t.b.lvl || 0, span: t.b.span || 1 }); });
+  WARX.targeting = { plot, town: visiting.info.name, owner: visiting.info.mayor, era: visiting.info.era, list, points: [], sel: -1, plane: PLANES[opt.plane] ? opt.plane : null, navy: opt.navy || null };
   document.body.classList.add("targeting");
+  if (list.length) { // look at his buildings (the trial's port may have drawn the camera out to sea)
+    const cx = list.reduce((n, t) => n + t.x, 0) / list.length, cy = list.reduce((n, t) => n + t.y, 0) / list.length;
+    Object.assign(world.view, { x: cx - N / 2 + 0.5, z: cy - N / 2 + 0.5 }); world.updateCamera();
+  }
   world.fx.showTargets(null);
   strikeView();
   targetBar();
-  toast("🎯 اضغط أي مكان بالمدينة: الضربة تنزل عليه وعلى اللي حوله (المساجد محمية)", "");
+  if (WARX.targeting.navy) { toast(`🚢 اضغط على المدينة مكان ضربة ${WEAPONS[opt.navy].name}`, ""); return; }
+  toast(WARX.targeting.plane ? `✈️ اضغط على المدينة مكان ${PLANES[opt.plane].targets > 1 ? `الأهداف (لين ${ar(PLANES[opt.plane].targets)})` : "الهدف"}` : "🎯 اضغط أي مكان بالمدينة: الضربة تنزل عليه وعلى اللي حوله (المساجد محمية)", "");
 }
 /** The weapons ready for this town's attack, best first (missiles before drones). */
 const readyWeapons = () => { const st = WARX.st, p = st?.profile; return p ? ["meteor", "flood", "storm", "quake", "hyper", "thunder", "ghost", "cruise", "missile2", "missile", "drone2", "drone"].filter((w) => !weaponBlocker(p, w) && st.arsenal[w] > 0) : []; };
@@ -387,6 +398,31 @@ function strikeView() {
 const spotsText = (n) => (n === 1 ? "مكان واحد" : n === 2 ? "مكانين" : `${ar(n)} ${n <= 10 ? "أماكن" : "مكان"}`);
 const hitsText = (n) => (n === 1 ? "ضربة وحدة" : n === 2 ? "ضربتين" : `${ar(n)} ${n <= 10 ? "ضربات" : "ضربة"}`);
 const W_POWER = { flood: "أقوى من الإعصار", meteor: "الأقوى بالجوف", drone: "ضرر خفيف", drone2: "ضرر متوسط", missile: "ضرر قوي", missile2: "ضرر كبير", quake: "يخليها ركام", storm: "يمسح حارة ركام", cruise: "دقيق وواطي", thunder: "انفجار ضخم", ghost: "بدون إنذار", hyper: "فرط صوتي" };
+/** The air strike panel: the plane, its spots on the town, and one button (its fee, when it lands, and its rest after). */
+function planeBar(tg, bar) {
+  const P = PLANES[tg.plane], W = WEAPONS[P.bomb], fee = weaponFee(P.bomb, (visiting ? visiting.home : S).era) * P.per * Math.max(1, tg.points.length);
+  const eta = flightMs(me().plot, tg.plot, P.bomb), hit = strikeView();
+  bar.innerHTML = `<div class="tb-strike tb-air">
+    <div class="tb-head"><b>${planeIcon(tg.plane)} طلعة ${P.name} على «${tg.town}»</b><button type="button" class="tb-close" id="tbX" aria-label="إلغاء الهجوم">✕</button></div>
+    <small class="tb-hint">${P.anon ? "🌑 الرادار ما يشوفها، واسمك ما يطلع لهم. " : ""}${P.targets > 1 ? `اضغط على المدينة لين ${ar(P.targets)} أهداف: كل هدف ${W.name}.` : `اضغط على المدينة مكان الهدف: ${ar(P.per)} × ${W.name} تنزل عليه وعلى اللي حوله.`}</small>
+    ${tg.points.length ? `<div class="tb-list">${tg.points.map((p, i) => `<div class="tb-row"><span class="tb-num">${ar(i + 1)}</span><span class="tb-what"><b>${(() => { const near = blastArea(tg.list, p.x, p.y, W.blast); return near[0] && near[0].d < 0.5 ? B[near[0].id].name : "أرض"; })()}</b><small>${ar(p.n)} × ${W.name}</small></span><button type="button" class="tb-bin" data-del="${i}" aria-label="شيل الهدف">✕</button></div>`).join("")}</div>` : ""}
+    <button class="tb-fire" type="button" id="tbGo" ${tg.points.length ? "" : "disabled"}><b>${tg.points.length ? `✈️ أرسل ${P.name}` : "اضغط على المدينة مكان الهدف"}</b>
+      ${tg.points.length ? `<small>الطلعة ${money(fee)} ريال · توصل خلال ${secLeft(eta)} · ${ar(hit?.size || 0)} مبنى بالمدى · ترتاح ${ar(P.rest)} ساعات بعدها</small>` : ""}</button></div>`;
+  bar.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => { tg.points.splice(Number(b.dataset.del), 1); sfx.tap(); targetBar(); }));
+  $("tbGo")?.addEventListener("click", () => fireStrike());
+  $("tbX").addEventListener("click", () => { sfx.tap(); stopTargeting(); });
+}
+/** «الميناء الحربي»'s missile (js/port-navy-server.js): one spot, its price in pearls and riyals, when it lands. */
+function navyBar(tg, bar) {
+  const W = WEAPONS[tg.navy], shot = NAVY_SHOT[tg.navy], eta = flightMs(me().plot, tg.plot, tg.navy), hit = strikeView();
+  bar.innerHTML = `<div class="tb-strike tb-air">
+    <div class="tb-head"><b>${W.icon} ${W.name} على «${tg.town}»</b><button type="button" class="tb-close" id="tbX" aria-label="إلغاء الهجوم">✕</button></div>
+    <small class="tb-hint">${W.text}</small>
+    <button class="tb-fire" type="button" id="tbGo" ${tg.points.length ? "" : "disabled"}><b>${tg.points.length ? `🚀 أطلق ${W.name}` : "اضغط على المدينة مكان الهدف"}</b>
+      ${tg.points.length ? `<small>الطلقة ${shot.pearl < 1 ? "نص لولو" : `${ar(shot.pearl)} لولو`} و${money(shot.money)} ريال · يوصل خلال ${secLeft(eta)} · ${ar(hit?.size || 0)} مبنى بالمدى</small>` : ""}</button></div>`;
+  $("tbGo")?.addEventListener("click", () => fireStrike());
+  $("tbX").addEventListener("click", () => { sfx.tap(); stopTargeting(); });
+}
 /**
  * The attack panel, in two plain steps: pick the weapon (big cards with what is left), then tap the town where
  * it falls. Every spot is a row (what is there, how many buildings it reaches, how many weapons) with − + and a
@@ -396,6 +432,8 @@ export function targetBar() {
   const tg = WARX.targeting, bar = $("targetBar");
   if (!tg) { bar.hidden = true; return; }
   bar.hidden = false;
+  if (tg.plane) { planeBar(tg, bar); return; }
+  if (tg.navy) { navyBar(tg, bar); return; }
   const st = WARX.st, ars = st?.arsenal || {}, weapons = readyWeapons(), hit = strikeView();
   const used = (w, skip) => tg.points.reduce((n, p) => n + (p !== skip && p.w === w ? p.n : 0), 0);
   const sel = tg.points[tg.sel];
@@ -465,29 +503,168 @@ async function fireStrike() {
   const tg = WARX.targeting; if (!tg?.points.length) return;
   $("tbGo").disabled = true;
   await warSyncNow();
-  const op = `salvo${warReq()}`, targets = tg.points.map((p) => ({ x: p.x, y: p.y, load: { [p.w]: p.n } }));
-  let r = await warApi("salvo", { op, to: tg.plot, targets });
-  if (r.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي") { await new Promise((ok) => setTimeout(ok, 1500)); r = await warApi("salvo", { op, to: tg.plot, targets }); } // the same id: never twice
-  if (r.error) { toast(r.error, "bad"); sfx.deny(); if ($("tbGo")) $("tbGo").disabled = false; return; }
-  stopTargeting();
+  const op = `${tg.plane ? "air" : "salvo"}${warReq()}`, targets = tg.points.map((p) => ({ x: p.x, y: p.y, load: { [p.w]: p.n } }));
+  const send = () => tg.navy ? warApi("navy", { op, w: tg.navy, to: tg.plot, x: tg.points[0].x, y: tg.points[0].y }).then((r) => r.op ? { ...r, ops: [r.op] } : r) : tg.plane ? warApi("air", { op, kind: "sortie", plane: tg.plane, to: tg.plot, targets: targets.map(({ x, y }) => ({ x, y })) }) : warApi("salvo", { op, to: tg.plot, targets });
+  let r = await send();
+  if (r.error === "ما قدرت أوصل للسيرفر: جرّب بعد شوي") { await new Promise((ok) => setTimeout(ok, 1500)); r = await send(); } // the same id: never twice
+  if (r.error) {
+    toast(r.error, "bad"); sfx.deny(); if ($("tbGo")) $("tbGo").disabled = false;
+    // the spot that cannot be hit is taken off (the others stay ready) and marked where it is
+    const bad = Number.isInteger(r.spot) && WARX.targeting === tg ? tg.points[r.spot] : null;
+    if (bad) { tg.points.splice(r.spot, 1); tg.sel = -1; world.fx?.badSpot?.(bad.x, bad.y); targetBar(); }
+    return;
+  }
+  const plane = tg.plane, navy = tg.navy, layout = plane || navy ? filmTown(tg) : null;
+  if (layout) try { layout.snap = world.filmSnapshot(); } catch (e) { console.warn("film town", e); } // his town as drawn now (still visiting)
+  stopTargeting(!plane && !navy && !WARX.scene); // a salvo keeps the target in hand: its scene shows it again without reading it anew
+  // the owner, 7 Dec 2026: a plane or a warship has only its film. The plane takes off (the stick is his if he wants it),
+  // the warship fires at sea; the strike lands on his real town when it really does, as the server decided; then the report.
+  if (plane || navy) { filmReport(await filmStrike(r.ops, "out", { layout }), true); warPoll(true); return; }
   warSalvoScene(r.ops, true); // ours first; an attack on us that lands meanwhile plays after
   warPoll(true);
 }
-export function stopTargeting() {
+// ---------- the film is the only scene of a plane or a warship (the owner, 7 Dec 2026) ----------
+/** The film a strike plays: { plane } for a plane's bombs, { missile } for a warship's; null for every other weapon. */
+export function filmOf(ops) {
+  for (const o of ops || []) for (const w of Object.keys(o.load || {})) { const W = WEAPONS[w]; if (W?.plane) return { plane: W.plane }; if (W?.navy) return { missile: w }; }
+  return null;
+}
+/** The server's result as the film reads it: per spot, what was stopped, and every building hit with its damage after it. */
+const filmRes = (ops) => ops.map((o) => {
+  const r = o.result || {}, hits = r.hits || [], area = r.area || (r.dmg ? [{ x: o.x, y: o.y, after: r.after, flat: r.flat }] : []);
+  return { x: o.x, y: o.y, blocked: r.blocked || "", stop: hits.filter((h) => h.intercepted).length, sent: hits.length, area: area.map((a) => [a.x, a.y, Math.round(a.after || 0), a.flat ? 1 : 0]) };
+});
+/** Waits for the strike to land and the server's result of every spot (null if it never comes). */
+async function filmResults(ops) {
+  const wait = Math.max(...ops.map((o) => o.arriveAt || 0)) - warNow();
+  if (wait > 0) await new Promise((ok) => setTimeout(ok, wait + 300));
+  const done = [];
+  for (const o of ops) { const d = o.result ? o : await opResult(o); if (!d) return null; done.push(d); }
+  return done;
+}
+/** The town on screen as the film builds it: its tiles and the game's own models, standing as they stood before the strike. */
+function filmTownNow(ops) {
+  const list = [];
+  S.tiles.forEach((t, i) => { if (t.b && !(t.b.build > 0)) list.push({ x: i % N, y: Math.floor(i / N), id: t.b.id, lvl: t.b.lvl || 0, span: t.b.span || 1 }); });
+  // a strike that already landed: the hit buildings put back for the picture only, then at once as they stand (saves never see it)
+  const landed = ops.filter((o) => o.result), keep = new Map();
+  for (const o of landed) for (const a of o.result.area || [{ x: o.x, y: o.y }]) { const t = S.tiles[idx(a.x, a.y)]; if (t?.b) keep.set(`${a.x}:${a.y}`, [t.b.wd, t.b.flat]); }
+  if (landed.length) salvoBefore(landed);
+  const L = filmTown({ points: ops.map((o) => ({ x: o.x, y: o.y })), list });
+  try { L.snap = world.filmSnapshot(); } catch (e) { console.warn("film town", e); }
+  if (landed.length) {
+    for (const [k, [wd, flat]] of keep) { const [x, y] = k.split(":").map(Number), t = S.tiles[idx(x, y)]; if (!t?.b) continue; if (wd) t.b.wd = wd; else delete t.b.wd; if (flat) t.b.flat = flat; else delete t.b.flat; }
+    world.sync(S, { buildings: true });
+  }
+  return L;
+}
+/**
+ * Plane or warship operations as the film over the town they fall on (the same spots, the server's result).
+ * mode "out": ours, in the air now (the hangar, the takeoff; the strike waits for its real landing);
+ * "landed": already landed (ours, on us, or watched) and "replay": the short film (no hangar), ending after the sum.
+ * Returns the operations with their results, or null (the film skipped before it landed: the report comes with the result).
+ */
+export async function filmStrike(ops, mode, { layout = null, title = "" } = {}) {
+  const f = filmOf(ops); if (!f || !ops.length) return null;
+  const mine = !WARX.scene; if (mine) WARX.scene = { op: ops[0], film: true }; // nothing else plays over it
+  for (const o of ops) WARX.watched.add(o.id); // ours to show: the poll never plays it again
+  // one dark cover from the first film to the last: the game's own town never shows between them or while one loads
+  const cover = document.createElement("div"); cover.style.cssText = "position:fixed;inset:0;z-index:399;background:#0b1622"; document.body.append(cover);
+  try {
+    const first = ops[0];
+    if (!layout) { if (!(await sceneTown(first.to))) return ops.every((o) => o.result) ? ops : null; layout = filmTownNow(ops); }
+    const live = ops.some((o) => !o.result), out = mode === "out";
+    let done = live ? null : ops;
+    const feed = live ? async (send) => { done = await filmResults(ops); send({ t: "result", res: done ? filmRes(done) : null }); } : null;
+    const go = () => ({ foe: first.toTown, town: layout, real: 1, eta: live ? Math.max(...ops.map((o) => o.arriveAt || 0)) - warNow() : 0, res: live ? null : filmRes(ops), short: !out, title });
+    let why = "";
+    if (f.plane) why = await filmScene(await filmHtml("air"), "airLaunch", { ...go(), plane: f.plane }, feed);
+    else {
+      why = await filmScene(await filmHtml("port"), "portLaunch", { w: f.missile === "kasir" ? "sub" : "bs", foe: first.toTown, auto: 1 });
+      if (why !== "skip") why = await filmScene(await filmHtml("air"), "airLaunch", { ...go(), missile: f.missile }, feed);
+    }
+    if (!done) { for (const o of ops) { WARX.watched.delete(o.id); WARX.filmSkip.add(o.id); } return null; } // skipped in the air: its report when it lands
+    for (const d of done) { markPlayed(d.id); WARX.watched.add(d.id); }
+    return done;
+  } finally { cover.remove(); if (mine) WARX.scene = null; }
+}
+/** After our own film: back home and the report (or, skipped in the air, a word that it comes when it lands). */
+function filmReport(done, fresh) {
+  if (visiting && !WARX.targeting) leaveVisit();
+  if (!done) { toast("✈️ الضربة بالجو: تقريرها يوصلك أول ما توصل", ""); return; }
+  if (done.length > 1) salvoReport(done, fresh); else opReport(done[0], fresh);
+}
+/** His town as the air film builds it: the tiles around the chosen spots, each as a kind (trials/air buildReal). */
+function filmTown(tg) {
+  const c = [tg.points.reduce((n, p) => n + p.x, 0) / tg.points.length, tg.points.reduce((n, p) => n + p.y, 0) / tg.points.length];
+  const KIND = { home: "h", shop: "s", serv: "v", util: "u", mil: "x", proj: "p", state: "p", farm: "f", deco: "d" };
+  const kind = (id) => id === "mosque" ? "m" : id === "park" ? "g" : id === "road" ? "r" : B[id]?.cat === "road" ? "a" : KIND[B[id]?.cat] || "h";
+  const b = tg.list.filter((t) => B[t.id]?.cat !== "part").slice(0, 4000).map((t) => [t.x, t.y, kind(t.id), t.lvl || 0, t.span || 1]);
+  return { c, p: tg.points.map((p) => [p.x, p.y]), b };
+}
+/** The launch films (trials/air, trials/port/launch): pages kept as strings; the one-file copies carry them inline. */
+async function filmHtml(k) {
+  try {
+    if (k === "air") return typeof AIR_LAUNCH_HTML !== "undefined" ? AIR_LAUNCH_HTML : (await import("./air-launch-scene.js")).AIR_LAUNCH_HTML;
+    return typeof PORT_LAUNCH_HTML !== "undefined" ? PORT_LAUNCH_HTML : (await import("./port-launch-scene.js")).PORT_LAUNCH_HTML;
+  } catch (e) { console.warn("film", e); return null; }
+}
+/** One film over the whole screen; it says «ready», gets its orders, and says «end» (or is skipped, or runs out). */
+function filmScene(html, tag, go, feed = null) {
+  return new Promise((done) => {
+    if (!html) { done(); return; }
+    const box = document.createElement("div"), fr = document.createElement("iframe"), skip = document.createElement("button");
+    box.className = "film-box"; box.style.cssText = "position:fixed;inset:0;z-index:400;background:#0b1622";
+    fr.title = "مشهد الإطلاق"; fr.allow = "autoplay"; fr.style.cssText = "width:100%;height:100%;border:0;display:block;opacity:0;transition:opacity .35s"; // shown once it has its orders: its own menus never flash up
+    skip.type = "button"; skip.textContent = "تخطّى ⏭";
+    skip.style.cssText = "position:absolute;top:calc(env(safe-area-inset-top) + 56px);left:12px;z-index:2;border:1px solid #8a6a3a;border-radius:999px;padding:6px 12px;background:#241c15dd;color:#f3e2bd;font:700 12px Almarai,system-ui";
+    let timer = 0, over = false;
+    filmSound(true); globalThis.RAFAYA_FILM = true; crumb({ phase: `film:${tag || ""}` });
+    const end = (why) => {
+      if (over) return; over = true; // ended once only
+      filmSound(false); filmAudioEnd(); globalThis.RAFAYA_FILM = false; crumb({ phase: "film-end" }); clearTimeout(timer); removeEventListener("message", on);
+      // free the film before it goes: its 3D drawing given back to the phone and its page emptied. A removed frame
+      // otherwise keeps its whole town and models in memory a while, and a few films in a war made the phone start the page again.
+      try { fr.contentWindow?.document.querySelectorAll("canvas").forEach((c) => { const g = c.getContext("webgl2") || c.getContext("webgl"); g?.getExtension("WEBGL_lose_context")?.loseContext(); }); } catch { /* its own page: fine */ }
+      try { fr.removeAttribute("srcdoc"); fr.src = "about:blank"; } catch { /* fine */ }
+      box.remove(); done(why);
+    };
+    const on = (e) => {
+      const d = e.data; if (e.source !== fr.contentWindow || !d?.[tag]) return;
+      if (d.t === "ready") {
+        fr.contentWindow.postMessage({ [tag]: 1, t: "go", ...go }, "*"); setTimeout(() => (fr.style.opacity = 1), 3000); // at the latest
+        feed?.((m) => { try { fr.contentWindow?.postMessage({ [tag]: 1, ...m }, "*"); } catch (e) { /* the film is gone */ } }); // later news for it (the server's result)
+      }
+      else if (d.t === "shown") fr.style.opacity = 1; // its first real picture is up (his town, the camera in place): never a sample town or a half-built one
+      else if (d.t === "end" || d.t === "back") end(d.t);
+    };
+    timer = setTimeout(end, 240000); // a stuck film never holds the game
+    addEventListener("message", on); skip.addEventListener("click", () => end("skip"));
+    fr.srcdoc = html; box.append(fr, skip); document.body.append(box);
+  });
+}
+export function stopTargeting(keep) {
   WARX.targeting = null; clearInterval(WARX.tbTick);
   document.body.classList.remove("targeting");
   world.fx?.showTargets(null);
   world.fx?.showStrike(null);
   $("targetBar").hidden = true;
-  if (visiting) leaveVisit();
+  if (visiting && !keep) leaveVisit(); // keep: his salvo plays on the target already drawn (a big home town is not built again for it)
 }
 /** A tap while targeting: a spot (anywhere but a mosque); tapping a chosen spot selects it. */
 export function targetTap(x, y) {
   const tg = WARX.targeting, b = S.tiles[idx(x, y)]?.b;
-  if (b && !canTarget(b.id)) { toast("المساجد محمية: ما تنقصف", "bad"); sfx.deny(); return; }
-  if (!tg.list.some((t) => Math.hypot(t.x - x, t.y - y) <= 3)) { toast("اختر مكان قريب من مباني المدينة", "bad"); return; }
+  if (b && !canTarget(b.id)) { world.fx?.badSpot?.(x, y); toast("المساجد محمية: ما تنقصف", "bad"); sfx.deny(); return; }
+  if (b?.repEnd > warNow() && !(b.build > 0)) { world.fx?.badSpot?.(x, y); toast(`${B[b.id]?.name || "المبنى"} يتصلح الحين: محمي لين يخلص إصلاحه (باقي ${minutesText(b.repEnd - warNow())})`, "bad"); sfx.deny(); return; }
+  if (!tg.list.some((t) => Math.hypot(t.x - x, t.y - y) <= 3)) { world.fx?.badSpot?.(x, y); toast("اختر مكان قريب من مباني المدينة", "bad"); sfx.deny(); return; }
   const at = tg.points.findIndex((p) => Math.abs(p.x - x) <= 0 && Math.abs(p.y - y) <= 0);
   if (at >= 0) { tg.points.splice(at, 1); tg.sel = -1; sfx.tap(); targetBar(); return; } // a chosen spot tapped again: taken off
+  if (tg.navy) { tg.points = [{ x, y, w: tg.navy, n: 1 }]; tg.sel = -1; sfx.tap(); warSfx?.lock?.(); targetBar(); return; }
+  if (tg.plane) { // a plane: its own bombs on up to its number of spots
+    const P = PLANES[tg.plane];
+    if (tg.points.length >= P.targets) { if (P.targets === 1) tg.points = []; else { toast(`${P.name} تضرب ${ar(P.targets)} أهداف بالكثير`, "bad"); sfx.deny(); return; } }
+    tg.points.push({ x, y, w: P.bomb, n: P.per }); tg.sel = -1; sfx.tap(); warSfx?.lock?.(); targetBar(); return;
+  }
   if (tg.points.length >= 6) { toast("الدفعة ٦ أماكن بالكثير", "bad"); sfx.deny(); return; }
   // the strongest weapon still left after the spots already chosen
   const used = {}; for (const p of tg.points) used[p.w] = (used[p.w] || 0) + p.n;
@@ -511,6 +688,7 @@ export function sceneUi(on) {
   if (world.fx) world.fx.onFlash = screenFlash;
   ui.hidden = !on;
   document.body.classList.toggle("war-scene", !!on);
+  crumb({ scene: on ? (WARX.scene?.watch ? "watch" : WARX.scene?.replay ? "replay" : "war") : "" });
   if (!on) { $("warBanner").hidden = true; $("warMap").hidden = true; roomAfterScene(); setTimeout(() => { if (!WARX.scene && WARX.st && sheetFor !== "war-report") warWatch(WARX.st); }, 1500); }
 }
 export function banner(text, cls = "") {
@@ -529,7 +707,7 @@ export function mapFlight(op, quick) {
     const { cols, rows } = WORLD, cell = 5, [ax, ay] = worldXY(op.from), [bx, by] = worldXY(op.to);
     const P = (x, y) => [x * cell + cell / 2, y * cell + cell / 2];
     const [x1, y1] = P(ax, ay), [x2, y2] = P(bx, by), mx = (x1 + x2) / 2, my = Math.min(y1, y2) - Math.hypot(x2 - x1, y2 - y1) * 0.25;
-    const missile = Object.keys(op.load).some((w) => WEAPONS[w].kind === "missile");
+    const missile = Object.keys(op.load).some((w) => WEAPONS[w].kind !== "drone");
     const pad = 22, vx = Math.max(0, Math.min(x1, x2) - pad), vy = Math.max(0, Math.min(y1, y2, my) - pad), vw = Math.min(cols * cell, Math.abs(x2 - x1) + pad * 2), vh = Math.min(rows * cell, Math.abs(Math.max(y1, y2) - Math.min(y1, y2, my)) + pad * 2);
     const labels = WORLD.places.map((p) => `<text x="${p.x * cell + cell / 2}" y="${p.y * cell + cell / 2}" class="wm-place">${p.name}</text>`).join("");
     box.innerHTML = `<div class="wf-head"><b>${missile ? "🚀" : "🛩️"} ${weaponsText(op.load)}</b><small>من «${op.fromTown}» إلى «${op.toTown}» · الهدف: ${op.bname}</small></div>
@@ -577,7 +755,7 @@ export function salvoOpts(ops, prof) {
     x: first.x, y: first.y, dir: dirFrom(first.from, first.to), detected: ops.some((op) => op.detected),
     strikes: live.map((op) => ({
       x: op.x, y: op.y, dir: dirFrom(op.from, op.to), r: Math.max(...Object.keys(op.load).map((w) => WEAPONS[w].blast || 0.7)),
-      weapons: op.result.hits.map((h) => ({ ...h, kind: WEAPONS[h.w].kind })), area: op.result.area || [{ x: op.x, y: op.y, dmg: op.result.dmg, after: op.result.after }],
+      weapons: op.result.hits.map((h) => ({ ...h, kind: WEAPONS[h.w].kind === "jet" ? "missile" : WEAPONS[h.w].kind })), area: op.result.area || [{ x: op.x, y: op.y, dmg: op.result.dmg, after: op.result.after }],
       onHit: (dmg) => {
         let changed = false;
         for (const a of op.result.area || [{ x: op.x, y: op.y, after: op.result.after }]) { const t = S.tiles[idx(a.x, a.y)]; if (t?.b && (t.b.wd || 0) < a.after) { t.b.wd = Math.min(100, a.after); changed = true; } if (t?.b && a.flat && !t.b.flat) { t.b.flat = true; changed = true; } } // the blast: now it falls
@@ -613,14 +791,18 @@ export function defenceOf(s) {
   return out;
 }
 /** Our own operation: the launch at home, the flight on the map, then the result at the target. */
+/** A strike on the sea (a port, a ship: js/port-navy-server.js) has no scene in the town: its note tells it. */
+const seaOp = (o) => o?.sea != null;
 export async function warOpScene(op, launch) {
   if (WARX.scene) return;
+  if (seaOp(op)) { toast(`🌊 ${op.bname || "ضربة بحرية"}: ${op.result ? "وصلت، والتقرير بالإشعارات" : "انطلقت"}`, ""); return; }
   WARX.scene = { op };
   sceneUi(true); closeSheet(); setTool(null);
   try {
-    if (launch) {
+    if (launch && Object.keys(op.load).some((w) => WEAPONS[w].plane || WEAPONS[w].navy)) { if (visiting) leaveVisit(); } // a plane: it takes off from the airport (no launcher scene)
+    else if (launch) {
       if (visiting) leaveVisit();
-      const missile = Object.keys(op.load).some((w) => WEAPONS[w].kind === "missile");
+      const missile = Object.keys(op.load).some((w) => WEAPONS[w].kind !== "drone");
       const wid = Object.keys(op.load).find((w) => WEAPONS[w].kind === (missile ? "missile" : "drone"));
       const at = (missile ? op.pads?.[0] : op.bases?.[0]) || [N / 2, N / 2];
       const d = dirFrom(op.to, op.from);
@@ -648,7 +830,8 @@ export async function warOpScene(op, launch) {
 async function resultScene(op) {
   if (WARX.scene || !op.result) return;
   const ops = salvoOf(op).filter((o) => o.result);
-  if (sceneMode() === "off") { if (ops.length > 1) salvoReport(ops, true); else opReport(op, true); return; }
+  if (sceneMode() === "off" || (filmOf(ops) && ops.every((o) => WARX.filmSkip.has(o.id)))) { if (ops.length > 1) salvoReport(ops, true); else opReport(op, true); return; }
+  if (filmOf(ops)) { filmReport(await filmStrike(ops, "landed"), true); return; } // a plane or a warship: its film
   WARX.scene = { op };
   sceneUi(true); closeSheet(); setTool(null);
   world.fx.speed = sceneMode() === "fast" ? 2.2 : 1;
@@ -672,8 +855,9 @@ export async function warDefenseScene(op, replay = false) {
   if (WARX.scene) return;
   if (visiting && !replay) leaveVisit(); // it plays at home, wherever the mayor was looking
   // everything that landed on us plays together in one scene (several towns, many missiles), then one report
-  const ops = replay ? salvoOf(op).filter((o) => o.status === "done") : landedOnUs(op);
-  for (const o of ops) { markPlayed(o.id); WARX.watched.add(o.id); }
+  const all = replay ? salvoOf(op).filter((o) => o.status === "done") : landedOnUs(op);
+  for (const o of all) { markPlayed(o.id); WARX.watched.add(o.id); }
+  const ops = all.filter((o) => !seaOp(o)); if (!ops.length) return;
   const mode = replay ? "full" : sceneMode();
   if (mode === "off") { if (sheetFor !== "warroom") salvoReport(ops, true); else toast(`📋 وصلت ${ar(ops.length)} ضربات: التقرير بالسجل`, "bad"); return; }
   WARX.scene = { op };
@@ -684,23 +868,39 @@ export async function warDefenseScene(op, replay = false) {
     banner(towns.length > 1 ? `🚨 هجمات من ${towns.map((t) => `«${t}»`).join(" و")}!` : ops.length > 1 ? `🚨 ${ar(ops.length)} ضربات من «${towns[0]}»!` : `🚨 هجوم من «${towns[0]}»!`, "bad");
     const keys = ops.flatMap((o) => (o.result.area || [{ x: o.x, y: o.y }]).map((a) => `${a.x}:${a.y}`)), reps = keys.map((k) => [k, world.fx.repairs.get(k)]).filter(([, r]) => r);
     for (const [k] of reps) world.fx.repairs.delete(k); // the deputy's repairs start after the hit, not before
-    salvoBefore(ops);
-    if (reps.length) setTimeout(() => { for (const [k, r] of reps) world.fx.repairs.set(k, r); world.sync(S, { buildings: true }); }, 9000);
-    if (ops.some((o) => !o.result.blocked)) await world.fx.playIncoming(salvoOpts(ops, defenceOf(S)));
-    world.fx.clear();
+    const plain = ops.filter((o) => !filmOf([o])), films = filmGroups(ops.filter((o) => filmOf([o])));
+    if (plain.length) {
+      salvoBefore(plain);
+      if (reps.length) setTimeout(() => { for (const [k, r] of reps) world.fx.repairs.set(k, r); world.sync(S, { buildings: true }); }, 9000);
+      if (plain.some((o) => !o.result.blocked)) await world.fx.playIncoming(salvoOpts(plain, defenceOf(S)));
+      world.fx.clear();
+    } else if (reps.length) { for (const [k, r] of reps) world.fx.repairs.set(k, r); world.sync(S, { buildings: true }); }
+    for (const g of films) await filmStrike(g, "landed", { title: `🚨 «${g[0].fromTown}» يضرب مدينتك` }); // a plane or a warship: its film over our town
     if (ops.length > 1) salvoReport(ops, true); else opReport(op, true);
   } finally { sceneUi(false); WARX.scene = null; world.fx.clear(); }
 }
+/** Plane and warship strikes in their films, each operation with the rest of its salvo. */
+function filmGroups(ops) { const by = new Map(); for (const o of ops) { const k = o.salvo || o.id; if (!by.has(k)) by.set(k, []); by.get(k).push(o); } return [...by.values()]; }
 /** Our salvo: the launch at home, the flight on the map, then every spot at the target together. */
+/** A town heavy to build on a phone (many buildings): built as few times as can be in a scene. */
+/** A short breath between two towns: the phone lets go of the one just taken down before the next is built. */
+const breath = () => new Promise((ok) => { try { world.renderer.renderLists.dispose(); } catch { /* fine */ } setTimeout(ok, 250); });
 export async function warSalvoScene(ops, launch) {
-  if (WARX.scene || !ops?.length) return;
+  ops = (ops || []).filter((o) => !seaOp(o));
+  if (WARX.scene || !ops?.length) { if (launch && visiting && !WARX.targeting && !WARX.scene) leaveVisit(); return; } // never left on the target with no way back
+  if (filmOf(ops)) { ROOM.back = true; filmReport(await filmStrike(ops, ops.some((o) => !o.result) ? "out" : "landed"), true); return; }
   WARX.scene = { op: ops[0] };
   ROOM.back = true; ROOM.tab = "log";
   sceneUi(true); closeSheet(); setTool(null);
   world.fx.speed = sceneMode() === "fast" ? 2.2 : 1;
+  // The target he aimed at is kept as it was read (8 Dec 2026, «حاره ابو النار»: the page started again as his missiles
+  // flew): it is not downloaded and unpacked again for the strike, and each town is let go before the next is built.
+  const back = launch && visiting && ops.every((o) => String(o.to) === String(visiting.code)) ? { code: visiting.code, info: visiting.info, comments: visiting.comments, town: S } : null;
   try {
-    if (launch) {
-      if (visiting) leaveVisit();
+    if (launch && ops.some((o) => Object.keys(o.load).some((w) => WEAPONS[w].plane || WEAPONS[w].navy))) { if (visiting) leaveVisit(); }
+    else if (launch) {
+      if (visiting) { leaveVisit(); await breath(); }
+      crumb({ phase: "launch" });
       const load = {}; for (const o of ops) for (const [w, n] of Object.entries(o.load)) load[w] = (load[w] || 0) + n;
       const missile = Object.keys(load).some((w) => WEAPONS[w].kind === "missile");
       const wid = Object.keys(load).find((w) => WEAPONS[w].kind === (missile ? "missile" : "drone"));
@@ -710,19 +910,24 @@ export async function warSalvoScene(ops, launch) {
       world.fx.clear();
     }
     const last = ops.slice().sort((a, b) => b.arriveAt - a.arriveAt)[0];
+    crumb({ phase: "map" });
     const arrived = await mapFlight({ ...last, load: ops.reduce((l, o) => { for (const [w, n] of Object.entries(o.load)) l[w] = (l[w] || 0) + n; return l; }, {}), bname: ops.length > 1 ? `${ar(ops.length)} أماكن` : last.bname }, !launch && !!last.result);
     if (!arrived) { toast("الدفعة مكمّلة بالجو، وتوصلك النتيجة لا وصلت", ""); return; }
     const done = [];
     for (const o of ops) { const d = o.result ? o : await opResult(o); if (d) done.push(d); }
     if (!done.length) { toast("النتيجة تتأخر: تلقاها بالسجل", ""); return; }
     for (const d of done) { markPlayed(d.id); WARX.watched.add(d.id); }
-    if (await sceneTown(done[0].to)) {
+    let there;
+    if (back && String(back.code) === String(done[0].to) && !visiting) { await breath(); showVisit(back.code, back.info, back.comments, back.town, { scene: true }); there = !!visiting; }
+    else there = await sceneTown(done[0].to);
+    if (there) {
       salvoBefore(done);
       if (done.every((d) => d.result.blocked)) banner({ gone: "الهدف ما عاد موجود", shield: "المدينة دخلت درع الحماية", truce: "دخلت الهدنة قبل الوصول" }[done[0].result.blocked], "bad");
-      else await world.fx.playIncoming(salvoOpts(done, defenceOf(S)));
+      else { crumb({ phase: "strike" }); await world.fx.playIncoming(salvoOpts(done, defenceOf(S))); }
     }
     world.fx.clear();
     if (visiting) leaveVisit();
+    crumb({ phase: "report" });
     ROOM.back = false;
     salvoReport(done, true);
   } finally {
@@ -774,7 +979,8 @@ async function followPoll() {
 }
 /** A strike between two other towns, seen from the town it lands on (nothing of yours changes). */
 async function spectateScene(ops) {
-  if (WARX.scene) return;
+  ops = (ops || []).filter((o) => !seaOp(o));
+  if (WARX.scene || !ops.length) return;
   const hurt = ops.reduce((n, o) => n + (o.result?.area?.length || 0), 0), stopped = ops.reduce((n, o) => n + (o.result?.hits || []).filter((h) => h.intercepted).length, 0);
   const dead = ops.reduce((n, o) => n + (o.result?.dead || 0), 0), injured = ops.reduce((n, o) => n + (o.result?.hurt || 0), 0);
   const sum = `👁️ «${ops[0].toTown}»: ${ar(hurt)} مباني تضررت · ${ar(stopped)} انعترض${dead || injured ? ` · ⚰️ ${ar(dead)} وفاة و${ar(injured)} إصابة` : ""}`;
@@ -784,10 +990,12 @@ async function spectateScene(ops) {
   world.fx.speed = sceneMode() === "fast" ? 2.2 : 1;
   try {
     banner(`👁️ «${[...new Set(ops.map((o) => o.fromTown))].join("» و«")}» تضرب «${ops[0].toTown}»`, "bad");
-    if (await sceneTown(ops[0].to)) {
-      salvoBefore(ops);
-      if (ops.some((o) => !o.result.blocked)) await world.fx.playIncoming(salvoOpts(ops, defenceOf(S)));
+    const plain = ops.filter((o) => !filmOf([o]));
+    if (plain.length && await sceneTown(ops[0].to)) {
+      salvoBefore(plain);
+      if (plain.some((o) => !o.result.blocked)) await world.fx.playIncoming(salvoOpts(plain, defenceOf(S)));
     }
+    for (const g of filmGroups(ops.filter((o) => filmOf([o])))) await filmStrike(g, "landed", { title: `👁️ «${g[0].fromTown}» تضرب «${g[0].toTown}»` });
     world.fx.clear();
     toast(sum, "");
   } finally {
@@ -804,8 +1012,10 @@ async function warReplayAll(ops) {
   try {
     if (visiting) leaveVisit();
     for (const o of ops) for (const a of o.result?.area || [{ x: o.x, y: o.y }]) { const t = S.tiles[idx(a.x, a.y)]; if (t?.b) keep.set(`${a.x}:${a.y}`, t.b.wd); }
-    salvoBefore(ops);
-    if (ops.some((o) => o.result && !o.result.blocked)) await world.fx.playIncoming(salvoOpts(ops.filter((o) => o.result), defenceOf(S)));
+    const plain = ops.filter((o) => !filmOf([o]));
+    salvoBefore(plain);
+    if (plain.some((o) => o.result && !o.result.blocked)) await world.fx.playIncoming(salvoOpts(plain.filter((o) => o.result), defenceOf(S)));
+    for (const g of filmGroups(ops.filter((o) => o.result && filmOf([o])))) await filmStrike(g, "replay", { title: `🚨 «${g[0].fromTown}» يضرب مدينتك` });
     for (const [k, wd] of keep) { const [x, y] = k.split(":").map(Number), t = S.tiles[idx(x, y)]; if (t?.b) { if (wd) t.b.wd = wd; else delete t.b.wd; } }
     world.sync(S, { buildings: true });
   } finally { world.fx.clear(); sceneUi(false); WARX.scene = null; salvoReport(ops); }
@@ -831,13 +1041,14 @@ export function salvoReport(ops, fresh) {
 }
 /** Watch an operation again from its saved data: nothing is charged or damaged again. */
 export async function replayOp(op, list = null) {
-  if (WARX.scene || !op.result) return;
+  if (WARX.scene || !op.result || seaOp(op)) return;
   const ops = (list || salvoOf(op)).filter((o) => o.result);
   WARX.scene = { op, replay: true };
   sceneUi(true); closeSheet();
   const homeWas = !visiting;
   const keep = new Map();
   try {
+    if (filmOf(ops)) { await filmStrike(ops, "replay", { title: op.side === "watch" ? `🎬 «${op.fromTown}» ← «${op.toTown}»` : op.side === "in" ? `🚨 «${op.fromTown}» يضرب مدينتك` : "" }); return; } // a plane or a warship: its film
     await mapFlight(op, true);
     if (await sceneTown(op.to)) {
       // show the buildings as they were before, then the hits arriving, then as they stand now

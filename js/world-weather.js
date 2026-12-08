@@ -13,13 +13,33 @@ export function wetSurface(material, weather, strength) {
   return material;
 }
 
+/**
+ * The water's waves as phases kept within one turn (0..2π), worked out on the phone's processor each frame
+ * (waterPhases): the graphics card never sees the game's clock itself. A clock of hours made the phone's
+ * graphics card lose the waves' precision, and players saw the water change after a long time (8 Dec 2026).
+ * One set per current (the wadi, the lake, the pools), shared by every material with that current.
+ */
+function waterPhaseOf(weather, current) {
+  weather.phases ||= new Map();
+  if (!weather.phases.has(current)) weather.phases.set(current, { value: new THREE.Vector4() });
+  weather.age ||= { value: 0 };
+  return weather.phases.get(current);
+}
+/** Each frame, after the clock moves: the waves of every current, from the clock (exact, in the processor's numbers). */
+export function waterPhases(weather, t) {
+  const turn = (a) => { const r = a % (Math.PI * 2); return r < 0 ? r + Math.PI * 2 : r; };
+  for (const [f, u] of weather.phases || []) u.value.set(turn(t * (9.5 * f + 2.45)), turn(t * (1.83 - 3.7 * f)), turn(t * (2.1 - 23 * f)), turn(t * 1.4 * f));
+  if (weather.age) weather.age.value = (t * 1.04) % 1;
+}
+
 /** Shared one-pass water for the lake, wadi and shallow rain pools. */
 export function worldWater(weather, { mask = null, puddle = false, current = 0 } = {}) {
+  const waterPhase = waterPhaseOf(weather, current);
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     defines: { ...(mask && { WATER_MASK: 1 }), ...(puddle && { WATER_PUDDLE: 1 }) },
     uniforms: {
-      waterTime: weather.time, waterRain: weather.rain, waterWet: weather.wet,
+      waterPhase, waterAge: weather.age, waterRain: weather.rain, waterWet: weather.wet,
       waterDay: weather.day, waterFlow: { value: current }, shapeMap: { value: mask },
       ...weather.lighting,
     },
@@ -35,7 +55,8 @@ export function worldWater(weather, { mask = null, puddle = false, current = 0 }
     fragmentShader: `
       varying vec2 surfaceUv;
       varying vec3 waterWorld;
-      uniform float waterTime, waterRain, waterWet, waterDay, waterFlow;
+      uniform float waterAge, waterRain, waterWet, waterDay, waterFlow;
+      uniform vec4 waterPhase;
       uniform sampler2D shapeMap;
       ${weather.lighting ? NIGHT_LIGHT_SHADER : ""}
 
@@ -62,15 +83,14 @@ export function worldWater(weather, { mask = null, puddle = false, current = 0 }
           depth = (1.-r) * .31;
         #endif
         if(cover<.012) discard;
-        float t = waterTime;
-        vec2 flow = p + vec2(-t * waterFlow,0.);
-        float w1 = flow.x*9.5 + flow.y*5.1 - t*2.45;
-        float w2 = flow.x*3.7 - flow.y*10.6 + t*1.83;
-        float w3 = flow.x*23. - flow.y*12. + t*2.1;
+        // the same waves as before (the water moving with its current), from phases kept small: see waterPhases()
+        float w1 = p.x*9.5 + p.y*5.1 - waterPhase.x;
+        float w2 = p.x*3.7 - p.y*10.6 + waterPhase.y;
+        float w3 = p.x*23. - p.y*12. + waterPhase.z;
         vec3 n = normalize(vec3(cos(w1)*.061 + cos(w2)*.044,1.,sin(w2)*.074+sin(w3)*.021));
         vec3 v = normalize(cameraPosition - waterWorld);
         float fresnel = .17 + .65*pow(1.-max(dot(n,v),0.),3.);
-        float reflected = smoothstep(.01,.94,.5 + .5*sin(flow.y*3.3 + sin(flow.x*1.4) + cos(w1)*.13));
+        float reflected = smoothstep(.01,.94,.5 + .5*sin(p.y*3.3 + sin(p.x*1.4 - waterPhase.w) + cos(w1)*.13));
         vec3 shallow = vec3(.133,.234,.163);
         vec3 deep = vec3(.012,.084,.091);
         vec3 sky = mix(vec3(.055,.085,.14),vec3(.36,.46,.50),waterDay);
@@ -78,7 +98,7 @@ export function worldWater(weather, { mask = null, puddle = false, current = 0 }
         color = mix(color,sky*(.57+reflected*.34),fresnel + waterRain*.11);
         vec2 cell = floor(p * 3.1);
         vec2 rand = waterHash(cell);
-        float age = fract(t*1.04 + rand.x*2.);
+        float age = fract(waterAge + rand.x*2.);
         float dist = length(fract(p*3.1) - (.24+.52*rand));
         float radius = age * (.29 + rand.y*.23);
         float ring = (1.-smoothstep(.012,.037,abs(dist-radius))) * (1.-age) * smoothstep(.04,.19,age);

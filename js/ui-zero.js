@@ -2,7 +2,7 @@
 // countdown (days of al-Jouf, and the real clock to the second) shows in the town; at zero a grand official
 // announcement opens the war. The general-truce trailer plays when opening the game.
 import { $, ar, arrange, sheetFor, store, worldMode, worldNow, worldDate } from "./main.js";
-import { whatsNewSheet, wnSeen } from "./ui-whatsnew.js";
+import { maybeWhatsNew, wnSeen } from "./ui-whatsnew.js";
 import { JOUF_DAY } from "./war.js";
 import { sfx, warSfx, warMusic } from "./sound.js";
 import { warGuide } from "./ui-warguide.js";
@@ -52,7 +52,7 @@ function truceChip() {
 }
 /** Right after entering one's town: its notices, then the countdown or the announcement. */
 export function zeroEnter() {
-  if (!worldMode) return;
+  if (!worldMode || globalThis.RAFAYA_TRIAL_QUIET) return; // the trial: the notices stay in their menus
   const next = () => friendsNotice(() => clockNotice(() => warNotice(() => milNotice(() => { if (ZERO.at > worldNow()) zeroSheet(); else { maybeAnnounce(); updatesOnEnter(); } }))));
   if (globalThis.RAFAYA_PREVIEW && !store.get(INTRO)) { store.set(INTRO, "1"); playIntro(next); } else next();
 }
@@ -64,7 +64,7 @@ export function zeroEnter() {
 function updatesOnEnter(tries = 0) {
   if (!worldMode || wnSeen("world") || tries > 20) return;
   if (arrange || document.querySelector(".zero-ann") || $("introVid") || WARX.scene || (sheetFor && !["warroom", "war", "inspect"].includes(sheetFor))) { setTimeout(() => updatesOnEnter(tries + 1), 1500); return; }
-  whatsNewSheet();
+  maybeWhatsNew(); // the update's explainer pages first (when it has them), then what changed
 }
 
 // ---------- the owner's word from the heart (5 Dec 2026): the game stays in the game, once for every player ----------
@@ -206,7 +206,7 @@ export function zeroSheet() {
 
 // ---------- the official announcement, at zero ----------
 function maybeAnnounce(force) {
-  if (!ZERO.at || ZERO.shown) return;
+  if (!ZERO.at || ZERO.shown || (globalThis.RAFAYA_TRIAL_QUIET && !force)) return; // the trial shows it only when its countdown runs out
   const late = worldNow() - ZERO.at;
   if (!force && (store.get(SEEN + ZERO.at) || late > 3 * JOUF_DAY)) return; // once; and not days later
   if (WARX.scene || $("introVid")) { setTimeout(() => maybeAnnounce(force), 4000); return; }

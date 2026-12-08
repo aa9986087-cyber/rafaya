@@ -324,7 +324,7 @@ export const joufMixin = {
       a.help ||= {};
       if (a.help.rebuild === jDay(now)) return { error: "ساعدته اليوم: بكرة مرة ثانية" };
       let n = 0;
-      for (const r of this.db.list("dmg", { k1: String(other) })) {
+      for (const r of this.db.list("dmg", { k1: String(other), limit: 10000 })) {
         const key = `${other}:${r.x}:${r.y}`;
         if (r.rep && now < r.rep.end) { r.rep.end = now + Math.round((r.rep.end - now) * (1 - JOUF.rebuildCut)); this.db.put("dmg", key, r, { k1: String(other), at: r.at }); n++; }
         else if (r.clr && now < r.clr.end) { r.clr.end = now + Math.round((r.clr.end - now) * (1 - JOUF.rebuildCut)); this.db.put("dmg", key, r, { k1: String(other), at: r.at }); n++; }
@@ -420,7 +420,7 @@ export const joufMixin = {
   /** The ally hears of a strike on its ally. */
   tellAlly(op, res) {
     const al = this.allyOf(op.to);
-    if (al && res.dmg > 0) for (const o of al.others) this.note(o, "allyHit", `🚨 حليفك «${op.toTown}» انضرب من «${op.fromTown}»! تقدر تفزع له من «🤝 التحالف».`, { from: op.from, op: op.id });
+    if (al && res.dmg > 0) for (const o of al.others) this.note(o, "allyHit", `🚨 حليفك «${op.toTown}» انضرب من «${op.fromTown}»! تقدر تفزع له من «🤝 التحالف».`, { ...(op.anon ? {} : { from: op.from }), op: op.id }); // a B-52: who sent it stays hidden from his allies too
   },
   /** War limits of the state update: allies, the cooling after an alliance, a state's matches, the council's truce. */
   joufWarBlock(me, other, act, now) {

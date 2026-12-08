@@ -1,4 +1,5 @@
 import { helpButton, helpHeading } from "./ui-help.js";
+import { joufMarketSheet } from "./ui-jouf-market.js";
 // «وش الجديد»: showing the release notes of js/whats-new.js.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { WHATS_NEW } from "./whats-new.js";
@@ -9,7 +10,7 @@ import { MAP_SIZE as N, worldPlace } from "./data.js";
 import { dayOf, hoursToElection, moneyCap, provinceFee, repairAll, unpack } from "./sim.js";
 import { productionHtml } from "./ui-people.js";
 import { sfx } from "./sound.js";
-import { stateGuide } from "./ui-jouf.js";
+import { updateGuide } from "./ui-jouf.js";
 
 // What changed in each release: js/whats-new.js (WHATS_NEW)
 export const wnKey = (m) => `rafaya-news-seen-${m}`;
@@ -25,7 +26,7 @@ export function whatsNewSheet() {
   $("wnOk").addEventListener("click", closeSheet);
   bindGuides();
 }
-const bindGuides = () => document.querySelectorAll("#sheetBody [data-guide]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); if (b.dataset.guide === "state") stateGuide(0, whatsNewSheet); }));
+const bindGuides = () => document.querySelectorAll("#sheetBody [data-guide]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); updateGuide(b.dataset.guide, whatsNewSheet); }));
 /** The "what's new" button on the screen: a red dot until the current mode's update has been read. */
 export function showWhatsNewDot() {
   const dot = $("wnDot"); if (dot) dot.hidden = wnSeen(worldMode ? "world" : "solo"); // (the chip left the game screen; «وش الجديد» is on the main menu)
@@ -124,8 +125,8 @@ export function newSinceSheet(mode) {
 export function maybeWhatsNew(tries = 0) {
   if (!worldMode) return;
   if (sheetFor && sheetFor !== "whatsnew") { if (tries < 30) setTimeout(() => maybeWhatsNew(tries + 1), 1500); return; }
-  const unseen = wnUnseen("world"), withGuide = unseen.find((x) => x[4] === "state");
-  if (withGuide) { stateGuide(0, () => { if (unseen.length > 1) newSinceSheet("world"); else { wnMarkAll("world"); showWhatsNewDot(); } }); return; }
+  const unseen = wnUnseen("world"), withGuide = unseen.find((x) => x[4]);
+  if (withGuide) { updateGuide(withGuide[4], () => { if (unseen.length > 1) newSinceSheet("world"); else { wnMarkAll("world"); showWhatsNewDot(); } }); return; }
   newSinceSheet("world");
 }
 export function spark(values, color) {
@@ -146,6 +147,7 @@ export const MONEY_MOVES = {
   fee: ["🏦", "رسوم المحافظة السنوية"], cleaning: ["🛣️", "تنظيف الطرق"],
   citizenSupport: ["💰", "دعم حساب المواطن"], gift: ["🎁", "هدية من إدارة الجوف"], refund: ["↩", "مبلغ رجّعته إدارة الجوف"],
   cityMilestone: ["🎉", "هدية وصول عالم الجوف إلى ٨٠ مدينة"],
+  marketBuy: ["🧺", "شراء من سوق الجوف"], marketSell: ["🪙", "بيع في سوق الجوف"],
   worldBill: ["📋", "عملية في عالم الجوف"], transfer: ["↔", "تحويل بين المدن"], advisor: ["💼", "المستشار المالي"],
   awayLimit: ["🔒", "خصم كسب الغياب الزايد"], idleLimit: ["🔒", "كسب فوق حدّ الخمول"],
   idleCover: ["🛡️", "تغطية مصروف من كسب الخمول"]
@@ -201,6 +203,7 @@ export function budget() {
         <small>رفع الضريبة يزيد الدخل ويقلّل الرضا.</small>
       </div>
     </div>
+    ${worldMode ? '<button class="btn block" id="budgetMarket" type="button">🌾 سوق الجوف ومخزون الأكل</button>' : ""}
     <h3>تقدير الساعة الجاية</h3>
     <div class="budget-totals">
       <div><span>↓ يدخل</span><b class="plus"><bdi>${signedMoney(income)}</bdi></b></div>
@@ -217,6 +220,7 @@ export function budget() {
     <div class="rows">
       ${row("الضرائب على الأهالي", `+${fine(A.tax)}`, "plus")}
       ${row("مبيعات المحلات", `+${fine(A.shopIncome)}`, "plus")}
+      ${A.shopMoodLoss >= 1 ? `<div class="need">مبيعات المحلات أقل بـ${fine(A.shopMoodLoss)} ريال بالساعة بسبب الرضا.</div>` : ""}
       ${A.shopRaw > A.shopDemand * 1.02 ? `<div class="need">السوق مشبع: الأهالي يصرفون ${fine(A.shopDemand)} بالساعة بس، والمحلات تقدر تبيع ${fine(A.shopRaw)}. محلات زيادة ما تجيب دخل، تحتاج ناس أكثر.</div>` : A.shopRaw > 0 ? `<div class="need ok">السوق فيه مجال: الأهالي يصرفون ${fine(A.shopDemand)} والمحلات تبيع ${fine(A.shopRaw)}.</div>` : ""}
       ${A.visitorIncome ? row("الزوار والمشاريع الكبرى", `+${fine(A.visitorIncome)}`, "plus") : ""}
       ${A.industryIncome ? row("الورش والمصانع", `+${fine(A.industryIncome)}`, "plus") : ""}
@@ -267,6 +271,7 @@ export function budget() {
     <h3>الميزانية</h3>${spark(h.map((x) => x.m), "#c48a24")}</details>`, "budget");
   if (sheetFor !== "budget") return;
   if (!wasOpen) $("sheetBody").closest(".sheet-box").scrollTop = 0;
+  $("budgetMarket")?.addEventListener("click", () => joufMarketSheet("food"));
   $("openBank").addEventListener("click", () => { sfx.tap(); bankSheet(); });
   $("showTraffic").addEventListener("click", () => {
     closeSheet();

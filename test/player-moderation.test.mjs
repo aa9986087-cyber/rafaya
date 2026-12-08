@@ -196,3 +196,21 @@ test("«الرمالي» is a name of its own; «رمال» and «الرمال»
   for (const ok of ["الرمالي", "الرمالى", "عبيد الرمالي"]) assert.equal(m.blockedName(ok), false, ok);
   for (const bad of ["رمال", "الرمال", "هجرة الرمال"]) assert.equal(m.blockedName(bad), true, bad);
 });
+
+test("a page cut off on a phone: its note is kept for the owner's panel, signed and limited", async (t) => {
+  const { sql, now, request } = fixture(t);
+  const name = "Old mayor", secret = "test-secret";
+  sql("INSERT INTO players (name, secret, created, plot) VALUES (?, ?, ?, 7)", name, hash(secret), now);
+  sql("INSERT INTO plots (plot, owner, town) VALUES (7, ?, 'حاره')", name);
+  const note = { phase: "launch", scene: "war", q: "auto", app: true, ios: "26.1", town: 5020, lost: 0, errs: [] };
+  assert.equal((await request("world/clientlog", { name, secret: "wrong", list: [{ kind: "crash", at: now, data: note }] })).status >= 400, true);
+  assert.equal((await request("world/clientlog", { name, secret, list: [{ kind: "crash", at: now, data: note }, { kind: "evil<script>", at: now, data: "x".repeat(9000) }] })).data.ok, true);
+  const rows = sql("SELECT name, town, kind, data FROM clientlog ORDER BY id");
+  assert.deepEqual(rows.map((r) => [r.name, r.town, r.kind]), [[name, "حاره", "crash"], [name, "حاره", "other"]]);
+  assert.equal(JSON.parse(rows[0].data).phase, "launch");
+  for (let i = 0; i < 6; i++) await request("world/clientlog", { name, secret, list: Array(5).fill({ kind: "crash", at: now, data: note }) });
+  assert.equal(sql("SELECT COUNT(*) AS n FROM clientlog")[0].n, 20, "twenty an hour from one player");
+  const list = (await request("admin/clientlog", null, true)).data.list;
+  assert.equal(list.length, 20); assert.equal(list[0].kind, "crash");
+  assert.equal((await request("admin/clientlog")).status >= 400, true, "the owner's only");
+});

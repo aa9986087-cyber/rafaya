@@ -73,26 +73,72 @@ function worldFixture(t, clockMeta = {}) {
   return { db, board, messages, request };
 }
 
-test("pausing market returns reserved stock once and keeps preview buildings in existing saves", (t) => {
-  const { board } = worldFixture(t);
-  const plot = 17, key = String(plot), db = board.war.db;
-  const pantry = { plot, stock: { wheat: 4 }, version: 3 };
-  db.put("food", key, pantry, { k1: key });
-  db.put("stall", `${key}:wheat`, { plot, id: "wheat", n: 12 }, { k1: key });
-  db.put("stall", `${key}:drone`, { plot, id: "drone", n: 2 }, { k1: key });
-  board.returnPausedMarketOffers();
-  board.returnPausedMarketOffers();
-  assert.equal(db.get("food", key).stock.wheat, 16);
-  assert.equal(board.war.acct(plot).arsenal.drone, 2);
-  assert.equal(db.list("stall", { k1: key }).length, 0);
+test("the new citizen support round credits cities based on gross hourly income once", async (t) => {
+  const { db, board, request } = worldFixture(t);
+  const now = Date.now();
+  const pastRound = db.prepare("INSERT INTO citizen_support (day, due, closes, paid_at, round) VALUES (?, ?, ?, ?, ?)");
+  ["c1", "c2", "c3", "c4", "c5"].forEach((round, i) => pastRound.run(i + 1, now - 1000, now - 1, now - 1, round));
+  const player = db.prepare("INSERT INTO players (name, plot, banned) VALUES (?, ?, ?)");
+  const town = db.prepare("INSERT INTO plots (plot, owner, town, money, snapshot, ledger) VALUES (?, ?, ?, ?, ?, ?)");
+  const balances = () => db.prepare("SELECT money FROM plots ORDER BY plot").all().map(({ money }) => money);
+  const hourly = (shops, tax = 400, farms = 599) => JSON.stringify({ hour: { shops, tax, farms, net: 20 } });
+  const add = (plot, balance, ledger, { banned = 0, snapshot = "{}" } = {}) => {
+    const owner = `Mayor${plot}`;
+    player.run(owner, plot, banned);
+    town.run(plot, owner, `City ${plot}`, balance, snapshot, ledger);
+  };
+  add(1, 20000, hourly(2000)); // 2,999 income despite the large existing balance
+  add(2, 500, hourly(2001)); // exactly 3,000
+  add(3, 0, hourly(2600)); // above the limit despite low net income
+  add(4, 10, JSON.stringify({ hour: null, log: [
+    { kind: "hour", operating: { income: 3400 } }, { kind: "hour", operating: { income: 700 } }, { kind: "gift", amount: 9000 }
+  ] }));
+  add(5, 0, "not a ledger");
+  add(6, 0, hourly(0, 0, 0), { banned: 1 });
+  add(7, 0, null, { snapshot: "" });
+  add(8, 10, hourly(0, 0, 0));
+  add(9, 5, null, { snapshot: pack(newGame(19, { site: "world" })) });
+  db.prepare("INSERT INTO pushsubs (k, plot) VALUES (?, ?), (?, ?)").run("qualifyingPhone", 1, "otherPhone", 2);
 
-  const city = newGame(3, { site: "world" });
-  city.tiles[3030].b = { id: "grainestate", lvl: 2, cond: 78, span: 2 };
-  for (const i of [3031, 3130, 3131]) city.tiles[i].b = { id: "decopart", of: 3030, cond: 100 };
-  const loaded = unpack(pack(city));
-  assert.equal(loaded.tiles[3030].b.lvl, 2);
-  assert.equal(loaded.tiles[3030].b.span, 2);
-  assert.equal(loaded.tiles[3131].b.of, 3030);
+  await request("clock");
+  assert.deepEqual(balances(), [26866, 500, 0, 6876, 0, 0, 6866, 6876, 6871]);
+  assert.equal(db.prepare("SELECT recipients FROM citizen_support WHERE round = 'c6'").get().recipients, 5);
+  const credits = db.prepare("SELECT data FROM war WHERE tbl = 'charge'").all().map(({ data }) => JSON.parse(data));
+  assert.equal(credits.length, 5);
+  assert.ok(credits.every(({ why, amount }) => why === "citizenSupport" && amount === -6866));
+  assert.deepEqual(db.prepare("SELECT k FROM citizen_support_push").all().map(({ k }) => k), ["qualifyingPhone"]);
+  assert.equal((await request("news")).items.filter(({ kind, text }) => kind === "citizenSupport" && text.includes("٦٬٨٦٦")).length, 1);
+
+  await request("clock");
+  board.payCitizenSupport(now + 3600000);
+  assert.deepEqual(balances(), [26866, 500, 0, 6876, 0, 0, 6866, 6876, 6871]);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM citizen_support WHERE round = 'c6'").get().count, 1);
+});
+
+test("market starter begins in the city and stays with the same player across device handoff", async (t) => {
+  const { db, request } = worldFixture(t);
+  const plot = 17, name = "starterMayor", town = "Starter town";
+  const first = await request("join", { name });
+  assert.ok((await request("claim", { ...first, plot, town })).ok);
+  const snapshot = newGame(5, { name: town, site: "world" });
+  snapshot.world = { plot, owner: name };
+  assert.ok((await request("sync", { ...first, pop: snapshot.pop, happy: snapshot.happy, era: 0, money: snapshot.money, snapshot: pack(snapshot) })).ok);
+  const deadline = () => db.prepare("SELECT food_starter_until AS until FROM players WHERE name = ?").get(name).until;
+  await request("war/state", first);
+  assert.equal(deadline(), 0);
+  const start = Date.now();
+  await request("war/state", { ...first, foodStarter: true });
+  const expires = deadline();
+  assert.ok(expires >= start + 86400000 && expires <= Date.now() + 86400000);
+  const { code } = await request("handoff", first);
+  const second = await request("handoff/claim", { code });
+  const market = () => request("war/trade", { ...second, act: "view", foodStarter: true });
+  assert.ok((await market()).food.starterMs > 0);
+  assert.equal(deadline(), expires);
+  const past = start - 1;
+  db.prepare("UPDATE players SET food_starter_until = ? WHERE name = ?").run(past, name);
+  assert.equal((await market()).food.starterMs, 0);
+  assert.equal(deadline(), past);
 });
 
 test("world saves preserve newer progress across device handoffs and retries", async (t) => {
