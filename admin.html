@@ -89,7 +89,7 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["citizen", "💰 حساب المواطن"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
 function frame(inner) {
   $("app").innerHTML = `<header><h1>🛠️ لوحة تحكم الجوف</h1><button id="out">خروج</button></header>
     <nav>${TABS.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav><main>${inner}</main>`;
@@ -99,7 +99,7 @@ function frame(inner) {
 async function show() {
   if (!token) return login();
   frame(`<p class="muted">نحمّل…</p>`);
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, play, names, gifts, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, play, names, gifts, citizen, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
@@ -383,6 +383,38 @@ async function gifts() {
   const { list } = await api("gifts");
   frame(`<p class="muted">الهدية تدخل فلوسهم أول ما يكون داخل عالم الجوف (لو كان برا، تدخل أول ما يرجع).</p>
     ${list.length ? list.map((g) => `<div class="card row"><span><b>${esc(g.town)}</b> <small>${esc(g.owner)}</small><br><small>${ago(g.at)}</small></span><span><b>+${n(g.amount)}</b> ${g.arrived ? `<span class="tag ok">✅ وصلت</span>` : `<span class="tag">⏳ لسه ما دخل الجوف</span>`}</span></div>`).join("") : `<p class="muted">ما أرسلت هدايا للحين. ترسلها من «👥 اللاعبين».</p>`}`);
+}
+/** «💰 حساب المواطن» (the owner, 8 Dec 2026): send a payment to the towns whose income an hour is under what he sets. */
+async function citizen() {
+  const { list } = await api("citizen");
+  frame(`<div class="card"><h3>💰 اصرف حساب مواطن</h3>
+    <p class="muted">يوصل للمدن اللي دخلها بالساعة أقل من الرقم اللي تحطه (الدخل قبل المصاريف: ضرايب ومحلات ومزارع). يدخل ميزانيتهم على طول، ويوصلهم تنبيه بالجوال وخبر بالنشرة.</p>
+    <label>الدخل بالساعة أقل من (ريال)<br><input id="czLim" type="number" min="1" value="3000" style="width:100%"></label>
+    <label style="display:block;margin:6px 0"><input id="czAll" type="checkbox" style="width:auto;display:inline-block;vertical-align:middle;margin:0 0 0 6px"> لكل المدن (بدون شرط الدخل)</label>
+    <label>المبلغ لكل مدينة (ريال)<br><input id="czAmt" type="number" min="1" max="1000000" value="1000" style="width:100%"></label>
+    <label>رسالة للاعبين (اختياري)<br><input id="czMsg" maxlength="160" placeholder="مثال: مبروك نزلك حساب مواطن 🏃🏻" style="width:100%"></label>
+    <p id="czInfo" class="muted"></p>
+    <div class="row"><button class="btn" id="czCheck">🔍 كم مدينة تستحق؟</button><button class="btn" id="czSend">💰 اصرف الحين</button></div></div>
+    <h3>الدفعات اللي انصرفت</h3>
+    ${list.length ? list.map((r) => `<div class="card row"><span><b>${n(r.amount)} ريال</b><br><small>${r.all ? "لكل المدن" : `${r.income ? "دخلها بالساعة" : "رصيدها"} أقل من ${n(r.lim)}`} · ${ago(r.at)}</small></span><span>${r.paid ? `<span class="tag ok">✅ ${n(r.n)} مدينة</span>` : `<span class="tag">⏳ لسه</span>`}</span></div>`).join("") : '<p class="muted">ما فيه دفعات للحين.</p>'}`);
+  const form = () => ({ lim: Number($("czLim").value), all: $("czAll").checked, amount: Number($("czAmt").value), text: $("czMsg").value.trim() });
+  $("czAll").onchange = () => { $("czLim").disabled = $("czAll").checked; };
+  $("czCheck").onclick = async () => {
+    const f = form(); $("czInfo").textContent = "نحسب…";
+    const r = await api("citizencheck", f);
+    $("czInfo").textContent = r.error || `يستحقها ${n(r.n)} مدينة من ${n(r.towns)} · المجموع ${n(r.n * f.amount)} ريال`;
+  };
+  $("czSend").onclick = async () => {
+    const f = form();
+    if (!(f.amount >= 1) || (!f.all && !(f.lim >= 1))) { toast("حط المبلغ والدخل"); return; }
+    const c = await api("citizencheck", f);
+    if (c.error) { toast(c.error); return; }
+    if (!confirm(`تصرف ${n(f.amount)} ريال لـ${n(c.n)} مدينة (${f.all ? "كل المدن" : `دخلها بالساعة أقل من ${n(f.lim)}`})؟\nالمجموع ${n(c.n * f.amount)} ريال، وما ينرد.`)) return;
+    $("czSend").disabled = true;
+    const r = await api("citizen", f);
+    if (r.error) { toast(r.error); $("czSend").disabled = false; return; }
+    toast(`انصرف حساب المواطن لـ${n(r.n)} مدينة 💰`); citizen();
+  };
 }
 const DEC = { noheavy: "🚫 حظر الأسلحة المدمّرة", sanction: "⚖️ عقوبات", truce: "🕊️ هدنة الجوف العامة", boom: "📈 إنعاش الاقتصاد", rebuild: "🛠️ دعم الإعمار العام" };
 const STATUS = { open: "🗳️ بالتصويت", live: "🟢 شغّال", passed: "انتهى", failed: "انرفض", vetoed: "✋ فيتو" };

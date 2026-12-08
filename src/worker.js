@@ -66,6 +66,12 @@ const CITIZEN5_NOTE = "💰 مبروك نزلك حساب مواطن بقيمة �
 const CITIZEN6_AMOUNT = 6866, CITIZEN6_LIMIT = 3000;
 const CITIZEN6_NOTE = "💰 نزل لك ٦٬٨٦٦ ريال من حساب المواطن في ميزانية مدينتك.";
 const CITIZEN6_NEWS = "💰 نزل حساب المواطن ٦٬٨٦٦ ريال للمدن اللي دخلها بالساعة أقل من ٣٬٠٠٠ ريال.";
+// The rounds the owner sends from the panel (8 Dec 2026, «💰 حساب المواطن»): the towns whose income an hour is under
+// what he sets (CITIZEN_ALL: every town) get the amount he sets.
+const CITIZEN_ALL = 1e15;
+const arNum = (v) => Math.round(v).toLocaleString("ar-SA");
+const citizenPanelNote = (amount) => `💰 مبروك نزلك حساب مواطن بقيمة ${arNum(amount)} ريال 🏃🏻`;
+const citizenPanelNews = (amount, lim) => lim >= CITIZEN_ALL ? `💰 نزل حساب المواطن ${arNum(amount)} ريال لكل مدن الجوف 🏃🏻` : `💰 نزل حساب المواطن ${arNum(amount)} ريال للمدن اللي دخلها بالساعة أقل من ${arNum(lim)} ريال 🏃🏻`;
 // Maintenance switch for the world of al-Jouf: while false, every /api/world/* call answers 503
 // { error: "maintenance" } and nothing in the world tables is read or changed. Towns stay saved;
 // the solo game keeps working. Set back to true to reopen.
@@ -646,7 +652,8 @@ export class Board extends DurableObject {
       const round = this.sql.exec("SELECT day, amount, note, round, lim FROM citizen_support WHERE paid_at IS NULL AND due <= ? AND closes > ? ORDER BY day LIMIT 1", now, now).toArray()[0];
       if (!round) return null;
       const amount = round.amount || CITIZEN_AMOUNT, note = round.note || CITIZEN_NOTE;
-      const plots = round.round === "c6" ? this.citizenIncomePlots(round.lim)
+      const panel = /^p\d/.test(round.round || ""); // a round the owner sent from the panel («💰 حساب المواطن»)
+      const plots = round.round === "c6" || panel ? this.citizenIncomePlots(round.lim)
         : this.sql.exec("SELECT plot FROM plots WHERE money < ? ORDER BY plot", round.lim || CITIZEN_LIMIT).toArray().map((row) => row.plot);
       for (const plot of plots) {
         const account = this.war.acct(plot);
@@ -658,7 +665,7 @@ export class Board extends DurableObject {
       }
       this.sql.exec("UPDATE citizen_support SET paid_at = ?, recipients = ? WHERE day = ?", now, plots.length, round.day);
       this.news("citizenSupport", plots.length
-        ? (round.round === "c6" ? CITIZEN6_NEWS : round.round === "c5" ? "💰 نزل حساب المواطن ٢٬٥٠٠ ريال تعديل أوضاع للي رصيدهم أقل من ٣٬٠٠٠ 🏃🏻" : round.round === "c4" ? "💰 نزل حساب المواطن ٧٬٦٦٤ ريال لكل مدن الجوف 🏃🏻" : round.round === "c3" ? "💰 نزل حساب المواطن ٧٤٤ ريال للي رصيدهم أقل من ١٬٥٠٠ 🏃🏻" : round.round === "c2" ? "💰 نزل حساب المواطن للي رصيدهم أقل من ألف 🏃🏻" : "💰 صُرفت دفعة حساب المواطن اليوم للمدن المستحقة في عالم الجوف.")
+        ? (panel ? citizenPanelNews(amount, round.lim) : round.round === "c6" ? CITIZEN6_NEWS : round.round === "c5" ? "💰 نزل حساب المواطن ٢٬٥٠٠ ريال تعديل أوضاع للي رصيدهم أقل من ٣٬٠٠٠ 🏃🏻" : round.round === "c4" ? "💰 نزل حساب المواطن ٧٬٦٦٤ ريال لكل مدن الجوف 🏃🏻" : round.round === "c3" ? "💰 نزل حساب المواطن ٧٤٤ ريال للي رصيدهم أقل من ١٬٥٠٠ 🏃🏻" : round.round === "c2" ? "💰 نزل حساب المواطن للي رصيدهم أقل من ألف 🏃🏻" : "💰 صُرفت دفعة حساب المواطن اليوم للمدن المستحقة في عالم الجوف.")
         : "💰 جرت مراجعة دفعة حساب المواطن اليوم. ما كانت فيه مدن مستحقة.", null, null, false);
       return plots;
     });
@@ -1322,6 +1329,28 @@ export class Board extends DurableObject {
       const plots = new Map(this.sql.exec("SELECT plot, town, owner FROM plots").toArray().map((t) => [String(t.plot), t]));
       const rows = this.sql.exec("SELECT id, k1, data FROM war WHERE tbl = 'charge' ORDER BY at DESC LIMIT 500").toArray().map((r) => ({ plot: r.k1, c: JSON.parse(r.data) })).filter((r) => r.c.why === "gift").slice(0, 100);
       return json({ list: rows.map(({ plot, c }) => { const a = this.war.acct(Number(plot)), t = plots.get(String(plot)); return { town: t?.town || "؟", owner: t?.owner || "", amount: -c.amount, at: c.at, arrived: (a.seenSeq || 0) >= c.seq }; }) });
+    }
+    if (!post && p[0] === "citizen") { // «💰 حساب المواطن»: the rounds paid so far
+      const rows = this.sql.exec("SELECT day, due, paid_at, recipients, amount, lim, round FROM citizen_support ORDER BY due DESC LIMIT 30").toArray();
+      return json({ list: rows.map((r) => ({ at: r.paid_at || r.due, paid: !!r.paid_at, n: r.recipients || 0, amount: r.amount || CITIZEN_AMOUNT, lim: r.lim || CITIZEN_LIMIT, all: (r.lim || 0) >= CITIZEN_ALL, income: r.round === "c6" || /^p\d/.test(r.round || "") })) });
+    }
+    if (post && p[0] === "citizencheck") { // how many towns would get it, before it is sent
+      const lim = body.all ? CITIZEN_ALL : Math.max(1, Math.min(1e9, int(body.lim)));
+      const towns = this.sql.exec("SELECT COUNT(*) n FROM plots t JOIN players p ON p.plot = t.plot AND p.name = t.owner WHERE p.banned = 0").toArray()[0]?.n || 0;
+      return json({ n: this.citizenIncomePlots(lim).length, towns });
+    }
+    if (post && p[0] === "citizen") { // send a round now
+      const lim = body.all ? CITIZEN_ALL : Math.max(1, Math.min(1e9, int(body.lim)));
+      const amount = Math.max(1, Math.min(1000000, int(body.amount)));
+      const now = vnow(), last = this.sql.exec("SELECT MAX(due) d FROM citizen_support WHERE round LIKE 'p%'").toArray()[0]?.d || 0;
+      if (now - last < 60000) return json({ error: "انتظر دقيقة بين دفعة ودفعة" }); // a double tap never pays twice
+      if (this.sql.exec("SELECT 1 FROM citizen_support WHERE paid_at IS NULL AND due <= ? LIMIT 1", now).toArray().length) return json({ error: "فيه دفعة ثانية لسه تنصرف، جرب بعد دقيقة" });
+      const msg = clean(body.text, 160);
+      this.startCitizenSupport3(now, `p${now}`, amount, msg ? `💰 ${msg}` : citizenPanelNote(amount), lim);
+      this.payCitizenSupport(now);
+      await this.armWar(); // the phones' notices go out with the alarm
+      const r = this.sql.exec("SELECT recipients FROM citizen_support WHERE round = ?", `p${now}`).toArray()[0];
+      return json({ ok: true, n: r?.recipients || 0 });
     }
     if (post && p[0] === "gift") {
       const plot = int(body.plot), amount = Math.max(1, Math.min(1000000, int(body.amount)));
