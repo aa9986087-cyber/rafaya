@@ -35,7 +35,7 @@ export const portMixin = {
       if (!s) return out;
       out.state = s.state;
       if (s.state === "yard") out.end = s.end;
-      if (s.state === "sea") { const sea = portAtSea(i, s, now); Object.assign(out, { at: s.at, load: sea.load, full: sea.full, spoil: sea.spoil, fullAt: sea.fullAt }); }
+      if (s.state === "sea") { const sea = portAtSea(i, s, now); Object.assign(out, { at: s.at, load: sea.load, full: sea.full, spoil: sea.spoil, fullAt: sea.fullAt, roll: s.roll || null, lost: s.lost || null }); } // roll, lost: the town's game counts its own catch as it grows (the same sum as here)
       if (s.dmg) out.dmg = { ...s.dmg, name: PORT_HURT[s.dmg.tier].name, fix: portFixPrice("ship", era) };
       return out;
     });

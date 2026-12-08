@@ -1,7 +1,7 @@
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as THREE from "three";
 import { $, S, closeSheet, refresh, sheet, sheetFor, world } from "./main.js";
-import { PORT_CLOCK, PORT_RAID } from "./port.js";
+import { PORT_CLOCK, PORT_RAID, portAtSea } from "./port.js";
 import { WEAPONS } from "./war.js";
 import { moneyCap } from "./sim.js";
 import { MAP_SIZE } from "./data.js";
@@ -1265,10 +1265,10 @@ body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
         else { s.state = "dock"; s.g.visible = true; s.g.position.set(s.berth[0], 0.14, s.berth[1]); s.g.rotation.y = BERTH_RY; }
       }
       if (sv.state === "sea") {
-        s.load = { ...sv.load }; s.rot = sv.spoil || 0; s.t = (now - sv.at) / 1000;
+        s.load = { ...sv.load }; s.rot = sv.spoil || 0; s.t = (now - sv.at) / 1000; s.roll = sv.roll; s.lost = sv.lost;
         if (["dock", "home", "back", "launch"].includes(s.state)) { s.state = "out"; s.robbed = false; s.wk = 0; }
         if (sv.full && s.state === "fish") s.state = "full";
-      } else if (["out", "fish", "full"].includes(s.state)) { s.state = "back"; s.net.visible = false; s.load = {}; }
+      } else { s.roll = null; if (["out", "fish", "full"].includes(s.state)) { s.state = "back"; s.net.visible = false; } } // home with what it carried (it was showing 0 on the way back)
     }
     thiefSync(st);
     if (open) draw(true);
@@ -1299,7 +1299,10 @@ body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
       if (["out", "back", "launch"].includes(s.state) && (s.wk = (s.wk || 0) - dt) <= 0) { s.wk = 0.07; wake(g, s.len); }
       if (s.dmg && (s.sm = (s.sm || 0) - dt) <= 0 && FXo()) { s.sm = 0.3; FXo().emit("smoke", W(g.position).setY(0.45 + Math.random() * 0.2), { keep: true, size: 0.7, life: 3, color: "#33302b", alpha: 0.85, grow: 1.8, v: V(0.15, 0.6, 0.04) }); if (Math.random() < 0.4) FXo().emit("fire", W(g.position).setY(0.4), { size: 0.5, life: 0.6 }); }
       if (s.state !== "building") { g.position.y = 0.14 + Math.sin(T * 1.6 + s.i) * 0.03; g.rotation.x = Math.sin(T * 1.3 + s.i) * 0.03; g.rotation.z = s.dmg ? 0.12 : 0; }
-      if (s.state === "out" && sail(g, s.spot[0], s.spot[1], dt, 2.4)) { s.state = "fish"; s.t = 0; }
+      // the trip counts from the moment it left, as on the server: sailing out is part of it (reaching the spot used to
+      // start the count again from 0, and the right number only came back with the server a minute or two later)
+      if (s.state === "out") { s.t += dt; if (sail(g, s.spot[0], s.spot[1], dt, 2.4)) s.state = "fish"; }
+      if (s.roll && ["out", "fish", "full"].includes(s.state)) { const c = portAtSea(s.i, { at: 0, roll: s.roll, lost: s.lost }, s.t * 1000); s.load = c.load; s.rot = c.spoil; } // the catch grows as it fishes
       if (s.state === "fish" || s.state === "full") { s.net.visible = true; s.net.position.set(g.position.x, 0.19, g.position.z); s.net.scale.setScalar(1 + Math.sin(T * 2 + s.i) * 0.05); }
       if (s.state === "fish") {
         s.t += dt; if (s.t < s.trip && Math.random() < dt * 1.4) jump(s);
