@@ -156,7 +156,7 @@ test("the port can transfer edible fish once including a retried request", () =>
   const [town] = add(10, 600);
   let hold = 30;
   const withdraw = n => { if (hold < n) return false; hold -= n; return true; };
-  assert.equal(war.importMarketFish(10, 2000000, "huge", withdraw).error, "مخزن الأكل ما فيه مكان كافي للسمك: كبّره بـ«صوامع ومطحنة»");
+  assert.equal(war.importMarketFish(10, 2000000, "huge", withdraw).error, "مخزون الميناء ما يكفي"); // a full pantry never refuses the catch; only the port's own stock counts
   assert.equal(hold, 30);
   assert.equal(war.importMarketFish(10, 25, "catch-1", withdraw).fish, 25);
   assert.equal(war.importMarketFish(10, 25, "catch-1", withdraw).fish, 25);
@@ -311,4 +311,15 @@ test("the pantry: one store for all food; working silos make it bigger; what is 
   tick(5);
   const d = trade(grower, "view").food;
   assert.ok(d.total >= 1199990 && d.total <= 1200000, String(d.total)); assert.equal(trade(grower, "view").foodStats.full, true);
+});
+
+test("a pantry full of the farms' food still takes the port's fish for sale", () => {
+  const { add, trade, war } = marketWorld();
+  const [town] = add(10, 600);
+  const food = war.foodTown(war.townInfo(10));
+  food.stock.wheat = food.cap; war.saveMarketFood(food); // full to the top
+  let hold = 500;
+  const r = war.importMarketFish(10, 400, "full-1", (n) => { if (hold < n) return false; hold -= n; return true; });
+  assert.equal(r.fish, 400); assert.equal(hold, 100);
+  assert.equal(trade(town, "view").food.stock.fish, 400);
 });

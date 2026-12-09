@@ -130,7 +130,9 @@ export const marketMixin = {
     if (typeof withdraw !== "function" || !validUnits(quantity) || typeof operation !== "string" || !/^[A-Za-z0-9_-]{1,34}$/.test(operation)) return { error: "طلب صيد غير صالح" };
     return this.once(plot, "fish-" + operation, () => {
       const food = this.foodTown(this.townInfo(plot));
-      if (!food || food.total + quantity > food.cap) return { error: "مخزن الأكل ما فيه مكان كافي للسمك: كبّره بـ«صوامع ومطحنة»" };
+      // the port's fish come from its own cold store: a pantry full of the farms' food never keeps them out of the market
+      // (the owner, 9 Dec 2026: الصالحية's pantry was full, so his catch could never be listed for sale)
+      if (!food) return { error: "سوق الجوف مسكّر الحين" };
       if (!withdraw(quantity)) return { error: "مخزون الميناء ما يكفي" };
       food.stock.fish += quantity;
       this.saveMarketFood(food);
