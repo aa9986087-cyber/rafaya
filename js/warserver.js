@@ -205,6 +205,7 @@ export class WarServer {
     this.scoreCache ||= new Map();
     const c = this.scoreCache.get(key);
     if (c && now - c.at < 60000 && c.v.state === state) return c.v;
+    if (state === "war") { const done = this.koScan(r, this.hurtNow(r, now), now); if (done) return this.warScore(a, b, now); } // 100% with nothing left to strike: over now
     const end = Math.min(now, r.warEnd || now), hurt = this.hurtNow(r, now), card = this.warCard(r, end, hurt);
     const last = (r.hist || []).filter((h) => h.at >= r.warStart - this.cfg.T.warning).pop()?.kind || "";
     const judged = r.judged === r.warStart, ko = r.ko?.warStart === r.warStart ? r.ko.by : null, gaveUp = r.surrender?.warStart === r.warStart ? r.surrender.by : ko;
@@ -321,11 +322,37 @@ export class WarServer {
     const exact = this.warHurt(stored)[op.to] || 0;
     c.at = now; c.v = exact; c.total = 0;
     if (exact < 0.9995) return;
-    const ended = { ...stored, warEnd: now, ko: { by: op.to, warStart: stored.warStart, at: now, until: stored.warEnd } };
+    this.koEnd(stored, op.to, now);
+    this.koCache.delete(key);
+  }
+  /** The war ends at once by «💥 الضربة القاضية»: «by» is the town knocked out (its enemy wins). */
+  koEnd(stored, by, now) {
+    const ended = { ...stored, warEnd: now, ko: { by, warStart: stored.warStart, at: now, until: stored.warEnd } };
     const out = { ...this.judge(ended, now), state: "hostile", since: now, warCool: now + this.cfg.T.warCool, offer: null };
     this.saveRel(stored.a, stored.b, out);
     const k2 = `${pairId(stored.a, stored.b)}:${stored.warStart}`;
-    this.hurtCache?.delete(k2); this.scoreCache?.delete(k2); this.koCache.delete(key);
+    this.hurtCache?.delete(k2); this.scoreCache?.delete(k2);
+    return out;
+  }
+  /**
+   * A war at 100% harm with no strike left to land (the owner, 9 Dec 2026: «هجرة الرافعية» started again mid-war and sat at
+   * 100% with the war still on): whoever reads its numbers ends it by a knockout. hurt: { plot: share } already counted.
+   */
+  koScan(stored, hurt, now) {
+    if (!stored?.warStart || stored.judged === stored.warStart || relNow(stored, now, this.cfg).state !== "war") return null;
+    const ha = hurt?.[stored.a] || 0, hb = hurt?.[stored.b] || 0;
+    if (Math.max(ha, hb) < 0.9995 || ha === hb) return null;
+    const exact = this.warHurt(stored), ea = exact[stored.a] || 0, eb = exact[stored.b] || 0;
+    if (Math.max(ea, eb) < 0.9995 || ea === eb) return null;
+    return this.koEnd(stored, ea > eb ? stored.a : stored.b, now);
+  }
+  /** A town starts again from nothing while at war: it is a knockout, its enemy wins now (before its save is wiped). */
+  restartKO(plot, now = this.now()) {
+    plot = Number(plot);
+    for (const r of this.db.list("rel", { either: String(plot) })) {
+      const v = relNow(this.lapse(r, now), now, this.cfg);
+      if (v.state === "war" && r.warStart && r.judged !== r.warStart) try { this.koEnd(r, plot, now); } catch { /* the restart never waits on a war */ }
+    }
   }
   /** A stored war whose time ran out since: judge it now (once). */
   judgeEnded(r, now) {
@@ -833,7 +860,8 @@ export class WarServer {
     const p = info ? this.profileOf(info) : milProfile([]);
     const rels = this.db.list("rel", { either: String(me.plot) }).map((r0) => {
       const r = this.judgeEnded(this.lapse(r0, now), now), other = r.a === me.plot ? r.b : r.a, o = this.townInfo(other), v = relNow(r, now, this.cfg);
-      const live = ["warning", "war"].includes(v.state) ? this.hurtNow(r, now) : null;
+      let live = ["warning", "war"].includes(v.state) ? this.hurtNow(r, now) : null;
+      if (live && v.state === "war") { const done = this.koScan(r, live, now); if (done) return { other, town: o?.town || "مدينة", owner: o?.owner || "", era: o?.era || 0, money: undefined, ...relNow(done, now, this.cfg), hist: (done.hist || []).slice(-20), chat: (done.chat?.lines || []).slice(-40), chatOpen: !!done.chat?.open, lastSay: undefined, lastThreat: undefined, hurt: null, result: done.result || null }; }
       return { other, town: o?.town || "مدينة", owner: o?.owner || "", era: o?.era || 0, money: undefined, ...v, hist: (r.hist || []).slice(-20), chat: (r.chat?.lines || []).slice(-40), chatOpen: !!r.chat?.open, lastSay: undefined, lastThreat: undefined,
         hurt: live ? { me: live[me.plot] || 0, them: live[other] || 0 } : null, result: r.result || null, dinarWait: this.dinarWait(me.plot, other, now) };
     }).filter((r) => r.state !== "peace" || r.hist.length || r.chat.length);

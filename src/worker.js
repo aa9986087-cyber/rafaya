@@ -1907,6 +1907,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (!t) return json({ error: "ما عندك مدينة" });
       const wait = (t?.restarted || 0) + 86400000 - vnow();
       if (wait > 0) return json({ error: `بدأت من جديد قريب: تقدر مرة ثانية بعد ${Math.ceil(wait / 3600000)} ساعة` });
+      try { this.war.restartKO(me.plot); } catch { /* the restart goes on */ } // at war: a knockout, its enemy wins now (the owner, 9 Dec 2026)
       this.war.resetTown(me.plot);
       const saveVersion = t.saveVersion && !t.saveVersion.startsWith("legacy-") ? crypto.randomUUID() : "";
       const at = vnow();

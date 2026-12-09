@@ -1045,3 +1045,20 @@ test("🛠️ the owner's «أصلح المدينة»: damage and rubble off the
   const note = W.db.list("note", { k1: "30", limit: 60 }).find((n) => n.kind === "fixtown" && n.wear);
   assert.ok(note && note.text.includes("سامحنا"));
 });
+
+test("💥 a town that starts again mid-war, or sits at 100% with nothing left to strike, loses by a knockout now (the owner, 9 Dec 2026)", () => {
+  const W = makeWorld({ rolls: [] });
+  const a = W.addTown(10, "الاول", { mil: BASE }), b = W.addTown(30, "هجرة الرافعية", { mil: BASE }), c = W.addTown(40, "ثالثة", { mil: BASE });
+  atWar(W, a, b);
+  W.war.restartKO(30);
+  let s = W.war.warScore(10, 30);
+  assert.equal(s.how, "knockout"); assert.equal(s.winner, 10);
+  // 100% read from the bulletin's numbers, with no strike landing
+  assert.equal(W.war.handle("rel", { req: "w2", other: c.plot, act: "war" }, a).ok, true);
+  W.tick(WAR.T.warning + MIN);
+  const real = W.war.warHurt.bind(W.war);
+  W.war.warHurt = (r) => (r.b === 40 || r.a === 40 ? { 10: 0.1, 40: 1 } : real(r));
+  W.war.hurtCache?.clear?.();
+  s = W.war.warScore(10, 40);
+  assert.equal(s.how, "knockout"); assert.equal(s.winner, 10);
+});
