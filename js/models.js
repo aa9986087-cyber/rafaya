@@ -30,12 +30,23 @@ export const POLE_INSULATORS = [-0.18, 0, 0.18];
 export const POLE_WIRE_HEIGHT = 0.955;
 
 /** Collects coloured parts and merges them into one geometry per material. */
+const FAR_TINY = 0.03; // a part smaller than this (in tiles) is left out of the far model
+
 class Builder {
   /** The far mesh keeps the assembled building and reduces tessellation on its curved parts. */
   constructor(far = false) { this.sets = Object.fromEntries(SETS.map((k) => [k, []])); this.far = far; }
   add(geo, color, o = {}, set = "matte") {
     if ((set === "matte" || set === "shiny") && GLASS.has(String(color).toLowerCase())) set = "glass"; // windows and solar panels reflect the sky
-    if (this.far) geo = farGeo(geo);
+    if (this.far) {
+      // the far model leaves out the tiny parts (sills, AC units, knobs): from that far they are smaller than a pixel
+      // (the owner, 9 Dec 2026: «الايطريه» zoomed out drew 3 million triangles of its 1,035 top-level houses alone)
+      if (set !== "lights" && set !== "glow") {
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        const bb = geo.boundingBox, big = Math.max((bb.max.x - bb.min.x) * Math.abs(o.sx ?? 1), (bb.max.y - bb.min.y) * Math.abs(o.sy ?? 1), (bb.max.z - bb.min.z) * Math.abs(o.sz ?? 1));
+        if (big < FAR_TINY) return this;
+      }
+      geo = farGeo(geo);
+    }
     tmp.position.set(o.x || 0, o.y || 0, o.z || 0);
     tmp.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
     tmp.scale.set(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1);
@@ -2896,10 +2907,14 @@ function gcShaft(b, { x = 0, z = 0, y = 0, w, d, h, floors, glass = GC.glass, ba
   const fh = h / floors;
   let r = seed * 9301 + 49297;
   const rand = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  // the far model (zoomed out): a band every third floor and no balconies, the lit rooms of those floors only
+  // (the owner, 9 Dec 2026: 1,035 top-level houses of «الايطريه» drew 3 million triangles zoomed out)
+  const step = b.far ? 3 : 1;
   for (let i = 1; i <= floors; i++) {
     const yy = y + fh * i - .006;
+    if (i % step && i < floors) { for (let k = 0; k < 12; k++) rand(); continue; } // the same lit rooms near and far
     b.box(w + .016, .012, d + .016, band, { x, z, y: yy }, "metal");
-    if (balconies && i < floors) {
+    if (balconies && i < floors && !b.far) {
       b.box(w * .82, .01, .06, band, { x, z: z + d / 2 + .03, y: yy }, "paint");
       b.box(w * .82, .028, .004, GC.glassLight, { x, z: z + d / 2 + .058, y: yy + .01 }, "glass");
     }
