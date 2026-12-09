@@ -351,6 +351,7 @@ function diploPanel(st, map, t) {
       ${k ? `<div class="dp-bet"><div class="win"><small>لو فزت تاخذ</small><b>+${money(k.win)}</b><small>ريال</small></div><div class="lose"><small>لو خسرت تدفع</small><b>−${money(k.lose)}</b><small>ريال</small></div></div>` : `<p class="hint">نحسب…</p>`}
       <ul class="dp-rules"><li>الحرب تبدأ على طول وتطول ${fmtLeft(WAR.T.war)}.</li><li>بنهايتها: اللي تضررت مدينته أكثر (بالنسبة لحجمها) يخسر ويدفع ${ar(Math.round(WAR.prize * 100))}٪ من فلوسه.</li><li>واللي نص مدينته أو أكثر خراب بنهايتها تنزل درجة.</li></ul>
       <p class="hint">المبالغ تقريبية حسب فلوسكم الحين، وتنحسب بنهاية الحرب.</p>
+      ${k?.dinarWait > 0 ? `<div class="need dinar-wait">${dinarWaitText(t.town, k.dinarWait)}</div>` : ""}
       <div class="dp-row"><button class="btn danger" type="button" data-dpdo="war" ${k ? "" : "disabled"}>⚔️ أعلن الحرب</button><button class="btn" type="button" data-dpform="">تراجع</button></div></div>`;
   } else if (ROOM.form === "chat") {
     const lines = r.chat || [];
@@ -817,6 +818,11 @@ export async function rankSheet() {
   const draw = async () => { if (sheetFor !== "rank") { clearInterval(ROOM.rankT); return; } const map = await worldMap(true); if (sheetFor !== "rank") return; const keep = $("sheetBody").scrollTop; sheet(`${helpHeading("🏆 الترتيب ومين يحارب مين", "rank", "الترتيب ومين يحارب مين")}${rankHtml(map)}`, "rank"); $("sheetBody").scrollTop = keep; rankGo(); };
   await draw();
   clearInterval(ROOM.rankT); ROOM.rankT = setInterval(draw, 20000); // as fresh as the map
+}
+/** Before a war on a town beaten less than 3 days ago (the owner, 9 Dec 2026): a win now gives no dinars; when it will. */
+export function dinarWaitText(town, ms) {
+  const h = Math.max(1, Math.ceil(ms / 3600e3));
+  return `🪙 تنبيه: فزت على «${town}» قبل أقل من ٣ أيام. لو فزت عليها الحين تاخذ جائزة الريال بس، وما تنحسب لك دنانير. الدنانير منها ترجع بعد ${ar(h)} ساعة.`;
 }
 /** One relation action with the selected town, then the room again (with the talk kept open for a message). */
 async function relDo(act, extra = {}) {

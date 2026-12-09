@@ -637,3 +637,14 @@ test("alliances off (the owner, 6 Dec 2026): no new one; one at war keeps its be
     assert.equal(W.war.allyOf(a.plot), null, "its war over: the alliance ended");
   } finally { JOUF.allyOff = false; }
 });
+
+test("before a war on a town beaten less than 3 days ago, the stakes say when its dinars come back", async () => {
+  const { WarServer } = await import("../js/warserver.js");
+  const { JOUF } = await import("../js/jouf.js");
+  const srv = Object.create(WarServer.prototype);
+  let now = 1e12; const accts = { 1: { dwin: { 2: now - 3600e3 } }, 2: {} };
+  srv.now = () => now; srv.acct = (p) => accts[p] || {};
+  assert.equal(srv.dinarWait(1, 2), JOUF.winAgainMs - 3600e3);
+  assert.equal(srv.dinarWait(2, 1), 0);
+  now += JOUF.winAgainMs; assert.equal(srv.dinarWait(1, 2), 0);
+});

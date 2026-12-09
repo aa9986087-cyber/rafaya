@@ -1,7 +1,7 @@
 import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // «صراع الجوف» on the game's side: the command, relations, targeting, scenes, war damage.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
-import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge } from "./ui-warroom.js";
+import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge, dinarWaitText } from "./ui-warroom.js";
 import { LIVE, api, me, worldSync } from "./ui-online.js";
 import { $, A, S, ar, arrange, closeSheet, fine, heavyTown, inspect, launchStage, leaveVisit, money, playing, setTool, sheet, sheetFor, showVisit, store, visitRedraw, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
 import { NAVY_SHOT } from "./port.js";
@@ -319,7 +319,7 @@ export async function relSheet(plot) {
     if (b.dataset.why) { toast(b.dataset.why, "bad"); sfx.deny(); return; }
     const act = b.dataset.act;
     if (act === "threat") { threatSheet(plot, info); return; }
-    if ((act === "war" || act === "hostile") && !b.dataset.sure) { b.dataset.sure = "1"; b.querySelector("small")?.remove(); b.insertAdjacentHTML("beforeend", "<small>متأكد؟ اضغط مرة ثانية</small>"); return; }
+    if ((act === "war" || act === "hostile") && !b.dataset.sure) { b.dataset.sure = "1"; b.querySelector("small")?.remove(); b.insertAdjacentHTML("beforeend", `<small>${act === "war" && r.dinarWait > 0 ? `${dinarWaitText(info.town, r.dinarWait)} ` : ""}متأكد؟ اضغط مرة ثانية</small>`); return; }
     const res = await warApi("rel", { req: warReq(), other: plot, act });
     if (res.error) { toast(res.error, "bad"); sfx.deny(); return; }
     (act === "war" ? warSfx.alarm : sfx.goal)();

@@ -790,7 +790,12 @@ export class WarServer {
   stakes(other, me) {
     const mine = this.townInfo(me.plot), them = this.townInfo(other);
     if (!mine || !them || other === me.plot) return { error: "ما لقيت المدينة" };
-    return { win: warPrize(this.available(them, this.acct(other)), this.cfg), lose: warPrize(this.available(mine, this.acct(me.plot)), this.cfg), share: this.cfg.prize, hours: Math.round(this.cfg.T.war / 3600000), ruin: this.cfg.ruin };
+    return { win: warPrize(this.available(them, this.acct(other)), this.cfg), lose: warPrize(this.available(mine, this.acct(me.plot)), this.cfg), share: this.cfg.prize, hours: Math.round(this.cfg.T.war / 3600000), ruin: this.cfg.ruin, dinarWait: this.dinarWait(me.plot, other) };
+  }
+  /** How long (ms) before a win over `other` gives dinars again (JOUF.winAgainMs after the last one; 0 = it gives them now). */
+  dinarWait(plot, other, now = this.now()) {
+    const last = this.acct(plot).dwin?.[other] || 0, again = JOUF.winAgainMs || 0;
+    return last && again ? Math.max(0, last + again - now) : 0;
   }
   state(body, me) {
     // what this town's game has applied (the bills and gifts up to this number): the owner's panel shows a gift as arrived
@@ -802,7 +807,7 @@ export class WarServer {
       const r = this.judgeEnded(this.lapse(r0, now), now), other = r.a === me.plot ? r.b : r.a, o = this.townInfo(other), v = relNow(r, now, this.cfg);
       const live = ["warning", "war"].includes(v.state) ? this.hurtNow(r, now) : null;
       return { other, town: o?.town || "مدينة", owner: o?.owner || "", era: o?.era || 0, money: undefined, ...v, hist: (r.hist || []).slice(-20), chat: (r.chat?.lines || []).slice(-40), chatOpen: !!r.chat?.open, lastSay: undefined, lastThreat: undefined,
-        hurt: live ? { me: live[me.plot] || 0, them: live[other] || 0 } : null, result: r.result || null };
+        hurt: live ? { me: live[me.plot] || 0, them: live[other] || 0 } : null, result: r.result || null, dinarWait: this.dinarWait(me.plot, other, now) };
     }).filter((r) => r.state !== "peace" || r.hist.length || r.chat.length);
     const ops = this.db.list("op", { either: String(me.plot), limit: 40 }).map((o) => this.opPublic(o, me));
     const notes = this.db.list("note", { k1: String(me.plot), limit: 60 }); // the newest 60 (the game knows which it has seen)
