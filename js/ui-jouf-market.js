@@ -80,9 +80,9 @@ function jmDiscard(food) {
   const first = kinds.includes(JM.discard) ? JM.discard : kinds[0];
   return `<details class="jm-discard"${food.total >= food.cap ? " open" : ""}><summary>🗑️ تخلّص من أكل وفضّ المخزن</summary>
     <form id="jmDiscard"><p class="hint">اختر الصنف واكتب كم تبي تتلف منه. اللي تتلفه يروح نهائي، ويفضى مكانه للسمك والحصاد الجديد. يبقى لمدينتك أكل نص يوم على الأقل.</p>
-    <div class="jm-order"><label>الصنف <select name="item">${kinds.map(id => `<option value="${id}"${id === first ? " selected" : ""}>${FOOD[id].icon} ${jmEsc(FOOD[id].name)} (${ar(food.stock[id])})</option>`).join("")}</select></label>
+    <div class="jm-order"><label>الصنف <select name="food">${kinds.map(id => `<option value="${id}"${id === first ? " selected" : ""}>${FOOD[id].icon} ${jmEsc(FOOD[id].name)} (${ar(food.stock[id])})</option>`).join("")}</select></label>
     <label>الكمية <input name="quantity" type="number" inputmode="numeric" min="1" max="${food.stock[first]}" value="${Math.min(food.stock[first], Math.max(1, Math.round(food.cap / 10)))}" required></label></div>
-    <button class="btn block jm-discard-go" type="submit">🗑️ أتلف الكمية</button></form></details>`;
+    <button class="btn block jm-discard-go" type="button" id="jmDiscardGo">🗑️ أتلف الكمية</button></form></details>`;
 }
 function jmShop(data) {
   const food = JM.page === "food";
@@ -225,16 +225,19 @@ function jmRender(content, data, page, gen) {
     const old = data.own.find(o => o.id === JM.item);
     send({ act: "list", item: JM.item, rev: old?.rev ?? null, n: e.currentTarget.elements.quantity.valueAsNumber, price: e.currentTarget.elements.price.valueAsNumber }, e.submitter, "انحفظ عرضك في سوق الجوف");
   });
+  // «🗑️ تخلّص من أكل»: a plain button (never a form submit: a submit the page did not catch reloaded it, 9 Dec 2026)
   const discard = $("jmDiscard");
   if (discard) {
-    const kind = discard.elements.item, q = discard.elements.quantity;
+    const kind = discard.querySelector('select[name="food"]'), q = discard.querySelector('input[name="quantity"]');
+    discard.addEventListener("submit", e => e.preventDefault());
     kind.addEventListener("change", () => { JM.discard = kind.value; const have = data.food.stock[kind.value] || 0; q.max = have; if (q.valueAsNumber > have) q.value = have; });
-    discard.addEventListener("submit", e => {
-      e.preventDefault();
-      const n = q.valueAsNumber, item = kind.value;
-      if (!(n > 0) || !confirm(`تبي تتلف ${ar(n)} من ${FOOD[item].name}؟ ما ترجع بعدها.`)) return;
+    $("jmDiscardGo").addEventListener("click", e => {
+      const n = q.valueAsNumber, item = kind.value, have = data.food.stock[item] || 0;
+      if (!Number.isSafeInteger(n) || n < 1) { toast("اكتب كم تبي تتلف", "bad"); return; }
+      if (n > have) { toast(`عندك ${ar(have)} بس من ${FOOD[item].name}`, "bad"); return; }
+      if (!confirm(`تبي تتلف ${ar(n)} من ${FOOD[item].name}؟ ما ترجع بعدها.`)) return;
       JM.discard = item;
-      send({ act: "discard", item, n }, e.submitter, `انتلف ${ar(n)} من ${FOOD[item].name} وفضى مكانه بالمخزن`);
+      send({ act: "discard", item, n }, e.currentTarget, `انتلف ${ar(n)} من ${FOOD[item].name} وفضى مكانه بالمخزن`);
     });
   }
   sb.querySelectorAll("[data-jm-cancel]").forEach(b => b.addEventListener("click", () => {
