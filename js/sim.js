@@ -10,6 +10,9 @@ const N = MAP_SIZE;
 export const idx = (x, y) => y * N + x;
 export const inMap = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/** «نقاهة بعد الحرب»: a day after losing a war, no wear and half the buildings' upkeep (s.war.mendUntil, set from the server's result). */
+export const MEND_MS = 24 * 3600e3;
+export const mendingNow = (s, now = Date.now()) => (s?.war?.mendUntil || 0) > now;
 
 /** Small seeded random generator so a map is the same every time it loads. */
 export function rng(seed) {
@@ -936,7 +939,7 @@ export function analyze(s) {
   const a = {
     count: Object.fromEntries(Object.keys(B).map((k) => [k, 0])), levels: B.house.levels.map(() => 0),
     waterSupply: 0, waterUse: 0, powerSupply: 0, powerUse: 0, cap: 0, jobs: 0, income: 0, farmIncome: 0,
-    upkeep: 0, costs: { military: 0, services: 0, utilities: 0, business: 0, sites: 0, staff: 0, cleaning: 0, waterNet: 0, roads: 0, loan: 0, insurance: 0, health: 0, theft: 0 },
+    upkeep: 0, idleUp: {}, costs: { military: 0, services: 0, utilities: 0, business: 0, sites: 0, staff: 0, cleaning: 0, waterNet: 0, roads: 0, loan: 0, insurance: 0, health: 0, theft: 0 },
     value: 0, repairBill: 0, homes: 0, connectedHomes: 0, local: new Float32Array(N * N), decor: new Float32Array(N * N), pollution: new Float32Array(N * N)
   };
   const svc = new Uint16Array(N * N); // the services that reach each tile, one bit each (a.services below)
@@ -986,7 +989,12 @@ export function analyze(s) {
     if (gw) a.groundSupply += def.water * f * a.groundFactor;
     if (def.water > 0) a.waterSupply += def.water * f * (up.capacity || 1) * (gw ? a.groundFactor : 1); else if (def.water && works && a.watered[here]) a.waterUse -= def.water;
     if (def.power > 0) a.powerSupply += def.power * f * (up.capacity || 1); else if (def.power && works && a.powered[here]) a.powerUse -= def.power;
-    a.costs[def.cat === "util" ? "utilities" : def.cat === "shop" || def.cat === "farm" ? "business" : def.cat === "mil" ? "military" : "services"] += (def.upkeep || 0) * up.upkeep * many * (def.service === "safety" ? 1 - courtCut : 1);
+    // Upkeep follows the work done (the owner, 9 Dec 2026): a ruined building pays a quarter, and one that
+    // hires people pays more the more of its jobs are filled (see a.idleUp below), so an emptied town is not bled dry.
+    const bucket = def.cat === "util" ? "utilities" : def.cat === "shop" || def.cat === "farm" ? "business" : def.cat === "mil" ? "military" : "services";
+    const bill = (def.upkeep || 0) * up.upkeep * many * (def.service === "safety" ? 1 - courtCut : 1) * (t.b.ruin > 0 ? 0.25 : 1);
+    a.costs[bucket] += bill;
+    if (def.jobs && bucket !== "utilities" && bucket !== "military") a.idleUp[bucket] = (a.idleUp[bucket] || 0) + bill;
     if (t.b.id === "house") {
       a.homes++;
       a.levels[t.b.lvl]++;
@@ -1020,6 +1028,7 @@ export function analyze(s) {
   // Running the town, per hour: the council's own staff (more of them at each stage), cleaning and
   // rubbish for every resident, keeping the water network up, road repairs and street lights, loans.
   const c = a.costs;
+  for (const k of Object.keys(a.idleUp)) a.idleUp[k] = c[k] ? a.idleUp[k] / c[k] : 0; // the share of each bill that hires people
   c.staff = ([3, 25, 90, 250, 600][Math.min(4, s.era)] + s.pop * 0.02) * (1 + (s.staffRaise || 0)); // one per stage (the fifth, حاضرة, was missing: its budget turned to NaN)
   c.cleaning = s.pop * 0.05;
   c.waterNet = a.waterUse * 0.04;
@@ -1035,6 +1044,9 @@ export function analyze(s) {
   a.sov = sovLevels(s); a.jouf = joufMult(s);
   if (a.jouf.upkeep < 1) for (const k of ["services", "utilities", "business", "military"]) c[k] *= a.jouf.upkeep;
   if (a.sov.cbank) for (const k of Object.keys(c)) if (k !== "loan") c[k] *= 1 - SOV.cbank.fees[a.sov.cbank - 1];
+  // «نقاهة بعد الحرب» (the owner, 9 Dec 2026): a town that lost a war pays half its buildings' upkeep for a day
+  a.mending = mendingNow(s);
+  if (a.mending) for (const k of ["services", "utilities", "business", "military"]) c[k] *= 0.5;
   a.upkeep = Object.values(c).reduce((n, v) => n + v, 0);
   a.peopleCost = c.staff + c.cleaning + c.waterNet; a.roadCost = c.roads; a.loan = c.loan;
   a.waterSupply *= activeEvent(s, "water");
@@ -1053,6 +1065,11 @@ export function analyze(s) {
   // stuck in traffic: some arrive late, and the work suffers
   a.staffing = (a.jobs ? a.employed / a.jobs : 0) * (1 - Math.min(0.25, a.jam * 0.2));
   a.unemployment = a.workers ? 1 - a.employed / a.workers : 0;
+  // buildings with nobody at work cost less: 30% of their upkeep always, the rest as their jobs are filled
+  for (const [k, share] of Object.entries(a.idleUp)) {
+    const cut = c[k] * share * 0.7 * (1 - clamp(a.staffing, 0, 1));
+    if (cut > 0) { c[k] -= cut; a.upkeep -= cut; }
+  }
 
   // Money for one day.
   const shopMult = activeEvent(s, "shop") * (s.tech.smart ? 1.2 : 1) * (s.tech.marketing ? 1.15 : 1);
@@ -1488,7 +1505,7 @@ export function step(s, r = Math.random) {
   for (const t of s.tiles) if (t.b?.build > 0 && --t.b.build <= 0) { delete t.b.build; done.push(B[t.b.id].name); }
   // Wear: every building loses a little every hour; mud houses faster. At zero it falls down.
   const fell = [];
-  s.tiles.forEach((t, i) => {
+  if (!a.mending) s.tiles.forEach((t, i) => { // no wear while the town mends after a lost war
     if (!wears(t.b)) return;
     const rate = t.b.id === "house" && t.b.lvl === 1 ? UPKEEP_RULES.mudDecay : B[t.b.id].cat === "deco" ? UPKEEP_RULES.decay / 2 : UPKEEP_RULES.decay;
     t.b.cond = Math.max(0, (t.b.cond ?? 100) - rate);

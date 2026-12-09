@@ -729,3 +729,20 @@ test("after a war, a town whose people fell below its stage drops to the stage t
   assert.equal(stageAfterWar({ era: 2, pop: 9999, world: {} }), 2); // never up here: rising is the usual way
   assert.equal(stageAfterWar({ era: top, pop: 100, world: {}, state: true }), top);
 });
+
+test("🩹 a town with nobody at work pays less upkeep, and a lost war gives a day of mending", () => {
+  const s = autoplay(400, 3);
+  const full = analyze(s);
+  const empty = structuredClone(s); empty.pop = 0;
+  const a0 = analyze(empty);
+  assert.ok(a0.upkeep < full.upkeep, "an emptied town's buildings cost less");
+  const mend = structuredClone(s); mend.war = { ...(mend.war || {}), mendUntil: Date.now() + 3600e3 };
+  const am = analyze(mend);
+  assert.ok(am.mending && am.upkeep < full.upkeep, "half upkeep while mending");
+  const w = mend.tiles.findIndex((t) => t.b && t.b.id !== "road" && (t.b.cond ?? 100) > 5 && t.b.id !== "asphalt");
+  const before = mend.tiles[w].b.cond ?? 100;
+  step(mend);
+  assert.equal(mend.tiles[w].b.cond ?? 100, before, "no wear while mending");
+  const old = structuredClone(s); old.war = { ...(old.war || {}), mendUntil: Date.now() - 1 };
+  assert.ok(!analyze(old).mending);
+});
