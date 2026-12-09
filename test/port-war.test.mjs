@@ -111,3 +111,17 @@ test("«هجمة وحدة»: a bigger town that caught a thief strikes it once, 
   assert.equal(W.war.rel(big.plot, thief.plot)?.state ?? "peace", "peace"); // never a war
   void PORT_RAID;
 });
+
+test("⚓ the owner's panel: a town's ships listed, one sunk with a message, a war ship too (the owner, 9 Dec 2026)", () => {
+  const W = makeWorld(), a = W.addTown(10, "أ", { mil: BASE });
+  const aa = W.war.acct(a.plot); W.war.portOf(aa).navy = { base: { state: "done" }, bs: { state: "done", up: 1 } }; W.war.saveAcct(a.plot, aa);
+  const p = W.war.adminPort(a.plot);
+  assert.equal(p.built, true); assert.equal(p.ships.length, 2); assert.deepEqual(p.navy.map((x) => x.id), ["bs"]);
+  assert.match(W.war.adminSink(a.plot, "ship", "1", "").error, /رسالة/);
+  assert.equal(W.war.adminSink(a.plot, "ship", "1", "مخالفة").ok, true);
+  assert.equal(W.war.adminSink(a.plot, "navy", "bs", "مخالفة").name, NAVY.bs.name);
+  assert.match(W.war.adminSink(a.plot, "navy", "base", "x").error, /ما لقيت/);
+  const q = W.war.adminPort(a.plot);
+  assert.equal(q.ships.length, 1); assert.equal(q.navy.length, 0); assert.equal(q.base, "done");
+  assert.ok(W.war.db.list("note", { k1: String(a.plot), limit: 60 }).some((n) => n.kind === "shipgone" && n.text.includes("مخالفة")));
+});

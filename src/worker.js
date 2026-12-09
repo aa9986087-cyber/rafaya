@@ -1380,6 +1380,11 @@ export class Board extends DurableObject {
       this.sql.exec("UPDATE plots SET money = money + ? WHERE plot = ?", amount, plot);
       return json({ ok: true, town: t.town });
     }
+    if (post && p[0] === "sinkship") { // «💣 دمّر السفينة»: a ship or a war ship gone, with the owner's message to the town
+      const r = this.war.adminSink(int(body.plot), String(body.kind || ""), String(body.id ?? ""), clean(body.text, 160));
+      if (r.ok) this.war.world?.ping?.(int(body.plot));
+      return json(r);
+    }
     if (post && p[0] === "fixtown") { // «🛠️ أصلح المدينة»: wear, war damage, rubble (the owner, 9 Dec 2026)
       const r = this.war.adminFix(int(body.plot), { wear: !!body.wear, war: !!body.war, rubble: !!body.rubble, force: !!body.force }, clean(body.text, 120));
       if (r.ok) this.live({ t: "town", plot: int(body.plot) });
@@ -1476,7 +1481,8 @@ export class Board extends DurableObject {
         .filter((c) => /شراء|اعتراضي|منظومة الحصن|درع/.test(c.why || "")).slice(0, 300).map((c) => ({ at: c.at, why: c.why, amount: c.amount }));
       const lvl = (list) => (list || []).map((b) => ({ lvl: b.lvl, wd: b.wd }));
       return json({ town: t.town, owner: t.owner, era: t.era, money: t.money, arsenal: a.arsenal, settings: a.settings, stats: a.stats || {},
-        buildings: prof ? { hq: prof.hq, bases: lvl(prof.bases), pads: lvl(prof.pads), radars: lvl(prof.radars), airdefs: lvl(prof.airdefs), forts: lvl(prof.forts), armory: prof.armory } : null, bought });
+        buildings: prof ? { hq: prof.hq, bases: lvl(prof.bases), pads: lvl(prof.pads), radars: lvl(prof.radars), airdefs: lvl(prof.airdefs), forts: lvl(prof.forts), armory: prof.armory } : null, bought,
+        port: (() => { try { return this.war.adminPort(plot); } catch { return null; } })() }); // «⚓ الميناء والسفن» (the owner, 9 Dec 2026)
     }
     if (!post && p[0] === "statement") { // one town's money: its phone's moves, the server's charges and gifts, the away corrections
       const plot = int(new URL(request.url).searchParams.get("plot"));

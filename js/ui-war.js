@@ -73,7 +73,9 @@ export function apologyBox(n, onClose) {
     <p class="hint">وتقدر تختار وش تبني بعدده: منصات، قواعد، رادارات، بطاريات… وكبّر مدينتك يزيد عددك 💪</p>` : milestone || n.kind === "gift" ? `<div class="apology-card"><div class="apology-ic">${milestone ? "🎉" : "🎁"}</div><h2>${milestone ? CITY_MILESTONE.title : n.title || "هدية من إدارة الجوف"}</h2>
     <div class="apology-back">وصلتك هدية<b>+${money(n.amount || 0)} ريال</b></div>
     ${n.text ? `<p>«${n.text.replace(/[<>]/g, "")}»</p>` : ""}
-    ${milestone ? `<p><bdi>— ${CITY_MILESTONE.signature}</bdi></p>` : n.sign ? `<p><bdi>— ${String(n.sign).replace(/[<>]/g, "")}</bdi></p>` : ""}` : n.kind === "fixtown" ? `<div class="apology-card"><div class="apology-ic">🛠️</div><h2>إدارة الجوف صلّحت مدينتك</h2>
+    ${milestone ? `<p><bdi>— ${CITY_MILESTONE.signature}</bdi></p>` : n.sign ? `<p><bdi>— ${String(n.sign).replace(/[<>]/g, "")}</bdi></p>` : ""}` : n.kind === "shipgone" ? `<div class="apology-card"><div class="apology-ic">⚓</div><h2>رسالة من إدارة الجوف</h2>
+    <p>انشالت «${String(n.ship || "").replace(/[<>]/g, "")}» من مينائك.</p>
+    ${n.text ? `<p>«${String(n.text).replace(/[<>]/g, "")}»</p>` : ""}` : n.kind === "fixtown" ? `<div class="apology-card"><div class="apology-ic">🛠️</div><h2>إدارة الجوف صلّحت مدينتك</h2>
     <p>${[n.wear && "رجّعنا كل مبانيك سليمة ١٠٠٪ والخربانة صارت تشتغل", n.war && "شلنا ضرر الحرب عن مبانيك", n.rubble && "شلنا الركام والأرض صارت فاضية تبني عليها"].filter(Boolean).join("، ")}.</p>
     ${n.text ? `<p>«${String(n.text).replace(/[<>]/g, "")}»</p>` : ""}` : `<div class="apology-card"><div class="apology-ic">🙏</div><h2>نعتذر منك</h2>
     <p>صار <b>خطأ من عندنا</b> ببرمجة اللعبة بحساب خصم الغياب، وانخصم من مدينتك مبلغ ما كان المفروض ينخصم.</p>

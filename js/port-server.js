@@ -1,7 +1,7 @@
 // «الميناء» on the server (the owner, 7 Dec 2026: «كمّل الميناء»): the ships fish in real time whether the mayor is in
 // the game or not, the warehouse, the yard, the upgrades, the protection and the pearls. The rules are js/port.js.
 // Mixed into WarServer (js/warserver.js), so the live server and the trial copy run the same code.
-import { PORT_ERA, PORT_FISH, PORT_FISH_IDS, PORT_SHIPS, PORT_LEVELS, PORT_PEARL, PORT_PROTECT, PORT_BUILD, PORT_HURT, portBuildPortMs, portHurtMs, portFixPrice, portProtectMs, portProtectEvery, portCap, portSum, portTripMs, portBuildMs, portProtectPrice, portAtSea } from "./port.js";
+import { PORT_ERA, PORT_FISH, PORT_FISH_IDS, PORT_SHIPS, PORT_LEVELS, PORT_PEARL, PORT_PROTECT, PORT_BUILD, PORT_HURT, portBuildPortMs, portHurtMs, portFixPrice, portProtectMs, portProtectEvery, portCap, portSum, portTripMs, portBuildMs, portProtectPrice, portAtSea, NAVY } from "./port.js";
 
 const portNf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 const portFishText = (cost) => Object.entries(cost).filter(([, n]) => n > 0).map(([k, n]) => `${portNf(n)} ${k === "pearl" ? "لولو" : PORT_FISH[k].name}`).join(" و");
@@ -13,6 +13,32 @@ export const portMixin = {
     if (a.port.built === undefined) a.port.built = true; // a port from before it had to be built
     a.port.wh ||= {}; a.port.ships ||= {};
     return a.port;
+  },
+  /** The owner's panel (9 Dec 2026): a town's port, its ships and its war ships, to read. */
+  adminPort(plot) {
+    const a = this.acct(plot), port = a.port;
+    if (!port) return { built: false, ships: [], navy: [] };
+    this.portSettle(port, this.now()); this.navySettle?.(port, this.now());
+    return {
+      built: !!port.built, building: port.building || 0, lvl: port.lvl || 0, down: port.down ? PORT_HURT[port.down.tier]?.name || "متضرر" : null, pearl: a.pearl || 0, wh: { ...port.wh },
+      ships: Object.entries(port.ships || {}).filter(([, v]) => v).map(([i, v]) => ({ id: String(i), name: PORT_SHIPS[i]?.name || `سفينة ${i}`, up: v.up || 0, state: v.state, dmg: v.dmg ? PORT_HURT[v.dmg.tier]?.name || "متضررة" : null })),
+      navy: Object.entries(port.navy || {}).filter(([k, v]) => v && k !== "base").map(([k, v]) => ({ id: k, name: NAVY[k]?.name || k, up: v.up || 0, state: v.state })),
+      base: port.navy?.base ? port.navy.base.state : null
+    };
+  },
+  /** «💣 دمّر السفينة» (the owner's panel): a ship or a war ship is gone, and the town is told why in the owner's words. */
+  adminSink(plot, kind, id, text) {
+    plot = Number(plot);
+    if (!this.townInfo(plot)) return { error: "ما لقيت المدينة" };
+    if (!text) return { error: "اكتب له رسالة" };
+    const a = this.acct(plot), port = a.port;
+    let name = "";
+    if (kind === "ship" && port?.ships?.[id]) { name = PORT_SHIPS[id]?.name || "السفينة"; delete port.ships[id]; }
+    else if (kind === "navy" && (id === "sub" || id === "bs") && port?.navy?.[id]) { name = NAVY[id].name; delete port.navy[id]; }
+    else return { error: "ما لقيت السفينة" };
+    this.saveAcct(plot, a);
+    this.note(plot, "shipgone", `⚓ إدارة الجوف: انشالت «${name}» من مينائك · «${text}»`, { ship: name, text });
+    return { ok: true, name };
   },
   portEra(plot) { const info = this.townInfo(plot); return { info, era: info ? info.snap.era || info.era || 0 : 0 }; },
   /** Ships whose yard time is over come out of it (done whenever the port is looked at or used). */

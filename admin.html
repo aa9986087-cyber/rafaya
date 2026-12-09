@@ -467,8 +467,25 @@ async function arms(plot) {
       ${list("قواعد المسيّرات", b.bases)}${list("منصات الصواريخ", b.pads)}${list("الرادار", b.radars)}${list("الدفاع الجوي", b.airdefs)}${list("منظومة الحصن", b.forts)}${b.armory ? `<div class="row"><span>مستودع الذخائر</span><b>م${n(b.armory.lvl + 1)}</b></div>` : ""}</div>
     <div class="card"><h3>📊 أرقامه بالحرب</h3><div class="row"><span>ضربات ناجحة</span><b>${n(d.stats.hits || 0)}</b></div><div class="row"><span>ضربات على الدفاعات</span><b>${n(d.stats.defHits || 0)}</b></div><div class="row"><span>اعتراضات</span><b>${n(d.stats.intc || 0)}</b></div><div class="row"><span>انتصارات</span><b>${n(d.stats.wins || 0)}</b></div>
       <p class="muted">النائب: ${d.settings?.repair ? "يصلح" : "ما يصلح"} · ${d.settings?.refill ? "يعبي الاعتراضيات" : "ما يعبي"}</p></div>
+    ${portCard(d.port, plot)}
     <div class="card"><h3>🧾 مشترياته</h3>${d.bought.length ? d.bought.map((c) => `<div class="row"><span>${esc(c.why)} <small>${ago(c.at)}</small></span><b>${n(c.amount)}</b></div>`).join("") : `<p class="muted">ما اشترى شي مسجّل.</p>`}</div>`);
   $("armsBack").onclick = () => show();
+  document.querySelectorAll("[data-sink]").forEach((b) => (b.onclick = async () => {
+    const text = (prompt(`💣 تدمّر «${b.dataset.name}» من ميناء «${d.town}»؟\nاكتب الرسالة اللي توصله (لازم):`, "") || "").trim();
+    if (!text) { toast("ما انرسل شي: لازم رسالة"); return; }
+    if (!confirm(`أكيد تدمّر «${b.dataset.name}»؟ ما ترجع.`)) return;
+    const r = await api("sinkship", { plot, kind: b.dataset.sink, id: b.dataset.id, text });
+    toast(r.error || `💣 انشالت «${r.name}» ووصلته الرسالة`); if (!r.error) arms(plot);
+  }));
+}
+const SHIP_STATE = { dock: "بالميناء", sea: "بالبحر", yard: "بالحوض ينبني", done: "جاهزة" };
+function portCard(p, plot) {
+  if (!p) return "";
+  if (!p.built) return `<div class="card"><h3>⚓ الميناء والسفن</h3><p class="muted">${p.building ? "الميناء ينبني" : "ما عنده ميناء."}</p></div>`;
+  const row = (kind, x) => `<div class="row"><span>${esc(x.name)}${x.up ? ` · تطوير ${n(x.up)}` : ""} <small>${SHIP_STATE[x.state] || esc(x.state || "")}${x.dmg ? ` · ${esc(x.dmg)}` : ""}</small></span><button class="btn bad" data-sink="${kind}" data-id="${esc(x.id)}" data-name="${esc(x.name)}">💣 دمّرها</button></div>`;
+  return `<div class="card"><h3>⚓ الميناء والسفن</h3><p class="muted">الميناء م${n((p.lvl || 0) + 1)}${p.down ? ` · ${esc(p.down)}` : ""} · لولو ${n(p.pearl || 0)}${p.base ? ` · الميناء الحربي: ${SHIP_STATE[p.base] || esc(p.base)}` : ""}</p>
+    <h4>🚤 سفن الصيد (${n(p.ships.length)})</h4>${p.ships.map((x) => row("ship", x)).join("") || `<p class="muted">ما عنده.</p>`}
+    <h4>⚔️ السفن الحربية (${n(p.navy.length)})</h4>${p.navy.map((x) => row("navy", x)).join("") || `<p class="muted">ما عنده.</p>`}</div>`;
 }
 async function announce() {
   frame(`<div class="card"><h3>📢 إعلان للكل</h3><p class="muted">يطلع بنشرة الجوف وبالشات باسم «الإدارة».</p>
