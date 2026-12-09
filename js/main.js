@@ -2040,6 +2040,9 @@ export function openMarketFarms() {
 }
 $("foodAlert").addEventListener("click", () => joufMarketSheet("food"));
 $("marketBtn").addEventListener("click", () => { sfx.tap(); joufMarketSheet("food"); });
+// no form in the game ever goes to the browser: a submit its own handler missed would start the page again (the owner,
+// 9 Dec 2026: «🗑️ أتلف الكمية» reloaded the game). Each form's own handler still runs.
+document.addEventListener("submit", (e) => e.preventDefault(), true);
 $("warBtn").addEventListener("click", async () => { sfx.tap(); warRoom(); }); // «غرفة العمليات»: the whole war in one screen
 $("findBtn").addEventListener("click", () => { sfx.tap(); findSheet(); }); // «بحث»: any building of the town, and fly to it
 // «دليل الحرب» moved into «غرفة العمليات» (a small button at its top) to make room for «👑 السيادة» (29 Nov 2026)

@@ -147,7 +147,7 @@ export const marketMixin = {
       const food = this.foodTown(this.townInfo(plot));
       if (!food) return { error: "سوق الجوف مسكّر الحين" };
       // a full pantry takes no more (the owner, 9 Dec 2026): the player makes room (sell, destroy some, or more silos)
-      if (food.total + quantity > food.cap) return { error: `مخزن أكلك ما فيه مكان للسمك (فاضي ${Math.max(0, food.cap - food.total).toLocaleString("en")}): فضّه من «سوق الجوف ← أكل السكان ← مخزن الأكل ← 🗑️ تخلّص من أكل»، أو بِع منه، أو كبّره بـ«صوامع ومطحنة»` };
+      if (food.total + quantity > food.cap) return { error: `مخزن أكلك ما فيه مكان للسمك (فاضي ${Math.max(0, food.cap - food.total).toLocaleString("ar-SA")}): فضّه من «سوق الجوف ← أكل السكان ← مخزن الأكل ← 🗑️ تخلّص من أكل»، أو بِع منه، أو كبّره بـ«صوامع ومطحنة»` };
       if (!withdraw(quantity)) return { error: "مخزون الميناء ما يكفي" };
       food.stock.fish += quantity;
       this.saveMarketFood(food);

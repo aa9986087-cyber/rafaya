@@ -78,7 +78,7 @@ function jmDiscard(food) {
   const kinds = FOOD_IDS.filter(id => food.stock[id] > 0);
   if (!kinds.length) return "";
   const first = kinds.includes(JM.discard) ? JM.discard : kinds[0];
-  return `<details class="jm-discard"${food.total >= food.cap ? " open" : ""}><summary>🗑️ تخلّص من أكل وفضّ المخزن</summary>
+  return `<details class="jm-discard"${food.total >= food.cap || JM.discard ? " open" : ""}><summary>🗑️ تخلّص من أكل وفضّ المخزن</summary>
     <form id="jmDiscard"><p class="hint">اختر الصنف واكتب كم تبي تتلف منه. اللي تتلفه يروح نهائي، ويفضى مكانه للسمك والحصاد الجديد. يبقى لمدينتك أكل نص يوم على الأقل.</p>
     <div class="jm-order"><label>الصنف <select name="food">${kinds.map(id => `<option value="${id}"${id === first ? " selected" : ""}>${FOOD[id].icon} ${jmEsc(FOOD[id].name)} (${ar(food.stock[id])})</option>`).join("")}</select></label>
     <label>الكمية <input name="quantity" type="number" inputmode="numeric" min="1" max="${food.stock[first]}" value="${Math.min(food.stock[first], Math.max(1, Math.round(food.cap / 10)))}" required></label></div>
