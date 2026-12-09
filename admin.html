@@ -532,7 +532,11 @@ function bindActs() {
     if (!wear && !war && !rubble) { toast("ما اخترت شي"); return; }
     const text = prompt("رسالة له معها (اختياري)", "") || "";
     if (!confirm(`أكيد تصلّح «${b.dataset.town}»؟ ${[wear && "التآكل", war && "ضرر الحرب", rubble && "الركام"].filter(Boolean).join(" + ")}`)) return;
-    const r = await api("fixtown", { plot: b.dataset.fixtown, wear, war, rubble, text });
+    let r = await api("fixtown", { plot: b.dataset.fixtown, wear, war, rubble, text });
+    if (r.atWar) {
+      if (!confirm(`⚔️ «${b.dataset.town}» بحرب الحين مع: ${r.atWar.map((x) => `«${x}»`).join("، ")}\nلو صلّحتها ترجع مبانيها العسكرية تشتغل وتقدر تصد وترد (نسبة الضرر بالحرب ما تتغير).\nأكيد تصلّحها؟`)) return;
+      r = await api("fixtown", { plot: b.dataset.fixtown, wear, war, rubble, text, force: true });
+    }
     toast(r.error || `✓ انصلحت «${r.town}»${r.hits || r.piles ? ` · ضرر ${r.hits} · ركام ${r.piles}` : ""}`);
   }));
   document.querySelectorAll("[data-stmt]").forEach((b) => (b.onclick = () => statement(b.dataset.stmt)));

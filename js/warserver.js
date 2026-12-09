@@ -591,7 +591,9 @@ export class WarServer {
   adminFix(plot, opts = {}, text = "", now = this.now()) {
     plot = Number(plot);
     if (!this.townInfo(plot)) return { error: "ما لقيت المدينة" };
-    if (this.db.list("rel", { either: String(plot) }).some((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state))) return { error: "المدينة بحرب الحين: صلّحها بعد ما تخلص" };
+    // at war: the owner is asked first (the owner, 9 Dec 2026), then sends it again with force
+    const foes = this.db.list("rel", { either: String(plot) }).filter((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state)).map((r) => this.townInfo(r.a === plot ? r.b : r.a)?.town || "مدينة");
+    if (foes.length && !opts.force) return { atWar: foes };
     const wear = !!opts.wear, war = !!opts.war, rubble = !!opts.rubble;
     if (!wear && !war && !rubble) return { error: "اختر وش ينصلح" };
     let hits = 0, piles = 0;

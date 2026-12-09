@@ -1381,7 +1381,7 @@ export class Board extends DurableObject {
       return json({ ok: true, town: t.town });
     }
     if (post && p[0] === "fixtown") { // «🛠️ أصلح المدينة»: wear, war damage, rubble (the owner, 9 Dec 2026)
-      const r = this.war.adminFix(int(body.plot), { wear: !!body.wear, war: !!body.war, rubble: !!body.rubble }, clean(body.text, 120));
+      const r = this.war.adminFix(int(body.plot), { wear: !!body.wear, war: !!body.war, rubble: !!body.rubble, force: !!body.force }, clean(body.text, 120));
       if (r.ok) this.live({ t: "town", plot: int(body.plot) });
       return json(r);
     }

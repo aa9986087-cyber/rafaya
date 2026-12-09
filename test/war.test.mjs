@@ -1032,7 +1032,8 @@ test("🛠️ the owner's «أصلح المدينة»: damage and rubble off the
   W.db.put("dmg", "30:22:20", { x: 22, y: 20, bid: "dronebase", wd: 40, by: 10, at: W.now() }, { k1: "30", at: W.now() });
   W.db.put("dmg", "30:24:20", { x: 24, y: 20, bid: "missilepad", wd: 100, flat: true, by: 10, at: W.now() }, { k1: "30", at: W.now() });
   atWar(W, a, b);
-  assert.match(W.war.adminFix(30, { wear: true, war: true, rubble: true }).error, /بحرب/);
+  assert.deepEqual(W.war.adminFix(30, { wear: true, war: true, rubble: true }).atWar, ["الرافعية"], "at war: asked first");
+  assert.equal(W.war.damage(30).size, 2, "nothing mended before the yes");
   W.tick(WAR.T.war + HOUR);
   assert.match(W.war.adminFix(30, {}).error, /اختر/);
   const r = W.war.adminFix(30, { wear: true, war: true, rubble: false }, "سامحنا");
