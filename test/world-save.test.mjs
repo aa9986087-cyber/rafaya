@@ -552,3 +552,31 @@ test("the owner makes a player a 6-digit entry code («كنت ألعب من سف
   assert.equal(got.name, "safariMayor"); assert.ok(got.secret);
   assert.ok((await request("handoff/claim", { code: r.code })).error, "once only");
 });
+
+test("the developer's town is laid out once as his state, crowned, and no other town may attack or rob it", async (t) => {
+  const { db, board } = worldFixture(t);
+  const { DEV_PLOT } = await import("../js/data.js");
+  const { devShielded, DEV_SAFE } = await import("../js/warserver.js");
+  const s0 = newGame(7, { name: "الايطريه", site: "world", terrain: "plain" }); s0.world = { plot: DEV_PLOT, owner: "ابراهيم" };
+  db.prepare("INSERT INTO players (name, plot, banned) VALUES (?, ?, 0)").run("ابراهيم", DEV_PLOT);
+  db.prepare("INSERT INTO plots (plot, owner, town, money, era, snapshot, save_version) VALUES (?, ?, ?, ?, ?, ?, ?)").run(DEV_PLOT, "ابراهيم", "الايطريه", 0, 0, pack(s0), "11111111-1111-1111-1111-111111111111");
+  db.prepare("DELETE FROM meta WHERE key = 'devtown_v1'").run();
+  board.devTownOnce("devtown_v1");
+  const row = db.prepare("SELECT snapshot, pop, era, save_version AS v FROM plots WHERE plot = ?").get(DEV_PLOT);
+  const s = unpack(row.snapshot);
+  assert.equal(row.era, 5); assert.ok(row.pop > 23000);
+  assert.notEqual(row.v, "11111111-1111-1111-1111-111111111111"); assert.match(row.v, /^[a-f0-9-]{36}$/);
+  for (const id of ["devmonument", "devfountain", "devgate", "devflag", "palace", "grandmosque"]) assert.ok(s.tiles.some((x) => x.b?.id === id), id);
+  const a = board.war.acct(DEV_PLOT);
+  assert.equal(a.dinar, 1000000); assert.ok(a.state);
+  board.devTownOnce("devtown_v1"); // once only
+  assert.equal(db.prepare("SELECT save_version AS v FROM plots WHERE plot = ?").get(DEV_PLOT).v, row.v);
+  const other = { plot: 5, name: "x" };
+  assert.ok(devShielded("rel", { other: DEV_PLOT, act: "declare" }, other));
+  assert.ok(devShielded("salvo", { to: DEV_PLOT, targets: [{ x: 1, y: 1 }] }, other));
+  assert.ok(devShielded("port", { kind: "raid", to: String(DEV_PLOT) }, other));
+  assert.ok(devShielded("bounty", { to: DEV_PLOT }, other));
+  assert.ok(!devShielded("rel", { other: 5 }, { plot: DEV_PLOT }), "he can still act himself");
+  assert.ok(!devShielded("trade", { from: DEV_PLOT }, other), "the market stays open");
+  assert.equal(board.war.handle("rel", { req: "r1", other: DEV_PLOT, act: "declare" }, other).error, DEV_SAFE);
+});

@@ -7,7 +7,7 @@ import { statePlotPay, withFlags, updateGuide } from "./ui-jouf.js";
 import { statePlotPrice, JOUF } from "./jouf.js";
 import { plotPriceOf, buyPlot, plotBlocker, dayOf, decide, districtName, districtOf, hourOf, hoursToElection, optionCost, owns, plotAt, plotPrice, seasonOf, startResearch, voteShare, worldEventsAt } from "./sim.js";
 import { FIX_HINT, answerPost, decisionReaction, followUps, moodOf, replyOptions, topicName, writePosts } from "./news.js";
-import { B, DECISIONS, ELECTION_GRANT, ERAS, HOURS, MAP_SIZE as N, PLOTS, PRAYERS, SEASONS, SEASON_DAYS, TECH } from "./data.js";
+import { B, DEV_PLOT, DECISIONS, ELECTION_GRANT, ERAS, HOURS, MAP_SIZE as N, PLOTS, PRAYERS, SEASONS, SEASON_DAYS, TECH } from "./data.js";
 import { floatAt, row, toast } from "./ui-build.js";
 import { LIVE, api } from "./ui-online.js";
 import { WHATS_NEW } from "./whats-new.js";
@@ -327,8 +327,8 @@ async function warScoreSheet(a, b, again = false) {
 }
 /** The records tab: the strongest alliances, the medal record, the biggest and happiest towns. */
 export async function recordsSheet(refreshed) {
-  const top = (WNEWS.map || []).slice();
-  const big = top.sort((p, q) => q.pop - p.pop).slice(0, 5), happy = (WNEWS.map || []).filter((t) => t.pop >= 30).sort((p, q) => q.happy - p.happy).slice(0, 3);
+  const ranked = (WNEWS.map || []).filter((t) => t.plot !== DEV_PLOT); // the developer's town is in no record (the owner, 9 Dec 2026)
+  const big = ranked.slice().sort((p, q) => q.pop - p.pop).slice(0, 5), happy = ranked.filter((t) => t.pop >= 30).sort((p, q) => q.happy - p.happy).slice(0, 3);
   const mine = S.world?.plot;
   const town = (t) => `<button type="button" class="linkish" data-goplot="${t.plot}">«${t.town}»${t.plot === mine ? " (مدينتك)" : ""}</button>`;
   const mini = (list, val) => list.map((t, i) => `<li><span>${list.length > 1 ? `${ar(i + 1)}. ` : ""}${town(t)}</span><b>${val(t)}</b></li>`).join("");

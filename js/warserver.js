@@ -10,7 +10,7 @@
 // fly (attacks still in the air, by arrival), dmg (war damage on one building), hit (landed hits, for the
 // caps), note (a town's military notifications), req (answers to requests already done: a request sent
 // twice is answered twice the same, never done twice).
-import { B, ERAS } from "./data.js";
+import { B, ERAS, DEV_PLOT } from "./data.js";
 import {
   WAR, WEAPONS, WEAPON_IDS, TARGETS, canTarget, milProfile, capacity, weaponBlocker, interceptChance, stopMax, detects, flightMs,
   hitDamage, repairCostOf, repairMsOf, isHeavy, kindSum, weaponPrice, weaponFee, rubbleCostOf, rubbleMsOf, relNow, relActions, conflictBlocker, minutesText, snapBuildings, milStat, THREATS, REL_NAMES, damageState,
@@ -35,6 +35,17 @@ let noteN = 0; // keeps two notes of the same millisecond apart (never uses the 
 const cleanReq = (v) => String(v ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
 const nf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 
+/**
+ * The developer's town (DEV_PLOT, the owner 9 Dec 2026: «محد يقدر علي يهجم علي او يعلن الحرب او يسرق مني»): no war
+ * action of another town may name it (declare, strike, salvo, navy, air, a port robbery, a bounty, sanctions, a fazaa).
+ */
+export const DEV_SAFE = "👑 هذي ديرة المطوّر: محمية، ما تنهاجم ولا تنعلن عليها حرب ولا تنسرق";
+const DEV_ACTS = new Set(["rel", "launch", "salvo", "navy", "air", "port", "portsea", "bounty", "stakes", "enemy", "council", "ally"]);
+export function devShielded(action, body, me) {
+  if (!DEV_ACTS.has(action) || me?.plot === DEV_PLOT || !body) return false;
+  const named = [body.to, body.other, body.enemy, body.target, body.plot, body.sea, ...(Array.isArray(body.targets) ? body.targets.map((t) => t?.to) : [])];
+  return named.some((v) => v != null && v !== "" && Math.round(Number(v)) === DEV_PLOT);
+}
 export class WarServer {
   constructor(db, world, { now = () => Date.now(), rand = Math.random, cfg = WAR } = {}) {
     this.db = db; this.world = world; this.now = now; this.rand = rand; this.cfg = cfg;
@@ -627,6 +638,7 @@ export class WarServer {
   handle(action, body, me) {
     this.settle();
     if (me.plot == null) return { error: "no town" };
+    if (devShielded(action, body, me)) return { error: DEV_SAFE };
     switch (action) {
       case "state": return this.state(body, me);
       case "trade": return this.tradeMarket(body, me);

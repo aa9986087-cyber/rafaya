@@ -5,7 +5,7 @@
 //
 // Tables (same store as the war): ally (an alliance, by the pair), aoffer (an offer from → to), jmeta (one-off rows:
 // the medal cycle, the council's chat and presidency), cprop (a council decision put to the vote).
-import { B, ERAS, GREATER_CITY_STAGE, PLOTS } from "./data.js";
+import { B, ERAS, GREATER_CITY_STAGE, PLOTS, DEV_PLOT } from "./data.js";
 import { MEDALS, relNow, conflictBlocker, eraGap, minutesText, capacity, milProfile, WEAPONS, weaponBlocker, kindSum, FORT_UP, weaponPrice, priceRange, dinarRange } from "./war.js";
 import {
   JOUF, DINAR, allyFee, ALLY_MIN_ERA, ALLY_COLORS, ALLY_BADGES, cleanFlag, RULER_TITLES, SOV, sovCost, sovMax, MINE, RESEARCH,
@@ -66,7 +66,7 @@ export const joufMixin = {
     a.cyc[k] = (a.cyc[k] || 0) + n;
   },
   raceOf(c) {
-    const rows = this.db.list("acct", {}).filter((a) => a.plot != null && a.cyc?.id === c.id);
+    const rows = this.db.list("acct", {}).filter((a) => a.plot != null && a.plot !== DEV_PLOT && a.cyc?.id === c.id); // the developer's town is in no record (the owner, 9 Dec 2026)
     const out = {};
     for (const m of MEDALS) out[m.id] = rows.filter((a) => (a.cyc[m.id] || 0) > 0).sort((p, q) => q.cyc[m.id] - p.cyc[m.id] || p.plot - q.plot).slice(0, 3).map((a) => ({ plot: a.plot, town: this.townName(a.plot), n: a.cyc[m.id] }));
     return out;
@@ -1126,6 +1126,22 @@ export const joufMixin = {
     return { states, allies, props, bounties, pres: pr ? { president: pr.president != null && pr.termEnd > now ? this.townName(pr.president) : "", cands: pr.cands.map((x) => this.townName(x)) } : null, dinars, cycle: c ? { id: c.id, end: c.end } : null };
   },
   /** The owner's panel: take a bounty off a town's head, every stake back to who put it (no names to anyone). */
+  /**
+   * The developer's town (DEV_PLOT, the owner 9 Dec 2026): a state with every permit at its top, every state land and
+   * research, a million dinars; any war, hostility or bounty on it ends quietly (no news, nothing in any record).
+   */
+  devCrown(plot, dinar = 1000000) {
+    const now = this.now(), a = this.acct(plot);
+    a.state ||= { flag: cleanFlag({}), title: RULER_TITLES[0], motto: "", at: now };
+    a.perm ||= {}; for (const id of Object.keys(SOV)) a.perm[id] = Math.max(a.perm[id] || 0, sovMax(id));
+    a.plots = [...new Set([...(a.plots || []), ...PLOTS.filter((p) => p.state).map((p) => p.id)])];
+    a.research ||= {}; for (const r of RESEARCH) a.research[r.id] ||= now;
+    a.dinar = dinar;
+    this.saveAcct(plot, a);
+    const b = this.db.get("bounty", String(plot));
+    if (b?.pot > 0) this.bountyEnd(b, (p, n) => { this.addDinar(p, n, "رجعت لك مكافأتك"); }, "admin");
+    return a;
+  },
   adminBountyCancel(plot) {
     const b = this.db.get("bounty", String(plot));
     if (!(b?.pot > 0)) return { error: "ما على راسه مكافأة" };

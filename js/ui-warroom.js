@@ -10,7 +10,7 @@ import { ZERO } from "./ui-zero.js";
 import { row, toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
 import { unpack } from "./sim.js";
-import { B, ERAS, WORLD, worldXY } from "./data.js";
+import { B, DEV_PLOT, ERAS, WORLD, worldXY } from "./data.js";
 import { SURRENDER_AT, HEAVY_ON, medalId, WAR, WEAPONS, WEAPON_IDS, weaponBlocker, relActions, REL_NAMES, REL_ICONS, canTarget, TARGETS, flightMs, damageState, tributeMax, eraGap, kindSum, weaponPrice, repairCostOf, rubbleCostOf } from "./war.js";
 import { medalSvg } from "./icons.js";
 import { warGuide } from "./ui-warguide.js";
@@ -717,7 +717,7 @@ function zoomable(svg, Z) {
 export function rankHtml(map, where = "sheet") {
   if (!map?.plots?.length) return `<div class="need">ما قدرت أحمّل مدن الجوف.</div>`;
   const mine = me()?.plot, home = visiting ? visiting.home : S, my = map.plots.find((t) => t.plot === mine), myEra = my ? my.era || 0 : home?.era || 0;
-  const list = [...map.plots].sort((a, b) => (b.era || 0) - (a.era || 0) || (b.pop || 0) - (a.pop || 0));
+  const list = map.plots.filter((t) => t.plot !== DEV_PLOT || t.plot === mine).sort((a, b) => (b.era || 0) - (a.era || 0) || (b.pop || 0) - (a.pop || 0)); // the developer's town: not in the ranking
   const why = (t) => t.plot === mine ? ["me", "📍 مدينتك"] : (t.era || 0) < WAR.minEra ? ["safe", "🛡️ قرية محمية"] : myEra < WAR.minEra ? ["safe", "🛡️ أنت قرية"] : eraGap(myEra, t.era) ? ["no", eraGap(myEra, t.era).startsWith("مدينتك أكبر") ? "🚫 أصغر منك بكثير" : "🚫 أكبر منك بكثير"] : ["ok", "⚔️ تقدر تحاربها"];
   const tags = WARX.st?.jouf?.tags || map.tags || {}, stateOf = (t) => !!tags[t.plot]?.flag; // a state shows as one, not as a greater city (the owner, 8 Dec 2026)
   const nStates = list.filter(stateOf).length;

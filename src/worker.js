@@ -28,7 +28,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { WarServer, sqlWarDb } from "../js/warserver.js";
 import { fastWar, milTrimPlan, milValue, relNow, snapBuildings, stockTrimPlan, WEAPONS } from "../js/war.js";
-import { B, CITY_MILESTONE, ERAS, WORLD, WELCOME, worldPlace, townNameKey, MAP_SIZE } from "../js/data.js";
+import { B, CITY_MILESTONE, ERAS, WORLD, WELCOME, worldPlace, townNameKey, MAP_SIZE, DEV_PLOT } from "../js/data.js";
+import { devTown } from "../js/devtown.js";
 import { AWAY_CAP, analyze, dayOf, joufHours, joufDayStart, worldVirtualTime, pack, unpack } from "../js/sim.js";
 import { VERSION, REQUIRED } from "../js/version.js";
 import { pendingSaveMatches } from "../js/save-version.js";
@@ -310,6 +311,7 @@ export class Board extends DurableObject {
     this.clockBan();
     this.clockChat();
     this.friendsMsg("friends_msg_v1"); // the owner, 5 Dec 2026: a word from the heart, the game stays in the game
+    this.devTownOnce("devtown_v1"); // the owner, 9 Dec 2026: «الايطريه» becomes the developer's grand state, once
     this.calmStart("calm_reopen_v1");
     if (truceOn()) this.chatOnce("truce_all_v1", "🕊️ هدنة عامة: من الحين ما فيه إعلان حرب ولا جزية ولا تهديد على أحد. الحروب المفتوحة تكمل لين تخلص، وبعدها الجوف كلها بهدنة لين نعلن نهايتها."); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
     if (truceOn()) this.chatOnce("truce_timer_v1", "🕊️ الهدنة العامة تنتهي بعد ٧ ساعات: الساعة ٦:٤٥ الفجر بتوقيت السعودية. بعدها تنفتح الحرب، بالقوانين الجديدة: حربين بالكثير، و«الصامد»، وجائزة النصر ٣ دنانير. تشوف العداد بمدينتك.");
@@ -813,6 +815,23 @@ export class Board extends DurableObject {
       const other = r.a === plot ? r.b : r.a;
       if (["war", "warning"].includes(st)) this.war.note(other, "peace", `🕊️ انتهت حربك مع «${name}» بقرار إدارة الجوف: بدون فوز ولا خسارة، وما أحد دفع شي.`, { from: plot });
     }
+  }
+  /**
+   * Once (by its meta key): the developer's town (DEV_PLOT) laid out as his grand state (js/devtown.js) and crowned
+   * (js/jouf-server.js devCrown). A new save version, so his phone takes this town at its next sync. No news.
+   */
+  devTownOnce(key) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(vnow())); // first: never twice
+    const t = this.sql.exec("SELECT snapshot FROM plots WHERE plot = ?", DEV_PLOT).toArray()[0];
+    if (!t?.snapshot) return;
+    try {
+      const s = devTown(unpack(t.snapshot)); s.state = true;
+      this.sql.exec("UPDATE plots SET snapshot = ?, pop = ?, happy = ?, money = ?, era = ?, save_version = ?, updated = ? WHERE plot = ?",
+        pack(s), Math.round(s.pop), Math.round(s.happy), Math.round(s.money), s.era, crypto.randomUUID(), vnow(), DEV_PLOT);
+      this.war.devCrown(DEV_PLOT);
+      this.endWarsOf(DEV_PLOT);
+    } catch (e) { console.warn("devtown", e); }
   }
   hiddenNames(hid = this.hiddenPlots()) {
     return hid.size ? this.sql.exec(`SELECT town, owner FROM plots WHERE plot IN (${[...hid].map(Number).join(",")})`).toArray() : [];
