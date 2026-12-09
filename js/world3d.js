@@ -926,9 +926,9 @@ export class World {
       }
       if (this.prevKeys && this.prevKeys.get(i) !== gk) { this.anims.set(i, this.clock); this.puff(p, 16); }
       if (!t.b.build && ["factory", "generator", "powerplant", "mandi", "datefactory", "incense"].includes(t.b.id)) this.smokers.push(p.clone());
-      if (!t.b.build && !(t.b.wd >= 80) && ["fountain", "bigfountain", "park"].includes(t.b.id)) {
-        const height = { fountain: 0.34, bigfountain: 0.43, park: 0.08 }[t.b.id];
-        this.fountains.push({ x: p.x, z: p.z, height, ring: t.b.id === "bigfountain", scale: t.b.span || 1 });
+      if (!t.b.build && !(t.b.wd >= 80) && ["fountain", "bigfountain", "park", "devfountain"].includes(t.b.id)) {
+        const height = { fountain: 0.34, bigfountain: 0.43, park: 0.08, devfountain: 0.5 }[t.b.id];
+        this.fountains.push({ x: p.x, z: p.z, height, ring: t.b.id === "bigfountain" || t.b.id === "devfountain", scale: t.b.span || 1 });
       }
     }
     for (const [i, pole] of poles) if (pole.feeder) push("pole", "sand", this.place(pole.x, pole.z, pole.angle, pole.scale), 1, i);

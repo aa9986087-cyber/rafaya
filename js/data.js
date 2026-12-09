@@ -1,6 +1,8 @@
 import { SOV, sovCost, sovMax } from "./jouf.js";
 // Everything the town can build, research and become. Numbers are per in-game day.
 
+/** The developer's town in al-Jouf («الايطريه», the owner): his own decorations (cat deco, dev) stand only there. */
+export const DEV_PLOT = 714;
 export const MAP_SIZE = 100; // 72 until 29 Nov 2026: every town moved 14 tiles in, to the middle (sim.js unpack, worker migrateMap)
 /**
  * The town owns the middle (OWN_START … MAP_SIZE − OWN_START, 36 × 36); around it three rings of land
@@ -174,6 +176,13 @@ export const B = {
   olivetree: { cat: "deco", span: 2, monument: true, name: "نصب الزيتونة", cost: 600, upkeep: 2, era: 1, radius: 4, happy: 7, text: "زيتونة معمّرة وسط دوار: رمز الجوف." },
   bigfountain: { cat: "deco", span: 2, monument: true, name: "نافورة راقصة", cost: 2000, upkeep: 8, era: 2, radius: 6, happy: 11, text: "نافورة كبيرة تنوّر بالليل." },
   incense: { cat: "deco", span: 2, monument: true, name: "مجسم المبخرة", cost: 380, upkeep: 2, era: 1, radius: 4, happy: 6, text: "مبخرة عملاقة تفوح بالطيب." },
+  // The developer's own (the owner, 9 Dec 2026): only in his town (DEV_PLOT), never in the build menu.
+  devmonument: { cat: "deco", dev: true, span: 3, name: "نصب المطور", cost: 0, upkeep: 0, era: 0, radius: 12, happy: 25, text: "مسلّة من الرخام والذهب بتاج: هنا ديرة مطور الرافعية." },
+  devgate: { cat: "deco", dev: true, span: 3, name: "البوابة الملكية", cost: 0, upkeep: 0, era: 0, radius: 10, happy: 20, text: "بوابة ببرجين وقباب ذهب وتاج فوق القوس." },
+  devfountain: { cat: "deco", dev: true, span: 3, name: "نافورة التاج", cost: 0, upkeep: 0, era: 0, radius: 12, happy: 25, text: "ثلاث أحواض رخام وذهب، فوقها التاج." },
+  devflag: { cat: "deco", dev: true, span: 2, name: "سارية العلم الكبرى", cost: 0, upkeep: 0, era: 0, radius: 8, happy: 15, text: "أطول سارية بالجوف، فوقها علم الدولة." },
+  devlantern: { cat: "deco", dev: true, name: "فانوس ملكي", cost: 0, upkeep: 0, era: 0, radius: 3, happy: 5, text: "فانوس ذهبي بتاج." },
+  devpalm: { cat: "deco", dev: true, name: "نخلة ملكية", cost: 0, upkeep: 0, era: 0, radius: 3, happy: 5, text: "نخلة عالية بطوق ذهب، تنوّر من تحت." },
 
   // Grand projects: one of each, very dear, and they take days to build.
   mazayen: { cat: "proj", visitors: true, name: "ميدان مزاين الإبل", cost: 4000, upkeep: 25, era: 1, unique: true, buildHours: 72, jobs: 20, radius: 8, happy: 10, income: 120, water: -3, text: "ميدان لمزاين الإبل يجيب الزوار من كل مكان. كل حظيرة عندك تزيد دخله ٥٪." },

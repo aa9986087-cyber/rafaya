@@ -35,7 +35,7 @@ export function renderCards() {
   scheduleLayout();
   const box = $("cards");
   if (!openCat) { box.hidden = true; return; }
-  const ids = Object.keys(B).filter((k) => B[k].cat === openCat && (k !== "fortdef" || HEAVY_ON) && (B[k].era !== GREATER_CITY_STAGE || (worldMode && S.era >= GREATER_CITY_STAGE - 1)));
+  const ids = Object.keys(B).filter((k) => B[k].cat === openCat && !B[k].dev && (k !== "fortdef" || HEAVY_ON) && (B[k].era !== GREATER_CITY_STAGE || (worldMode && S.era >= GREATER_CITY_STAGE - 1)));
   box.hidden = false;
   const UP_CARDS = {
     home: { key: modelKey("house", 2), name: "تطوير البيوت", from: B.house.levels[1].cost, path: "خيمة ← طين ← شعبي ← فيلا ← عمارة" },

@@ -3319,7 +3319,8 @@ export const FLAG_POLES = {
   palace: (l) => [[0, .9 + l * .04, -.06, .2]],
   flagsq: (l) => [[0, .92 + l * .06, 0, .36], ...(l >= 1 ? [[-.36, .42, -.36, .1], [.36, .42, -.36, .1], [-.36, .42, .36, .1], [.36, .42, .36, .1]] : [])],
   defmin: () => [[-.38, .5, .38, .12]],
-  court: () => [[.38, .48, .36, .1]]
+  court: () => [[.38, .48, .36, .1]],
+  devflag: () => [[0, 1.64, 0, .34]]
 };
 const SOVC = { stone: "#d9ccb2", cream: "#efe6d2", sand: "#cdb48f", gold: "#d6a843", dark: "#3d4547", green: "#2f6b4f", white: "#f2efe6", navy: "#2c3e57", lawn: "#5f9a57" };
 function sovPole(b, x, z, top, r = .012) {
@@ -3586,5 +3587,112 @@ const SOV_MAKERS = {
   }
 };
 for (const [id, make] of Object.entries(SOV_MAKERS)) for (let lvl = 0; lvl < 4; lvl++) MAKERS[`sov_${id}${lvl}`] = (b) => make(b, lvl);
+// ---------- the developer's own decorations (the owner, 9 Dec 2026: «اشياء كزينه وتصاميم مايملكه اي لاعب») ----------
+// Only in the developer's town (js/data.js DEV_PLOT): white marble, gold and light. Drawn in a unit tile, scaled by span.
+const DEVC = { marble: "#f2ece0", vein: "#e3d8c3", gold: "#d9a93a", deep: "#b8862a", lawn: "#4f8f4a", water: "#3f9aa0", night: "#ffd98a" };
+function devCrown(b, y, r, x = 0, z = 0) {
+  b.cyl(r, r * .92, r * .35, DEVC.gold, { x, y, z }, 18, "metal");
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; b.cone(r * .2, r * .6, DEVC.gold, { x: x + Math.cos(a) * r * .86, z: z + Math.sin(a) * r * .86, y: y + r * .33 }, 4, "metal"); b.add(new THREE.SphereGeometry(r * .09, 8, 6), i % 2 ? "#c0392b" : "#1e8f6a", { x: x + Math.cos(a) * r * .86, z: z + Math.sin(a) * r * .86, y: y + r * .22 }, "shiny"); }
+  b.add(new THREE.SphereGeometry(r * .42, 14, 10), DEVC.gold, { x, z, y: y + r * .62 }, "metal");
+  b.cyl(r * .05, r * .05, r * .5, DEVC.gold, { x, z, y: y + r }, 6, "metal");
+  b.box(r * .32, r * .06, r * .06, DEVC.gold, { x, z, y: y + r * 1.32 }, "metal");
+}
+function devLamp(b, x, z, h = .16) { b.cyl(.006, .009, h, DEVC.deep, { x, z }, 8, "metal"); b.cyl(.016, .012, .03, DEVC.night, { x, z, y: h }, 8, "lights"); b.cone(.02, .02, DEVC.gold, { x, z, y: h + .03 }, 8, "metal"); }
+function devRing(b, r, y, color = DEVC.gold, tube = .008) { b.add(new THREE.TorusGeometry(r, tube, 6, 40), color, { y, rx: Math.PI / 2 }, "metal"); }
+Object.assign(MAKERS, {
+  /** «نصب المطور»: a marble obelisk on three steps, gold bands, a crown on top, braziers and palms around. */
+  devmonument(b) {
+    b.cyl(.49, .49, .02, DEVC.vein, {}, 48, "stone");
+    b.cyl(.47, .47, .012, DEVC.lawn, { y: .02 }, 48, "matte");
+    b.cyl(.36, .37, .02, DEVC.marble, { y: .02 }, 48, "stone");
+    devRing(b, .36, .04);
+    for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; b.box(.05, .004, .016, i % 2 ? DEVC.gold : "#efe2c4", { x: Math.cos(a) * .28, z: Math.sin(a) * .28, y: .04, ry: -a }, "metal"); }
+    b.cyl(.24, .26, .05, DEVC.marble, { y: .04 }, 8, "stone");
+    b.cyl(.19, .21, .05, DEVC.vein, { y: .09 }, 8, "stone");
+    b.cyl(.14, .16, .06, DEVC.marble, { y: .14 }, 8, "stone");
+    devRing(b, .15, .2, DEVC.gold, .006);
+    b.add(new THREE.CylinderGeometry(.045, .085, .58, 4), DEVC.marble, { y: .49, ry: Math.PI / 4 }, "stone");
+    for (const y of [.26, .42, .6, .74]) b.add(new THREE.CylinderGeometry(.075 - (y - .2) * .07, .078 - (y - .2) * .07, .018, 4), DEVC.gold, { y, ry: Math.PI / 4 }, "metal");
+    b.add(new THREE.CylinderGeometry(0, .045, .07, 4), DEVC.gold, { y: .815, ry: Math.PI / 4 }, "metal");
+    devCrown(b, .85, .07);
+    for (const [x, z, ry] of [[0, .165, 0], [0, -.165, Math.PI], [.165, 0, Math.PI / 2], [-.165, 0, -Math.PI / 2]]) b.box(.09, .05, .006, DEVC.gold, { x, z, y: .155, ry }, "metal");
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, x = Math.cos(a) * .3, z = Math.sin(a) * .3;
+      b.cyl(.035, .045, .07, DEVC.marble, { x, z, y: .04 }, 10, "stone"); b.cyl(.04, .028, .04, DEVC.gold, { x, z, y: .11 }, 12, "metal"); b.cone(.022, .05, "#ffb347", { x, z, y: .15 }, 8, "lights"); }
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; sovPalm(b, Math.cos(a) * .43, Math.sin(a) * .43, 1.1); }
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; devLamp(b, Math.cos(a) * .37, Math.sin(a) * .37, .1); }
+  },
+  /** «البوابة الملكية»: two towers with gold domes, a great arch, the crown over it. */
+  devgate(b) {
+    b.box(.98, .02, .5, DEVC.vein, { z: .02 }, "stone");
+    b.box(.3, .022, .98, "#cdbb95", {}, "stone");
+    for (const u of [-1, 1]) {
+      const x = u * .33;
+      b.box(.2, .06, .24, DEVC.vein, { x, y: .02 }, "stone");
+      b.box(.17, .58, .2, DEVC.marble, { x, y: .08 }, "plaster");
+      for (const y of [.2, .34, .48]) { b.box(.05, .08, .006, "#2a2622", { x, y, z: .101 }, "glass"); b.box(.04, .05, .007, DEVC.night, { x, y: y + .005, z: .102 }, "lights"); }
+      b.box(.19, .02, .22, DEVC.gold, { x, y: .66 }, "metal");
+      for (let i = 0; i < 4; i++) for (const zz of [-.1, .1]) b.box(.03, .03, .02, DEVC.marble, { x: x - .075 + i * .05, z: zz, y: .68 }, "stone");
+      b.cyl(.06, .07, .05, DEVC.marble, { x, y: .68 }, 16, "stone");
+      b.lathe([[.065, 0], [.06, .03], [.045, .07], [.022, .1], [0, .12]], DEVC.gold, { x, y: .73 }, 18, "metal");
+      b.cyl(.003, .004, .07, DEVC.gold, { x, y: .85 }, 6, "metal");
+    }
+    for (const u of [-1, 1]) b.box(.07, .4, .16, DEVC.marble, { x: u * .19, y: .02 }, "plaster");
+    b.add(new THREE.TorusGeometry(.12, .025, 8, 24, Math.PI), DEVC.gold, { y: .42 }, "metal");
+    b.box(.46, .12, .18, DEVC.marble, { y: .42 }, "plaster");
+    b.box(.48, .02, .2, DEVC.gold, { y: .54 }, "metal");
+    b.box(.46, .03, .005, DEVC.gold, { y: .47, z: .091 }, "metal");
+    b.add(new THREE.CylinderGeometry(.06, .06, .012, 24), DEVC.gold, { y: .6, z: .02, rx: Math.PI / 2 }, "metal");
+    devCrown(b, .56, .06, 0, -.02);
+    for (const x of [-.11, .11]) for (const z of [-.35, -.2, .2, .35]) devLamp(b, x, z, .12);
+    for (const x of [-.44, .44]) for (const z of [-.38, .38]) sovPalm(b, x, z, 1.1);
+  },
+  /** «نافورة التاج»: three basins of marble and gold, the crown at the top. */
+  devfountain(b) {
+    b.cyl(.49, .49, .02, DEVC.vein, {}, 48, "stone");
+    for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12; b.box(.035, .006, .035, i % 2 ? DEVC.gold : DEVC.marble, { x: Math.cos(a) * .47, z: Math.sin(a) * .47, y: .02, ry: -a }, "metal"); }
+    b.lathe([[.45, .02], [.455, .08], [.44, .1], [.41, .1], [.4, .05]], DEVC.marble, {}, 40, "stone");
+    devRing(b, .45, .1, DEVC.gold, .007);
+    b.cyl(.41, .41, .008, DEVC.water, { y: .07 }, 40, "shiny");
+    for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; b.cyl(.012, .016, .02, DEVC.gold, { x: Math.cos(a) * .34, z: Math.sin(a) * .34, y: .075 }, 8, "metal"); b.cyl(.006, .006, .06 + (i % 2) * .04, "#bfe9ec", { x: Math.cos(a) * .34, z: Math.sin(a) * .34, y: .09 }, 6, "lights"); }
+    b.lathe([[.06, .07], [.05, .2], [.07, .24], [.24, .27], [.25, .3], [.22, .3]], DEVC.marble, {}, 32, "stone");
+    devRing(b, .245, .3, DEVC.gold, .006);
+    b.cyl(.22, .22, .006, DEVC.water, { y: .29 }, 32, "shiny");
+    b.lathe([[.04, .29], [.035, .4], [.05, .43], [.13, .45], [.135, .47], [.115, .47]], DEVC.vein, {}, 24, "stone");
+    devRing(b, .13, .47, DEVC.gold, .005);
+    b.cyl(.115, .115, .005, DEVC.water, { y: .462 }, 24, "shiny");
+    b.cyl(.025, .03, .08, DEVC.gold, { y: .47 }, 12, "metal");
+    devCrown(b, .55, .06);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; devLamp(b, Math.cos(a) * .485, Math.sin(a) * .485, .09); }
+  },
+  /** «سارية العلم الكبرى»: the state's flag on the tallest pole in al-Jouf. */
+  devflag(b) {
+    b.cyl(.48, .49, .02, DEVC.vein, {}, 40, "stone");
+    b.cyl(.4, .4, .012, DEVC.lawn, { y: .02 }, 40, "matte");
+    b.cyl(.18, .2, .05, DEVC.marble, { y: .02 }, 8, "stone");
+    b.cyl(.12, .14, .05, DEVC.vein, { y: .07 }, 8, "stone");
+    devRing(b, .19, .072, DEVC.gold, .006);
+    b.cyl(.012, .02, 1.5, "#e7e2d6", { y: .12 }, 10, "metal");
+    b.add(new THREE.SphereGeometry(.03, 12, 8), DEVC.gold, { y: 1.64 }, "metal");
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; devLamp(b, Math.cos(a) * .3, Math.sin(a) * .3, .08); b.cone(.012, .03, "#ffe9b0", { x: Math.cos(a) * .16, z: Math.sin(a) * .16, y: .12 }, 6, "lights"); }
+    for (const [x, z] of [[-.4, -.4], [.4, -.4], [-.4, .4], [.4, .4]]) sovPalm(b, x, z, 1);
+  },
+  /** «فانوس ملكي»: a tall gold lamp with a crown. */
+  devlantern(b) {
+    b.cyl(.06, .07, .03, DEVC.marble, {}, 8, "stone");
+    b.lathe([[.03, .03], [.026, .1], [.016, .5], [.026, .53], [.04, .55]], DEVC.deep, {}, 10, "metal");
+    for (const u of [-1, 1]) { b.box(.16, .01, .01, DEVC.gold, { x: u * .07, y: .5 }, "metal"); b.cyl(.026, .02, .07, DEVC.night, { x: u * .14, y: .43 }, 8, "lights"); b.cone(.032, .035, DEVC.gold, { x: u * .14, y: .5 }, 8, "metal"); }
+    b.cyl(.034, .03, .1, DEVC.night, { y: .55 }, 8, "lights");
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; b.add(new THREE.BoxGeometry(.008, .11, .008), DEVC.gold, { x: Math.cos(a) * .045, z: Math.sin(a) * .045, y: .605 }, "metal"); }
+    devCrown(b, .66, .035);
+  },
+  /** «نخلة ملكية»: a tall palm in a gold ring, lit from below. */
+  devpalm(b) {
+    b.cyl(.13, .14, .03, DEVC.marble, {}, 16, "stone");
+    devRing(b, .125, .03, DEVC.gold, .008);
+    b.cyl(.1, .1, .008, "#6c4f33", { y: .028 }, 16, "matte");
+    for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3; b.cyl(.012, .012, .01, "#fff1c4", { x: Math.cos(a) * .08, z: Math.sin(a) * .08, y: .03 }, 8, "lights"); }
+    palm(b, 0, 0, 1.35, 0);
+  },
+});
 /** The model of a sovereign building at a level. */
 export function sovModelKey(id, lvl) { return `sov_${id}${Math.min(3, lvl || 0)}`; }
