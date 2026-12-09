@@ -1892,6 +1892,10 @@ body:not(.at-menu) .lux-dust { display: none; }
 .jm-content { display: grid; gap: 10px; min-width: 0; }
 .jm-food-math { margin-block-end: 7px; }
 .jm-food-math summary { color: #275449; font-weight: 800; cursor: pointer; }
+.jm-discard { margin-block-start: 9px; border-top: 1px dashed rgba(122, 63, 40, .3); padding-block-start: 8px; }
+.jm-discard summary { color: #8a3b24; font-weight: 800; cursor: pointer; }
+.jm-discard select { width: 100%; min-height: 40px; border-radius: 10px; font: inherit; }
+.jm-discard .jm-discard-go { margin-block-start: 8px; background: #a8432a; color: #fff; border-color: #8a3b24; }
 .jm-food-math p { margin-block: 5px 0; }
 /* «صامد» (the owner, 7 Dec 2026): two towns at war with you at once */
 .wr-stand { margin: 8px 0 2px; padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(231, 201, 131, .45); background: linear-gradient(135deg, rgba(231, 201, 131, .16), rgba(95, 211, 154, .08)); font-size: 13px; line-height: 1.6; }

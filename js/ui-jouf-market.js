@@ -70,7 +70,19 @@ function jmStore(food) {
   return `<div class="jm-store${food.total >= food.cap ? " full" : ""}"><div class="jm-store-top"><span>🏚️ مخزن الأكل ${helpButton("topic", "foodstore", "مخزن الأكل")}</span><b><bdi>${money(food.total)}</bdi> من <bdi>${money(food.cap)}</bdi></b></div>
     <div class="jm-store-bar"><i style="width:${pct}%"></i></div>
     <small>${food.total >= food.cap ? "المخزن مليان: الإنتاج الزايد يروح. بيع من أكلك بالسوق أو كبّر المخزن." : `فاضي فيه <bdi>${money(food.cap - food.total)}</bdi>، وكل الأصناف تتخزن فيه مع بعض`}</small>
-    <p class="hint">المخزن يبدأ بـ<bdi>${money(FOOD_STORE.base)}</bdi>. كل «صوامع ومطحنة» تبنيها (من «زراعة وصناعة») تزيده <bdi>${money(FOOD_STORE.perLevel)}</bdi>، وكل تطوير لها يزيده <bdi>${money(FOOD_STORE.perLevel)}</bdi> زيادة.${silos.length ? ` صوامعك: ${silos.map((l) => `مستوى ${ar(l)} تزيده <bdi>${money(l * FOOD_STORE.perLevel)}</bdi>`).join("، ")}.` : " ما عندك صوامع للحين."}</p></div>`;
+    <p class="hint">المخزن يبدأ بـ<bdi>${money(FOOD_STORE.base)}</bdi>. كل «صوامع ومطحنة» تبنيها (من «زراعة وصناعة») تزيده <bdi>${money(FOOD_STORE.perLevel)}</bdi>، وكل تطوير لها يزيده <bdi>${money(FOOD_STORE.perLevel)}</bdi> زيادة.${silos.length ? ` صوامعك: ${silos.map((l) => `مستوى ${ar(l)} تزيده <bdi>${money(l * FOOD_STORE.perLevel)}</bdi>`).join("، ")}.` : " ما عندك صوامع للحين."}</p>
+    ${jmDiscard(food)}</div>`;
+}
+/** «🗑️ تخلّص من أكل» (the owner, 9 Dec 2026): throw away some of one kind to make room in the pantry. */
+function jmDiscard(food) {
+  const kinds = FOOD_IDS.filter(id => food.stock[id] > 0);
+  if (!kinds.length) return "";
+  const first = kinds.includes(JM.discard) ? JM.discard : kinds[0];
+  return `<details class="jm-discard"${food.total >= food.cap ? " open" : ""}><summary>🗑️ تخلّص من أكل وفضّ المخزن</summary>
+    <form id="jmDiscard"><p class="hint">اختر الصنف واكتب كم تبي تتلف منه. اللي تتلفه يروح نهائي، ويفضى مكانه للسمك والحصاد الجديد. يبقى لمدينتك أكل نص يوم على الأقل.</p>
+    <div class="jm-order"><label>الصنف <select name="item">${kinds.map(id => `<option value="${id}"${id === first ? " selected" : ""}>${FOOD[id].icon} ${jmEsc(FOOD[id].name)} (${ar(food.stock[id])})</option>`).join("")}</select></label>
+    <label>الكمية <input name="quantity" type="number" inputmode="numeric" min="1" max="${food.stock[first]}" value="${Math.min(food.stock[first], Math.max(1, Math.round(food.cap / 10)))}" required></label></div>
+    <button class="btn block jm-discard-go" type="submit">🗑️ أتلف الكمية</button></form></details>`;
 }
 function jmShop(data) {
   const food = JM.page === "food";
@@ -105,7 +117,7 @@ function jmSales(data) {
     <div class="jm-wares">${cards.map(([id, def]) => `<button type="button" data-jm-item="${id}" aria-pressed="${JM.item === id}">
       <i aria-hidden="true">${def.icon}</i><b>${jmEsc(def.name)}</b><small>متاح ${ar(def.sellable + (data.own.find(o => o.id === id)?.n || 0))}</small></button>`).join("")}</div></section>
     <form class="jm-card jm-list-form" id="jmSell"><h3>${item.icon} ${jmEsc(item.name)}</h3>
-    <p class="hint">${JM.item === "fish" && !available ? "🐟 السمك يجيك من «⚓ الميناء ← تبويب الميناء»: بجدول «اللي بالمخزن» اضغط «للسوق» جنب كل نوع، ويصير هنا جاهز للبيع. " : ""}المتاح للبيع ${money(available)}. السعر من ${money(item.min)} ريال وفوق، على كيفك.${isFood ? " حسبنا أكل أهلك قبل تحديد الفائض للبيع." : ""}</p>
+    <p class="hint">${JM.item === "fish" && !available ? "🐟 السمك يجيك من «⚓ الميناء ← تبويب الميناء»: بجدول «اللي بالمخزن» اضغط «للسوق» جنب كل نوع. إذا مخزن أكلك مليان ما يدخل، فضّه أول من «أكل السكان ← مخزن الأكل ← 🗑️ تخلّص من أكل». " : ""}المتاح للبيع ${money(available)}. السعر من ${money(item.min)} ريال وفوق، على كيفك.${isFood ? " حسبنا أكل أهلك قبل تحديد الفائض للبيع." : ""}</p>
     <div class="jm-order"><label>الكمية <input name="quantity" type="number" inputmode="numeric" value="${own?.n ?? 1}" min="1" max="${Math.min(marketQuantityLimit(JM.item), Math.max(1, available))}" required></label>
     <label>سعر الوحدة <input name="price" type="number" inputmode="numeric" value="${own && own.price >= item.min && own.price <= item.max ? own.price : item.price}" min="${item.min}" max="${item.max}" required></label></div>
     <button class="btn go block" type="submit" ${available ? "" : "disabled"}>${own ? "احفظ العرض" : "اعرض للبيع"}</button>
@@ -213,6 +225,18 @@ function jmRender(content, data, page, gen) {
     const old = data.own.find(o => o.id === JM.item);
     send({ act: "list", item: JM.item, rev: old?.rev ?? null, n: e.currentTarget.elements.quantity.valueAsNumber, price: e.currentTarget.elements.price.valueAsNumber }, e.submitter, "انحفظ عرضك في سوق الجوف");
   });
+  const discard = $("jmDiscard");
+  if (discard) {
+    const kind = discard.elements.item, q = discard.elements.quantity;
+    kind.addEventListener("change", () => { JM.discard = kind.value; const have = data.food.stock[kind.value] || 0; q.max = have; if (q.valueAsNumber > have) q.value = have; });
+    discard.addEventListener("submit", e => {
+      e.preventDefault();
+      const n = q.valueAsNumber, item = kind.value;
+      if (!(n > 0) || !confirm(`تبي تتلف ${ar(n)} من ${FOOD[item].name}؟ ما ترجع بعدها.`)) return;
+      JM.discard = item;
+      send({ act: "discard", item, n }, e.submitter, `انتلف ${ar(n)} من ${FOOD[item].name} وفضى مكانه بالمخزن`);
+    });
+  }
   sb.querySelectorAll("[data-jm-cancel]").forEach(b => b.addEventListener("click", () => {
     const offer = data.own[Number(b.dataset.jmCancel)];
     send({ act: "cancel", item: offer.id, rev: offer.rev }, b, "رجعت الكمية الباقية لمخزونك");

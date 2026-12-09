@@ -125,14 +125,29 @@ export const marketMixin = {
     this.saveMarketFood(food);
     return { ok: true };
   },
+  /**
+   * «🗑️ تخلّص من أكل» (the owner, 9 Dec 2026): a player whose pantry is full may throw away as much of one kind as
+   * they choose, to make room (for the port's fish, or the farms' harvest). Half a day's reserve always stays.
+   */
+  discardFood(body, me) {
+    const id = String(body.item || ""), n = body.n;
+    if (!FOOD_IDS.includes(id) || !validUnits(n)) return { error: "اختر الصنف واكتب الكمية" };
+    const food = this.foodTown(this.townInfo(me.plot));
+    if (!food) return { error: "زامن مدينتك أول" };
+    if ((food.stock[id] || 0) < n) return { error: "ما عندك هالكمية من الصنف بالمخزن" };
+    if (food.total - n < foodReserve(food)) return { error: "خل لمدينتك أكل يكفي نص يوم باللعبة" };
+    food.stock[id] -= n;
+    this.saveMarketFood(food);
+    return { ok: true, left: food.stock[id], total: food.total - n, cap: food.cap };
+  },
   // The port calls this inside its transfer transaction with a stable catch id.
   importMarketFish(plot, quantity, operation, withdraw) {
     if (typeof withdraw !== "function" || !validUnits(quantity) || typeof operation !== "string" || !/^[A-Za-z0-9_-]{1,34}$/.test(operation)) return { error: "طلب صيد غير صالح" };
     return this.once(plot, "fish-" + operation, () => {
       const food = this.foodTown(this.townInfo(plot));
-      // the port's fish come from its own cold store: a pantry full of the farms' food never keeps them out of the market
-      // (the owner, 9 Dec 2026: الصالحية's pantry was full, so his catch could never be listed for sale)
       if (!food) return { error: "سوق الجوف مسكّر الحين" };
+      // a full pantry takes no more (the owner, 9 Dec 2026): the player makes room (sell, destroy some, or more silos)
+      if (food.total + quantity > food.cap) return { error: `مخزن أكلك ما فيه مكان للسمك (فاضي ${Math.max(0, food.cap - food.total).toLocaleString("en")}): فضّه من «سوق الجوف ← أكل السكان ← مخزن الأكل ← 🗑️ تخلّص من أكل»، أو بِع منه، أو كبّره بـ«صوامع ومطحنة»` };
       if (!withdraw(quantity)) return { error: "مخزون الميناء ما يكفي" };
       food.stock.fish += quantity;
       this.saveMarketFood(food);
@@ -230,6 +245,7 @@ export const marketMixin = {
     if (body.act === "view") return this.tradeView(me, hidden, body.item, body.foodStarter);
     if (body.act === "supply") return this.once(me.plot, body.req, () => this.giveRequestedFood(body, me));
     if (body.act === "buy") return this.once(me.plot, body.req, () => this.tradeBuy(body, me, hidden));
+    if (body.act === "discard") return this.once(me.plot, body.req, () => this.discardFood(body, me));
     if (body.act === "list" || body.act === "cancel") return this.once(me.plot, body.req, () => this.tradeChange(body, me));
     return { error: "طلب سوق غير معروف" };
   }

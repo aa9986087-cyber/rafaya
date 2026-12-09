@@ -156,7 +156,7 @@ test("the port can transfer edible fish once including a retried request", () =>
   const [town] = add(10, 600);
   let hold = 30;
   const withdraw = n => { if (hold < n) return false; hold -= n; return true; };
-  assert.equal(war.importMarketFish(10, 2000000, "huge", withdraw).error, "مخزون الميناء ما يكفي"); // a full pantry never refuses the catch; only the port's own stock counts
+  assert.match(war.importMarketFish(10, 2000000, "huge", withdraw).error, /مخزن أكلك ما فيه مكان للسمك/);
   assert.equal(hold, 30);
   assert.equal(war.importMarketFish(10, 25, "catch-1", withdraw).fish, 25);
   assert.equal(war.importMarketFish(10, 25, "catch-1", withdraw).fish, 25);
@@ -313,13 +313,22 @@ test("the pantry: one store for all food; working silos make it bigger; what is 
   assert.ok(d.total >= 1199990 && d.total <= 1200000, String(d.total)); assert.equal(trade(grower, "view").foodStats.full, true);
 });
 
-test("a pantry full of the farms' food still takes the port's fish for sale", () => {
+test("a full pantry refuses the port's fish until the player throws some food away", () => {
   const { add, trade, war } = marketWorld();
   const [town] = add(10, 600);
   const food = war.foodTown(war.townInfo(10));
   food.stock.wheat = food.cap; war.saveMarketFood(food); // full to the top
   let hold = 500;
-  const r = war.importMarketFish(10, 400, "full-1", (n) => { if (hold < n) return false; hold -= n; return true; });
-  assert.equal(r.fish, 400); assert.equal(hold, 100);
-  assert.equal(trade(town, "view").food.stock.fish, 400);
+  const take = (n) => { if (hold < n) return false; hold -= n; return true; };
+  assert.match(war.importMarketFish(10, 400, "full-1", take).error, /تخلّص من أكل/);
+  assert.equal(hold, 500);
+  assert.match(trade(town, "discard", { item: "wheat", n: food.cap + 1, req: "d0" }).error, /ما عندك/);
+  assert.match(trade(town, "discard", { item: "rocks", n: 5, req: "d1" }).error, /اختر الصنف/);
+  assert.match(trade(town, "discard", { item: "wheat", n: food.cap, req: "d2" }).error, /نص يوم/); // half a day always stays
+  const r = trade(town, "discard", { item: "wheat", n: 1000, req: "d3" });
+  assert.equal(r.ok, true); assert.equal(r.left, food.cap - 1000);
+  assert.equal(trade(town, "discard", { item: "wheat", n: 1000, req: "d3" }).left, food.cap - 1000); // a retried request: once
+  assert.equal(trade(town, "view").food.stock.wheat, food.cap - 1000);
+  assert.equal(war.importMarketFish(10, 400, "full-2", take).fish, 400);
+  assert.equal(hold, 100);
 });
