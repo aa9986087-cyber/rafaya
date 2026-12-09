@@ -385,6 +385,31 @@ export class World {
     return meshes;
   }
 
+  /** Instances split into blocks of the map, so three's own test leaves out the blocks off the screen (one block for a small list). */
+  blockInstances(key, list, size = 10) {
+    const geo = model(key);
+    if (list.length < 150) return this.addInstances(geo, list, true);
+    const blocks = new Map();
+    for (const m of list) { const k = `${Math.floor(m.elements[12] / size)}:${Math.floor(m.elements[14] / size)}`; if (!blocks.has(k)) blocks.set(k, []); blocks.get(k).push(m); }
+    // each block knows its ground (cull() shows only the blocks the camera's ground box touches, as for the buildings),
+    // and zoomed out on a heavy town takes its far model (fewer triangles)
+    return [...blocks.values()].flatMap((b) => {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const m of b) { const x = m.elements[12], z = m.elements[14]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      const meshes = this.addInstances(geo, b, true);
+      for (const m of meshes) m.userData.street = { key, set: SETS.find((set) => geo[set] === m.geometry), box: [x0 - 1, x1 + 1, z0 - 1, z1 + 1] };
+      return meshes;
+    });
+  }
+  /** The street furniture in blocks: near or far model, as the buildings in cull(). */
+  streetLod(far) {
+    for (const m of this.lampMeshes || []) {
+      const st = m.userData.street; if (!st) continue;
+      const g = (far ? modelFar(st.key) : model(st.key))?.[st.set];
+      if (g) m.geometry = g;
+    }
+  }
+
   removeAll(list) { for (const m of list || []) { this.scene.remove(m); m.dispose(); } }
 
   sceneryInstances(lists) {
@@ -793,7 +818,10 @@ export class World {
         if (link(0, 1) || link(0, -1)) for (const o of [-0.16, 0.16]) quad(cx + o - 0.035, cz - 0.5, cx + o + 0.035, cz + 0.5, 0.007, "#99724f");
       }
     }
-    this.lampMeshes = [...this.addInstances(model("lamp"), lamps, true), ...this.addInstances(model("medianPalm"), medians, true), ...this.addInstances(model("roundIsland"), islands, true), ...this.addInstances(model("trafficLight"), lights, true), ...this.addInstances(model("pole"), epoles, true), ...Object.entries(monuments).flatMap(([k, list]) => this.addInstances(model(k), list, true))];
+    // in blocks of the map (the owner, 9 Dec 2026: «الايطريه», 1,575 avenue palms and 1,294 lamps, drew 1.9 million
+    // triangles a frame wherever the camera looked): a block off the screen is not drawn, nor its shadow
+    this.lampMeshes = [...this.blockInstances("lamp", lamps), ...this.blockInstances("medianPalm", medians), ...this.addInstances(model("roundIsland"), islands, true), ...this.blockInstances("trafficLight", lights), ...this.addInstances(model("pole"), epoles, true), ...Object.entries(monuments).flatMap(([k, list]) => this.addInstances(model(k), list, true))];
+    if (this.streetFar) this.streetLod(true);
     if (!pos.length) { this.roadMesh = null; return; }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -2250,6 +2278,7 @@ export class World {
     const far = !this.lodOff && pixelsPerTile < (this.lodFar ? near1 : near0);
     const farChanged = far !== this.lodFar;
     this.lodFar = far;
+    if (farChanged || this.streetFar !== (far && !!this.heavyView)) { this.streetFar = far && !!this.heavyView; this.streetLod(this.streetFar); }
     const key = `${v.x.toFixed(1)}|${(v.y || 0).toFixed(1)}|${v.z.toFixed(1)}|${v.zoom.toFixed(2)}|${v.yaw.toFixed(2)}|${v.pitch.toFixed(2)}|${this.w}|${this.h}`;
     if (!force && !farChanged && key === this.cullKey) return;
     this.cullKey = key;
@@ -2265,6 +2294,7 @@ export class World {
     }
     const M = this.cullMargin ?? 2;
     x0 -= M; x1 += M; z0 -= M; z1 += M;
+    for (const m of this.lampMeshes || []) { const b = m.userData.street?.box; if (b) m.visible = !(b[1] < x0 || b[0] > x1 || b[3] < z0 || b[2] > z1); }
     const tc = new THREE.Color(), pos = new THREE.Vector3();
     let drawn = 0, tris = 0;
     for (const [k, g] of this.groups) {
