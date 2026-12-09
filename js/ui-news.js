@@ -116,7 +116,7 @@ export function newsSheet() {
   S.newsUnread = 0; showNewsCount();
   const posts = S.news || [];
   const trust = Math.round(moodOf(S, null));
-  sheet(`${newsTabs("town")}<div class="news-head"><h2>نشرة الرافعية</h2><p>وش يقولون أهل الرافعية عن بلدهم. اختار ردك: الوعد يريّحهم بس لازم توفي، و«نشوف» يرجعون لك بعدها، والرفض يزعّلهم.</p>
+  sheet(`${newsTabs("town")}<div class="news-head"><h2>نشرة الرافعية</h2><p>وش يقولون أهل الرافعية عن بلدهم. اختار ردك: الوعد يريّحهم بس لازم توفي، و«نشوف» يرجعون لك بعدها، والرفض يزعّلهم. الثقة تنزل شوي كل يوم لحالها، والشكوى اللي تبقى يوم بلا رد تنقصها.</p>
     <div class="trust"><span>ثقة الأهالي بالعمدة</span><i class="bar"><i style="width:${trust}%" class="${trust < 45 ? "low" : ""}"></i></i><b>${ar(trust)}٪</b></div></div>
     ${promisesHtml()}
     <div class="feed">${posts.length ? posts.slice(0, WNEWS.townShow || 40).map(postHtml).join("") : `<p class="empty">للحين ما أحد كتب شي. الناس يتكلمون كل كم ساعة.</p>`}</div>

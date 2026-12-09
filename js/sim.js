@@ -1184,8 +1184,8 @@ export function analyze(s) {
   a.fayda = 0;
   if (season.id === "spring") for (const t of s.tiles) if (t.t === "fayda" && !t.b) a.fayda++;
   a.faydaHappy = Math.min(8, a.fayda * 0.35) * springGreen(s);
-  // How much people trust the mayor (from answering them in the news): ±8 at most.
-  a.councilMood = Math.max(-8, Math.min(8, ((s.trust ?? 60) - 60) * 0.3));
+  // How much people trust the mayor (from answering them in the news): ±12 at most (±8 until 9 Dec 2026)
+  a.councilMood = Math.max(-12, Math.min(12, ((s.trust ?? 60) - 60) * 0.3));
   a.foodEffects = foodEffects(s.world ? s.war?.foodCoverage : 100);
   const foodPenalty = a.foodEffects.mood, foodBonus = s.world && s.war?.foodBonus === 3 ? 3 : 0;
   a.happyTarget = clamp(
