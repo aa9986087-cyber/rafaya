@@ -867,7 +867,7 @@ export function inspect(x, y) {
     else if (!visiting) { const pr = upgradePrice(S, t.b); html += `<div class="sheet-actions"><button class="btn go block" id="upgradeOne" type="button" ${S.money < pr.total ? "disabled" : ""}>طوّره إلى «${next.name}» بـ${money(pr.total)} ريال</button></div>${effectHtml(t.b)}${matsNote(pr)}`; }
   }
   const civic = S.world && S.era === GREATER_CITY_STAGE ? greaterCityUpgrade(t.b) : null;
-  const baseUpgradeNames = t.b.id === "vault" ? VAULT.filter((level) => level.era <= 4 || S.era === GREATER_CITY_STAGE).map((level) => level.name) : BIZ_LEVELS[t.b.id];
+  const baseUpgradeNames = t.b.id === "vault" ? VAULT.filter((level) => level.era <= 4 || S.era === GREATER_CITY_STAGE).map((level) => level.name) : SOV[t.b.id] ? SOV[t.b.id].levels : BIZ_LEVELS[t.b.id]; // a sovereign building: its own ladder (the owner, 9 Dec 2026: it showed no upgrade)
   const upgradeNames = civic ? [...(baseUpgradeNames || [d.name]), civic.name] : baseUpgradeNames;
   if (upgradeNames && !t.b.build) {
     const next = upgradeNames[t.b.lvl + 1];
