@@ -1920,3 +1920,40 @@ body:not(.at-menu) .lux-dust { display: none; }
 @keyframes dwIn { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
 @keyframes dwOut { to { opacity: 0; transform: scale(.97); } }
 @keyframes dwCrown { 50% { transform: translateY(-6px); } }
+/* «📊 نتيجة الحرب» (the owner, 8 Dec 2026): a war's numbers from the bulletin, dark with a gold edge */
+.ws-btn { justify-self: start; margin-top: 4px; padding: 4px 10px; border: 1px solid #c9a44c; border-radius: 999px; background: linear-gradient(180deg, #2a2117, #15110c); color: #f3d68a; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+details.wn-war > summary .ws-btn { align-self: end; }
+.ws { position: relative; overflow: hidden; display: grid; gap: 14px; padding: 18px 16px; border-radius: 22px; color: #f5ead2;
+  background: radial-gradient(120% 70% at 50% 0%, rgba(201, 164, 76, 0.25), transparent 60%), linear-gradient(160deg, #1d1813, #0f0c09 70%);
+  border: 1px solid rgba(214, 178, 92, 0.55); box-shadow: inset 0 0 0 1px rgba(255, 230, 170, 0.06), 0 12px 30px rgba(0, 0, 0, 0.35); }
+.ws-load { padding: 28px 8px; text-align: center; font-weight: 700; }
+.ws-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ws-top small { color: #d9b764; font-weight: 800; letter-spacing: 0.3px; }
+.ws-state { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; background: rgba(255, 255, 255, 0.08); }
+.ws-state.live { color: #ffb4a8; background: rgba(214, 64, 48, 0.22); } .ws-state.soon { color: #f3d68a; } .ws-state.over { color: #cfe7c2; }
+.ws-vs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; text-align: center; }
+.ws-town { display: grid; justify-items: center; gap: 2px; padding: 12px 6px; border-radius: 16px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); min-width: 0; }
+.ws-town b { font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; } .ws-town small { color: #d9b764; font-size: 11px; font-weight: 700; }
+.ws-town.lead { border-color: #d6b25c; background: linear-gradient(180deg, rgba(214, 178, 92, 0.22), rgba(214, 178, 92, 0.05)); }
+.ws-crown { min-height: 22px; font-size: 20px; line-height: 1; }
+.ws-x { font-size: 20px; font-weight: 900; color: #d6b25c; text-shadow: 0 0 12px rgba(214, 178, 92, 0.6); }
+.ws-sec { display: grid; gap: 8px; padding: 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.04); }
+.ws-sec h4 { margin: 0; font-size: 15px; } .ws-sec > small { margin-top: -6px; color: #bfae8a; font-size: 12px; }
+.ws-bar { display: grid; grid-template-columns: minmax(0, 7.5em) 1fr auto; align-items: center; gap: 8px; font-size: 13px; }
+.ws-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-bar i { position: relative; height: 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.ws-bar em { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 999px; background: linear-gradient(90deg, #e2584a, #ff8a5c); }
+.ws-bar.lead em { background: linear-gradient(90deg, #c9a44c, #f3d68a); }
+.ws-bar b { min-width: 3.4em; text-align: end; font-size: 14px; }
+.ws-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07); text-align: center; }
+.ws-row:last-child { border-bottom: 0; } .ws-row > b { font-size: 20px; font-weight: 900; color: #fff4d8; } .ws-row > span { font-size: 13px; color: #d9c79c; white-space: nowrap; }
+.ws-row.ws-head > b { font-size: 13px; color: #d9b764; overflow-wrap: anywhere; }
+.ws-result { padding: 12px; border-radius: 14px; text-align: center; font-weight: 900; font-size: 15px; color: #1a140c; background: linear-gradient(180deg, #f3d68a, #c9a44c); }
+.ws + .btn { margin-top: 12px; }
+.ws-how { border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 8px; }
+.ws-how > summary { cursor: pointer; color: #f3d68a; font-weight: 800; font-size: 13px; list-style: none; }
+.ws-how > summary::-webkit-details-marker { display: none; }
+.ws-how ul { margin: 8px 0 0; padding-inline-start: 18px; display: grid; gap: 6px; font-size: 13px; line-height: 1.7; color: #e9dcc0; }
+.ws-how b { color: #fff4d8; }
+.ws details.ws-how { margin: 2px 0 0; padding: 10px 12px; border: 1px solid rgba(214, 178, 92, 0.35); border-radius: 12px; background: rgba(255, 255, 255, 0.05); box-shadow: none; color: #e9dcc0; }
+.ws details.ws-how li { color: #f6ecd6; }
