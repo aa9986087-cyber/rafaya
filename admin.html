@@ -247,7 +247,7 @@ async function players(q = lastQ) {
       <button class="btn" data-handoff="${esc(p.name)}">📱 رمز دخول</button>
       <button class="btn" data-newcode="${esc(p.name)}">🔑 رقم استرجاع جديد</button>
       ${p.plot != null ? `<button class="btn ${p.hidden ? "go" : ""}" data-hide="${p.plot}" data-on="${p.hidden ? "" : "1"}" data-town="${esc(p.town)}">${p.hidden ? "👁️ أظهره" : "👻 أخفِ"}</button>` : ""}
-      ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
+      ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-fixtown="${p.plot}" data-town="${esc(p.town)}">🛠️ أصلح المدينة</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
   $("q").onchange = () => players($("q").value);
   bindActs();
 }
@@ -524,6 +524,16 @@ function bindActs() {
     if (!n) return;
     const text = prompt("السبب (يطلع له بالسجل)", n > 0 ? "هدية من إدارة الجوف" : "تعديل من إدارة الجوف") || "";
     const r = await api("dinar", { plot: b.dataset.dinar, n, text }); toast(r.error || `✓ رصيده الحين ${r.dinar} دينار`);
+  }));
+  document.querySelectorAll("[data-fixtown]").forEach((b) => (b.onclick = async () => {
+    const wear = confirm(`🛠️ «${b.dataset.town}»\n١. التآكل: كل المباني ترجع ١٠٠٪ والخربانة ترجع تشتغل؟\n(موافق = نعم، إلغاء = لا)`);
+    const war = confirm("٢. ضرر الحرب: المباني المضروبة ترجع سليمة؟\n(موافق = نعم، إلغاء = لا)");
+    const rubble = confirm("٣. الركام: المباني المهدومة ترجع واقفة؟\n(موافق = نعم، إلغاء = لا)");
+    if (!wear && !war && !rubble) { toast("ما اخترت شي"); return; }
+    const text = prompt("رسالة له معها (اختياري)", "") || "";
+    if (!confirm(`أكيد تصلّح «${b.dataset.town}»؟ ${[wear && "التآكل", war && "ضرر الحرب", rubble && "الركام"].filter(Boolean).join(" + ")}`)) return;
+    const r = await api("fixtown", { plot: b.dataset.fixtown, wear, war, rubble, text });
+    toast(r.error || `✓ انصلحت «${r.town}»${r.hits || r.piles ? ` · ضرر ${r.hits} · ركام ${r.piles}` : ""}`);
   }));
   document.querySelectorAll("[data-stmt]").forEach((b) => (b.onclick = () => statement(b.dataset.stmt)));
   document.querySelectorAll("[data-arms]").forEach((b) => (b.onclick = () => arms(b.dataset.arms)));

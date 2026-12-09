@@ -584,6 +584,29 @@ export class WarServer {
     const n = this.db.list("rel", { either: String(plot) }).filter((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state)).filter((r) => { const s = this.starterOf(r); return s != null && s !== plot; }).length;
     return n >= (this.cfg.besieged?.from || 99);
   }
+  /**
+   * «🛠️ أصلح المدينة» (the owner's panel, 9 Dec 2026): war damage and/or rubble off the server's copy (the buildings stand
+   * again), and a note the game reads to mend the wear (cond back to 100). Refused while the town is in a war.
+   */
+  adminFix(plot, opts = {}, text = "", now = this.now()) {
+    plot = Number(plot);
+    if (!this.townInfo(plot)) return { error: "ما لقيت المدينة" };
+    if (this.db.list("rel", { either: String(plot) }).some((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state))) return { error: "المدينة بحرب الحين: صلّحها بعد ما تخلص" };
+    const wear = !!opts.wear, war = !!opts.war, rubble = !!opts.rubble;
+    if (!wear && !war && !rubble) return { error: "اختر وش ينصلح" };
+    let hits = 0, piles = 0;
+    for (const r of this.db.list("dmg", { k1: String(plot), limit: DMG_ALL })) {
+      if (r.flat ? !rubble : !war) continue;
+      this.db.del("dmg", `${plot}:${r.x}:${r.y}`);
+      if (r.flat) piles++; else hits++;
+    }
+    this.scoreCache?.clear?.();
+    const what = [wear && "التآكل", war && "ضرر الحرب", rubble && "الركام"].filter(Boolean).join(" و");
+    const a = this.acct(plot);
+    if (a.demote) { try { if (this.restoreIfRepaired(plot, a, now)) this.saveAcct(plot, a); } catch { /* lifted on its next visit */ } }
+    this.fine(plot, 0, `🛠️ تصليح من إدارة الجوف: ${what}`, `🛠️ إدارة الجوف صلّحت مدينتك (${what})${text ? ` · «${text}»` : ""}`, "fixtown", { wear, war, rubble, text });
+    return { ok: true, town: this.townInfo(plot)?.town || "", hits, piles };
+  }
   warsOf(plot, now) { return this.db.list("rel", { either: String(plot) }).filter((r) => ["warning", "war"].includes(relNow(this.lapse(r, now), now, this.cfg).state) || r.surrender?.until > now || r.ko?.until > now).length; }
   /**
    * حماية الغايب: an owner away (no game open for a while) takes only so many hits in a window, unless the town

@@ -1025,3 +1025,21 @@ test("«💥 الضربة القاضية»: a town at 100% harm loses its war at
   W.tick(25 * HOUR);
   assert.equal(W.war.warsOf(10, W.now()), 0, "its day over: the place is free");
 });
+
+test("🛠️ the owner's «أصلح المدينة»: damage and rubble off the server, a note to mend the wear; never in a war", () => {
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: BASE }), b = W.addTown(30, "صفان", { mil: BASE });
+  W.db.put("dmg", "30:22:20", { x: 22, y: 20, bid: "dronebase", wd: 40, by: 10, at: W.now() }, { k1: "30", at: W.now() });
+  W.db.put("dmg", "30:24:20", { x: 24, y: 20, bid: "missilepad", wd: 100, flat: true, by: 10, at: W.now() }, { k1: "30", at: W.now() });
+  atWar(W, a, b);
+  assert.match(W.war.adminFix(30, { wear: true, war: true, rubble: true }).error, /بحرب/);
+  W.tick(WAR.T.war + HOUR);
+  assert.match(W.war.adminFix(30, {}).error, /اختر/);
+  const r = W.war.adminFix(30, { wear: true, war: true, rubble: false }, "سامحنا");
+  assert.equal(r.ok, true); assert.equal(r.hits, 1); assert.equal(r.piles, 0);
+  assert.equal(W.war.damage(30).size, 1, "the rubble stays when not asked");
+  assert.equal(W.war.adminFix(30, { rubble: true }).piles, 1);
+  assert.equal(W.war.damage(30).size, 0);
+  const note = W.db.list("note", { k1: "30", limit: 60 }).find((n) => n.kind === "fixtown" && n.wear);
+  assert.ok(note && note.text.includes("سامحنا"));
+});

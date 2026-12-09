@@ -1380,6 +1380,11 @@ export class Board extends DurableObject {
       this.sql.exec("UPDATE plots SET money = money + ? WHERE plot = ?", amount, plot);
       return json({ ok: true, town: t.town });
     }
+    if (post && p[0] === "fixtown") { // «🛠️ أصلح المدينة»: wear, war damage, rubble (the owner, 9 Dec 2026)
+      const r = this.war.adminFix(int(body.plot), { wear: !!body.wear, war: !!body.war, rubble: !!body.rubble }, clean(body.text, 120));
+      if (r.ok) this.live({ t: "town", plot: int(body.plot) });
+      return json(r);
+    }
     if (!post && p[0] === "jouf") return json(this.war.adminView());
     if (!post && p[0] === "allychat") return json(this.war.adminAllyChat()); // the owner only: every alliance's chat, to watch for cheating // the states, the alliances, the council, the dinars
     if (post && p[0] === "hide") { // «👻 أخفِ»: a town gone from everything others see, until shown again (nothing is lost)
