@@ -227,12 +227,14 @@ export class WarServer {
         const wa0 = this.acct(w); this.charge(w, wa0, -prize, `جائزة النصر على «${ln}»`); this.saveAcct(w, wa0);
       }
       const wa = this.acct(w); this.stat(wa, "wins"); this.saveAcct(w, wa); this.medalCache = null;
-      try { this.joufWin(w, l, hl, now, r); } catch { /* the dinar never stops the war */ }
+      let dw = null; try { dw = this.joufWin(w, l, hl, now, r); } catch { /* the dinar never stops the war */ }
+      const hrs = dw?.wait > 0 ? Math.max(1, Math.ceil(dw.wait / 3600e3)) : 0;
+      const noDinar = hrs ? ` 🪙 ما انحسبت لك دنانير هالمرة: فزت على «${ln}» قبل أقل من ٣ أيام، والدنانير منها مرة كل ٣ أيام. تقدر تاخذها منها بعد ${nf(hrs)} ساعة.` : "";
       out.hist = [...(r.hist || []), { at: now, by: w, kind: "victory", text: "انتصار" }].slice(-30);
       out.result = { winner: w, prize, hurt: { [w]: Math.round(hw * 1000) / 1000, [l]: Math.round(hl * 1000) / 1000 } };
       try { const bn = this.bountyClaim?.({ from: w, to: l, dmg: hl }, now); if (bn) out.result.bounty = bn; } catch { /* the bounty never stops the war */ } // «صيد الرؤوس»: the winner of the war takes the head's price
       const card = this.cardSafe(r, now, hurt, { winner: w, prize });
-      this.note(w, "victory", `🏆 النصر لمدينتك! «${ln}» تضررت ${pct(hl)} ومدينتك ${pct(hw)}.${prize ? ` 💰 جائزة النصر: ${nf(prize)} ريال وصلت ميزانيتك.` : ""}`, { from: l, enemy: ln, amount: prize, card });
+      this.note(w, "victory", `🏆 النصر لمدينتك! «${ln}» تضررت ${pct(hl)} ومدينتك ${pct(hw)}.${prize ? ` 💰 جائزة النصر: ${nf(prize)} ريال وصلت ميزانيتك.` : ""}${noDinar}`, { from: l, enemy: ln, amount: prize, card });
       this.note(l, "defeat", `🏳️ خسرت الحرب أمام «${wn}»: مدينتك تضررت ${pct(hl)} و«${wn}» ${pct(hw)}.${prize ? ` 💸 دفعت ${nf(prize)} ريال (${nf(this.cfg.prize * 100)}٪ من ميزانيتك).` : ""}`, { from: w, amount: prize, card });
       const lines = [
         `🏆 نصرٌ مؤزّر لمدينة «${wn}»! أخضعت مدينة «${ln}» ورفعت راية النصر فوق الجوف`,

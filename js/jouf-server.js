@@ -129,13 +129,15 @@ export const joufMixin = {
   // ---------- after a war is judged ----------
   /** The winner of a war with real strikes gets 3 dinars (JOUF.winDinar) (not again from the same town within 3 days); its helper 1. */
   joufWin(w, l, hl, now, war = null) {
-    if (!(hl > 0)) return;
+    if (!(hl > 0)) return null;
     const wa = this.acct(w);
     wa.dwin ||= {};
+    let out;
     if ((wa.dwin[l] || 0) + JOUF.winAgainMs <= now) {
       wa.dwin[l] = now;
       this.addDinar(w, JOUF.winDinar, `النصر على «${this.townName(l)}»`, wa);
-    }
+      out = { dinar: JOUF.winDinar };
+    } else out = { wait: wa.dwin[l] + JOUF.winAgainMs - now }; // the winner is told why no dinar came (the owner, 9 Dec 2026)
     this.saveAcct(w, wa);
     // an ally who came to help against the same enemy (an alliance may have three towns)
     for (const helper of this.allyOf(w)?.others || []) {
@@ -143,6 +145,7 @@ export const joufMixin = {
       const sameWar = hr?.fazaa && (!war?.warStart || (hr.fazaa.at >= war.warStart - 1000 && hr.fazaa.at <= (war.warEnd || now))); // a fazaa of this war, not an old one
       if (hr?.fazaa?.by === helper && hr.fazaa.for === w && sameWar) this.addDinar(helper, JOUF.fazaaDinar, `فزعتك لحليفك «${this.townName(w)}» انتصرت`);
     }
+    return out;
   },
 
   // ---------- the alliance (up to JOUF.allyMax towns, the owner 29 Nov 2026) ----------

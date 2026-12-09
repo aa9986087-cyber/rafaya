@@ -69,6 +69,9 @@ test("the dinar: a war won with strikes gives 3 dinars, not again from the same 
   W.tick(WAR.warCool || 0);
   win();
   assert.equal(W.war.dinarOf(a.plot), JOUF.winDinar);
+  // …and the victory note says why (the owner, 9 Dec 2026)
+  const notes = W.war.db.list("note", { k1: "1", limit: 60 }).filter((n) => n.kind === "victory");
+  assert.equal(notes.filter((n) => /ما انحسبت لك دنانير هالمرة/.test(n.text)).length, 1);
 });
 
 test("the medal cycle: three days, a champion a medal gets 3 dinars, then the race starts again", () => {
