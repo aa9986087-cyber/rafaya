@@ -1040,6 +1040,7 @@ test("🛠️ the owner's «أصلح المدينة»: damage and rubble off the
   assert.equal(W.war.damage(30).size, 1, "the rubble stays when not asked");
   assert.equal(W.war.adminFix(30, { rubble: true }).piles, 1);
   assert.equal(W.war.damage(30).size, 0);
+  assert.deepEqual(W.war.cleared(30).map((c) => [c.x, c.y, c.bid]), [[24, 20, "missilepad"]], "the game razes it: empty land");
   const note = W.db.list("note", { k1: "30", limit: 60 }).find((n) => n.kind === "fixtown" && n.wear);
   assert.ok(note && note.text.includes("سامحنا"));
 });

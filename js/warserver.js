@@ -585,8 +585,8 @@ export class WarServer {
     return n >= (this.cfg.besieged?.from || 99);
   }
   /**
-   * «🛠️ أصلح المدينة» (the owner's panel, 9 Dec 2026): war damage and/or rubble off the server's copy (the buildings stand
-   * again), and a note the game reads to mend the wear (cond back to 100). Refused while the town is in a war.
+   * «🛠️ أصلح المدينة» (the owner's panel, 9 Dec 2026): war damage off the server's copy (the buildings stand again), rubble cleared
+   * (the land empty), and a note the game reads to mend the wear (cond back to 100). Refused while the town is in a war.
    */
   adminFix(plot, opts = {}, text = "", now = this.now()) {
     plot = Number(plot);
@@ -597,8 +597,11 @@ export class WarServer {
     let hits = 0, piles = 0;
     for (const r of this.db.list("dmg", { k1: String(plot), limit: DMG_ALL })) {
       if (r.flat ? !rubble : !war) continue;
-      this.db.del("dmg", `${plot}:${r.x}:${r.y}`);
-      if (r.flat) piles++; else hits++;
+      if (r.flat) { // rubble: cleared at once, as if paid for (the game razes it: the land is empty, the owner 9 Dec 2026)
+        if (this.rubbleDone(r, now)) continue;
+        this.db.put("dmg", `${plot}:${r.x}:${r.y}`, { ...r, clr: { start: now - 1, end: now } }, { k1: String(plot), at: r.at || now });
+        piles++;
+      } else { this.db.del("dmg", `${plot}:${r.x}:${r.y}`); hits++; }
     }
     this.scoreCache?.clear?.();
     const what = [wear && "التآكل", war && "ضرر الحرب", rubble && "الركام"].filter(Boolean).join(" و");

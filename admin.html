@@ -528,7 +528,7 @@ function bindActs() {
   document.querySelectorAll("[data-fixtown]").forEach((b) => (b.onclick = async () => {
     const wear = confirm(`🛠️ «${b.dataset.town}»\n١. التآكل: كل المباني ترجع ١٠٠٪ والخربانة ترجع تشتغل؟\n(موافق = نعم، إلغاء = لا)`);
     const war = confirm("٢. ضرر الحرب: المباني المضروبة ترجع سليمة؟\n(موافق = نعم، إلغاء = لا)");
-    const rubble = confirm("٣. الركام: المباني المهدومة ترجع واقفة؟\n(موافق = نعم، إلغاء = لا)");
+    const rubble = confirm("٣. الركام: ينشال الركام والأرض ترجع فاضية؟\n(موافق = نعم، إلغاء = لا)");
     if (!wear && !war && !rubble) { toast("ما اخترت شي"); return; }
     const text = prompt("رسالة له معها (اختياري)", "") || "";
     if (!confirm(`أكيد تصلّح «${b.dataset.town}»؟ ${[wear && "التآكل", war && "ضرر الحرب", rubble && "الركام"].filter(Boolean).join(" + ")}`)) return;
