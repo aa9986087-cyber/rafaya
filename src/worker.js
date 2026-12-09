@@ -1482,7 +1482,7 @@ export class Board extends DurableObject {
       const lvl = (list) => (list || []).map((b) => ({ lvl: b.lvl, wd: b.wd }));
       return json({ town: t.town, owner: t.owner, era: t.era, money: t.money, arsenal: a.arsenal, settings: a.settings, stats: a.stats || {},
         buildings: prof ? { hq: prof.hq, bases: lvl(prof.bases), pads: lvl(prof.pads), radars: lvl(prof.radars), airdefs: lvl(prof.airdefs), forts: lvl(prof.forts), armory: prof.armory } : null, bought,
-        port: (() => { try { return this.war.adminPort(plot); } catch { return null; } })() }); // «⚓ الميناء والسفن» (the owner, 9 Dec 2026)
+        port: (() => { try { return this.war.adminPort(plot); } catch (e) { return { error: String(e?.message || e).slice(0, 200) }; } })() }); // «⚓ الميناء والسفن» (the owner, 9 Dec 2026)
     }
     if (!post && p[0] === "statement") { // one town's money: its phone's moves, the server's charges and gifts, the away corrections
       const plot = int(new URL(request.url).searchParams.get("plot"));
