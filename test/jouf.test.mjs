@@ -648,3 +648,17 @@ test("before a war on a town beaten less than 3 days ago, the stakes say when it
   assert.equal(srv.dinarWait(2, 1), 0);
   now += JOUF.winAgainMs; assert.equal(srv.dinarWait(1, 2), 0);
 });
+
+test("the central bank upgrades from its card, and each level adds its vault room (the owner, 9 Dec 2026)", async () => {
+  const { upgradeAt, upgradable, moneyCap } = await import("../js/sim.js");
+  const { SOV } = await import("../js/jouf.js");
+  const s = newGame(9, { site: "world" }); s.world = { plot: 1 }; s.era = 5; s.money = 9e7; s.state = true;
+  const x = 46, y = 46;
+  s.tiles[idx(x, y)].b = { id: "cbank", lvl: 0, cond: 100 };
+  const cap0 = moneyCap(s);
+  assert.ok(upgradable(s.tiles[idx(x, y)].b));
+  assert.equal(SOV.cbank.levels.length, 3);
+  assert.equal(upgradeAt(s, x, y), "");
+  assert.equal(s.tiles[idx(x, y)].b.lvl, 1);
+  assert.equal(moneyCap(s) - cap0, SOV.cbank.vault[1] - SOV.cbank.vault[0]);
+});

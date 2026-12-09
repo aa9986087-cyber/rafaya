@@ -58,7 +58,10 @@ function crumbPush(kind, data) { crumbWrite(CRUMB_Q, [...crumbQueue(), { kind, a
   setInterval(() => { if (!document.hidden) crumbPut(); }, 4000);
   addEventListener("pagehide", () => crumbEnd("pagehide"));
   document.addEventListener("visibilitychange", () => { if (document.hidden) { CRUMB.back++; crumbEnd("hidden"); } else crumb({}); });
-  const crumbErr = (msg) => { msg = String(msg || "").slice(0, 160); if (!msg || CRUMB.errs.includes(msg)) return; CRUMB.errs = [...CRUMB.errs, msg].slice(-5); crumbPut(); };
+  const crumbErr = (msg) => { msg = String(msg || "").slice(0, 300); if (!msg || CRUMB.errs.includes(msg)) return; CRUMB.errs = [...CRUMB.errs, msg].slice(-5); crumbPut(); };
   addEventListener("error", (e) => crumbErr(`${e.message || "error"} @${String(e.filename || "").split("/").pop()}:${e.lineno || 0}`));
-  addEventListener("unhandledrejection", (e) => crumbErr(`promise: ${e.reason?.message || e.reason}`));
+  // where it came from too (the owner, 9 Dec 2026: one town's «readonly property» showed no place): the first frames, file:line only
+  const crumbWhere = (err) => String(err?.stack || "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3)
+    .map((l) => { const m = l.match(/^(?:at )?(?:([\w$.<>*]+)(?=[@ ]))?[@( ]*.*?([\w.-]+\.(?:js|html))(?:\?[^:]*)?:(\d+)(?::(\d+))?/); return m ? `${m[1] ? m[1] + "@" : ""}${m[2]}:${m[3]}:${m[4] || 0}` : ""; }).filter(Boolean).join(" < ");
+  addEventListener("unhandledrejection", (e) => { const w = crumbWhere(e.reason); crumbErr(`promise: ${e.reason?.message || e.reason}${w ? ` @${w}` : ""}`); });
 })();

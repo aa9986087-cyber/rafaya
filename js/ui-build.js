@@ -1,6 +1,7 @@
 // The build dock, the HUD, toasts and sheets (screens): the parts of main.js that draw them.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
-import { HEAVY_ON } from "./war.js";
+import { HEAVY_ON, AIRBASE_PRICE } from "./war.js";
+import { WARX } from "./ui-war.js";
 import { ACHIEVEMENTS, B, CATS, ERAS, EVENTS, FILL_COST, GOALS, GREATER_CITY_STAGE, HOURS, MAP_SIZE as N, milSlotsMax, milSlotsUsed, SUBSIDY, TECH, VAULT } from "./data.js";
 import { $, S, ar, money, openCat, scheduleLayout, setTool, sheet, sheetFor, speed, tool, world, worldMode } from "./main.js";
 import { sovCost } from "./jouf.js";
@@ -67,7 +68,7 @@ export function renderCards() {
     return helpCard(`<button type="button" class="card ${tool?.id === id && !tool.lvl ? "on" : ""} ${lock ? "locked" : ""} ${!lock && !afford ? "poor" : ""}" data-build="${id}" style="--i:${i}">
       <img alt="" src="${thumbnail(modelKey(id, 0))}"><b>${B[id].name}</b>
       ${lock ? `<span class="lock">${lock}</span>` : `<span class="price">${B[id].fullCost ? `<s>${money(B[id].fullCost)}</s> ` : ""}${money(priceOf(S, id))} ريال</span>`}
-      ${B[id].sov && sovCost(id, 0)?.dinar ? `<span class="price dinar">${(S.war?.jouf?.perm?.[id] || 0) > 0 ? "الدنانير مدفوعة ✓" : `+ 🪙 ${ar(sovCost(id, 0)?.dinar || 0)} دينار`}</span>` : ""}
+      ${buildDinarLine(id)}
       ${B[id].fullCost && !lock ? `<span class="hours">دعم الدولة −${ar(Math.round(SUBSIDY[B[id].cat] * 100))}٪</span>` : ""}
       ${B[id].buildHours && !lock ? `<span class="hours">يُبنى في ${ar(B[id].buildHours / 24)} أيام</span>` : ""}
       ${B[id].slot && !lock ? `<span class="hours">🎖️ عسكري ${ar(milSlotsUsed(S))} من ${ar(milSlotsMax(S))}</span>` : ""}
@@ -173,4 +174,15 @@ export function hourEffects() {
 export function achievementsSheet() {
   const got = ACHIEVEMENTS.filter((x) => S.ach?.[x.id]).length;
   sheet(`<h2>الإنجازات</h2><p>${ar(got)} من ${ar(ACHIEVEMENTS.length)}</p><div class="achs">${ACHIEVEMENTS.map((x, i) => `<div class="ach ${S.ach?.[x.id] ? "done" : ""}" style="--i:${i}"><span>${S.ach?.[x.id] ? "🏆" : "🔒"}</span><b>${x.name}</b><small>${x.text}</small></div>`).join("")}</div>`, "ach");
+}
+
+/** A building that needs دينار الجوف besides riyals (a sovereign building, «المطار العسكري»): the dinars on its card,
+ *  red with what the player has when short (the owner, 9 Dec 2026: the airport showed riyals only). */
+function buildDinarLine(id) {
+  const n = id === "airbase" ? AIRBASE_PRICE.dinar : B[id].sov ? sovCost(id, 0)?.dinar || 0 : 0;
+  if (!n || !worldMode) return "";
+  const paid = id === "airbase" ? !!S.war?.airPermit : (S.war?.jouf?.perm?.[id] || 0) > 0;
+  if (paid) return `<span class="price dinar">الدنانير مدفوعة ✓</span>`;
+  const have = WARX.st?.jouf?.dinar, short = have != null && have < n;
+  return `<span class="price dinar${short ? " short" : ""}">+ 🪙 ${ar(n)} دينار${short ? ` · عندك ${ar(have)}` : ""}</span>`;
 }

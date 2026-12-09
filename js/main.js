@@ -35,7 +35,7 @@ import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, 
 import { plansSheet } from "./ui-plans.js";
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
 import { airPermit, airbaseSheet } from "./ui-air.js";
-import { SOV, joufMult, JOUF } from "./jouf.js";
+import { SOV, joufMult, JOUF, sovCost } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
 import { playTruceTrailer, primeTrailer, setWarOpen, setTruceEnd, victoryScreen, zeroEnter } from "./ui-zero.js";
 import { warCardSheet } from "./ui-warcard.js";
@@ -867,7 +867,7 @@ export function inspect(x, y) {
     else if (!visiting) { const pr = upgradePrice(S, t.b); html += `<div class="sheet-actions"><button class="btn go block" id="upgradeOne" type="button" ${S.money < pr.total ? "disabled" : ""}>طوّره إلى «${next.name}» بـ${money(pr.total)} ريال</button></div>${effectHtml(t.b)}${matsNote(pr)}`; }
   }
   const civic = S.world && S.era === GREATER_CITY_STAGE ? greaterCityUpgrade(t.b) : null;
-  const baseUpgradeNames = t.b.id === "vault" ? VAULT.filter((level) => level.era <= 4 || S.era === GREATER_CITY_STAGE).map((level) => level.name) : BIZ_LEVELS[t.b.id];
+  const baseUpgradeNames = t.b.id === "vault" ? VAULT.filter((level) => level.era <= 4 || S.era === GREATER_CITY_STAGE).map((level) => level.name) : SOV[t.b.id] ? SOV[t.b.id].levels : BIZ_LEVELS[t.b.id]; // a sovereign building: its own ladder (the owner, 9 Dec 2026: it showed no upgrade)
   const upgradeNames = civic ? [...(baseUpgradeNames || [d.name]), civic.name] : baseUpgradeNames;
   if (upgradeNames && !t.b.build) {
     const next = upgradeNames[t.b.lvl + 1];
@@ -878,8 +878,12 @@ export function inspect(x, y) {
       const nextName = next || (t.b.id === "vault" ? VAULT[t.b.lvl + 1]?.name : "");
       html += `<div class="need">عشان تطوره «${nextName}»: ${ar(block)}</div>`;
     }
-    else if (!visiting) html += `<div class="sheet-actions"><button class="btn go block" id="upgradeOne" type="button" ${S.money < cost ? "disabled" : ""}>طوّره إلى «${next}» بـ${money(cost)} ريال</button></div>
-      ${effectHtml(t.b)}${matsNote(pr)}`;
+    else if (!visiting) {
+      // a sovereign building's next level may need dinars too (paid on the server first): say so on the button
+      const nl = (t.b.lvl || 0) + 1, dn = SOV[t.b.id] && !((S.war?.jouf?.perm?.[t.b.id] || 0) > nl) ? sovCost(t.b.id, nl)?.dinar || 0 : 0, dh = WARX.st?.jouf?.dinar;
+      html += `<div class="sheet-actions"><button class="btn go block" id="upgradeOne" type="button" ${S.money < cost ? "disabled" : ""}>طوّره إلى «${next}» بـ${money(cost)} ريال${dn ? ` + 🪙 ${ar(dn)} دينار` : ""}</button></div>
+      ${dn && dh != null && dh < dn ? `<div class="need">🪙 الترقية تحتاج ${ar(dn)} دينار، وعندك ${ar(dh)}</div>` : ""}${effectHtml(t.b)}${matsNote(pr)}`;
+    }
   }
   WARX.inspectAt = `${x}:${y}`;
   if (MIL[t.b.id] && !t.b.build) {
