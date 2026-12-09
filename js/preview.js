@@ -250,7 +250,26 @@ function pvStrike(bot, n, load) {
   }
   return { sent, why };
 }
+/** The land of «الايطريه» (the developer's town, plot DEV_PLOT): its sand, wadi, lake and fayda, run-length coded. */
+const PV_DEV_LAND = "52sr10sr46sr3sr5sr102sr17sr4sr15sf4sr15sr14sr3sr11sr4srsr11sr28s3f25sr22sr25sr22s3f41sr6sr37sr11sf7sr60sr10sr19s2f27sr19sr34sr22s2r12sr65sr51sr17sr19sr17sr4sr3sr4sr13sr20sr2sr9sr8sr8sr9srf68sr27sfs2f12sr40sr10sr30sr5f7s2r20sr6sr33sr24sf2sf9sr9sr86sr119s2f64sr30srs4f6sr6sr53sr13sf14s4f75sr4s2f16sr6sr3sr17sr35sr5sr9s3f13sr13sr11sr7srs2r21sr19sr4s3f19sr12sr66sf2sr44sr29s3f8sr12sr29sr2sr9sr6s2r24s3f43sr3sr4sr44sf26sr19sr76sr41s2r2f32sr12sr26sr22s5f30sr20sr7s6f5sr25srf12sr52sfr14s2r56srsr65sr25sr12sr59sf63sr6sr16w11s3f16sr15sfsr12sr14s24wsr9s3f13sr4sr12s3f9s3w4sr7s28w5sr7sf9sr3sr6sr10s3f7s5w2s3w5s14w16s17w7sr19s3f7s6w2sw4s9w11sr12s25w20s2w4sr5w5sw4s5w8sr19s27ws2l2s11ws11w10s5w21sr13s3f9s11w4l6ws15w14s3f29sr9sr13sr3w4l13w2s5w5sr9s4f2sr22sr2sr12srsr3sf8sw2s2l11sw25sf3sr42s4f5sr41sr29sr14sr4s3f97sf3sr2sr161sr11sr9sr6sr10sf4sr3sr48sr40s2f52sr15sr28s3f47s3fsr12sr21sr9s4f4sr12sr24sr4s2f24sr11sr10srs2f33s2f13sfr16sr13srsr5sr2sr40s2f14sfsr57sr7sr13s3f37sr7sr27sr7sr31s2r62sr53sr27srsr20sr14sr5srsr23sr35sr72sr15sr14s2f6sr90s5f46sr12s2r4sr5srsf5sr18sf54sr11sr5s6f21s2f6sr4sr12sr12s3f4s3fr12sr13sf50sr2sr9s3f2s4f27sr2sr19sr21sr18s3f51sr5sr2sr128sr24srs2r2srs3fr4srsr7sr14sr50sr14s4f12sr22sr21sr21sr12s2r3f5sr45sr7sr33srs3f13sr49srsr9sr21s3f12sr14sr7srsr42sr13sr2s2f14sr10s2f3sr18sr25sr13sr9sf14sr10s2fr55sfsf39s3f39sr3s2r6sr3s3f20srsr16sf37sr20s2f7sr10sr20sf18sr36srs3fr24sf2sr42sr48sr4s4f32sr64sr2f32sr47sr3sr13sf50sr8sr32sr6sf24sr32sr40sr69sr50sr87sr8s3f12sr47sf36sfs2f8sr14sr6sr55sr11s2f12sr40srsr7sr28sr5sf21sr2sr4sr68srf48sr19sr21srsr7sr4s3f5sr16sr6sr66srsf40sr16sr31srsr7s2f11sr5sr22sr10sr8sr13sr2sr8sr8sr2s2f17sr63sr31sr11sr13sr5sr3sr10sr9sr38sr22sr2sr15s2f10sr28sr2sr5s2r10sr23sr2sr11s3f95srs3f4sr18sr2sr8sr26sr14sr18sr5sr20sr17s2r6srsr6sr6sr24sr13sr21sr11sr3sr7sr12sr35sr7srsr28sr2sr34sr15sr6sr11sr15sr4s2r15sr2sr24sr45sr10sr11sr57sr6s";
+function pvDevTown(s) {
+  const kind = { s: "sand", r: "rock", w: "wadi", l: "lake", f: "fayda" }; let i = 0;
+  for (const [, n, c] of PV_DEV_LAND.matchAll(/(\d*)([srwlf])/g)) for (let k = 0; k < (Number(n) || 1); k++) s.tiles[i++].t = kind[c];
+  devTown(s); s.state = true; s.name = "الايطريه";
+  return s;
+}
 const PV_SCENARIOS = [
+  ["devtown", "👑 ديرتك: الايطريه (دولة المطور)", "مدينتك تصير «الايطريه» بالتصميم الكامل: القصر ونصب المطور ونافورة التاج والبوابات والأعلام، وكل الأرض مبنية.", () => {
+    pvDevTown(S); world.newTown(); world.sync(S, { tiles: true, roads: true, buildings: true }); refresh();
+    world.focus(49, 49); world.view.zoom = 1.1; world.updateCamera();
+    return { msg: "👑 هذي الايطريه. تجوّل فيها", room: "none" };
+  }],
+  ["devvisit", "👀 زيارة الايطريه (مثل أي لاعب)", "تدخل الايطريه كأنك لاعب ثاني: تشوف الترحيب الملكي وشارة «ديرة المطوّر».", () => {
+    const t = pvDevTown(newGame(714, { name: "الايطريه", site: "world", terrain: "plain" })); t.world = { plot: DEV_PLOT, owner: "ابراهيم", start: t.day };
+    pvState.plots[DEV_PLOT] = { plot: DEV_PLOT, owner: "ابراهيم", town: "الايطريه", terrain: "plain", pop: t.pop, happy: t.happy, money: 0, era: 5, updated: Date.now(), snapshot: pack(t) };
+    pvSave(); setTimeout(() => visitTown(DEV_PLOT), 200);
+    return { msg: "👀 تزور الايطريه", room: "none" };
+  }],
   ["fullcity", "🏙️ مدينة مليانة (لمخططاتي)", "تتعبى كل أرض مدينتك بمباني وشوارع، عشان تجرب «✏️ تعديل ← 📐 مخططاتي»: رتّب شوي، احفظ، اطلع، وارجع كمّل.", () => {
     pvFullCity(S); S.era = 5; world.sync(S); refresh(); // the numbers at the top show the full town at once
     return { msg: "🏙️ تعبّت المدينة. افتح ✏️ تعديل ← 📐 مخططاتي", room: "none" };

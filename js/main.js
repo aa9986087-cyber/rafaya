@@ -6,7 +6,7 @@ import { VERSION, REQUIRED } from "./version.js";
 import { WHATS_NEW } from "./whats-new.js";
 import { PORT_ERA } from "./port.js";
 import { pendingSaveMatches, rememberPendingSave, townSaveWriter } from "./save-version.js";
-import { GREATER_CITY_STAGE, greaterCityUpgrade } from "./data.js";
+import { GREATER_CITY_STAGE, greaterCityUpgrade, DEV_PLOT } from "./data.js";
 import { B, MIL, CATS, TECH, GOALS, ERAS, EVENTS, DECISIONS, ACHIEVEMENTS, MAP_SIZE as N, HOURS, SEASON_DAYS, SEASONS, PRAYERS, PLOTS, LOANS, SUBSIDY, BIZ_LEVELS, bizLevel, VAULT, DISTRICT_NAMES, ELECTION_GRANT, PROVINCE_FEES, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TERRAINS, SITES, REGION, WORLD, worldTerrain, worldPlace, worldXY, worldPlot, townNameKey } from "./data.js";
 import { stageAfterWar, onRoad, newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy, worldWallTime, WORLD_INCOME } from "./sim.js";
 import { World, thumbnail, ZOOM_MIN } from "./world3d.js";
@@ -1009,8 +1009,20 @@ export function showVisit(code, info, comments, town, opts = {}) {
   document.body.classList.add("visiting");
   $("visitName").textContent = info.name; $("visitMayor").textContent = ` · العمدة ${info.mayor}`;
   $("visitBar").hidden = !!(opts.target || opts.scene);
+  const dev = Number(code) === DEV_PLOT; // the game's developer's own town: a crown on the bar and a royal welcome
+  $("visitDev").hidden = !dev; $("visitBar").classList.toggle("dev", dev);
   refresh();
-  if (!opts.target && !opts.scene) toast(`أهلًا بك في ${info.name}`, "goal");
+  if (!opts.target && !opts.scene) { if (dev) devWelcome(info.name); else toast(`أهلًا بك في ${info.name}`, "goal"); }
+}
+/** The welcome into the developer's town (DEV_PLOT): a gold card for a few seconds, then the town. */
+function devWelcome(name) {
+  document.querySelector(".dev-welcome")?.remove();
+  const el = document.createElement("div"); el.className = "dev-welcome";
+  el.innerHTML = `<div class="dw-crown">👑</div><div class="dw-title"></div><div class="dw-sub">عاصمة مطوّر الرافعية</div><div class="dw-line">زينة وتصاميم ما يملكها غيره</div>`;
+  el.querySelector(".dw-title").textContent = name;
+  document.body.appendChild(el); sfx.goal?.();
+  const gone = () => { el.classList.add("out"); setTimeout(() => el.remove(), 700); };
+  el.addEventListener("pointerdown", gone); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(gone, 4200))); // counted from when it is on screen (a big town's first frame is slow)
 }
 /** A big town (≈ «حاره ابو النار», 5000 buildings, 8 Dec 2026): its iPhone fell building it whole for a launch from the target. */
 export const heavyTown = (s) => (s?.tiles || []).reduce((n, t) => n + (t.b ? 1 : 0), 0) >= 3000;
