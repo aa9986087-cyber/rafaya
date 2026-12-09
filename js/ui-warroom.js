@@ -12,7 +12,7 @@ import { sfx } from "./sound.js";
 import { unpack } from "./sim.js";
 import { B, DEV_PLOT, ERAS, WORLD, worldXY } from "./data.js";
 import { SURRENDER_AT, HEAVY_ON, medalId, WAR, WEAPONS, WEAPON_IDS, weaponBlocker, relActions, REL_NAMES, REL_ICONS, canTarget, TARGETS, flightMs, damageState, tributeMax, eraGap, kindSum, weaponPrice, repairCostOf, rubbleCostOf } from "./war.js";
-import { medalSvg } from "./icons.js";
+import { medalSvg, devMapMark } from "./icons.js";
 import { warGuide } from "./ui-warguide.js";
 import { withFlags, joufSheet, allyOfferSheet } from "./ui-jouf.js";
 import { bountySheet, onMeHtml, bindBounty } from "./ui-bounty.js";
@@ -168,6 +168,7 @@ function frontMap(map, st) {
     const [x, y] = xy(t.plot), on = involved.has(t.plot), rel = rels.find((r) => r.other === t.plot), state = t.plot === mine ? "me" : rel?.state || "peace";
     const inN = flying.filter((o) => o.from === t.plot).length, outN = flying.filter((o) => o.to === t.plot).length;
     const pri = (t.plot === mine ? 5e6 : 0) + (on ? 3e6 : 0) + (1e5 - (rank.get(t.plot) || 0)), quiet = !on && (t.era || 0) < 1;
+    if (t.plot === DEV_PLOT) return `<g class="wm-t dev ${state}">${devMapMark(x, y, 1.6)}<text x="${x}" y="${y - 14}" data-y="${y}" data-pri="${pri + 4.5e6}" class="wm-name">👑 ${t.town}</text>${t.plot === mine ? "" : `<circle cx="${x}" cy="${y}" r="9" data-r="9" class="wm-hit" data-wrsel="${t.plot}"/>`}</g>`; // the developer's town
     return `<g class="wm-t ${state} ${on ? "on" : ""} ${quiet ? "quiet" : ""}"><circle cx="${x}" cy="${y}" r="${on ? 5 : 3.2}" data-r="${on ? 5 : 3.2}"/><text x="${x}" y="${y - 8}" data-y="${y}" data-pri="${pri}" class="wm-name ${quiet ? "quiet" : ""}">${t.plot === mine ? myLabel(t.town) : t.town}${inN ? ` 🔴${ar(inN)}` : ""}${outN ? ` 🟢${ar(outN)}` : ""}</text>${t.plot === mine ? "" : `<circle cx="${x}" cy="${y}" r="9" data-r="9" class="wm-hit" data-wrsel="${t.plot}"/>`}</g>`;
   }).join("");
   return `<div class="wr-world-box"><svg class="wr-world wr-front" id="wrFront" viewBox="${v.join(" ")}" role="img" aria-label="خريطة الجبهة">${places}${lines}${towns}</svg>
@@ -289,6 +290,7 @@ function worldSvg(map, st, legend = "") {
     const [x, y] = xy(t.plot), r = rel(t.plot), state = t.plot === mine ? "me" : r?.state || "peace", sel = ROOM.sel === t.plot, atWar = map.fronts.some((f) => (f.a === t.plot || f.b === t.plot) && f.state !== "truce");
     const pri = (t.plot === mine ? 5e6 : 0) + (sel ? 4e6 : 0) + (r && r.state !== "peace" ? 3e6 : 0) + (atWar ? 2e6 : 0) + (1e5 - (rank.get(t.plot) || 0));
     const quiet = !sel && !atWar && t.plot !== mine && (!r || r.state === "peace") && (t.era || 0) < 1; // a village at peace: a small dot, its name when zoomed in
+    if (t.plot === DEV_PLOT) return `<g class="wm-t dev ${state} ${sel ? "sel" : ""}">${devMapMark(x, y, 1.6)}<text x="${x}" y="${y - 14}" data-y="${y}" data-pri="${pri + 4.5e6}" class="wm-name">👑 ${t.town}</text><circle cx="${x}" cy="${y}" r="9" data-r="9" class="wm-hit" data-wrsel="${t.plot}"/></g>`; // the developer's town: still tappable (its panel says it is protected)
     return `<g class="wm-t ${state} ${sel ? "sel" : ""} ${atWar ? "fire" : ""} ${quiet ? "quiet" : ""}">${sel ? `<circle cx="${x}" cy="${y}" r="9" class="wm-ring" data-r="9"/>` : ""}<circle cx="${x}" cy="${y}" r="${t.plot === mine ? 5 : 3.6}" data-r="${t.plot === mine ? 5 : 3.6}"/><text x="${x}" y="${y - 8}" data-y="${y}" data-pri="${pri}" class="wm-name ${quiet ? "quiet" : ""}">${t.plot === mine ? myLabel(t.town) : t.town}</text><circle cx="${x}" cy="${y}" r="9" data-r="9" class="wm-hit" data-wrsel="${t.plot}"/></g>`;
   }).join("");
   const Z = (ROOM.wz ||= {}); Z.full = [x0, y0, x1 - x0, y1 - y0];

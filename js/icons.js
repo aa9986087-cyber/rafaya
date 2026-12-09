@@ -300,3 +300,22 @@ Object.assign(ICON_PATHS, {
   "😮‍💨": "<path d=\"M12.8 19.6A2 2 0 1 0 14 16H2\" /><path d=\"M17.5 8a2.5 2.5 0 1 1 2 4H2\" /><path d=\"M9.8 4.4A2 2 0 1 1 11 8H2\" />"
 });
 Object.assign(ICON_COLORS, { "💀": "#a3271a", "💸": "#2a8a5e" });
+
+/**
+ * The developer's town on every map of al-Jouf (the owner, 9 Dec 2026: «ابي تميز بخريطه الجوف تبين اني مطور»): a gold
+ * glow with two rings going out, slow turning rays, a gold dot and a jewelled crown over it. `s` scales it to the map.
+ */
+export function devMapMark(x, y, s = 1, label = "") {
+  const f = (n) => +n.toFixed(2), P = (dx, dy) => `${f(x + dx * s)},${f(y + dy * s)}`;
+  const rays = Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6, r0 = 3.4, r1 = i % 2 ? 5.2 : 6.6; return `<line x1="${f(x + Math.cos(a) * r0 * s)}" y1="${f(y + Math.sin(a) * r0 * s)}" x2="${f(x + Math.cos(a) * r1 * s)}" y2="${f(y + Math.sin(a) * r1 * s)}"/>`; }).join("");
+  const b = -2.9; // the crown's base, just over the dot
+  const crown = `M${P(-2.6, b)} L${P(-3, b - 3.1)} L${P(-1.4, b - 1.6)} L${P(0, b - 3.8)} L${P(1.4, b - 1.6)} L${P(3, b - 3.1)} L${P(2.6, b)} Z`;
+  const gems = [[-3, b - 3.1, "w"], [0, b - 3.8, "r"], [3, b - 3.1, "w"]].map(([dx, dy, c]) => `<circle cx="${f(x + dx * s)}" cy="${f(y + dy * s)}" r="${f(0.55 * s)}" class="dm-gem ${c}"/>`).join("");
+  return `<g class="dev-mark" pointer-events="none"><circle cx="${x}" cy="${y}" r="${f(6.5 * s)}" class="dm-glow"/>`
+    + `<circle cx="${x}" cy="${y}" r="${f(3 * s)}" class="dm-ring" style="stroke-width:${f(0.5 * s)}"/><circle cx="${x}" cy="${y}" r="${f(3 * s)}" class="dm-ring b" style="stroke-width:${f(0.5 * s)}"/>`
+    + `<g class="dm-rays" style="stroke-width:${f(0.45 * s)}">${rays}</g>`
+    + `<circle cx="${x}" cy="${y}" r="${f(2.1 * s)}" class="dm-core" style="stroke-width:${f(0.5 * s)}"/><circle cx="${x}" cy="${y}" r="${f(0.8 * s)}" class="dm-dot"/>`
+    + `<path d="${crown}" class="dm-crown" style="stroke-width:${f(0.35 * s)}"/><rect x="${f(x - 2.6 * s)}" y="${f(y + (b - 0.7) * s)}" width="${f(5.2 * s)}" height="${f(0.7 * s)}" class="dm-band"/>${gems}`
+    + (label ? `<text x="${x}" y="${f(y + 6.2 * s)}" class="dm-label" style="font-size:${f(2.1 * s)}px;stroke-width:${f(0.5 * s)}px">${label}</text>` : "")
+    + `</g>`;
+}
