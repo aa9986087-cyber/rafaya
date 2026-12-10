@@ -1005,6 +1005,7 @@ export function showVisit(code, info, comments, town, opts = {}) {
   visiting = { code, world: true, info, comments, home: S, cam: S.cam };
   crumb({ phase: opts.target ? "aim" : opts.scene ? "visit-scene" : "visit", visit: town.tiles.reduce((n, t) => n + (t.b ? 1 : 0), 0) });
   nameLandmarks(worldPlace(Number(code))); // the visited town's landmarks are of its own place
+  town.decision = null; // its owner's pending decision is never put to a visitor (the owner, 10 Dec 2026: it covered the aiming)
   S = town; A = analyze(S);
   closeSheet(); setTool(null);
   world.stopFollow?.(); $("followTag").hidden = true;
@@ -1073,6 +1074,7 @@ export async function refreshVisit() {
   try { data = await api(`/world/town/${visit.code}`); town = unpack(data.town.snapshot); } catch { return; }
   if (visiting !== visit) return;
   warDamageOnto(town, data.damage, data.town.snapshot);
+  town.decision = null; // never its owner's decision to a visitor
   S = town; A = analyze(S);
   world.sync(S, { tiles: true, roads: true, buildings: true });
   refresh();
@@ -2384,7 +2386,7 @@ function frame(now) {
     }
     world.view.yawTarget += dt * 0.06; world.view.yaw = world.view.yawTarget; world.updateCamera(); tod = (tod + dt / 300) % 1;
   }
-  if (playing && S.decision && $("sheet").hidden && !WARX.scene) decisionSheet(); // never over a war scene
+  if (playing && S.decision && $("sheet").hidden && !WARX.scene && !visiting && !WARX.targeting) decisionSheet(); // never over a war scene, a visit or the aiming
   if (playing && worldMode && !arrange) { warPoll(); chatPoll(); wnewsPoll(); onlinePoll(); } // «صراع الجوف» every 25 s; the chat every 20 s (4 s while open)
   ambT -= dt;
   // lightning far off while it rains: a flash in the clouds, the rumble a moment later
