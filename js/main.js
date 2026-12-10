@@ -1085,6 +1085,17 @@ for (const type of ["click", "input", "change"]) $("sheetBody").addEventListener
   e.preventDefault(); e.stopImmediatePropagation();
   if (type === "click") { sfx.deny(); toast("هذي مدينة غيرك: تتفرج بس، ما تقدر تغيّر فيها شي", "bad"); }
 }, true);
+/**
+ * «🏠 راجع لـ…» (the owner, 10 Dec 2026): on the way home to a big town its ground shows empty a moment while the town is
+ * built again (so the phone never holds both towns); a soft veil covers that moment and lifts on the town ready.
+ */
+function homeVeil(on, name = "") {
+  let v = $("homeVeil");
+  if (!v) { v = Object.assign(document.createElement("div"), { id: "homeVeil", className: "home-veil" }); v.innerHTML = '<div class="hv-box"><span class="hv-ic">🏠</span><b></b><i></i></div>'; document.body.append(v); }
+  clearTimeout(homeVeil.t);
+  if (on) { v.querySelector("b").textContent = `راجع لـ«${name || "مدينتك"}»`; v.hidden = false; void v.offsetWidth; v.classList.add("on"); homeVeil.t = setTimeout(() => homeVeil(false), 5000); } // never stuck
+  else { v.classList.remove("on"); homeVeil.t = setTimeout(() => { v.hidden = true; }, 300); }
+}
 export function leaveVisit() {
   if (!visiting) return;
   if (WARX.targeting) { WARX.targeting = null; document.body.classList.remove("targeting"); world.fx?.showTargets(null); world.fx?.showStrike(null); $("targetBar").hidden = true; }
@@ -1098,11 +1109,16 @@ export function leaveVisit() {
   if (heavyTown(S)) {
     // a big town (the owner, 8 Dec 2026, «حاره ابو النار»: the phone let the page go on the way home): the town he looked at
     // is let go first (his ground with no buildings), and home is built a moment later
+    homeVeil(true, S.name);
     world.sync({ ...S, tiles: S.tiles.map((t) => (t.b ? { ...t, b: null } : t)) }, { tiles: true, roads: true, buildings: true });
     world.blankFor = S;
     try { world.renderer.renderLists.dispose(); } catch { /* fine */ }
     clearTimeout(leaveVisit.t);
-    leaveVisit.t = setTimeout(() => { if (!world.blankFor || visiting) return; world.blankFor = null; crumb({ phase: "home-build" }); world.sync(S, { tiles: true, roads: true, buildings: true }); }, 350);
+    leaveVisit.t = setTimeout(() => {
+      if (!world.blankFor || visiting) { homeVeil(false); return; }
+      world.blankFor = null; crumb({ phase: "home-build" }); world.sync(S, { tiles: true, roads: true, buildings: true });
+      requestAnimationFrame(() => requestAnimationFrame(() => homeVeil(false))); // drawn once: the veil lifts on the town ready
+    }, 350);
   } else world.sync(S, { tiles: true, roads: true, buildings: true });
   restoreTownCamera(cam);
   refresh();
