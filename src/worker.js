@@ -307,7 +307,8 @@ export class Board extends DurableObject {
     this.fixEarlyGrown("map100_fix_v1"); // the towns whose new game sent the 100 × 100 town before the server moved: their war too
     this.thanksGift("thanks_100_v1"); // the owner, 29 Nov 2026: 10,000 riyals to every town, for passing 100 players
     this.thanksDinar("thanks_150_v1"); // the owner, 10 Dec 2026: 2 dinars to every town, for passing 150 players
-    this.layoutOnce("abunar_def_v1"); // the owner, 10 Dec 2026: حاره ابو النار's defence plan (to undo: "abunar_def_v1_undo")
+    this.layoutOnce("abunar_def_v1"); // the owner, 10 Dec 2026: حاره ابو النار's defence plan
+    this.layoutOnce("abunar_def_v2"); // the owner, 10 Dec 2026: the whole town's defence design (to undo, back to his own: "abunar_def_v2_undo")
     this.welcomeCatchUp("welcome_v1"); // the owner, 29 Nov 2026: a welcome for every new town, and now for those who came after the gift
     this.renameAgain("rename_again_v1", "ابو سعود", "الطويل"); // the owner, 28 Nov 2026: أبو سعود (الطويل) may rename once more, quietly
     this.pushAllOnce("reopen_push_v1", "🎮 رجعت الرافعية!", "اللعبة رجعت تشتغل، ومعها تحديثات جديدة: أسلحة مدمّرة، ومنظومة الحصن، ومباني عسكرية أكثر. ادخل وشوف وش الجديد 🔥");
@@ -886,7 +887,7 @@ export class Board extends DurableObject {
     const base = key.replace(/_undo$/, ""), plan = LAYOUTS[base];
     if (!plan || !this.war.townInfo(plan.plot)) return; // only the world it was made for (a fresh or test world: nothing)
     this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, JSON.stringify({ at: vnow() }));
-    try { this.war.setLayout(plan.plot, key, key === base ? plan.steps : undoSteps(plan.steps)); } catch { /* the town is gone */ }
+    try { this.war.setLayout(plan.plot, key, key === base ? plan.steps : plan.undo || undoSteps(plan.steps)); } catch { /* the town is gone */ }
   }
   /** Once (by its meta key): 2 dinars to every town for passing 150 players, in a box, the chat and the bulletin. */
   thanksDinar(key) {

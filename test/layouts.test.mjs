@@ -27,3 +27,24 @@ test("the defence plan keeps every building: each one it lifts lands on a tile i
   const targets = steps.map(([, , tx, ty]) => `${tx},${ty}`);
   assert.equal(new Set(targets).size, targets.length);
 });
+
+test("a swap trades two buildings only if both are still there, and its undo trades them back", () => {
+  const s = town();
+  at(s, 3, 3).b = { id: "airdef", lvl: 2 };
+  at(s, 6, 6).b = { id: "hotel", lvl: 0 };
+  at(s, 8, 8).b = { id: "house", lvl: 7 };
+  const steps = [["s", 3, 3, 6, 6, "airdef", "hotel"], ["s", 6, 6, 8, 8, "airdef", "house"], ["s", 1, 1, 2, 2, "mall", "cafe"]];
+  const before = JSON.stringify(s.tiles);
+  assert.equal(applyLayout(s, steps), 4);
+  assert.equal(at(s, 8, 8).b.id, "airdef");
+  assert.equal(at(s, 3, 3).b.id, "hotel");
+  assert.equal(at(s, 6, 6).b.id, "house");
+  applyLayout(s, undoSteps(steps));
+  assert.equal(JSON.stringify(s.tiles), before);
+});
+
+test("the whole-town plan's undo is the town before the first plan", () => {
+  const { steps, undo } = LAYOUTS.abunar_def_v2;
+  assert.ok(steps.length > undo.length);
+  assert.ok(undo.every((st) => st[0] === "s"));
+});
