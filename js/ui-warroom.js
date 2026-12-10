@@ -4,13 +4,13 @@ import { helpButton, helpHeading } from "./ui-help.js";
 // several targets at once, defence and refilling, the enemies, negotiation, and the log with the damage to
 // repair. Alerts never throw the mayor out of it; a scene they choose to watch brings them back after.
 import { $, S, ar, closeSheet, money, sheet, sheetAt, sheetFor, visiting, world, worldMode, worldDate } from "./main.js";
-import { WARX, sceneMode, setSceneMode, weaponIcon, warApi, warNow, warPoll, warReq, warSyncNow, secLeft, fmtLeft, relTimer, weaponsText, replayOp, replayFeed, warDefenseScene, warSalvoScene, salvoOf, followTown, launcherTimes, warRepairAt, warSheet, startTargeting, stateTag, warTownKey } from "./ui-war.js";
+import { WARX, sceneMode, setSceneMode, weaponIcon, warApi, warNow, warPoll, warReq, warSyncNow, secLeft, fmtLeft, relTimer, weaponsText, replayOp, replayFeed, warDefenseScene, warSalvoScene, salvoOf, followTown, launcherTimes, warRepairAt, warSheet, startTargeting, stateTag, warTownKey, stateGapText } from "./ui-war.js";
 import { api, me } from "./ui-online.js";
 import { ZERO } from "./ui-zero.js";
 import { row, toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
 import { unpack } from "./sim.js";
-import { B, DEV_PLOT, ERAS, WORLD, worldXY } from "./data.js";
+import { B, DEV_PLOT, ERAS, GREATER_CITY_STAGE, WORLD, worldXY } from "./data.js";
 import { SURRENDER_AT, HEAVY_ON, medalId, WAR, WEAPONS, WEAPON_IDS, weaponBlocker, relActions, REL_NAMES, REL_ICONS, canTarget, TARGETS, flightMs, damageState, tributeMax, eraGap, kindSum, weaponPrice, repairCostOf, rubbleCostOf } from "./war.js";
 import { medalSvg, devMapMark } from "./icons.js";
 import { warGuide } from "./ui-warguide.js";
@@ -257,10 +257,10 @@ async function worldMap(force) {
   return ROOM.map;
 }
 /** Why a relation action is closed for this town (the same rules the server checks). */
-function relBlock(r, era) {
+function relBlock(r, era, plot) {
   const home = visiting ? visiting.home : S;
   return (home.era || 0) < WAR.minEra ? `مدينتك لازم تصير ${ERAS[WAR.minEra].name} أول` : (era || 0) < WAR.minEra ? "القرى محمية من الحروب"
-    : !["hostile", "warning", "war"].includes(r.state) ? eraGap(home.era, era) : "";
+    : !["hostile", "warning", "war"].includes(r.state) ? eraGap(home.era, era) || stateGapText(me()?.plot, home.era, plot, era) : "";
 }
 /** The map of al-Jouf in the room: every town, the fronts between them; a tap opens that town's panel below. */
 function worldSvg(map, st, legend = "") {
@@ -324,7 +324,7 @@ function diploPanel(st, map, t) {
       ${onMeHtml(st.jouf?.bounty)}${sb.until > now ? `<p class="dp-shield">🛡️ درعك شغال · باقي ${fmtLeft(sb.until - now)}</p>` : `<p class="hint">ما عليك درع. ترفعه من «🛡️ الدفاع والدرع».</p>`}</div>${frontsList(map, t.plot)}`;
   }
   const r = st.rels.find((x) => x.other === t.plot) || { state: "peace", hist: [], chat: [] };
-  const block = relBlock(r, t.era);
+  const block = relBlock(r, t.era, t.plot);
   const acts = relActions(r.state === "peace" && !r.hist?.length && !r.chat?.length ? null : { ...r, a: Math.min(mine, t.plot), b: Math.max(mine, t.plot) }, mine, now, block);
   // ساعة الصفر: before it, the buttons say when they open (the server refuses them too)
   const zeroLeft = ZERO.at - now;
@@ -721,21 +721,28 @@ export function rankHtml(map, where = "sheet") {
   if (!map?.plots?.length) return `<div class="need">ما قدرت أحمّل مدن الجوف.</div>`;
   const mine = me()?.plot, home = visiting ? visiting.home : S, my = map.plots.find((t) => t.plot === mine), myEra = my ? my.era || 0 : home?.era || 0;
   const list = map.plots.filter((t) => t.plot !== DEV_PLOT || t.plot === mine).sort((a, b) => (b.era || 0) - (a.era || 0) || (b.pop || 0) - (a.pop || 0)); // the developer's town: not in the ranking
-  const why = (t) => t.plot === mine ? ["me", "📍 مدينتك"] : (t.era || 0) < WAR.minEra ? ["safe", "🛡️ قرية محمية"] : myEra < WAR.minEra ? ["safe", "🛡️ أنت قرية"] : eraGap(myEra, t.era) ? ["no", eraGap(myEra, t.era).startsWith("مدينتك أكبر") ? "🚫 أصغر منك بكثير" : "🚫 أكبر منك بكثير"] : ["ok", "⚔️ تقدر تحاربها"];
-  const tags = WARX.st?.jouf?.tags || map.tags || {}, stateOf = (t) => !!tags[t.plot]?.flag; // a state shows as one, not as a greater city (the owner, 8 Dec 2026)
+  const tags = WARX.st?.jouf?.tags || map.tags || {}, stateOf = (t) => !!tags[t.plot]; // a state shows as one, not as a greater city (the owner, 8 Dec 2026)
+  const iState = my ? stateOf(my) : false;
+  // the same rules as the server: villages, two stages apart, and a state fights only states and الحاضرة الكبرى (both ways)
+  const why = (t) => t.plot === mine ? ["me", iState ? "📍 دولتك" : "📍 مدينتك"] : (t.era || 0) < WAR.minEra ? ["safe", "🛡️ قرية محمية"] : myEra < WAR.minEra ? ["safe", "🛡️ أنت قرية"]
+    : eraGap(myEra, t.era) ? ["no", eraGap(myEra, t.era).startsWith("مدينتك أكبر") ? "🚫 أصغر منك بكثير" : "🚫 أكبر منك بكثير"]
+    : stateGapText(mine, myEra, t.plot, t.era, tags) ? ["no", iState ? "🚫 الدولة ما تحاربها" : "👑 دولة: ما تحاربها"] : ["ok", "⚔️ تقدر تحاربها"];
   const nStates = list.filter(stateOf).length;
   const only = ROOM.rankOnly && where === "room";
   const rows = list.map((t, i) => { const [k, w] = why(t); if (only && k !== "ok") return ""; return `<div class="rk-row ${k}"><span class="rk-n">${ar(i + 1)}</span><span class="rk-t"><b>${t.town}</b><small>${stateOf(t) ? "👑 دولة" : ERAS[t.era || 0].name} · ${money(t.pop || 0)} ساكن</small></span><span class="rk-w">${w}</span>${k === "ok" ? `<button type="button" class="rk-go" data-rkgo="${t.plot}">🗺️ روح لها</button>` : ""}</div>`; }).join("");
-  const stages = ERAS.slice(WAR.minEra).map((e) => e.id);
+  const stages = [...ERAS.slice(WAR.minEra).map((e) => e.id), "state"];
   const top = (e) => Math.min(e, ERAS.length - 2); // the greater city counts as a حاضرة
-  const grid = `<div class="rk-grid" style="grid-template-columns: 74px repeat(${stages.length}, 1fr)"><span></span>${stages.map((e) => `<b>${ERAS[e].name}</b>`).join("")}
-    ${stages.map((a) => `<b>${ERAS[a].name}</b>${stages.map((b) => `<i class="${Math.abs(top(a) - top(b)) >= WAR.bully ? "no" : "ok"}">${Math.abs(top(a) - top(b)) >= WAR.bully ? "🚫" : "⚔️"}</i>`).join("")}`).join("")}</div>`;
+  const label = (e) => e === "state" ? "👑 دولة" : ERAS[e].name;
+  const can = (a, b) => a === "state" || b === "state" ? (a === "state" || a === GREATER_CITY_STAGE) && (b === "state" || b === GREATER_CITY_STAGE) : Math.abs(top(a) - top(b)) < WAR.bully;
+  const mineCol = !my ? null : iState ? "state" : myEra;
+  const grid = `<div class="rk-grid" style="grid-template-columns: 82px repeat(${stages.length}, 1fr)"><span></span>${stages.map((e) => `<b class="${e === mineCol ? "me" : ""}">${label(e)}</b>`).join("")}
+    ${stages.map((a) => `<b class="${a === mineCol ? "me" : ""}">${label(a)}</b>${stages.map((b) => `<i class="${can(a, b) ? "ok" : "no"}${a === mineCol ? " me" : ""}">${can(a, b) ? "⚔️" : "🚫"}</i>`).join("")}`).join("")}</div>`;
   const count = list.filter((t) => why(t)[0] === "ok").length, byEra = ERAS.map((e) => list.filter((t) => (t.era || 0) === e.id).length);
   return `<div class="rk">
     <div class="rk-head"><b>🏆 ترتيب مدن الجوف</b><small>يتحدث لحاله · ${ar(list.length)} مدينة · ${ERAS.map((e, i) => byEra[i] ? `${ERAS[i].name} ${ar(byEra[i])}` : "").filter(Boolean).join(" · ")}${nStates ? ` · منها 👑 ${ar(nStates)} ${nStates === 1 ? "دولة" : "دول"}` : ""}</small></div>
-    ${my ? `<div class="rk-me">مدينتك «${my.town}» ${ERAS[myEra].name}: تقدر تحارب <b>${ar(count)}</b> ${count === 1 ? "مدينة" : "مدن"}${myEra < WAR.minEra ? " (لا صرت بلدة تدخل الحروب)" : ""}</div>` : ""}
+    ${my ? `<div class="rk-me">${iState ? "دولتك" : "مدينتك"} «${my.town}» ${iState ? "👑 دولة" : ERAS[myEra].name}: تقدر تحارب <b>${ar(count)}</b> ${count === 1 ? "مدينة" : "مدن"}${myEra < WAR.minEra ? " (لا صرت بلدة تدخل الحروب)" : ""}</div>` : ""}
     <h3>⚔️ مين يقدر يحارب مين</h3>${grid}
-    <p class="hint">القرى محمية من الحروب. والفرق مستويين أو أكثر: ولا وحدة تبدأ على الثانية. الحاضرة الكبرى تنحسب حاضرة.</p>
+    <p class="hint">صفّك مظلل بالذهبي. القرى محمية من الحروب. والفرق مستويين أو أكثر: ولا وحدة تبدأ على الثانية. الحاضرة الكبرى تنحسب حاضرة. 👑 الدولة تحارب الدول والحاضرة الكبرى بس، وما يبدأ عليها غيرهم.</p>
     <h3>📋 الترتيب</h3>
     ${where === "room" ? `<div class="wr-enemies"><button type="button" class="${only ? "" : "on"}" data-rkonly="0">الكل</button><button type="button" class="${only ? "on" : ""}" data-rkonly="1">⚔️ اللي أقدر أحاربهم</button></div>` : ""}
     <div class="rk-list">${rows || `<p class="hint">ما فيه مدن تقدر تحاربها الحين.</p>`}</div></div>`;

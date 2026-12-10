@@ -1114,6 +1114,7 @@ body.targeting .hud .stats, body.targeting .hud .timebar, body.targeting .hud .g
 .rk-grid { display: grid; gap: 3px; text-align: center; font-size: 11px; align-items: center; }
 .rk-grid b { font-size: 11px; } .rk-grid i { font-style: normal; border-radius: 8px; padding: 6px 0; }
 .rk-grid i.ok { background: rgba(224, 87, 74, .14); } .rk-grid i.no { background: rgba(120, 120, 120, .12); }
+.rk-grid b.me { color: #d4a73c; } .rk-grid i.me { outline: 1.5px solid rgba(212, 167, 60, .75); outline-offset: -1.5px; }
 .rk-list { display: grid; gap: 4px; }
 .rk-row { display: flex; align-items: center; gap: 8px; border-radius: 12px; padding: 6px 8px; border: 1px solid rgba(184,145,63,.25); }
 .rk-n { width: 26px; text-align: center; font-weight: 800; opacity: .7; } .rk-t { flex: 1; display: grid; min-width: 0; } .rk-t b { font-size: 14px; } .rk-t small { font-size: 11px; }

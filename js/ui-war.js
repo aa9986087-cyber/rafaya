@@ -16,9 +16,18 @@ import { medalSvg } from "./icons.js";
 import { JOUF } from "./jouf.js";
 import { planeIcon } from "./ui-air.js";
 import { warCardSheet } from "./ui-warcard.js";
-import { B, DEV_PLOT, CITY_MILESTONE, ERAS, MAP_SIZE as N, MIL, WORLD, worldXY } from "./data.js";
+import { B, DEV_PLOT, CITY_MILESTONE, ERAS, GREATER_CITY_STAGE, MAP_SIZE as N, MIL, WORLD, worldXY } from "./data.js";
 import { idx, levelName } from "./sim.js";
 
+/**
+ * «الدولة تحارب الدول والحاضرة الكبرى بس» (the server's stateBlock, js/jouf-server.js), read from al-Jouf's states:
+ * why a war cannot be started between these two, or "".
+ */
+export function stateGapText(myPlot, myEra, plot, era, tags = WARX.st?.jouf?.tags || {}) {
+  const sa = !!tags[myPlot], sb = !!tags[plot];
+  if (sa === sb || sa && (era || 0) >= GREATER_CITY_STAGE || sb && (myEra || 0) >= GREATER_CITY_STAGE) return "";
+  return sa ? "الدولة تحارب الدول والحاضرة الكبرى بس" : "هذي دولة: تحاربها الدول والحاضرة الكبرى بس";
+}
 export const WARX = {
   st: null,          // the last state from the server
   polled: 0,         // when it was asked (ms)
@@ -307,7 +316,7 @@ export async function relSheet(plot) {
   if (!info) { try { const d = await api(`/world/town/${plot}`); info = { town: d.town.town, owner: d.town.owner, era: d.town.era }; } catch { toast("ما لقيت المدينة", "bad"); return; } }
   r ||= { state: "peace", hist: [] };
   const mine = me()?.plot, home = visiting ? visiting.home : S;
-  const block = plot === DEV_PLOT && mine !== DEV_PLOT ? "👑 ديرة المطوّر محمية: ما تنهاجم" : (home.era || 0) < WAR.minEra ? `مدينتك لازم تصير ${ERAS[WAR.minEra].name} أول` : (info.era || 0) < WAR.minEra ? "القرى محمية من الحروب" : !["hostile", "warning", "war"].includes(r.state) ? eraGap(home.era, info.era) : "";
+  const block = plot === DEV_PLOT && mine !== DEV_PLOT ? "👑 ديرة المطوّر محمية: ما تنهاجم" : (home.era || 0) < WAR.minEra ? `مدينتك لازم تصير ${ERAS[WAR.minEra].name} أول` : (info.era || 0) < WAR.minEra ? "القرى محمية من الحروب" : !["hostile", "warning", "war"].includes(r.state) ? eraGap(home.era, info.era) || stateGapText(mine, home.era, plot, info.era) : "";
   const acts = relActions(r.state === "peace" && !r.hist?.length ? null : { ...r, a: Math.min(mine, plot), b: Math.max(mine, plot) }, mine, warNow(), block);
   const btn = (act, label, cls = "") => `<button class="btn block ${cls}" type="button" data-act="${act}" ${acts[act] ? `data-why="${acts[act]}"` : ""} ${acts[act] ? "aria-disabled=true" : ""}>${label}${acts[act] ? `<small>${acts[act]}</small>` : ""}</button>`;
   sheet(`<h2>⚔️ العلاقات العسكرية</h2>
