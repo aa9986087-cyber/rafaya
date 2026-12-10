@@ -447,7 +447,7 @@ export class WarServer {
   resetTown(plot) {
     const k = String(plot);
     try { const b = this.db.get("bounty", k); if (b?.pot > 0) this.bountyEnd?.(b, (p, n) => p !== plot && this.addDinar?.(p, n, "المدينة اللي حطيت عليها مكافأة راحت: رجعت لك")); } catch { /* fine */ }
-    for (const tbl of ["acct", "charge", "dmg", "hit", "note", "food", "stall"]) this.db.delK1(tbl, k);
+    for (const tbl of ["acct", "charge", "dmg", "hit", "note", "food", "stall", "lay"]) this.db.delK1(tbl, k);
   }
   /** Is anything of this town in the air (its own attack, or one coming at it)? A town does not move then. */
   inFlight(plot) { return this.db.list("op", { either: String(plot), limit: 500 }).some((o) => o.status === "flying"); }
@@ -527,6 +527,10 @@ export class WarServer {
     this.saveAcct(plot, a);
     this.note(plot, kind, text, extra);
     return c;
+  }
+  /** A layout the owner asked for (js/layouts.js): the town's game lays it once, by its key. */
+  setLayout(plot, key, steps) {
+    this.db.put("lay", String(plot), { key, steps, at: this.now() }, { k1: String(plot), at: this.now() });
   }
   note(plot, kind, text, extra = {}, notify = true) {
     const at = this.now();
@@ -899,6 +903,7 @@ export class WarServer {
       foodCoverage: food?.coverage ?? 100,
       foodStats: this.foodStats(food, a),
       foodBonus: this.marketFoodBonus(me.plot),
+      layout: (({ key, steps } = {}) => key ? { key, steps } : null)(this.db.get("lay", String(me.plot)) || {}),
       size: info?.snap.n || 0, // the map the server's copy of the town is on: the game places damage only when it is the same
       demote: a.demote || null, ruin: info ? Math.round(this.ruinNow(me.plot).share * 1000) / 1000 : 0, ruinAt: this.cfg.ruin, prizeShare: this.cfg.prize,
       besieged: this.besieged(me.plot, now),

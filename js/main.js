@@ -2,6 +2,7 @@ import { bindCardHelp, helpButton, helpHeading } from "./ui-help.js";
 import { joufMarketSheet, marketFoodHud } from "./ui-jouf-market.js";
 // الرافعية: the game loop, the controls, the main menu and every screen around the 3D town.
 import { feedSheet, rankSheet, ROOM, warRoom } from "./ui-warroom.js";
+import { applyLayout } from "./layouts.js";
 import { VERSION, REQUIRED } from "./version.js";
 import { WHATS_NEW } from "./whats-new.js";
 import { PORT_ERA } from "./port.js";
@@ -1691,6 +1692,12 @@ export function warApply(st) {
     if (n.kind !== "fixtown" || !(n.at > (home.war.fixedAt || 0))) continue;
     home.war.fixedAt = n.at; changed = true;
     if (n.wear) for (const t of home.tiles) if (t.b && ((t.b.cond ?? 100) < 100 || t.b.ruin)) { t.b.cond = 100; t.b.ruin = 0; }
+  }
+  // a layout the owner asked for (js/layouts.js): laid once by its key (an undo comes with its own key)
+  const lay = st.layout;
+  if (sameMap && lay?.key && Array.isArray(lay.steps) && !arrange && !(home.war.layouts ||= []).includes(lay.key)) {
+    home.war.layouts.push(lay.key); home.war.layouts = home.war.layouts.slice(-20); changed = true;
+    applyLayout(home, lay.steps);
   }
   // rubble cleared (paid on the server): the land is empty, ready to build on
   home.war.razed ||= [];
