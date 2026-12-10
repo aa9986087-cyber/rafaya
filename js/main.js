@@ -1997,6 +1997,8 @@ function popSheet() {
   if (S.happy < 60) reasons.push({ t: `الرضا ${ar(Math.round(S.happy))}٪: الناس يجون كامل إذا الرضا ٦٠٪ وفوق`, fix: "شوف تفاصيل الرضا (اضغط مربع الرضا)" });
   if (A.unemployment > 0.1) reasons.push({ t: `البطالة ${ar(Math.round(A.unemployment * 100))}٪: اللي ما يلقى شغل ما يجي`, fix: "افتح محلات ومزارع وورش" });
   if (A.unconnected) reasons.push({ t: `${ar(A.unconnected)} بيت بلا طريق: ما أحد يسكنها`, fix: "وصّلها بطريق" });
+  const away = Math.max(0, S.pop - A.cap); // put out of their homes by a war: they leave little by little (sim step)
+  if (away) reasons.push({ t: `🏚️ ${money(away)} ساكن طلعوا من بيوتهم المضروبة بالحرب: ينتظرون بالمدينة، وكل ساعة يرحل عُشرهم`, fix: "صلّح البيوت المضروبة («🔧 صلّح الكل» من غرفة العمليات) ويرجعون لها على طول" });
   if (A.dryHomes) reasons.push({ t: `${ar(A.dryHomes)} بيت ما يوصلها ماء`, fix: "ابنِ بئر قريب منها" });
   sheet(`${helpHeading("👨‍👩‍👧 السكان", "pop", "السكان")}
     <div class="vote"><b>${money(S.pop)}</b><span>${going === "up" ? `يزيدون لين ${money(target)} تقريبًا` : going === "down" ? `ينقصون لين ${money(target)} تقريبًا` : "ثابتين"}</span></div>

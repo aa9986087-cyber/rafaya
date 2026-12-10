@@ -84,7 +84,7 @@ export class WarServer {
    * the worth of the damage the other's strikes did (a building's worth × the damage added), over the town's worth.
    * Repairs do not take it back. Returns { [plot]: share 0 … 1 }.
    */
-  warHurt(r) {
+  warHurt(r, line = null) {
     const from = (r.warStart || 0) - this.cfg.T.warning, out = {};
     for (const [me, other] of [[r.a, r.b], [r.b, r.a]]) {
       const info = this.townInfo(me), list = info?.snap.list || [];
@@ -108,8 +108,26 @@ export class WarServer {
           const k = `${a.x}:${a.y}:${a.id}`;
           if ((!b || b.id !== a.id) && a.flat && !gone.has(k)) { gone.add(k); total += v; } // gone since (its rubble cleared): still part of what the town was
         }
+        if (line) (line[me] ||= []).push([at, hurt]);
       }
       out[me] = total ? Math.min(1, hurt / total) : 0;
+      if (line) line[me] = this.hurtLine(line[me] || [], total, r);
+    }
+    return out;
+  }
+  /**
+   * «📈 مجرى الحرب» (the owner, 10 Dec 2026): a side's harm hour by hour from the war's start to its end (or now), in
+   * percent with one decimal, from the strikes as they landed ([at, harm so far], oldest first) over the town's worth.
+   */
+  hurtLine(points, total, r) {
+    const start = r.warStart || 0, end = Math.min(this.now(), r.warEnd || this.now()), H = 3600e3;
+    const n = Math.max(1, Math.min(48, Math.ceil((end - start) / H)));
+    const out = [0];
+    let i = 0, last = 0;
+    for (let k = 1; k <= n; k++) {
+      const t = k === n ? end : start + k * H;
+      while (i < points.length && points[i][0] <= t) last = points[i++][1];
+      out.push(total ? Math.round(Math.min(1, last / total) * 1000) / 10 : 0);
     }
     return out;
   }
@@ -206,10 +224,11 @@ export class WarServer {
     const c = this.scoreCache.get(key);
     if (c && now - c.at < 60000 && c.v.state === state) return c.v;
     const end = Math.min(now, r.warEnd || now), hurt = this.hurtNow(r, now), card = this.warCard(r, end, hurt);
+    let line = null; try { line = {}; this.warHurt(r, line); } catch { line = null; } // «📈 مجرى الحرب»: never in the way of the score
     const last = (r.hist || []).filter((h) => h.at >= r.warStart - this.cfg.T.warning).pop()?.kind || "";
     const judged = r.judged === r.warStart, ko = r.ko?.warStart === r.warStart ? r.ko.by : null, gaveUp = r.surrender?.warStart === r.warStart ? r.surrender.by : ko;
     const how = state !== "over" ? "" : ko != null ? "knockout" : gaveUp != null ? "surrender" : judged && r.result ? "time" : judged ? "draw" : ["truce", "peace"].includes(last) ? last : "judging";
-    const out = { ...card, state, warStart: r.warStart, warEnd: r.warEnd, now, how, winner: how === "surrender" || how === "knockout" ? (gaveUp === r.a ? r.b : r.a) : how === "time" ? r.result?.winner ?? null : null, gaveUp };
+    const out = { ...card, line, state, warStart: r.warStart, warEnd: r.warEnd, now, how, winner: how === "surrender" || how === "knockout" ? (gaveUp === r.a ? r.b : r.a) : how === "time" ? r.result?.winner ?? null : null, gaveUp };
     this.scoreCache.set(key, { at: now, v: out });
     if (this.scoreCache.size > 200) this.scoreCache.clear();
     return out;

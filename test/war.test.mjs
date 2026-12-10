@@ -1004,6 +1004,8 @@ test("«📊 نتيجة الحرب»: the bulletin reads a war's harm, its missi
   assert.equal(s.side[10].landed + s.side[10].stopped, 1);
   assert.ok(s.side[30].hurtPct > 0 || s.side[10].stopped === 1);
   assert.equal(s.side[30].fired, 0);
+  // «📈 مجرى الحرب» (10 Dec 2026): each side's harm hour by hour, from 0 at the start to its harm now
+  for (const p of [10, 30]) { assert.ok(Array.isArray(s.line[p]) && s.line[p].length >= 2); assert.equal(s.line[p][0], 0); assert.equal(s.line[p].at(-1), s.side[p].hurtPct); }
   assert.equal(W.war.warScore(10, 10).error, "ما لقيت الحرب");
 });
 

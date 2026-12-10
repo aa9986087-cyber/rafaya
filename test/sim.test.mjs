@@ -781,3 +781,26 @@ test("the rules of trust from 9 Dec 2026: from the hour a save meets them, nothi
   s.trust = 100; assert.equal(analyze(s).councilMood, 12);
   s.trust = 0; assert.equal(analyze(s).councilMood, -12);
 });
+
+test("people put out of their homes by a war leave over hours, not at once, and are home again once repaired", () => {
+  const s = newGame(5);
+  for (let i = 0; i < 40; i++) step(s, fixedRandom());
+  const houses = s.tiles.filter((t) => t.b?.id === "house");
+  assert.ok(houses.length > 0 && s.pop > 0);
+  s.happy = 80; step(s, fixedRandom());
+  const full = s.pop;
+  for (const t of houses) t.b.wd = 90; // every house hit: no room left
+  assert.equal(analyze(s).cap, 0);
+  step(s, fixedRandom());
+  assert.ok(s.pop >= Math.floor(full * 0.97 * 0.9) - 1 && s.pop < full, `a tenth leave in the first hour (${full} → ${s.pop})`);
+  assert.equal(s.displaced, s.pop);
+  for (let i = 0; i < 5; i++) step(s, fixedRandom());
+  assert.ok(s.pop > 0 && s.pop < full * 0.7, `still leaving, little by little (${s.pop})`);
+  for (const t of houses) delete t.b.wd; // repaired
+  step(s, fixedRandom());
+  assert.equal(s.displaced, 0, "home again");
+  // a house taken down by the mayor: its people go at once (only a war's homeless wait)
+  const t = s.tiles.find((x) => x.b?.id === "house");
+  const before = s.pop; delete t.b; step(s, fixedRandom());
+  assert.ok(s.pop <= analyze(s).cap, `no waiting for a house he removed (${before} → ${s.pop})`);
+});

@@ -317,6 +317,7 @@ async function warScoreSheet(a, b, again = false) {
           <li><b>💥 الضربة القاضية:</b> لو وصل ضرر مدينة <b>١٠٠٪</b> تنتهي الحرب على طول، وخصمها يفوز وياخذ جايزته ودنانيره.</li>
           <li><b>تذكير:</b> كل مدينة لها <b>حربين بس</b> بنفس الوقت. والحرب اللي تنتهي بدري (ضربة قاضية أو استسلام) تبقى محسوبة من الحربين لين يخلص يومها (٢٤ ساعة من بدايتها)، فما تقدر تعلن حرب ثالثة بمكانها.</li>
         </ul></details></div>
+      ${warLineHtml(r, A0, B0, lead)}
       <div class="ws-sec ws-nums"><div class="ws-row ws-head"><b>${withFlags(`«${A0.town}»`)}</b><span></span><b>${withFlags(`«${B0.town}»`)}</b></div>
         ${rowOf("🚀", "أطلقت", sa.fired || 0, sb.fired || 0)}${rowOf("🎯", "أصابت", sa.landed || 0, sb.landed || 0)}${rowOf("🛡️", "صدّت", sb.stopped || 0, sa.stopped || 0)}</div>
       <div class="ws-result">${withFlags(result)}</div>
@@ -324,6 +325,28 @@ async function warScoreSheet(a, b, again = false) {
   $("wsBack").addEventListener("click", () => { sfx.tap(); worldNewsSheet(true); });
   clearTimeout(warScoreSheet.t);
   if (r.state !== "over") warScoreSheet.t = setTimeout(() => { if (sheetFor === "warscore" && warScoreSheet.key === key) warScoreSheet(a, b, true); }, 60000); // a running war: its numbers again each minute
+}
+/**
+ * «📈 مجرى الحرب» (the owner, 10 Dec 2026): each side's harm hour by hour, two lines on one chart (the leader in gold),
+ * so a war can be read as it went: who was ahead when, and when a town fell.
+ */
+function warLineHtml(r, A0, B0, lead) {
+  const la = r.line?.[A0.plot], lb = r.line?.[B0.plot];
+  if (!Array.isArray(la) || !Array.isArray(lb) || la.length < 2) return "";
+  const n = Math.max(la.length, lb.length) - 1, W = 300, H = 120, L = 26, T = 8, R = 8, Bm = 20;
+  const x = (k) => L + (W - L - R) * (k / n), y = (v) => T + (H - T - Bm) * (1 - Math.min(100, v) / 100);
+  const path = (list) => list.map((v, k) => `${k ? "L" : "M"}${x(k).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+  const col = (t) => (lead === t.plot || (lead == null && t === A0) ? "#f3d68a" : "#ff7a5c"); // the leader in gold
+  const grid = [0, 50, 100].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="wl-grid"/><text x="${L - 4}" y="${y(v) + 3.5}" text-anchor="end" class="wl-t">${ar(v)}٪</text>`).join("");
+  const hours = [0, Math.round(n / 2), n].filter((v, i, a) => a.indexOf(v) === i).map((k) => `<text x="${x(k)}" y="${H - 5}" text-anchor="middle" class="wl-t">${ar(k)}س</text>`).join("");
+  const dot = (list, t) => `<circle cx="${x(list.length - 1)}" cy="${y(list[list.length - 1])}" r="3.5" fill="${col(t)}"/>`;
+  const key = (t) => `<span><i style="background:${col(t)}"></i>${withFlags(`«${t.town}»`)}${lead === t.plot ? " 👑" : ""}</span>`;
+  return `<div class="ws-sec ws-line"><h4>📈 مجرى الحرب</h4><small>ضرر كل مدينة ساعة بساعة من بداية الحرب</small>
+    <svg viewBox="0 0 ${W} ${H}" dir="ltr" role="img" aria-label="ضرر المدينتين ساعة بساعة">${grid}${hours}
+      <path d="${path(la)}" fill="none" stroke="${col(A0)}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="${path(lb)}" fill="none" stroke="${col(B0)}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+      ${dot(la, A0)}${dot(lb, B0)}</svg>
+    <div class="wl-key">${key(A0)}${key(B0)}</div></div>`;
 }
 /** The records tab: the strongest alliances, the medal record, the biggest and happiest towns. */
 export async function recordsSheet(refreshed) {
