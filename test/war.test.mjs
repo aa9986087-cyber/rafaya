@@ -1027,3 +1027,40 @@ test("«💥 الضربة القاضية»: a town at 100% harm loses its war at
   W.tick(25 * HOUR);
   assert.equal(W.war.warsOf(10, W.now()), 0, "its day over: the place is free");
 });
+
+test("🛠️ the owner's «أصلح المدينة»: damage and rubble off the server, a note to mend the wear; never in a war", () => {
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: BASE }), b = W.addTown(30, "صفان", { mil: BASE });
+  W.db.put("dmg", "30:22:20", { x: 22, y: 20, bid: "dronebase", wd: 40, by: 10, at: W.now() }, { k1: "30", at: W.now() });
+  W.db.put("dmg", "30:24:20", { x: 24, y: 20, bid: "missilepad", wd: 100, flat: true, by: 10, at: W.now() }, { k1: "30", at: W.now() });
+  atWar(W, a, b);
+  assert.deepEqual(W.war.adminFix(30, { wear: true, war: true, rubble: true }).atWar, ["الرافعية"], "at war: asked first");
+  assert.equal(W.war.damage(30).size, 2, "nothing mended before the yes");
+  W.tick(WAR.T.war + HOUR);
+  assert.match(W.war.adminFix(30, {}).error, /اختر/);
+  const r = W.war.adminFix(30, { wear: true, war: true, rubble: false }, "سامحنا");
+  assert.equal(r.ok, true); assert.equal(r.hits, 1); assert.equal(r.piles, 0);
+  assert.equal(W.war.damage(30).size, 1, "the rubble stays when not asked");
+  assert.equal(W.war.adminFix(30, { rubble: true }).piles, 1);
+  assert.equal(W.war.damage(30).size, 0);
+  assert.deepEqual(W.war.cleared(30).map((c) => [c.x, c.y, c.bid]), [[24, 20, "missilepad"]], "the game razes it: empty land");
+  const note = W.db.list("note", { k1: "30", limit: 60 }).find((n) => n.kind === "fixtown" && n.wear);
+  assert.ok(note && note.text.includes("سامحنا"));
+});
+
+test("💥 a town that starts again mid-war, or sits at 100% with nothing left to strike, loses by a knockout now (the owner, 9 Dec 2026)", () => {
+  const W = makeWorld({ rolls: [] });
+  const a = W.addTown(10, "الاول", { mil: BASE }), b = W.addTown(30, "هجرة الرافعية", { mil: BASE }), c = W.addTown(40, "ثالثة", { mil: BASE });
+  atWar(W, a, b);
+  W.war.restartKO(30);
+  let s = W.war.warScore(10, 30);
+  assert.equal(s.how, "knockout"); assert.equal(s.winner, 10);
+  // 100% read from the bulletin's numbers, with no strike landing
+  assert.equal(W.war.handle("rel", { req: "w2", other: c.plot, act: "war" }, a).ok, true);
+  W.tick(WAR.T.warning + MIN);
+  const real = W.war.warHurt.bind(W.war);
+  W.war.warHurt = (r) => (r.b === 40 || r.a === 40 ? { 10: 0.1, 40: 1 } : real(r));
+  W.war.hurtCache?.clear?.();
+  s = W.war.warScore(10, 40);
+  assert.equal(s.how, "knockout"); assert.equal(s.winner, 10);
+});

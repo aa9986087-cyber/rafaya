@@ -1380,6 +1380,16 @@ export class Board extends DurableObject {
       this.sql.exec("UPDATE plots SET money = money + ? WHERE plot = ?", amount, plot);
       return json({ ok: true, town: t.town });
     }
+    if (post && p[0] === "sinkship") { // «💣 دمّر السفينة»: a ship or a war ship gone, with the owner's message to the town
+      const r = this.war.adminSink(int(body.plot), String(body.kind || ""), String(body.id ?? ""), clean(body.text, 160));
+      if (r.ok) this.war.world?.ping?.(int(body.plot));
+      return json(r);
+    }
+    if (post && p[0] === "fixtown") { // «🛠️ أصلح المدينة»: wear, war damage, rubble (the owner, 9 Dec 2026)
+      const r = this.war.adminFix(int(body.plot), { wear: !!body.wear, war: !!body.war, rubble: !!body.rubble, force: !!body.force }, clean(body.text, 120));
+      if (r.ok) this.live({ t: "town", plot: int(body.plot) });
+      return json(r);
+    }
     if (!post && p[0] === "jouf") return json(this.war.adminView());
     if (!post && p[0] === "allychat") return json(this.war.adminAllyChat()); // the owner only: every alliance's chat, to watch for cheating // the states, the alliances, the council, the dinars
     if (post && p[0] === "hide") { // «👻 أخفِ»: a town gone from everything others see, until shown again (nothing is lost)
@@ -1471,7 +1481,8 @@ export class Board extends DurableObject {
         .filter((c) => /شراء|اعتراضي|منظومة الحصن|درع/.test(c.why || "")).slice(0, 300).map((c) => ({ at: c.at, why: c.why, amount: c.amount }));
       const lvl = (list) => (list || []).map((b) => ({ lvl: b.lvl, wd: b.wd }));
       return json({ town: t.town, owner: t.owner, era: t.era, money: t.money, arsenal: a.arsenal, settings: a.settings, stats: a.stats || {},
-        buildings: prof ? { hq: prof.hq, bases: lvl(prof.bases), pads: lvl(prof.pads), radars: lvl(prof.radars), airdefs: lvl(prof.airdefs), forts: lvl(prof.forts), armory: prof.armory } : null, bought });
+        buildings: prof ? { hq: prof.hq, bases: lvl(prof.bases), pads: lvl(prof.pads), radars: lvl(prof.radars), airdefs: lvl(prof.airdefs), forts: lvl(prof.forts), armory: prof.armory } : null, bought,
+        port: (() => { try { return this.war.adminPort(plot); } catch (e) { return { error: String(e?.message || e).slice(0, 200) }; } })() }); // «⚓ الميناء والسفن» (the owner, 9 Dec 2026)
     }
     if (!post && p[0] === "statement") { // one town's money: its phone's moves, the server's charges and gifts, the away corrections
       const plot = int(new URL(request.url).searchParams.get("plot"));
@@ -1902,6 +1913,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (!t) return json({ error: "ما عندك مدينة" });
       const wait = (t?.restarted || 0) + 86400000 - vnow();
       if (wait > 0) return json({ error: `بدأت من جديد قريب: تقدر مرة ثانية بعد ${Math.ceil(wait / 3600000)} ساعة` });
+      try { this.war.restartKO(me.plot); } catch { /* the restart goes on */ } // at war: a knockout, its enemy wins now (the owner, 9 Dec 2026)
       this.war.resetTown(me.plot);
       const saveVersion = t.saveVersion && !t.saveVersion.startsWith("legacy-") ? crypto.randomUUID() : "";
       const at = vnow();

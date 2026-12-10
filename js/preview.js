@@ -760,6 +760,7 @@ function pvRoute(p, body) {
   if (p[0] === "restart") {
     const t = pvState.plots[me.plot];
     if (!t) return { error: "ما عندك مدينة" };
+    try { pvWar.restartKO(me.plot); } catch { /* the restart goes on */ } // at war: a knockout, like the live one
     pvWar.resetTown(me.plot);
     Object.assign(t, { pop: 9, happy: 55, money: 0, era: 0, snapshot: "", updated: Date.now() });
     t.restarted = Date.now();

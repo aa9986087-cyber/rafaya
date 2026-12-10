@@ -1666,6 +1666,12 @@ export function warApply(st) {
     if ((t.b.wd || 0) !== wd) { if (wd) t.b.wd = wd; else delete t.b.wd; changed = true; }
     if (!WARX.scene && !!t.b.flat !== !!(mine && r.flat)) { if (mine && r.flat) t.b.flat = true; else delete t.b.flat; changed = true; }
   });
+  // «🛠️ إدارة الجوف صلّحت مدينتك»: the wear mended once per note (its war damage and rubble the server already dropped)
+  for (const n of st.notes || []) {
+    if (n.kind !== "fixtown" || !(n.at > (home.war.fixedAt || 0))) continue;
+    home.war.fixedAt = n.at; changed = true;
+    if (n.wear) for (const t of home.tiles) if (t.b && ((t.b.cond ?? 100) < 100 || t.b.ruin)) { t.b.cond = 100; t.b.ruin = 0; }
+  }
   // rubble cleared (paid on the server): the land is empty, ready to build on
   home.war.razed ||= [];
   for (const r of sameMap ? st.cleared || [] : []) {
@@ -1751,7 +1757,7 @@ export function warApply(st) {
   const fresh = (st.notes || []).filter((n) => n.at > warSeen()).sort((a, b) => a.at - b.at);
   if (fresh.length) {
     store.set(warKey("seen"), String(fresh[fresh.length - 1].at));
-    for (const n of fresh) if (n.kind === "apology" || n.kind === "gift" || n.kind === "miltrim") apologyBox(n); // our own mistake: said plainly, in the middle of the screen
+    for (const n of fresh) if (n.kind === "apology" || n.kind === "gift" || n.kind === "miltrim" || n.kind === "fixtown" || n.kind === "shipgone") apologyBox(n); // our own mistake: said plainly, in the middle of the screen
     const won = fresh.find((n) => n.kind === "victory");
     if (won) { home.happy = Math.min(100, (home.happy || 0) + 10); if (!visiting) { A = analyze(S); refresh(); save(); } victoryScreen(won.enemy, won.card); }
     const ended = fresh.find((n) => (n.kind === "defeat" || n.kind === "draw") && n.card);

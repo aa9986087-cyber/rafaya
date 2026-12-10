@@ -247,7 +247,7 @@ async function players(q = lastQ) {
       <button class="btn" data-handoff="${esc(p.name)}">📱 رمز دخول</button>
       <button class="btn" data-newcode="${esc(p.name)}">🔑 رقم استرجاع جديد</button>
       ${p.plot != null ? `<button class="btn ${p.hidden ? "go" : ""}" data-hide="${p.plot}" data-on="${p.hidden ? "" : "1"}" data-town="${esc(p.town)}">${p.hidden ? "👁️ أظهره" : "👻 أخفِ"}</button>` : ""}
-      ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
+      ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-fixtown="${p.plot}" data-town="${esc(p.town)}">🛠️ أصلح المدينة</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
   $("q").onchange = () => players($("q").value);
   bindActs();
 }
@@ -467,8 +467,25 @@ async function arms(plot) {
       ${list("قواعد المسيّرات", b.bases)}${list("منصات الصواريخ", b.pads)}${list("الرادار", b.radars)}${list("الدفاع الجوي", b.airdefs)}${list("منظومة الحصن", b.forts)}${b.armory ? `<div class="row"><span>مستودع الذخائر</span><b>م${n(b.armory.lvl + 1)}</b></div>` : ""}</div>
     <div class="card"><h3>📊 أرقامه بالحرب</h3><div class="row"><span>ضربات ناجحة</span><b>${n(d.stats.hits || 0)}</b></div><div class="row"><span>ضربات على الدفاعات</span><b>${n(d.stats.defHits || 0)}</b></div><div class="row"><span>اعتراضات</span><b>${n(d.stats.intc || 0)}</b></div><div class="row"><span>انتصارات</span><b>${n(d.stats.wins || 0)}</b></div>
       <p class="muted">النائب: ${d.settings?.repair ? "يصلح" : "ما يصلح"} · ${d.settings?.refill ? "يعبي الاعتراضيات" : "ما يعبي"}</p></div>
+    ${portCard(d.port, plot)}
     <div class="card"><h3>🧾 مشترياته</h3>${d.bought.length ? d.bought.map((c) => `<div class="row"><span>${esc(c.why)} <small>${ago(c.at)}</small></span><b>${n(c.amount)}</b></div>`).join("") : `<p class="muted">ما اشترى شي مسجّل.</p>`}</div>`);
   $("armsBack").onclick = () => show();
+  document.querySelectorAll("[data-sink]").forEach((b) => (b.onclick = async () => {
+    const text = (prompt(`💣 تدمّر «${b.dataset.name}» من ميناء «${d.town}»؟\nاكتب الرسالة اللي توصله (لازم):`, "") || "").trim();
+    if (!text) { toast("ما انرسل شي: لازم رسالة"); return; }
+    if (!confirm(`أكيد تدمّر «${b.dataset.name}»؟ ما ترجع.`)) return;
+    const r = await api("sinkship", { plot, kind: b.dataset.sink, id: b.dataset.id, text });
+    toast(r.error || `💣 انشالت «${r.name}» ووصلته الرسالة`); if (!r.error) arms(plot);
+  }));
+}
+const SHIP_STATE = { dock: "بالميناء", sea: "بالبحر", yard: "بالحوض ينبني", done: "جاهزة" };
+function portCard(p, plot) {
+  if (!p) return "";
+  if (!p.built) return `<div class="card"><h3>⚓ الميناء والسفن</h3><p class="muted">${p.building ? "الميناء ينبني" : "ما عنده ميناء."}</p></div>`;
+  const row = (kind, x) => `<div class="row"><span>${esc(x.name)}${x.up ? ` · تطوير ${n(x.up)}` : ""} <small>${SHIP_STATE[x.state] || esc(x.state || "")}${x.dmg ? ` · ${esc(x.dmg)}` : ""}</small></span><button class="btn bad" data-sink="${kind}" data-id="${esc(x.id)}" data-name="${esc(x.name)}">💣 دمّرها</button></div>`;
+  return `<div class="card"><h3>⚓ الميناء والسفن</h3><p class="muted">الميناء م${n((p.lvl || 0) + 1)}${p.down ? ` · ${esc(p.down)}` : ""} · لولو ${n(p.pearl || 0)}${p.base ? ` · الميناء الحربي: ${SHIP_STATE[p.base] || esc(p.base)}` : ""}</p>
+    <h4>🚤 سفن الصيد (${n(p.ships.length)})</h4>${p.ships.map((x) => row("ship", x)).join("") || `<p class="muted">ما عنده.</p>`}
+    <h4>⚔️ السفن الحربية (${n(p.navy.length)})</h4>${p.navy.map((x) => row("navy", x)).join("") || `<p class="muted">ما عنده.</p>`}</div>`;
 }
 async function announce() {
   frame(`<div class="card"><h3>📢 إعلان للكل</h3><p class="muted">يطلع بنشرة الجوف وبالشات باسم «الإدارة».</p>
@@ -524,6 +541,20 @@ function bindActs() {
     if (!n) return;
     const text = prompt("السبب (يطلع له بالسجل)", n > 0 ? "هدية من إدارة الجوف" : "تعديل من إدارة الجوف") || "";
     const r = await api("dinar", { plot: b.dataset.dinar, n, text }); toast(r.error || `✓ رصيده الحين ${r.dinar} دينار`);
+  }));
+  document.querySelectorAll("[data-fixtown]").forEach((b) => (b.onclick = async () => {
+    const wear = confirm(`🛠️ «${b.dataset.town}»\n١. التآكل: كل المباني ترجع ١٠٠٪ والخربانة ترجع تشتغل؟\n(موافق = نعم، إلغاء = لا)`);
+    const war = confirm("٢. ضرر الحرب: المباني المضروبة ترجع سليمة؟\n(موافق = نعم، إلغاء = لا)");
+    const rubble = confirm("٣. الركام: ينشال الركام والأرض ترجع فاضية؟\n(موافق = نعم، إلغاء = لا)");
+    if (!wear && !war && !rubble) { toast("ما اخترت شي"); return; }
+    const text = prompt("رسالة له معها (اختياري)", "") || "";
+    if (!confirm(`أكيد تصلّح «${b.dataset.town}»؟ ${[wear && "التآكل", war && "ضرر الحرب", rubble && "الركام"].filter(Boolean).join(" + ")}`)) return;
+    let r = await api("fixtown", { plot: b.dataset.fixtown, wear, war, rubble, text });
+    if (r.atWar) {
+      if (!confirm(`⚔️ «${b.dataset.town}» بحرب الحين مع: ${r.atWar.map((x) => `«${x}»`).join("، ")}\nلو صلّحتها ترجع مبانيها العسكرية تشتغل وتقدر تصد وترد (نسبة الضرر بالحرب ما تتغير).\nأكيد تصلّحها؟`)) return;
+      r = await api("fixtown", { plot: b.dataset.fixtown, wear, war, rubble, text, force: true });
+    }
+    toast(r.error || `✓ انصلحت «${r.town}»${r.hits || r.piles ? ` · ضرر ${r.hits} · ركام ${r.piles}` : ""}`);
   }));
   document.querySelectorAll("[data-stmt]").forEach((b) => (b.onclick = () => statement(b.dataset.stmt)));
   document.querySelectorAll("[data-arms]").forEach((b) => (b.onclick = () => arms(b.dataset.arms)));
