@@ -1192,7 +1192,7 @@ export function analyze(s) {
   // How much people trust the mayor (from answering them in the news): ±12 at most (±8 until 9 Dec 2026)
   a.councilMood = Math.max(-12, Math.min(12, ((s.trust ?? 60) - 60) * 0.3));
   a.foodEffects = foodEffects(s.world ? s.war?.foodCoverage : 100);
-  const foodPenalty = a.foodEffects.mood, foodBonus = s.world && s.war?.foodBonus === 3 ? 3 : 0;
+  const foodPenalty = a.foodEffects.mood, foodBonus = s.world && [3, 4, 5, 6].includes(s.war?.foodBonus) ? s.war.foodBonus : 0;
   a.happyTarget = clamp(
     48 + a.faydaHappy + a.councilMood + local * 0.9 - (1 - a.waterRatio) * 35 - (1 - a.powerRatio) * 22 - a.unemployment * 30 - (s.tax - 10) * 1.6 + eventHappy(s) - foodPenalty + foodBonus - (s.money < 0 ? 12 : 0), 0, 100); // in debt: wages run late
   // the same sum, item by item, for the happiness sheet

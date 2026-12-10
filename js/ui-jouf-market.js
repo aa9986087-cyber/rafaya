@@ -49,11 +49,12 @@ function jmBindTabs() {
 function jmFood(food, daily, gap, request, quote) {
   const local = food.specialty ? FOOD[food.specialty].name : "محاصيل أساسية";
   const starterLeft = food.starterMs >= 3600000 ? `${ar(Math.ceil(food.starterMs / 3600000))} ساعة` : `${ar(Math.ceil(food.starterMs / 60000))} دقيقة`;
+  const asked = request?.items || (request ? [{ item: request.item, quantity: request.quantity }] : []);
   const ask = request && !request.done ? `<section class="jm-card jm-local"><small>طلب الأهالي · باقي ${ar(request.left)} ساعة باللعبة</small>
-    <b>${FOOD[request.item].icon} ${FOOD[request.item].name} · الكمية ${money(request.quantity)}</b>
-    <p>وفّر الطلب ويزيد الرضا ٣ نقاط ليوم باللعبة.</p><div class="jm-actions">
-    <button class="btn" type="button" id="jmFindFood">شف عروض الصنف</button>
-    <button class="btn go" type="button" id="jmGiveFood" ${food.stock[request.item] < request.quantity ? "disabled" : ""}>وفّر الطلب</button></div></section>`
+    ${asked.map(r => `<b>${FOOD[r.item].icon} ${FOOD[r.item].name} · ${money(r.quantity)} <small>(عندك ${money(food.stock[r.item] || 0)})</small></b>`).join("<br>")}
+    <p>وفّر الطلب كامل ويزيد الرضا ${ar(request.points || 3)} نقاط ليوم باللعبة.</p><div class="jm-actions">
+    <button class="btn" type="button" id="jmFindFood">شف عروض ${asked.length > 1 ? "أول صنف ناقص" : "الصنف"}</button>
+    <button class="btn go" type="button" id="jmGiveFood" ${asked.some(r => (food.stock[r.item] || 0) < r.quantity) ? "disabled" : ""}>وفّر الطلب</button></div></section>`
     : request?.done ? '<div class="jm-card jm-local">✓ وفّرت طلب الأهالي لهالفترة.</div>' : "";
   return `<section class="jm-card"><h3>أكل مدينتك في اليوم</h3>
     <p class="jm-region">قرب ${jmEsc(food.region)} · ${jmEsc(local)}</p>
@@ -182,7 +183,7 @@ function jmRender(content, data, page, gen) {
     selectSale(JM.sellGroup === "food" ? "wheat" : "missile");
   }));
   $("jmFarms")?.addEventListener("click", openMarketFarms);
-  $("jmFindFood")?.addEventListener("click", () => { JM.filter = data.request.item; joufMarketSheet(); });
+  $("jmFindFood")?.addEventListener("click", () => { const r = data.request, short = (r.items || []).find(x => (data.food.stock[x.item] || 0) < x.quantity); JM.filter = short?.item || r.item; joufMarketSheet(); });
   $("jmCover")?.addEventListener("click", ({ currentTarget: button }) => {
     const form = sb.querySelector(`[data-jm-buy="${button.dataset.offer}"]`);
     form.elements.quantity.value = button.dataset.quantity;

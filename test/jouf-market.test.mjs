@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { newGame, pack, idx, analyze, cantBuild, step, worldVirtualTime } from "../js/sim.js";
 import { B, GREATER_CITY_STAGE, MAP_SIZE, worldPlot } from "../js/data.js";
-import { FOOD, foodEffects, foodDaily, foodDayGap, foodNeed, FOOD_BALANCE_VERSION, FOOD_STARTER_MS } from "../js/jouf-market.js";
+import { FOOD, FOOD_IDS, foodEffects, foodDaily, foodDayGap, foodNeed, FOOD_BALANCE_VERSION, FOOD_STARTER_MS } from "../js/jouf-market.js";
 import { WarServer, memWarDb } from "../js/warserver.js";
 
 function marketWorld() {
@@ -184,18 +184,32 @@ test("a local request is optional, uses stock only once and gives a temporary sa
   const [town] = add(worldPlot(25, 14), 1800);
   const { request } = trade(town, "view");
   const food = db.get("food", String(town.plot));
-  food.stock[request.item] = request.quantity + 3;
+  for (const r of request.items) food.stock[r.item] = r.quantity + 3;
+  food.stock[FOOD_IDS.find(id => !request.items.some(r => r.item === id))] = 100000; // half a day's food stays in store
   war.saveMarketFood(food);
   const body = { item: request.item, round: request.round, req: "requested-food" };
   assert.ok(trade(town, "supply", body).ok);
   assert.ok(trade(town, "supply", body).ok);
   assert.ok(trade(town, "supply", { ...body, req: "another-time" }).error);
   assert.equal(trade(town, "view").food.stock[request.item], 3);
-  assert.equal(war.marketFoodBonus(town.plot), 3);
+  assert.equal(war.marketFoodBonus(town.plot), request.points);
   tick(24);
   assert.equal(war.marketFoodBonus(town.plot), 0);
   assert.deepEqual(foodEffects(0), { mood: 15, growth: 30 });
   assert.equal(FOOD.wheat.price, 2);
+});
+
+test("a big town's request is sized to its day of food, in several kinds, with a bigger bonus", () => {
+  const { trade, db, war, add } = marketWorld();
+  const [town] = add(worldPlot(26, 14), 300000);
+  const info = war.townInfo(town.plot);
+  info.era = 5;
+  const food = db.get("food", String(town.plot)) || (trade(town, "view"), db.get("food", String(town.plot)));
+  const request = war.marketFoodRequest(info, food);
+  assert.equal(request.items.length, 3);
+  assert.equal(new Set(request.items.map(r => r.item)).size, 3);
+  assert.equal(request.items[0].quantity, 14000); // 300,000 eat 288,000 a day: 15% over three kinds
+  assert.equal(request.points, 6);
 });
 
 test("daily dashboard uses one game day and includes only the remaining hours of temporary support", () => {

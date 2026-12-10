@@ -1,7 +1,11 @@
-import { bizLevel } from "./data.js";
+import { bizLevel, HOURS } from "./data.js";
 import { dayOf } from "./sim.js";
 import { FOOD, FOOD_IDS, FOOD_FARMS, foodStoreCap, FOOD_REGIONS, FOOD_BALANCE_VERSION, FOOD_STARTER_MS, foodNeed, foodDaily, foodDayGap, foodPlace, foodReserve, marketQuantityLimit } from "./jouf-market.js";
 import { WEAPONS, WEAPON_IDS, weaponBlocker, kindSum, capacity } from "./war.js";
+/** By stage (2 مدينة … 5 الحاضرة الكبرى and the state): the share of a day's food the citizens ask for, in how many kinds, and the mood it buys. */
+const FOOD_ASK = { 2: { share: 0.1, kinds: 1, points: 3 }, 3: { share: 0.12, kinds: 2, points: 4 }, 4: { share: 0.15, kinds: 3, points: 5 }, 5: { share: 0.15, kinds: 3, points: 6 } };
+/** A round number to ask for: two leading digits (14,437 → 14,000; 193 → 190), never under 3. */
+const niceAmount = (n) => { const step = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, n))) - 1); return Math.max(3, Math.round(n / step) * step); };
 
 const validUnits = (n) => Number.isSafeInteger(n) && n > 0;
 const tradeArms = WEAPON_IDS.filter(id => !WEAPONS[id].state && !WEAPONS[id].plane && !WEAPONS[id].navy); // a plane's bombs are never sold: they come with the plane (js/airforce-server.js)
@@ -99,29 +103,38 @@ export const marketMixin = {
     if (persist && (rebalanced || previous !== food.hour || coverageChanged)) this.saveMarketFood(food);
     return { ...food, production, need, starterMs, starterHours, cap, silos: silos.map((l) => l + 1), total: countFood(food.stock), region, specialty: FOOD_REGIONS[region] ?? null };
   },
-  saveMarketFood({ plot, stock, hour, coverage, requested, bonusUntil, version }) {
-    this.db.put("food", String(plot), { plot, stock, hour, coverage, requested, bonusUntil, version }, { k1: String(plot), at: this.now() });
+  saveMarketFood({ plot, stock, hour, coverage, requested, bonusUntil, bonusPts, version }) {
+    this.db.put("food", String(plot), { plot, stock, hour, coverage, requested, bonusUntil, bonusPts, version }, { k1: String(plot), at: this.now() });
   },
   marketFoodBonus(plot) {
     const food = this.db.get("food", String(plot));
-    return food?.bonusUntil > this.marketHour() ? 3 : 0;
+    return food?.bonusUntil > this.marketHour() ? (food.bonusPts || 3) : 0;
   },
+  /**
+   * The citizens' food request (the owner, 10 Dec 2026: «له وزنه وقدره، على حسب مستوى ديرتك، ومو صنف واحد»):
+   * a share of the town's own day of food, split over one to three kinds by stage, and a bigger mood bonus with it.
+   */
   marketFoodRequest(info, food) {
     if (info.era < 2 || info.pop < 1200) return null;
-    const hour = this.marketHour(), round = Math.floor(hour / 48);
-    const types = Object.values(FOOD_REGIONS).filter(id => id !== food.specialty);
-    const item = types[(round + info.plot) % types.length];
-    return { round, item, quantity: Math.max(3, Math.min(18, Math.ceil(info.pop / 750))), left: 48 - hour % 48, done: food.requested === round, bonus: this.marketFoodBonus(info.plot) };
+    const hour = this.marketHour(), round = Math.floor(hour / 48), stage = Math.min(5, info.era);
+    const ask = FOOD_ASK[stage];
+    const types = FOOD_IDS.filter(id => id !== food.specialty);
+    const kinds = Math.min(ask.kinds, types.length), start = (round + info.plot) % types.length;
+    const each = niceAmount(foodNeed(info.pop) * HOURS * ask.share / kinds);
+    const items = Array.from({ length: kinds }, (_, i) => ({ item: types[(start + i) % types.length], quantity: each }));
+    return { round, items, item: items[0].item, quantity: each, points: ask.points, left: 48 - hour % 48, done: food.requested === round, bonus: this.marketFoodBonus(info.plot) };
   },
   giveRequestedFood(body, me) {
     const info = this.townInfo(me.plot), food = this.foodTown(info);
     const request = food && this.marketFoodRequest(info, food);
     if (!request || request.done || request.round !== body.round || request.item !== body.item) return { error: "طلب الأهالي تغيّر أو تم توفيره" };
-    if (food.stock[request.item] < request.quantity) return { error: "الكمية ما تكفي لتوفير طلب الأهالي" };
-    if (food.total - request.quantity < foodReserve(food)) return { error: "أمّن أكل المدينة أول. خل بالمخزون كفاية نص يوم" };
-    food.stock[request.item] -= request.quantity;
+    if (request.items.some(r => food.stock[r.item] < r.quantity)) return { error: "الكمية ما تكفي لتوفير طلب الأهالي" };
+    const total = request.items.reduce((n, r) => n + r.quantity, 0);
+    if (food.total - total < foodReserve(food)) return { error: "أمّن أكل المدينة أول. خل بالمخزون كفاية نص يوم" };
+    for (const r of request.items) food.stock[r.item] -= r.quantity;
     food.requested = request.round;
     food.bonusUntil = this.marketHour() + 24;
+    food.bonusPts = request.points;
     this.saveMarketFood(food);
     return { ok: true };
   },
