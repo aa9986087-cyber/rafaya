@@ -1777,7 +1777,7 @@ export function warApply(st) {
   const fresh = (st.notes || []).filter((n) => n.at > warSeen()).sort((a, b) => a.at - b.at);
   if (fresh.length) {
     store.set(warKey("seen"), String(fresh[fresh.length - 1].at));
-    for (const n of fresh) if (n.kind === "apology" || n.kind === "gift" || n.kind === "miltrim" || n.kind === "fixtown" || n.kind === "shipgone") apologyBox(n); // our own mistake: said plainly, in the middle of the screen
+    for (const n of fresh) if (n.kind === "apology" || n.kind === "gift" || n.kind === "miltrim" || n.kind === "fixtown" || n.kind === "shipgone" || n.kind === "dinargift") apologyBox(n); // our own mistake: said plainly, in the middle of the screen
     const won = fresh.find((n) => n.kind === "victory");
     if (won) { home.happy = Math.min(100, (home.happy || 0) + 10); if (!visiting) { A = analyze(S); refresh(); save(); } victoryScreen(won.enemy, won.card); }
     const ended = fresh.find((n) => (n.kind === "defeat" || n.kind === "draw") && n.card);
