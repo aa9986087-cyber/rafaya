@@ -1087,6 +1087,19 @@ for (const type of ["click", "input", "change"]) $("sheetBody").addEventListener
   e.preventDefault(); e.stopImmediatePropagation();
   if (type === "click") { sfx.deny(); toast("هذي مدينة غيرك: تتفرج بس، ما تقدر تغيّر فيها شي", "bad"); }
 }, true);
+/**
+ * «🏠 راجع لـ…» (the owner, 10 Dec 2026): on the way home to a big town its ground shows empty a moment while the town is
+ * built again (so the phone never holds both towns); a soft veil covers that moment and lifts on the town ready.
+ */
+// the owner, 10 Dec 2026: the moment home is a reminder to remember Allah (one each time, in turn)
+const HOME_DHIKR = ["سبحان الله وبحمده، سبحان الله العظيم", "لا إله إلا الله وحده لا شريك له", "الحمد لله", "الله أكبر", "أستغفر الله وأتوب إليه", "اللهم صلّ وسلّم على نبينا محمد", "لا حول ولا قوة إلا بالله", "سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر"];
+function homeVeil(on, name = "") {
+  let v = $("homeVeil");
+  if (!v) { v = Object.assign(document.createElement("div"), { id: "homeVeil", className: "home-veil" }); v.innerHTML = '<div class="hv-box"><span class="hv-ic">🏠</span><b></b><p class="hv-dhikr"></p><i></i></div>'; document.body.append(v); }
+  clearTimeout(homeVeil.t);
+  if (on) { v.querySelector("b").textContent = `راجع لـ«${name || "مدينتك"}»`; v.querySelector(".hv-dhikr").textContent = HOME_DHIKR[(homeVeil.n = ((homeVeil.n ?? Math.floor(Math.random() * HOME_DHIKR.length)) + 1) % HOME_DHIKR.length)]; homeVeil.at = performance.now(); v.hidden = false; void v.offsetWidth; v.classList.add("on"); homeVeil.t = setTimeout(() => homeVeil(false), 5000); } // never stuck
+  else { const wait = Math.max(0, 1500 - (performance.now() - (homeVeil.at || 0))); homeVeil.t = setTimeout(() => { v.classList.remove("on"); homeVeil.t = setTimeout(() => { v.hidden = true; }, 300); }, wait); } // the dhikr read (about a second and a half at least)
+}
 export function leaveVisit() {
   if (!visiting) return;
   if (WARX.targeting) { WARX.targeting = null; document.body.classList.remove("targeting"); world.fx?.showTargets(null); world.fx?.showStrike(null); $("targetBar").hidden = true; }
@@ -1100,11 +1113,16 @@ export function leaveVisit() {
   if (heavyTown(S)) {
     // a big town (the owner, 8 Dec 2026, «حاره ابو النار»: the phone let the page go on the way home): the town he looked at
     // is let go first (his ground with no buildings), and home is built a moment later
+    homeVeil(true, S.name);
     world.sync({ ...S, tiles: S.tiles.map((t) => (t.b ? { ...t, b: null } : t)) }, { tiles: true, roads: true, buildings: true });
     world.blankFor = S;
     try { world.renderer.renderLists.dispose(); } catch { /* fine */ }
     clearTimeout(leaveVisit.t);
-    leaveVisit.t = setTimeout(() => { if (!world.blankFor || visiting) return; world.blankFor = null; crumb({ phase: "home-build" }); world.sync(S, { tiles: true, roads: true, buildings: true }); }, 350);
+    leaveVisit.t = setTimeout(() => {
+      if (!world.blankFor || visiting) { homeVeil(false); return; }
+      world.blankFor = null; crumb({ phase: "home-build" }); world.prevKeys = null; world.anims?.clear(); world.sync(S, { tiles: true, roads: true, buildings: true }); // his own town, as it stood: no building plays its 10-second build again
+      requestAnimationFrame(() => requestAnimationFrame(() => homeVeil(false))); // drawn once: the veil lifts on the town ready
+    }, 350);
   } else world.sync(S, { tiles: true, roads: true, buildings: true });
   restoreTownCamera(cam);
   refresh();
@@ -1715,7 +1733,7 @@ export function warApply(st) {
     const over = st.rels.filter((r) => r.warStart && !["war", "warning"].includes(r.state)).map((r) => r.warStart), last = Math.max(0, ...over);
     // the first time (the update of 5 Dec 2026): a town already below its stage drops now too (the owner)
     // «نقاهة بعد الحرب» (the owner, 9 Dec 2026): a war lost (to its time, a surrender or a knockout) gives a day without wear and at half upkeep
-    const mend = Math.max(0, ...st.rels.filter((r) => r.result?.winner != null && r.result.winner === r.other && r.warEnd).map((r) => r.warEnd + MEND_MS));
+    const mend = Math.max(0, ...st.rels.filter((r) => r.result?.winner != null && r.result.winner === r.other && r.warEnd && r.warStart && r.judged === r.warStart) /* only the war just judged: an old loss rides along on a new war */.map((r) => r.warEnd + MEND_MS));
     if (mend > (home.war.mendUntil || 0)) { home.war.mendUntil = mend; changed = true; if (mend > Date.now() && !WARX.scene) toast("🩹 نقاهة بعد الحرب: يوم كامل ما تخرب فيه مبانيك، وصيانتها بالنص. رمّم ورتّب مدينتك", "goal"); }
     const first = home.war.warSeen == null, ended = first ? [0] : over.filter((t) => t > home.war.warSeen);
     if (first || last > home.war.warSeen) { home.war.warSeen = Math.max(home.war.warSeen || 0, last); changed = true; }
@@ -2005,6 +2023,8 @@ function popSheet() {
   if (S.happy < 60) reasons.push({ t: `الرضا ${ar(Math.round(S.happy))}٪: الناس يجون كامل إذا الرضا ٦٠٪ وفوق`, fix: "شوف تفاصيل الرضا (اضغط مربع الرضا)" });
   if (A.unemployment > 0.1) reasons.push({ t: `البطالة ${ar(Math.round(A.unemployment * 100))}٪: اللي ما يلقى شغل ما يجي`, fix: "افتح محلات ومزارع وورش" });
   if (A.unconnected) reasons.push({ t: `${ar(A.unconnected)} بيت بلا طريق: ما أحد يسكنها`, fix: "وصّلها بطريق" });
+  const away = Math.max(0, S.pop - A.cap); // put out of their homes by a war: they leave little by little (sim step)
+  if (away) reasons.push({ t: `🏚️ ${money(away)} ساكن طلعوا من بيوتهم المضروبة بالحرب: ينتظرون بالمدينة، وكل ساعة يرحل عُشرهم`, fix: "صلّح البيوت المضروبة («🔧 صلّح الكل» من غرفة العمليات) ويرجعون لها على طول" });
   if (A.dryHomes) reasons.push({ t: `${ar(A.dryHomes)} بيت ما يوصلها ماء`, fix: "ابنِ بئر قريب منها" });
   sheet(`${helpHeading("👨‍👩‍👧 السكان", "pop", "السكان")}
     <div class="vote"><b>${money(S.pop)}</b><span>${going === "up" ? `يزيدون لين ${money(target)} تقريبًا` : going === "down" ? `ينقصون لين ${money(target)} تقريبًا` : "ثابتين"}</span></div>

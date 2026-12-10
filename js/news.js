@@ -333,6 +333,7 @@ export function followUps(s, a, season) {
   learnQuarters(s);
   const posts = [];
   s.demands ||= {}; s.promises ||= [];
+  trustRules(s);
   const post = (rec, text, mood, topic, ref) => posts.push({ id: `f-${s.day}-${posts.length}-${topic}`, day: s.day, who: rec.who, person: rec.person || makePerson(a, rec.who), text, mood, topic, likes: agreeing(s, 8), ...(ref ? { ref } : {}) });
   const refOf = (p) => ({ asked: p.asked || "", said: p.said || "", day: p.day });
   // Promises first: a kept promise is thanked once (and closes the same wish); a broken one hurts.
@@ -341,7 +342,7 @@ export function followUps(s, a, season) {
     if (!p.reminded && s.day - p.day >= 48) {
       post(p, `يا العمدة، قبل يومين طلبنا ${topicName(p.topic)} ووعدتنا. للحين ما صار شي، والوعد دين.`, -1, p.topic, refOf(p));
       posts[posts.length - 1].noCalm = true;
-      moodOf(s, p.who, -15); (s.record ||= {}).broken = (s.record.broken || 0) + 1; p.reminded = true;
+      moodOf(s, p.who, p.day >= (s.trustFrom ?? Infinity) ? -25 : -15); (s.record ||= {}).broken = (s.record.broken || 0) + 1; p.reminded = true;
     }
     return s.day - p.day < 24 * 8;
   });
@@ -366,6 +367,26 @@ export function followUps(s, a, season) {
     }
   }
   return posts;
+}
+
+/**
+ * The rules of trust from 9 Dec 2026 (the owner: «طبقها من جديد، لا تضر أحد»): they start at the hour a save first meets
+ * them (s.trustFrom), and nothing from before counts. Trust above 60 slips back one point a day by itself (never below
+ * 60 that way); a complaint left a whole day with no answer costs a point (once). Returns nothing.
+ */
+export function trustRules(s) {
+  s.trustFrom ??= s.day;
+  s.trustDecayAt ??= s.trustFrom;
+  const days = Math.floor((s.day - s.trustDecayAt) / 24);
+  if (days > 0) {
+    if ((s.trust ?? 60) > 60) s.trust = Math.max(60, s.trust - days);
+    s.trustDecayAt += days * 24;
+  }
+  for (const p of s.news || []) {
+    if (p.ignored || p.answered || !(p.mood < 0) || !p.person || String(p.id).startsWith("d-") || !(p.day >= s.trustFrom) || s.day - p.day < 24) continue;
+    p.ignored = true;
+    s.trust = Math.max(0, (s.trust ?? 60) - 1);
+  }
 }
 
 /** Remember the complaints that ask for something (so they can be thanked or followed up). */
@@ -561,7 +582,8 @@ export function answerPost(s, a, season, post, kind) {
     return { text: typeof o.back === "function" ? o.back(s) : o.back, change: o.change };
   }
   if (kind === "promise") {
-    const change = post.noCalm ? 6 : 8;
+    // a promise for what the town already has (the owner, 9 Dec 2026): a kind word, no more trust for it
+    const change = missing || s.trustFrom == null ? (post.noCalm ? 6 : 8) : 0;
     moodOf(s, post.who, change);
     if (missing) { s.promises ||= []; s.promises = s.promises.filter((p) => p.topic !== post.topic); s.promises.push({ who: post.who, person: post.person, topic: post.topic, ...whereOf(post), day: s.day, said: PROMISE_LINE[post.topic] || "معك حق، بنحلها قريب", asked: post.text }); }
     s.comebacks = (s.comebacks || []).filter((c) => c.topic !== post.topic);

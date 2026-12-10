@@ -938,7 +938,7 @@ export function analyze(s) {
   const courtCut = s.world && s.state ? (() => { const l = sovLevels(s).court; return l ? SOV.court.police[l - 1] : 0; })() : 0; // المحكمة العليا: the police cost less
   const a = {
     count: Object.fromEntries(Object.keys(B).map((k) => [k, 0])), levels: B.house.levels.map(() => 0),
-    waterSupply: 0, waterUse: 0, powerSupply: 0, powerUse: 0, cap: 0, jobs: 0, income: 0, farmIncome: 0,
+    waterSupply: 0, waterUse: 0, powerSupply: 0, powerUse: 0, cap: 0, capWar: 0, jobs: 0, income: 0, farmIncome: 0,
     upkeep: 0, idleUp: {}, costs: { military: 0, services: 0, utilities: 0, business: 0, sites: 0, staff: 0, cleaning: 0, waterNet: 0, roads: 0, loan: 0, insurance: 0, health: 0, theft: 0 },
     value: 0, repairBill: 0, homes: 0, connectedHomes: 0, local: new Float32Array(N * N), decor: new Float32Array(N * N), pollution: new Float32Array(N * N)
   };
@@ -998,7 +998,12 @@ export function analyze(s) {
     if (t.b.id === "house") {
       a.homes++;
       a.levels[t.b.lvl]++;
-      if (works) { a.connectedHomes++; a.cap += Math.round(def.levels[t.b.lvl].cap * concrete * warWorks(t.b.wd)); } // a house hit in a war holds fewer until repaired
+      if (works) {
+        a.connectedHomes++;
+        const room = def.levels[t.b.lvl].cap * concrete, held = Math.round(room * warWorks(t.b.wd));
+        a.cap += held; // a house hit in a war holds fewer until repaired
+        a.capWar += Math.round(room) - held; // the homes a war took (their people leave over hours: step)
+      }
       if (a.watered[here]) a.waterUse += t.b.lvl; // bigger homes use more
       else if (works) a.dryHomes++;
       if (!a.powered[here] && works && t.b.lvl >= 3) a.darkHomes++;
@@ -1184,8 +1189,8 @@ export function analyze(s) {
   a.fayda = 0;
   if (season.id === "spring") for (const t of s.tiles) if (t.t === "fayda" && !t.b) a.fayda++;
   a.faydaHappy = Math.min(8, a.fayda * 0.35) * springGreen(s);
-  // How much people trust the mayor (from answering them in the news): ±8 at most.
-  a.councilMood = Math.max(-8, Math.min(8, ((s.trust ?? 60) - 60) * 0.3));
+  // How much people trust the mayor (from answering them in the news): ±12 at most (±8 until 9 Dec 2026)
+  a.councilMood = Math.max(-12, Math.min(12, ((s.trust ?? 60) - 60) * 0.3));
   a.foodEffects = foodEffects(s.world ? s.war?.foodCoverage : 100);
   const foodPenalty = a.foodEffects.mood, foodBonus = s.world && s.war?.foodBonus === 3 ? 3 : 0;
   a.happyTarget = clamp(
@@ -1480,7 +1485,14 @@ export function step(s, r = Math.random) {
   const entering = target > s.pop;
   const migration = entering ? ((target - s.pop) * 0.12 + 1) * (1 - a.foodEffects.growth / 100) : (target - s.pop) * 0.03;
   s.pop = Math.max(0, Math.round(s.pop + migration));
-  if (s.pop > a.cap) s.pop = a.cap;
+  // more people than homes: they go at once, except those a war put out of their homes (the owner, 10 Dec 2026: «حاره ابو
+  // النار» fell from 134,000 to about 800 in minutes as its houses were hit); a tenth of those leave each hour, the
+  // rest wait in the town, and they are home again as soon as their houses are repaired
+  if (s.pop > a.cap) {
+    const waiting = Math.min(s.pop - a.cap, a.capWar || 0, Math.max(0, before - a.cap));
+    s.pop = a.cap + Math.floor(waiting * 0.9);
+  }
+  s.displaced = Math.max(0, s.pop - a.cap);
   // Spread residents evenly over the connected houses (every house about equally full).
   const concrete = s.tech.concrete ? 1.25 : 1;
   const fill = a.cap ? s.pop / a.cap : 0;

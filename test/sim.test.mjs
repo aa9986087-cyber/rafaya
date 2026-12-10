@@ -746,3 +746,61 @@ test("🩹 a town with nobody at work pays less upkeep, and a lost war gives a d
   const old = structuredClone(s); old.war = { ...(old.war || {}), mendUntil: Date.now() - 1 };
   assert.ok(!analyze(old).mending);
 });
+
+test("the rules of trust from 9 Dec 2026: from the hour a save meets them, nothing before counts", async () => {
+  const news = await import("../js/news.js");
+  const { seasonOf } = await import("../js/sim.js");
+  const s = newGame(5);
+  for (let i = 0; i < 40; i++) step(s, fixedRandom());
+  s.pop = 70; s.trust = 100;
+  const old = { id: "old-1", day: s.day - 100, who: "umsaad", person: { name: "أم سعد" }, topic: "school", mood: -1, text: "" };
+  s.news = [old];
+  s.promises = [{ who: "abunasser", topic: "mosque", day: s.day - 60 }]; // made under the old rules
+  news.followUps(s, analyze(s), seasonOf(s.day));
+  assert.equal(s.trustFrom, s.day, "the new rules start now");
+  assert.equal(old.ignored, undefined, "an old complaint is never counted");
+  assert.equal(s.trust, 94, "a promise from before breaks at the old cost (−15 × 0.4)");
+  // the trust slips back one point a day by itself, never below 60 that way
+  s.day += 24 * 3; news.trustRules(s);
+  assert.equal(s.trust, 91);
+  s.day += 24 * 60; news.trustRules(s);
+  assert.equal(s.trust, 60);
+  // a new complaint left a day with no answer costs one point, once; one answered costs nothing
+  const left = { id: "n-1", day: s.day, who: "umsaad", person: { name: "أم سعد" }, topic: "school", mood: -1, text: "" };
+  const done = { id: "n-2", day: s.day, who: "abunasser", person: { name: "أبو ناصر" }, topic: "mosque", mood: -1, text: "", answered: "calm" };
+  const war = { id: "d-war1", day: s.day, person: { name: "أبو سعد" }, topic: "war", mood: -1, text: "" };
+  s.news = [left, done, war];
+  s.day += 25; news.trustRules(s); news.trustRules(s);
+  assert.equal(s.trust, 59); assert.equal(left.ignored, true); assert.equal(done.ignored, undefined); assert.equal(war.ignored, undefined);
+  // a new promise broken costs more than a refusal (−25), and a promise for what is already there adds nothing
+  s.trust = 60;
+  const r = news.answerPost(s, analyze(s), seasonOf(s.day), { who: "abunasser", topic: "mosque", mood: -1, text: "", day: s.day }, "promise");
+  const kept = s.promises.find((p) => p.topic === "mosque");
+  if (kept) { assert.equal(r.change, 8); s.day += 49; news.followUps(s, analyze(s), seasonOf(s.day)); assert.equal(Math.round(s.trust * 10) / 10, 51.2); } // +3.2, two days slip back (−2), broken (−10)
+  // the happiness it gives or takes: ±12 at most
+  s.trust = 100; assert.equal(analyze(s).councilMood, 12);
+  s.trust = 0; assert.equal(analyze(s).councilMood, -12);
+});
+
+test("people put out of their homes by a war leave over hours, not at once, and are home again once repaired", () => {
+  const s = newGame(5);
+  for (let i = 0; i < 40; i++) step(s, fixedRandom());
+  const houses = s.tiles.filter((t) => t.b?.id === "house");
+  assert.ok(houses.length > 0 && s.pop > 0);
+  s.happy = 80; step(s, fixedRandom());
+  const full = s.pop;
+  for (const t of houses) t.b.wd = 90; // every house hit: no room left
+  assert.equal(analyze(s).cap, 0);
+  step(s, fixedRandom());
+  assert.ok(s.pop >= Math.floor(full * 0.97 * 0.9) - 1 && s.pop < full, `a tenth leave in the first hour (${full} → ${s.pop})`);
+  assert.equal(s.displaced, s.pop);
+  for (let i = 0; i < 5; i++) step(s, fixedRandom());
+  assert.ok(s.pop > 0 && s.pop < full * 0.7, `still leaving, little by little (${s.pop})`);
+  for (const t of houses) delete t.b.wd; // repaired
+  step(s, fixedRandom());
+  assert.equal(s.displaced, 0, "home again");
+  // a house taken down by the mayor: its people go at once (only a war's homeless wait)
+  const t = s.tiles.find((x) => x.b?.id === "house");
+  const before = s.pop; delete t.b; step(s, fixedRandom());
+  assert.ok(s.pop <= analyze(s).cap, `no waiting for a house he removed (${before} → ${s.pop})`);
+});

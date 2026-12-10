@@ -19,9 +19,17 @@ export function marketFoodHud(stats) {
     if (field.textContent !== text) field.textContent = text;
   }
   $("foodAlert").classList.toggle("food-short", stats?.gap > 0);
+  // «🏚️ مخزن الأكل مليان» (the owner, 10 Dec 2026: الصالحية never knew his pantry was full, so his catch could not reach
+  // the market): the stock turns red, and once each time it fills a note says what is lost and where to make room
+  $("foodAlert").classList.toggle("food-full", !!stats?.full);
+  if (stats?.full && !pantryFullSaid) {
+    pantryFullSaid = true;
+    toast("🏚️ مخزن الأكل مليان: الحصاد الزايد يروح، وسمك الميناء ما يدخل السوق. فضّه من «السوق ← أكل السكان ← 🗑️ تخلّص من أكل» أو بع منه، أو كبّره بالصوامع", "bad");
+  } else if (stats && !stats.full) pantryFullSaid = false;
   if (stats && Number.isFinite(stats.starterMs)) starterEnd = stats.starterMs > 0 ? Date.now() + stats.starterMs : 0;
   starterTick();
 }
+let pantryFullSaid = false;
 // The developer's 24-hour food support: a live countdown under the food strip, gone when it ends.
 let starterEnd = 0, starterTimer = 0;
 function starterTick() {
@@ -50,7 +58,7 @@ function jmFood(food, daily, gap, request, quote) {
   return `<section class="jm-card"><h3>أكل مدينتك في اليوم</h3>
     <p class="jm-region">قرب ${jmEsc(food.region)} · ${jmEsc(local)}</p>
     ${food.starterMs ? `<p class="hint"><b>إمداد البداية شغّال</b> · باقي ${starterLeft} بالوقت الحقيقي. جهّز إنتاجك أو مخزونك قبل ينتهي.</p>` : ""}
-    <div class="jm-food-status${gap ? " jm-gap" : ""}"><span>${gap ? "باقي لأكل يوم كامل" : "أكل يوم كامل متوفّر"}</span><strong data-jm-daily="gap"><bdi>${money(gap)}</bdi></strong></div>
+    <div class="jm-food-status${gap ? " jm-gap" : ""}"><span>${gap ? "باقي لأكل يوم كامل" : "أكل يوم كامل متوفّر"}</span><strong data-jm-daily="gap"><bdi>${gap ? money(gap) : "✓"}</bdi></strong></div>
     <div class="jm-overview">
     <div><small>احتياج الأهالي باليوم</small><strong data-jm-daily="need"><bdi>${money(daily.need)}</bdi></strong></div>
     <div><small>إنتاجك باليوم</small><strong data-jm-daily="production"><bdi>${money(daily.production)}</bdi></strong></div>

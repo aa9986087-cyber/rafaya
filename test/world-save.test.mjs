@@ -128,6 +128,10 @@ test("the owner's panel sends a citizen account round by hourly income and amoun
   const admin = async (route, body) => (await board.fetch(new Request(`https://example.test/api/admin/${route}`, { method: body ? "POST" : "GET", headers: { "x-admin": token }, body: body && JSON.stringify(body) }))).json();
   assert.deepEqual(await admin("citizencheck", { lim: 5000, amount: 300 }), { n: 2, towns: 4 });
   assert.equal((await admin("citizencheck", { all: true })).n, 4);
+  player.run("M5", 5, 0); town.run(5, "M5", "T5", 100, "not a save", "not a ledger"); // its income cannot be read
+  assert.equal((await admin("citizencheck", { all: true })).n, 5, "«لكل مدن الجوف» pays a town whose income cannot be read too");
+  assert.equal((await admin("citizencheck", { lim: 5000, amount: 300 })).n, 2);
+  db.prepare("DELETE FROM plots WHERE plot = 5").run(); db.prepare("DELETE FROM players WHERE name = 'M5'").run();
   const sent = await admin("citizen", { lim: 5000, amount: 300, text: "دعم الشتاء" });
   assert.deepEqual(sent, { ok: true, n: 2 });
   assert.deepEqual(db.prepare("SELECT money FROM plots ORDER BY plot").all().map(({ money }) => money), [400, 400, 100, 100]);
@@ -572,11 +576,11 @@ test("the developer's town is laid out once as his state, crowned, and no other 
   board.devTownOnce("devtown_v1"); // once only
   assert.equal(db.prepare("SELECT save_version AS v FROM plots WHERE plot = ?").get(DEV_PLOT).v, row.v);
   const other = { plot: 5, name: "x" };
-  assert.ok(devShielded("rel", { other: DEV_PLOT, act: "declare" }, other));
+  assert.ok(devShielded("rel", { other: DEV_PLOT, act: "war" }, other));
   assert.ok(devShielded("salvo", { to: DEV_PLOT, targets: [{ x: 1, y: 1 }] }, other));
   assert.ok(devShielded("port", { kind: "raid", to: String(DEV_PLOT) }, other));
   assert.ok(devShielded("bounty", { to: DEV_PLOT }, other));
   assert.ok(!devShielded("rel", { other: 5 }, { plot: DEV_PLOT }), "he can still act himself");
   assert.ok(!devShielded("trade", { from: DEV_PLOT }, other), "the market stays open");
-  assert.equal(board.war.handle("rel", { req: "r1", other: DEV_PLOT, act: "declare" }, other).error, DEV_SAFE);
+  assert.equal(board.war.handle("rel", { req: "r1", other: DEV_PLOT, act: "war" }, other).error, DEV_SAFE);
 });

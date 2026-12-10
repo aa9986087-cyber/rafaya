@@ -1062,7 +1062,7 @@ export class World {
   sync(s, what = { tiles: true, roads: true, buildings: true }) {
     // a big town on its way home (main.js leaveVisit): the town before was let go first, and home is built a moment later;
     // home asked for again meanwhile waits for that, any other town is drawn whole at once
-    if (this.blankFor) { if (s === this.blankFor) return; this.blankFor = null; what = { tiles: true, roads: true, buildings: true }; }
+    if (this.blankFor) { if (s === this.blankFor) return; this.blankFor = null; this.prevKeys = null; what = { tiles: true, roads: true, buildings: true }; } // the town as it stood: no build animations
     this.shadowDirty = true;
     // While a flood sweeps the wadi the old buildings must stay on screen to be carried away;
     // the town is redrawn once the water has passed.

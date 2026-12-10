@@ -43,6 +43,7 @@ export const DEV_SAFE = "👑 هذي ديرة المطوّر: محمية، ما 
 const DEV_ACTS = new Set(["rel", "launch", "salvo", "navy", "air", "port", "portsea", "bounty", "stakes", "enemy", "council", "ally"]);
 export function devShielded(action, body, me) {
   if (!DEV_ACTS.has(action) || me?.plot === DEV_PLOT || !body) return false;
+  if (action === "rel" && !["war", "hostile", "threat", "tribute"].includes(body.act)) return false; // a town the developer fights may still give up, answer, pay or talk
   const named = [body.to, body.other, body.enemy, body.target, body.plot, body.sea, ...(Array.isArray(body.targets) ? body.targets.map((t) => t?.to) : [])];
   return named.some((v) => v != null && v !== "" && Math.round(Number(v)) === DEV_PLOT);
 }
@@ -84,7 +85,7 @@ export class WarServer {
    * the worth of the damage the other's strikes did (a building's worth × the damage added), over the town's worth.
    * Repairs do not take it back. Returns { [plot]: share 0 … 1 }.
    */
-  warHurt(r) {
+  warHurt(r, line = null) {
     const from = (r.warStart || 0) - this.cfg.T.warning, out = {};
     for (const [me, other] of [[r.a, r.b], [r.b, r.a]]) {
       const info = this.townInfo(me), list = info?.snap.list || [];
@@ -108,8 +109,26 @@ export class WarServer {
           const k = `${a.x}:${a.y}:${a.id}`;
           if ((!b || b.id !== a.id) && a.flat && !gone.has(k)) { gone.add(k); total += v; } // gone since (its rubble cleared): still part of what the town was
         }
+        if (line) (line[me] ||= []).push([at, hurt]);
       }
       out[me] = total ? Math.min(1, hurt / total) : 0;
+      if (line) line[me] = this.hurtLine(line[me] || [], total, r);
+    }
+    return out;
+  }
+  /**
+   * «📈 مجرى الحرب» (the owner, 10 Dec 2026): a side's harm hour by hour from the war's start to its end (or now), in
+   * percent with one decimal, from the strikes as they landed ([at, harm so far], oldest first) over the town's worth.
+   */
+  hurtLine(points, total, r) {
+    const start = r.warStart || 0, end = Math.min(this.now(), r.warEnd || this.now()), H = 3600e3;
+    const n = Math.max(1, Math.min(48, Math.ceil((end - start) / H)));
+    const out = [0];
+    let i = 0, last = 0;
+    for (let k = 1; k <= n; k++) {
+      const t = k === n ? end : start + k * H;
+      while (i < points.length && points[i][0] <= t) last = points[i++][1];
+      out.push(total ? Math.round(Math.min(1, last / total) * 1000) / 10 : 0);
     }
     return out;
   }
@@ -207,10 +226,11 @@ export class WarServer {
     if (c && now - c.at < 60000 && c.v.state === state) return c.v;
     if (state === "war") { const done = this.koScan(r, this.hurtNow(r, now), now); if (done) return this.warScore(a, b, now); } // 100% with nothing left to strike: over now
     const end = Math.min(now, r.warEnd || now), hurt = this.hurtNow(r, now), card = this.warCard(r, end, hurt);
+    let line = null; try { line = {}; this.warHurt(r, line); } catch { line = null; } // «📈 مجرى الحرب»: never in the way of the score
     const last = (r.hist || []).filter((h) => h.at >= r.warStart - this.cfg.T.warning).pop()?.kind || "";
     const judged = r.judged === r.warStart, ko = r.ko?.warStart === r.warStart ? r.ko.by : null, gaveUp = r.surrender?.warStart === r.warStart ? r.surrender.by : ko;
     const how = state !== "over" ? "" : ko != null ? "knockout" : gaveUp != null ? "surrender" : judged && r.result ? "time" : judged ? "draw" : ["truce", "peace"].includes(last) ? last : "judging";
-    const out = { ...card, state, warStart: r.warStart, warEnd: r.warEnd, now, how, winner: how === "surrender" || how === "knockout" ? (gaveUp === r.a ? r.b : r.a) : how === "time" ? r.result?.winner ?? null : null, gaveUp };
+    const out = { ...card, line, state, warStart: r.warStart, warEnd: r.warEnd, now, how, winner: how === "surrender" || how === "knockout" ? (gaveUp === r.a ? r.b : r.a) : how === "time" ? r.result?.winner ?? null : null, gaveUp };
     this.scoreCache.set(key, { at: now, v: out });
     if (this.scoreCache.size > 200) this.scoreCache.clear();
     return out;
@@ -219,6 +239,7 @@ export class WarServer {
   judge(r, now, how = "time") {
     if (!r?.warStart || r.judged === r.warStart) return r;
     const out = { ...r, judged: r.warStart };
+    out.result = null; // a result belongs to its own war: one ended in a truce, a peace or a draw has none (an old loss gave a new war «نقاهة»)
     if (how !== "time") return out;
     const hurt = this.warHurt(r), ha = hurt[r.a] || 0, hb = hurt[r.b] || 0;
     const an = this.townInfo(r.a)?.town || "مدينة", bn = this.townInfo(r.b)?.town || "مدينة";
@@ -242,7 +263,7 @@ export class WarServer {
       let dw = null; try { dw = this.joufWin(w, l, hl, now, r); } catch { /* the dinar never stops the war */ }
       const hrs = dw?.wait > 0 ? Math.max(1, Math.ceil(dw.wait / 3600e3)) : 0;
       const noDinar = hrs ? ` 🪙 ما انحسبت لك دنانير هالمرة: فزت على «${ln}» قبل أقل من ٣ أيام، والدنانير منها مرة كل ٣ أيام. تقدر تاخذها منها بعد ${nf(hrs)} ساعة.` : "";
-      out.hist = [...(r.hist || []), { at: now, by: w, kind: "victory", text: "انتصار" }].slice(-30);
+      out.hist = [...(r.hist || []), { at: now, by: w, kind: "victory", text: "انتصار", prize }].slice(-30);
       out.result = { winner: w, prize, hurt: { [w]: Math.round(hw * 1000) / 1000, [l]: Math.round(hl * 1000) / 1000 } };
       try { const bn = this.bountyClaim?.({ from: w, to: l, dmg: hl }, now); if (bn) out.result.bounty = bn; } catch { /* the bounty never stops the war */ } // «صيد الرؤوس»: the winner of the war takes the head's price
       const card = this.cardSafe(r, now, hurt, { winner: w, prize });
@@ -794,7 +815,7 @@ export class WarServer {
       const name = (p) => this.townInfo(p)?.town || "مدينة";
       for (const h of (r.hist || []).slice(-10)) if (KINDS.has(h.kind) && now - h.at < 7 * 24 * 3600000) {
         const by = h.by, other = by === r.a ? r.b : r.a;
-        events.push({ kind: h.kind, at: h.at, by, other, byTown: name(by), otherTown: name(other), prize: h.kind === "victory" ? r.result?.prize || 0 : 0 });
+        events.push({ kind: h.kind, at: h.at, by, other, byTown: name(by), otherTown: name(other), prize: h.kind === "victory" ? h.prize ?? r.result?.prize ?? 0 : 0 });
       }
     }
     const items = [...ops, ...events].sort((x, y) => y.at - x.at).slice(0, 100);

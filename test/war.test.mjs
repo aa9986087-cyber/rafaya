@@ -1004,6 +1004,8 @@ test("«📊 نتيجة الحرب»: the bulletin reads a war's harm, its missi
   assert.equal(s.side[10].landed + s.side[10].stopped, 1);
   assert.ok(s.side[30].hurtPct > 0 || s.side[10].stopped === 1);
   assert.equal(s.side[30].fired, 0);
+  // «📈 مجرى الحرب» (10 Dec 2026): each side's harm hour by hour, from 0 at the start to its harm now
+  for (const p of [10, 30]) { assert.ok(Array.isArray(s.line[p]) && s.line[p].length >= 2); assert.equal(s.line[p][0], 0); assert.equal(s.line[p].at(-1), s.side[p].hurtPct); }
   assert.equal(W.war.warScore(10, 10).error, "ما لقيت الحرب");
 });
 
@@ -1061,4 +1063,34 @@ test("💥 a town that starts again mid-war, or sits at 100% with nothing left t
   W.war.hurtCache?.clear?.();
   s = W.war.warScore(10, 40);
   assert.equal(s.how, "knockout"); assert.equal(s.winner, 10);
+});
+
+test("a war's result belongs to that war: a truce or a draw after it keeps no old winner; the victory keeps its prize in the log", async () => {
+  const W = makeWorld(), a = W.addTown(10, "أ", { mil: BASE }), b = W.addTown(30, "ب", { mil: BASE });
+  atWar(W, a, b);
+  const relation = W.war.rel(a.plot, b.plot);
+  W.db.put("op", "hit", { id: "hit", from: a.plot, to: b.plot, x: 22, y: 20, bname: "قاعدة", load: { drone: 1 }, status: "flying", launchAt: W.now(), arriveAt: relation.warEnd - 1000 }, { k1: "10", k2: "30", at: W.now() });
+  W.db.put("fly", "hit", { id: "hit", at: relation.warEnd - 1000 }, { at: relation.warEnd - 1000 });
+  W.tick(relation.warEnd + MIN - W.now());
+  W.war.settle();
+  const won = W.war.rel(a.plot, b.plot);
+  assert.equal(won.result.winner, a.plot);
+  assert.equal(won.hist.find((h) => h.kind === "victory").prize, won.result.prize, "the log keeps the prize of its own victory");
+  // a new war between them that ends in a truce: no winner, so the loser of the first gets no «نقاهة» from it
+  const later = { ...won, state: "war", warStart: W.now(), warEnd: W.now() + WAR.T.war };
+  const agreed = W.war.judge(later, W.now(), "agreed");
+  assert.equal(agreed.result, null);
+  assert.equal(agreed.judged, later.warStart);
+  // the score card of a war judged a draw shows no old winner
+  const drawn = W.war.judge({ ...later, ko: null, surrender: null }, W.now());
+  assert.equal(drawn.result, null);
+});
+
+test("the developer's town: a town at war with it may still give up, answer and talk, never strike or declare", async () => {
+  const { DEV_PLOT } = await import("../js/data.js");
+  const { devShielded } = await import("../js/warserver.js");
+  const other = { plot: 5, name: "x" };
+  for (const act of ["surrender", "accept", "reject", "truce", "peace", "say", "endchat", "pay", "refuse"]) assert.ok(!devShielded("rel", { other: DEV_PLOT, act }, other), act);
+  for (const act of ["war", "hostile", "threat", "tribute"]) assert.ok(devShielded("rel", { other: DEV_PLOT, act }, other), act);
+  assert.ok(devShielded("salvo", { to: DEV_PLOT, targets: [{ x: 1, y: 1 }] }, other));
 });
