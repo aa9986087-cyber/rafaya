@@ -614,7 +614,9 @@ function bind(st) {
     const r = flat ? await warApi("clear", { req: warReq(), x, y }) : await warRepairAt(x, y, true);
     if (r?.error) { if (flat) { toast(r.error, "bad"); sfx.deny(); } b.disabled = false; b.innerHTML = label; return false; }
     const end = warNow() + (r.ms || 0);
-    b.replaceWith(Object.assign(document.createElement("span"), { className: "btn wr-fixing", textContent: `⏳ ${fmtLeft(end - warNow())}`, dataset: { t1: String(end) } }));
+    const left = Object.assign(document.createElement("span"), { className: "btn wr-fixing", textContent: `⏳ ${fmtLeft(end - warNow())}` });
+    left.dataset.t1 = String(end); // (an element's dataset cannot be assigned: iOS threw «Attempted to assign to readonly property» here)
+    b.replaceWith(left);
     return true;
   };
   q("[data-wrfix]").forEach((b) => b.addEventListener("click", () => fixOne(b)));
