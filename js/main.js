@@ -1118,7 +1118,7 @@ export function leaveVisit() {
     clearTimeout(leaveVisit.t);
     leaveVisit.t = setTimeout(() => {
       if (!world.blankFor || visiting) { homeVeil(false); return; }
-      world.blankFor = null; crumb({ phase: "home-build" }); world.sync(S, { tiles: true, roads: true, buildings: true });
+      world.blankFor = null; crumb({ phase: "home-build" }); world.prevKeys = null; world.anims?.clear(); world.sync(S, { tiles: true, roads: true, buildings: true }); // his own town, as it stood: no building plays its 10-second build again
       requestAnimationFrame(() => requestAnimationFrame(() => homeVeil(false))); // drawn once: the veil lifts on the town ready
     }, 350);
   } else world.sync(S, { tiles: true, roads: true, buildings: true });
