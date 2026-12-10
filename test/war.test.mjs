@@ -1094,3 +1094,11 @@ test("the developer's town: a town at war with it may still give up, answer and 
   for (const act of ["war", "hostile", "threat", "tribute"]) assert.ok(devShielded("rel", { other: DEV_PLOT, act }, other), act);
   assert.ok(devShielded("salvo", { to: DEV_PLOT, targets: [{ x: 1, y: 1 }] }, other));
 });
+
+test("a layout the owner set reaches that town's game in its state, and no other", () => {
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { money: 5000 }), b = W.addTown(30, "الشقيق", { money: 5000 });
+  W.war.setLayout(10, "plan_v1", [[1, 1, 2, 2, "factory"]]);
+  assert.deepEqual(W.war.handle("state", {}, a).layout, { key: "plan_v1", steps: [[1, 1, 2, 2, "factory"]] });
+  assert.equal(W.war.handle("state", {}, b).layout, null);
+});
