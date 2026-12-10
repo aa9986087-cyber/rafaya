@@ -1089,12 +1089,14 @@ for (const type of ["click", "input", "change"]) $("sheetBody").addEventListener
  * «🏠 راجع لـ…» (the owner, 10 Dec 2026): on the way home to a big town its ground shows empty a moment while the town is
  * built again (so the phone never holds both towns); a soft veil covers that moment and lifts on the town ready.
  */
+// the owner, 10 Dec 2026: the moment home is a reminder to remember Allah (one each time, in turn)
+const HOME_DHIKR = ["سبحان الله وبحمده، سبحان الله العظيم", "لا إله إلا الله وحده لا شريك له", "الحمد لله", "الله أكبر", "أستغفر الله وأتوب إليه", "اللهم صلّ وسلّم على نبينا محمد", "لا حول ولا قوة إلا بالله", "سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر"];
 function homeVeil(on, name = "") {
   let v = $("homeVeil");
-  if (!v) { v = Object.assign(document.createElement("div"), { id: "homeVeil", className: "home-veil" }); v.innerHTML = '<div class="hv-box"><span class="hv-ic">🏠</span><b></b><i></i></div>'; document.body.append(v); }
+  if (!v) { v = Object.assign(document.createElement("div"), { id: "homeVeil", className: "home-veil" }); v.innerHTML = '<div class="hv-box"><span class="hv-ic">🏠</span><b></b><p class="hv-dhikr"></p><i></i></div>'; document.body.append(v); }
   clearTimeout(homeVeil.t);
-  if (on) { v.querySelector("b").textContent = `راجع لـ«${name || "مدينتك"}»`; v.hidden = false; void v.offsetWidth; v.classList.add("on"); homeVeil.t = setTimeout(() => homeVeil(false), 5000); } // never stuck
-  else { v.classList.remove("on"); homeVeil.t = setTimeout(() => { v.hidden = true; }, 300); }
+  if (on) { v.querySelector("b").textContent = `راجع لـ«${name || "مدينتك"}»`; v.querySelector(".hv-dhikr").textContent = HOME_DHIKR[(homeVeil.n = ((homeVeil.n ?? Math.floor(Math.random() * HOME_DHIKR.length)) + 1) % HOME_DHIKR.length)]; homeVeil.at = performance.now(); v.hidden = false; void v.offsetWidth; v.classList.add("on"); homeVeil.t = setTimeout(() => homeVeil(false), 5000); } // never stuck
+  else { const wait = Math.max(0, 1500 - (performance.now() - (homeVeil.at || 0))); homeVeil.t = setTimeout(() => { v.classList.remove("on"); homeVeil.t = setTimeout(() => { v.hidden = true; }, 300); }, wait); } // the dhikr read (about a second and a half at least)
 }
 export function leaveVisit() {
   if (!visiting) return;

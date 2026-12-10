@@ -1998,5 +1998,6 @@ details.wn-war > summary .ws-btn { align-self: end; }
 .home-veil.on .hv-box{transform:none}
 .home-veil .hv-ic{font-size:44px;filter:drop-shadow(0 4px 14px rgba(232,192,106,.45))}
 .home-veil b{font-size:19px;font-weight:800;color:#f3d68a;letter-spacing:.2px}
+.home-veil .hv-dhikr{margin:2px 0 4px;font-size:16px;font-weight:700;color:#fff8ea;opacity:.92;max-width:300px;line-height:1.7}
 .home-veil i{display:block;width:120px;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,#e8c06a,transparent);background-size:200% 100%;animation:hvRun 1s linear infinite}
 @keyframes hvRun{from{background-position:100% 0}to{background-position:-100% 0}}
