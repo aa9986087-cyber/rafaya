@@ -43,6 +43,7 @@ export const DEV_SAFE = "👑 هذي ديرة المطوّر: محمية، ما 
 const DEV_ACTS = new Set(["rel", "launch", "salvo", "navy", "air", "port", "portsea", "bounty", "stakes", "enemy", "council", "ally"]);
 export function devShielded(action, body, me) {
   if (!DEV_ACTS.has(action) || me?.plot === DEV_PLOT || !body) return false;
+  if (action === "rel" && !["war", "hostile", "threat", "tribute"].includes(body.act)) return false; // a town the developer fights may still give up, answer, pay or talk
   const named = [body.to, body.other, body.enemy, body.target, body.plot, body.sea, ...(Array.isArray(body.targets) ? body.targets.map((t) => t?.to) : [])];
   return named.some((v) => v != null && v !== "" && Math.round(Number(v)) === DEV_PLOT);
 }
@@ -238,6 +239,7 @@ export class WarServer {
   judge(r, now, how = "time") {
     if (!r?.warStart || r.judged === r.warStart) return r;
     const out = { ...r, judged: r.warStart };
+    out.result = null; // a result belongs to its own war: one ended in a truce, a peace or a draw has none (an old loss gave a new war «نقاهة»)
     if (how !== "time") return out;
     const hurt = this.warHurt(r), ha = hurt[r.a] || 0, hb = hurt[r.b] || 0;
     const an = this.townInfo(r.a)?.town || "مدينة", bn = this.townInfo(r.b)?.town || "مدينة";
@@ -261,7 +263,7 @@ export class WarServer {
       let dw = null; try { dw = this.joufWin(w, l, hl, now, r); } catch { /* the dinar never stops the war */ }
       const hrs = dw?.wait > 0 ? Math.max(1, Math.ceil(dw.wait / 3600e3)) : 0;
       const noDinar = hrs ? ` 🪙 ما انحسبت لك دنانير هالمرة: فزت على «${ln}» قبل أقل من ٣ أيام، والدنانير منها مرة كل ٣ أيام. تقدر تاخذها منها بعد ${nf(hrs)} ساعة.` : "";
-      out.hist = [...(r.hist || []), { at: now, by: w, kind: "victory", text: "انتصار" }].slice(-30);
+      out.hist = [...(r.hist || []), { at: now, by: w, kind: "victory", text: "انتصار", prize }].slice(-30);
       out.result = { winner: w, prize, hurt: { [w]: Math.round(hw * 1000) / 1000, [l]: Math.round(hl * 1000) / 1000 } };
       try { const bn = this.bountyClaim?.({ from: w, to: l, dmg: hl }, now); if (bn) out.result.bounty = bn; } catch { /* the bounty never stops the war */ } // «صيد الرؤوس»: the winner of the war takes the head's price
       const card = this.cardSafe(r, now, hurt, { winner: w, prize });
@@ -813,7 +815,7 @@ export class WarServer {
       const name = (p) => this.townInfo(p)?.town || "مدينة";
       for (const h of (r.hist || []).slice(-10)) if (KINDS.has(h.kind) && now - h.at < 7 * 24 * 3600000) {
         const by = h.by, other = by === r.a ? r.b : r.a;
-        events.push({ kind: h.kind, at: h.at, by, other, byTown: name(by), otherTown: name(other), prize: h.kind === "victory" ? r.result?.prize || 0 : 0 });
+        events.push({ kind: h.kind, at: h.at, by, other, byTown: name(by), otherTown: name(other), prize: h.kind === "victory" ? h.prize ?? r.result?.prize ?? 0 : 0 });
       }
     }
     const items = [...ops, ...events].sort((x, y) => y.at - x.at).slice(0, 100);

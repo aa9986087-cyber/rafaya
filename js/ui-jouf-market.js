@@ -58,7 +58,7 @@ function jmFood(food, daily, gap, request, quote) {
   return `<section class="jm-card"><h3>أكل مدينتك في اليوم</h3>
     <p class="jm-region">قرب ${jmEsc(food.region)} · ${jmEsc(local)}</p>
     ${food.starterMs ? `<p class="hint"><b>إمداد البداية شغّال</b> · باقي ${starterLeft} بالوقت الحقيقي. جهّز إنتاجك أو مخزونك قبل ينتهي.</p>` : ""}
-    <div class="jm-food-status${gap ? " jm-gap" : ""}"><span>${gap ? "باقي لأكل يوم كامل" : "أكل يوم كامل متوفّر"}</span><strong data-jm-daily="gap"><bdi>${money(gap)}</bdi></strong></div>
+    <div class="jm-food-status${gap ? " jm-gap" : ""}"><span>${gap ? "باقي لأكل يوم كامل" : "أكل يوم كامل متوفّر"}</span><strong data-jm-daily="gap"><bdi>${gap ? money(gap) : "✓"}</bdi></strong></div>
     <div class="jm-overview">
     <div><small>احتياج الأهالي باليوم</small><strong data-jm-daily="need"><bdi>${money(daily.need)}</bdi></strong></div>
     <div><small>إنتاجك باليوم</small><strong data-jm-daily="production"><bdi>${money(daily.production)}</bdi></strong></div>

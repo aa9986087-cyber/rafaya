@@ -626,7 +626,7 @@ export class Board extends DurableObject {
       FROM plots t JOIN players p ON p.plot = t.plot AND p.name = t.owner
       WHERE p.banned = 0 ORDER BY t.plot`).toArray();
     return towns.filter(({ plot, fresh, ledger }) => {
-      if (fresh) return true; // freshly founded or restarted, before the first hour of earnings
+      if (limit >= CITIZEN_ALL || fresh) return true; // «لكل مدن الجوف»: every town, its income unread too; a fresh town before its first hour of earnings
       let saved, income;
       try { saved = JSON.parse(ledger); } catch { /* try the city save below */ }
       const { tax, shops, farms } = saved?.hour || {};

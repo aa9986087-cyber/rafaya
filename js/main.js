@@ -1713,7 +1713,7 @@ export function warApply(st) {
     const over = st.rels.filter((r) => r.warStart && !["war", "warning"].includes(r.state)).map((r) => r.warStart), last = Math.max(0, ...over);
     // the first time (the update of 5 Dec 2026): a town already below its stage drops now too (the owner)
     // «نقاهة بعد الحرب» (the owner, 9 Dec 2026): a war lost (to its time, a surrender or a knockout) gives a day without wear and at half upkeep
-    const mend = Math.max(0, ...st.rels.filter((r) => r.result?.winner != null && r.result.winner === r.other && r.warEnd).map((r) => r.warEnd + MEND_MS));
+    const mend = Math.max(0, ...st.rels.filter((r) => r.result?.winner != null && r.result.winner === r.other && r.warEnd && r.warStart && r.judged === r.warStart) /* only the war just judged: an old loss rides along on a new war */.map((r) => r.warEnd + MEND_MS));
     if (mend > (home.war.mendUntil || 0)) { home.war.mendUntil = mend; changed = true; if (mend > Date.now() && !WARX.scene) toast("🩹 نقاهة بعد الحرب: يوم كامل ما تخرب فيه مبانيك، وصيانتها بالنص. رمّم ورتّب مدينتك", "goal"); }
     const first = home.war.warSeen == null, ended = first ? [0] : over.filter((t) => t > home.war.warSeen);
     if (first || last > home.war.warSeen) { home.war.warSeen = Math.max(home.war.warSeen || 0, last); changed = true; }
