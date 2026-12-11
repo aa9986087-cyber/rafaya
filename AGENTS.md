@@ -1,5 +1,10 @@
 # Rafaya releases
 
+> **«كمل الشغل» / «كمّل»:** the owner switches between AIs when one runs out of its limit. Those words mean:
+> read `NOW.md` and carry on from «وين وقفنا» there. **While you work, after each finished step, commit and
+> push to your work branch (never `main` without «ارفع») and update `NOW.md` in the same push**, so the next
+> AI can carry on if you are cut off.
+
 > **First read `PROJECT_MAP.md`**: where everything is, what must never break, and how to release.
 >
 > **Before every push to `main`: `node scripts/smoke-load.cjs` must pass** (it opens the game like a phone). If it fails, do not push. After the deploy, run it again on the live address.
