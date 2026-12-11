@@ -199,8 +199,8 @@ const worldNewsText = (text) => String(text).replace(/«[^»]*»|\d+/g, (part) =
 /** The two towns a war line names (a war, its end, a truce or a peace), for «📊 نتيجة الحرب». */
 const WAR_KINDS = new Set(["war", "victory", "draw", "truce", "peace"]);
 const warPair = (x) => { if (!WAR_KINDS.has(x.kind)) return null; const n = [...new Set([...String(x.text).matchAll(/«([^»]+)»/g)].map((m) => m[1]))]; return n.length >= 2 ? [n[0], n[1]] : null; };
-const scoreBtn = (a, b) => `<button type="button" class="ws-btn" data-score="${encodeURIComponent(a)}|${encodeURIComponent(b)}">📊 نتيجة الحرب</button>`;
-const newsRow = (x, btn = true) => { const pr = btn && warPair(x); return `<div class="row wnews ${x.id > wnewsSeen() ? "new" : ""}"><span>${withFlags(worldNewsText(x.text))}${pr ? scoreBtn(pr[0], pr[1]) : ""}</span><small>${agoText(x.at)}</small></div>`; };
+const scoreBtn = (a, b, at = 0) => `<button type="button" class="ws-btn" data-score="${encodeURIComponent(a)}|${encodeURIComponent(b)}" data-at="${Number(at) || 0}">📊 نتيجة الحرب</button>`;
+const newsRow = (x, btn = true) => { const pr = btn && warPair(x); return `<div class="row wnews ${x.id > wnewsSeen() ? "new" : ""}"><span>${withFlags(worldNewsText(x.text))}${pr ? scoreBtn(pr[0], pr[1], x.at) : ""}</span><small>${agoText(x.at)}</small></div>`; };
 /** The bulletin's lines, newest first: every war's strikes gathered in one card where its newest strike stands. */
 export function newsRows(items) {
   const pairs = new Map();
@@ -222,7 +222,7 @@ export function newsRows(items) {
     };
     const first = list[list.length - 1].st.a, other = first === list[list.length - 1].st.a ? list[list.length - 1].st.b : first;
     return `<details class="row wnews wn-war ${fresh ? "new" : ""}"><summary><span><b>🔥 ${withFlags(`حرب «${first}» على «${other}»`)}</b>${side(first)}${side(other)}</span>
-        <small class="wn-meta">آخر ضربة ${agoText(list[0].x.at)} · <em>▾ ${ar(list.length)} ${list.length === 1 ? "خبر" : "أخبار"}</em></small>${scoreBtn(first, other)}</summary>
+        <small class="wn-meta">آخر ضربة ${agoText(list[0].x.at)} · <em>▾ ${ar(list.length)} ${list.length === 1 ? "خبر" : "أخبار"}</em></small>${scoreBtn(first, other, list[0].x.at)}</summary>
       <div class="wn-list">${list.map((e) => newsRow(e.x, false)).join("")}</div></details>`;
   }).join("");
 }
@@ -266,7 +266,7 @@ export async function worldNewsSheet(refreshed) {
     ${WNEWS.items.length > (WNEWS.show || 80) ? `<button type="button" class="btn block" id="wnMore">📰 أخبار أقدم (${ar(WNEWS.items.length - (WNEWS.show || 80))})</button>` : ""}`, "wnews");
   $("wnMore")?.addEventListener("click", () => { sfx.tap(); WNEWS.show = (WNEWS.show || 80) + 80; worldNewsSheet(true); }); // the newest 80 first: the whole day at once was heavy on phones
   bindNewsTabs(); goPlotLinks();
-  $("sheetBody").querySelectorAll("[data-score]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); sfx.tap(); const [x, y] = b.dataset.score.split("|").map(decodeURIComponent); warScoreSheet(x, y); }));
+  $("sheetBody").querySelectorAll("[data-score]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); sfx.tap(); const [x, y] = b.dataset.score.split("|").map(decodeURIComponent); warScoreSheet(x, y, false, Number(b.dataset.at) || 0); }));
   if (WNEWS.items.length) store.set("rafaya-wnews-seen", String(WNEWS.items[0].id));
   showNewsCount();
   if (!refreshed) {
@@ -278,7 +278,7 @@ export async function worldNewsSheet(refreshed) {
  * «📊 نتيجة الحرب» (the owner, 8 Dec 2026): a war between two towns as the server judges it, for anyone reading the
  * bulletin: each side's harm (the less hurt wins), what each fired, what landed and what its defence stopped.
  */
-async function warScoreSheet(a, b, again = false) {
+async function warScoreSheet(a, b, again = false, lineAt = 0) {
   const key = `${a}|${b}`;
   if (!again) { warScoreSheet.key = key; sheet(`<div class="ws"><div class="ws-load">📊 نجيب نتيجة الحرب…</div></div>`, "warscore"); }
   let r = null;
@@ -290,6 +290,7 @@ async function warScoreSheet(a, b, again = false) {
   const pa = sa.hurtPct || 0, pb = sb.hurtPct || 0;
   const lead = r.state === "over" ? r.winner : pa === pb ? null : pa < pb ? A0.plot : B0.plot;
   const pct = (n) => `${ar(Math.round(n * 10) / 10)}٪`;
+  const old = r.state === "over" && lineAt > (r.warEnd || 0) + 3600000; // a peace after a long enmity: the war it shows is an old one (11 Dec 2026)
   const state = r.state === "war" ? `<span class="ws-state live">🔴 الحرب شغالة · باقي ${fmtLeft(r.warEnd - r.now)}</span>`
     : r.state === "soon" ? `<span class="ws-state soon">⏳ تبدأ بعد ${fmtLeft(r.warStart - r.now)}</span>`
     : `<span class="ws-state over">🏁 انتهت الحرب</span>`;
@@ -304,6 +305,8 @@ async function warScoreSheet(a, b, again = false) {
     : { draw: "🤝 انتهت بالتعادل", truce: "🏳️ انتهت بهدنة", peace: "🕊️ انتهت بصلح", judging: "⏳ نحسب النتيجة…" }[r.how] || "🏁 انتهت";
   sheet(`<div class="ws">
       <div class="ws-top"><small>📊 نتيجة الحرب</small>${state}</div>
+      <div class="ws-when">🗓️ بدت ${agoText(r.warStart)}${r.state === "over" ? ` · انتهت ${agoText(Math.min(r.warEnd || r.now, r.now))}` : ""}</div>
+      ${old ? `<div class="ws-old">⚠️ ما صار بينهم حرب جديدة وقت هالخبر. هذي <b>آخر حرب</b> بينهم، وكانت قبله بوقت.</div>` : ""}
       <div class="ws-vs">${town(A0)}<div class="ws-x">VS</div>${town(B0)}</div>
       <div class="ws-sec"><h4>💥 نسبة الضرر</h4><small>الأقل ضرر هو الفايز</small>${bar(A0, pa)}${bar(B0, pb)}
         <details class="ws-how"><summary>❓ شلون تنحسب نسبة الضرر؟</summary><ul>
@@ -324,7 +327,7 @@ async function warScoreSheet(a, b, again = false) {
     </div>${back}`, "warscore");
   $("wsBack").addEventListener("click", () => { sfx.tap(); worldNewsSheet(true); });
   clearTimeout(warScoreSheet.t);
-  if (r.state !== "over") warScoreSheet.t = setTimeout(() => { if (sheetFor === "warscore" && warScoreSheet.key === key) warScoreSheet(a, b, true); }, 60000); // a running war: its numbers again each minute
+  if (r.state !== "over") warScoreSheet.t = setTimeout(() => { if (sheetFor === "warscore" && warScoreSheet.key === key) warScoreSheet(a, b, true, lineAt); }, 60000); // a running war: its numbers again each minute
 }
 /**
  * «📈 مجرى الحرب» (the owner, 10 Dec 2026): each side's harm hour by hour, two lines on one chart (the leader in gold),

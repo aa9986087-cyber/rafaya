@@ -1103,8 +1103,8 @@ export class WarServer {
       log(act + "Offer", act === "truce" ? "عرض هدنة" : "عرض صلح");
       this.note(other, act + "Offer", act === "truce" ? `🏳️ «${myName}» تعرض عليك هدنة ${minutesText(this.cfg.T.truce)}.` : `🤝 «${myName}» تعرض عليك الصلح.`, { from: me.plot });
     } else if (act === "accept") {
-      const kind = r.offer.kind; r.offer = null;
-      if (["war", "warning"].includes(r.state)) Object.assign(r, this.judge(r, now, "agreed")); // agreed by both: no winner, nobody pays
+      const kind = r.offer.kind, wasWar = ["war", "warning"].includes(r.state); r.offer = null;
+      if (wasWar) Object.assign(r, this.judge(r, now, "agreed")); // agreed by both: no winner, nobody pays
       if (kind === "truce") {
         r.state = "truce"; r.since = now; r.truceEnd = now + this.cfg.T.truce;
         log("truce", "هدنة");
@@ -1113,8 +1113,9 @@ export class WarServer {
       } else {
         r.state = "peace"; r.since = now; r.cool = now + this.cfg.T.peaceCool;
         log("peace", "صلح");
-        for (const p of [me.plot, other]) this.note(p, "peace", `🕊️ انتهت الحرب بين «${myName}» و«${theirName}».`, { from: p === me.plot ? other : me.plot });
-        this.news("peace", `🕊️ صلح بين «${myName}» و«${theirName}»: انتهت الحرب`, other);
+        const ended = wasWar ? "انتهت الحرب" : "انتهت العداوة"; // a peace after the enmity a war left is no new war (11 Dec 2026)
+        for (const p of [me.plot, other]) this.note(p, "peace", `🕊️ ${ended} بين «${myName}» و«${theirName}».`, { from: p === me.plot ? other : me.plot });
+        this.news("peace", `🕊️ صلح بين «${myName}» و«${theirName}»: ${ended}`, other);
       }
     } else if (act === "reject") {
       const kind = r.offer.kind; r.offer = null;
