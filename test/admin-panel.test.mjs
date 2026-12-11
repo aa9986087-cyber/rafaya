@@ -73,4 +73,6 @@ test("the owner's panel: player file, counts, trend, action log, truce, maintena
   assert.ok(sql("SELECT 1 FROM chat WHERE text = 'soon'").length);
 
   assert.equal((await ask("health")).needKey, true);
+  assert.deepEqual((await ask("wars?q=Town")).list, []);
+  assert.ok(Array.isArray((await ask("wars")).list));
 });

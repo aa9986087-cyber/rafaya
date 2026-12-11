@@ -69,6 +69,9 @@
   .grid.mini .stat { padding: 8px; }
   .chart { width: 100%; height: auto; display: block; margin: 4px 0; }
   .chart .ax { font: 9px var(--body); fill: var(--muted); }
+  .wside { margin: 10px 0; }
+  .hbar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; margin: 4px 0; }
+  .hbar i { display: block; height: 100%; border-radius: 4px; }
   .dot { position: absolute; top: 3px; inset-inline-end: 12%; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font: 800 11px/18px var(--body); box-shadow: 0 0 0 2px var(--panel); }
   .subs .dot { top: -6px; inset-inline-end: -4px; }
   @media (min-width: 900px) {
@@ -189,11 +192,11 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["samedevice", "📱 نفس الجوال"], ["suspectwars", "🕵️ حروب مشكوك فيها"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["citizen", "💰 حساب المواطن"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"], ["profile", "👤 ملف اللاعب"], ["adminlog", "🗂️ سجل الإجراءات"], ["controls", "⚙️ التحكم والصيانة"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["samedevice", "📱 نفس الجوال"], ["suspectwars", "🕵️ حروب مشكوك فيها"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["citizen", "💰 حساب المواطن"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"], ["profile", "👤 ملف اللاعب"], ["adminlog", "🗂️ سجل الإجراءات"], ["controls", "⚙️ التحكم والصيانة"], ["wars", "⚔️ الحروب"]];
 // five groups instead of one long strip (11 Dec 2026); each remembers the section last opened in it
 const GROUPS = [["watch", "📡", "المتابعة", ["home", "clientlog", "play", "adminlog", "controls"]], ["people", "💬", "المجتمع", ["reports", "chat", "allychat", "feedback", "announce"]],
   ["players", "👥", "اللاعبين", ["players", "profile", "names", "samedevice", "review"]], ["money", "💰", "الاقتصاد", ["comp", "gifts", "citizen", "away"]],
-  ["war", "⚔️", "الحروب والدول", ["suspectwars", "jouf"]]];
+  ["war", "⚔️", "الحروب والدول", ["wars", "suspectwars", "jouf"]]];
 const LABEL = Object.fromEntries(TABS), groupOf = (k) => GROUPS.find((g) => g[3].includes(k)) || GROUPS[0];
 const lastIn = (() => { try { return JSON.parse(localStorage.getItem("rafaya-admin-last") || "{}"); } catch { return {}; } })();
 const dots = {}; // waiting for the owner: { reports: 3 }
@@ -220,7 +223,7 @@ async function show() {
   frame(`<div class="loading">نحمّل…</div>`);
   try { await pending(); } catch { return; }
   if (["feedback", "clientlog", "suspectwars"].includes(tab) && dots[tab]) { dots[tab] = 0; api("seen", { what: tab }).catch(() => {}); }
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, samedevice, suspectwars, play, names, gifts, citizen, jouf, allychat, announce, away, profile, adminlog, controls })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, samedevice, suspectwars, play, names, gifts, citizen, jouf, allychat, announce, away, profile, adminlog, controls, wars })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
@@ -332,6 +335,32 @@ function bars(days, key, fmt, color) {
   return `<svg viewBox="0 0 ${W} ${H + 14}" class="chart" role="img">${days.map((d, i) => { const h = Math.round((d[key] / max) * H); return `<rect x="${(days.length - 1 - i) * bw + 1}" y="${H - h}" width="${bw - 2}" height="${Math.max(h, d[key] ? 2 : 0)}" rx="2" fill="${color}"><title>${d.day}: ${fmt(d[key])}</title></rect>`; }).join("")}
     <text x="${W}" y="${H + 12}" class="ax" text-anchor="start">قبل ٣٠ يوم</text><text x="0" y="${H + 12}" class="ax" text-anchor="end">اليوم</text></svg>
     <small class="muted">اليوم ${fmt(days[days.length - 1][key])} · أعلى يوم ${fmt(max)} · المعدل ${fmt(Math.round(days.reduce((a, d) => a + d[key], 0) / days.length))}</small>`;
+}
+// ---------- ⚔️ every war of a town, with both sides' numbers (11 Dec 2026) ----------
+let warsQ = "";
+const W_NAME = { drone: "مسيّرة", drone2: "مسيّرة متطورة", missile: "صاروخ", missile2: "صاروخ النفود", quake: "زلزال", storm: "عاصفة", cruise: "كروز", thunder: "رعد", ghost: "شبح", hyper: "فرط صوتي", flood: "طوفان" };
+const W_HOW = { knockout: "💥 ضربة قاضية", surrender: "🏳️ استسلام", time: "⏱️ خلص وقتها وانحكمت", draw: "🤝 تعادل", truce: "🕊️ هدنة", peace: "🤝 صلح", judging: "⚖️ تنتظر الحكم" };
+function warLine(a, b) {
+  const W = 300, H = 70, len = Math.max(a?.length || 0, b?.length || 0);
+  if (len < 2) return "";
+  const max = Math.max(1, ...(a || []), ...(b || []));
+  const pts = (l) => (l || []).map((v, i) => `${(W - (i / (len - 1)) * W).toFixed(1)},${(H - (v / max) * H).toFixed(1)}`).join(" ");
+  return `<svg viewBox="0 -4 ${W} ${H + 8}" class="chart"><polyline points="${pts(a)}" fill="none" stroke="var(--gold)" stroke-width="2"/><polyline points="${pts(b)}" fill="none" stroke="#e07a6a" stroke-width="2"/></svg>
+    <small class="muted">📈 مجرى الضرر ساعة بساعة (من اليمين للحين يسار) · أعلى نقطة ${n(max)}٪</small>`;
+}
+async function wars(q = warsQ) {
+  warsQ = q;
+  const { list, error } = await api("wars?q=" + encodeURIComponent(q));
+  if (tab !== "wars") return;
+  if (error) throw new Error(error);
+  const side = (w, me, owner, color) => { const s = w.side[me.plot] || {}; const top = Object.entries(s.weapons || {}).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => `${W_NAME[k] || k} ${n(v)}`).join("، ");
+    return `<div class="wside"><div class="row"><span><b style="color:${color}">«${esc(me.town)}»</b>${owner ? ` <small class="who" data-who="${esc(owner)}">${esc(owner)}</small>` : ""}${w.winner === me.plot ? ' <span class="tag">🏆 فاز</span>' : ""}</span><b style="font-size:20px;color:${color}">${n(s.hurtPct)}٪</b></div>
+      <div class="hbar"><i style="width:${Math.min(100, s.hurtPct || 0)}%;background:${color}"></i></div>
+      <small class="muted">الضرر اللي صار فيها (قيمة الخراب من قيمة مدينتها). أطلقت ${n(s.fired)} · أصاب ${n(s.landed)} · انصد ${n(s.stopped)} · مباني انضربت عند خصمها ${n(s.bhit)} · صارت ركام ${n(s.flat)}${top ? ` · أكثر سلاح: ${top}` : ""}</small></div>`; };
+  frame(`<form class="card" id="warsF"><input id="warsQ" placeholder="اسم مدينة أو لاعب (فاضي = حروب آخر ٣ أيام)" value="${esc(q)}"><p class="muted" style="margin:6px 0 0">النسبة هي اللي تحكم الحرب: قيمة الخراب اللي صار بالمدينة مقسومة على قيمة المدينة نفسها، فمدينة صغيرة يطيح فيها مباني كثير ممكن نسبتها تطلع قريبة من مدينة كبيرة انضرب جيشها. والنسبة ما تنزل لو صلّح أو شال الركام.</p></form>
+    ${list.length ? list.map((w) => `<div class="card"><div class="row"><b>«${esc(w.a.town)}» ⚔️ «${esc(w.b.town)}»</b><small>${w.state === "war" ? "🔴 شغالة" : w.state === "soon" ? "⏳ إنذار" : W_HOW[w.how] || "انتهت"} · بدت ${ago(w.warStart)}</small></div>
+      ${side(w, w.a, w.ownerA, "var(--gold)")}${side(w, w.b, w.ownerB, "#e07a6a")}${w.line ? warLine(w.line[w.a.plot], w.line[w.b.plot]) : ""}</div>`).join("") : `<div class="card"><p class="muted">ما لقيت حروب${q ? " لهالاسم" : " بآخر ٣ أيام"}.</p></div>`}`);
+  $("warsF").onsubmit = (e) => { e.preventDefault(); wars($("warsQ").value.trim()); };
 }
 async function suspectwars() {
   const { list } = await api("suspectwars");

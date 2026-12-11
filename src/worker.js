@@ -1746,6 +1746,24 @@ export class Board extends DurableObject {
       for (let i = 29; i >= 0; i--) { const d = riyadhDay(Date.now() - i * 86400000), row = play.find((x) => x.day === d); days.push({ day: d, players: row?.players || 0, secs: row?.secs || 0, joined: joined[d] || 0 }); }
       return json({ days });
     }
+    // «⚔️ الحروب» (the owner, 11 Dec 2026): every war of a town (or the last 3 days' wars) with both sides' harm,
+    // what each fired, what landed, what was stopped, and its course hour by hour; the same numbers the bulletin shows
+    if (!post && p[0] === "wars") {
+      const q = clean(new URL(request.url).searchParams.get("q"), 30), now = vnow();
+      let rels;
+      if (q) {
+        const plots = this.sql.exec("SELECT t.plot FROM plots t LEFT JOIN players p ON p.plot = t.plot WHERE t.town LIKE ? OR p.name LIKE ? OR t.owner LIKE ? LIMIT 5", `%${q}%`, `%${q}%`, `%${q}%`).toArray().map((r) => r.plot);
+        const seen = new Set();
+        rels = plots.flatMap((pl) => this.war.db.list("rel", { either: String(pl) })).filter((r) => r.warStart && !seen.has(`${r.a}:${r.b}`) && seen.add(`${r.a}:${r.b}`));
+      } else rels = this.war.db.list("rel", { since: now - 5 * 86400000, limit: 3000 }).filter((r) => r.warStart && r.warStart >= now - 3 * 86400000 && r.warStart <= now);
+      rels.sort((x, y) => (y.warStart || 0) - (x.warStart || 0));
+      const owner = (pl) => one("SELECT owner FROM plots WHERE plot = ?", pl)?.owner || "";
+      const list = [];
+      for (const r of rels.slice(0, 25)) {
+        try { const w = this.war.warScore(r.a, r.b, now); if (!w.error) list.push({ ...w, ownerA: owner(r.a), ownerB: owner(r.b) }); } catch { /* one bad war never hides the rest */ }
+      }
+      return json({ list, now });
+    }
     if (!post && p[0] === "adminlog") return json({ list: this.sql.exec("SELECT id, at, act, target, detail FROM adminlog ORDER BY id DESC LIMIT 200").toArray(), banned: this.sql.exec("SELECT name FROM players WHERE banned = 1").toArray().map((r) => r.name) });
     // «⚙️ التحكم»: the general truce, maintenance, scheduled notices, Cloudflare's numbers
     if (!post && p[0] === "control") {
