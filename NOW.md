@@ -15,9 +15,7 @@
 
 ## وين وقفنا (last updated 2026-12-11, by Claude)
 
-**Branch:** `ccr-3c538531-v58jk9` has «⚔️ الحروب» in the control panel (NOT released yet, waiting for «ارفع»):
-`GET /api/admin/wars?q=` (owner only, uses `warScore`), the `wars` tab in `admin.html`, tested in
-`test/admin-panel.test.mjs`. Everything else below is released on `main`.
+**Branch:** nothing open. Everything below is released on `main`.
 
 **Done and released today:**
 - The developer's town «الايطريه» (plot 714) never loses people or contentment and does not wear
@@ -50,7 +48,10 @@
 - If the owner says «رجّع» about أبو النار: restore that town's defences with
   `this.layoutOnce("abunar_def_v2_undo")` at the worker's start-up, then release.
 
-**Asked, waiting for the owner's choice:** players say the citizens' requests are too big (the food request in
-`marketFoodRequest`, `js/jouf-market-server.js`: 10–15% of a day of food over 1–3 kinds) and sometimes ask for what
-the town already has (`topics()` in `js/news.js`: safety counts only the police, not «دفاع مدني»; parks count only
-«حديقة»; «homes out of reach» reads like asking for one more). Proposed fixes were sent; do nothing until he picks.
+- «⚔️ الحروب» in the control panel: `GET /api/admin/wars?q=` (owner only, `warScore`), the `wars` tab.
+- Citizens' requests (the owner: «الاكل لا تغير شي به الباقي عدله وارفعه»): civil defence counts as safety,
+  stadium and theme park count as a place for families, «homes out of reach» says the town has one but it is far,
+  water and power gaps name the biggest source the stage can build (`supplyFix` in `js/news.js`, also the advisor).
+  The food request is unchanged on purpose. Release note «طلبات الأهالي صارت أوضح».
+
+**Next:** nothing queued. Ask the owner what they want.

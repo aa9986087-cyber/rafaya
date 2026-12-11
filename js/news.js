@@ -99,7 +99,7 @@ function topics(s, a, season, f) {
   // near: the homes it is about (the speaker lives in one, and the wish counts as met once most of them have it); svc: the service
   const add = (topic, mood, weight, lines, at, svc) => out.push({ topic, mood, weight, lines, ...(at?.length ? { near: at.slice(0, AT_MAX) } : {}), ...(svc ? { svc } : {}) });
   // Water
-  if (f.water < 0.6) add("water", -1, 10, [`الماء ما يكفي نص الناس! ${num(f.pop)} نفس على ${nAr(f.wells)} بئر. نبي بئر جديد أو خزان اليوم قبل بكرة.`, `umsaad:من الفجر وأنا واقفة عند البئر، والسطل ما يمتلي. يا العمدة الماء ${pct(f.water)} من حاجتنا بس، هذا ما يصير.`, `abukhalid:النخل بدأ يصفار من العطش. إذا ما زاد الماء بنخسر محصول السنة كله.`]);
+  if (f.water < 0.6) add("water", -1, 10, [`الماء ما يكفي نص الناس! الماء ${pct(f.water)} من حاجتنا بس. نبي مصدر ماء جديد اليوم قبل بكرة.`, `umsaad:من الفجر وأنا واقفة عند البئر، والسطل ما يمتلي. يا العمدة الماء ${pct(f.water)} من حاجتنا بس، هذا ما يصير.`, `abukhalid:النخل بدأ يصفار من العطش. إذا ما زاد الماء بنخسر محصول السنة كله.`]);
   else if (f.water < 0.95) add("water", -1, 6, [`الماء صار يخلص العصر. ${pct(1 - f.water)} من حاجتنا ناقصة، بئر واحد زيادة يحلها.`, `قبل الصيف لازم نزيد الماء، الحر جاي والاستهلاك يزيد عشرة بالمية.`]);
   else if (f.wells >= 2 && Math.random() < 0.3) add("water", 1, 1, [`abukhalid:الحمد لله الماء متوفر والبئر الجديد ريّحنا. الله يجزى العمدة خير.`]);
   // Power
@@ -118,9 +118,9 @@ function topics(s, a, season, f) {
   if (f.pop >= 25 && !f.mosques) add("mosque", -1, 8, [`صار عددنا ${num(f.pop)} ولا عندنا مسجد! نصلي بالخيام. أول شي يُبنى بالبلد المسجد.`, `abunasser:يا عيالي، البلد اللي ما فيها مسجد ما فيها بركة. ابنوا مسجد قبل أي شي.`]);
   if (f.pop >= 60 && !f.schools) add("school", -1, 7, [`umsaad:عيالي يمشون ساعة للمدرسة بالقرية الثانية. ${num(f.pop)} نفس وما عندنا مدرسة؟`, `noura:التعليم أساس. مدرسة وحدة تخلي البيوت اللي حولها تتطور أسرع.`]);
   if (f.pop >= 60 && !f.clinics) add("health", -1, 7, [`umsaad:أقرب مستوصف بعيد، وأمس ولد الجيران تعب بالليل وما لقينا طبيب.`, `drYousef:مع هالعدد من الناس لازم مستوصف. الوقاية أرخص من العلاج.`]);
-  if (f.pop >= 150 && !f.police && s.era < 1) add("dream", 0, 2, [`jawaher:البلد كبرت ما شاء الله. إذا صرنا قرية نبي مركز شرطة، والحين الجيران يعرفون بعض ويحرسون بعض.`]);
-  else if (f.pop >= 150 && !f.police) add("safety", -1, 5, [`jawaher:صارت فيه سرقات بالليل. نبي مركز شرطة يطمّنا.`]);
-  if (f.pop >= 40 && !f.parks) add("parks", 0, 4, [`haya:ما فيه مكان نطلع فيه العصر غير الشارع. حديقة صغيرة تكفي العوايل.`, `umsaad:العيال يلعبون بين السيارات. وين الحدائق؟`]);
+  if (f.pop >= 150 && !f.police && !f.civil && s.era < 1) add("dream", 0, 2, [`jawaher:البلد كبرت ما شاء الله. إذا صرنا قرية نبي مركز شرطة، والحين الجيران يعرفون بعض ويحرسون بعض.`]);
+  else if (f.pop >= 150 && !f.police && !f.civil) add("safety", -1, 5, [`jawaher:صارت فيه سرقات بالليل. نبي مركز شرطة يطمّنا.`]);
+  if (f.pop >= 40 && !f.parks && !(a.count.stadium || 0) && !(a.count.themepark || 0)) add("parks", 0, 4, [`haya:ما فيه مكان نطلع فيه العصر غير الشارع. حديقة صغيرة تكفي العوايل.`, `umsaad:العيال يلعبون بين السيارات. وين الحدائق؟`]);
   // Tax and money
   if (s.tax >= 15) add("tax", -1, 6 + (s.tax - 15), [`abufahad:الضريبة ${nAr(s.tax)}٪ كثيرة! المحل بالكاد يغطي. خففوها شوي والناس بترتاح.`, `كل شهر الضريبة تاكل نص الدخل. الناس بدوا يتذمرون.`]);
   else if (s.tax <= 6 && Math.random() < 0.4) add("tax", 1, 2, [`الضريبة خفيفة الله يجزاهم خير، الناس مرتاحين.`]);
@@ -188,10 +188,13 @@ function topics(s, a, season, f) {
   const dryList = [];
   s.tiles.forEach((t, i) => { if (t.b?.id === "house" && t.b.works && !a.watered?.[i]) dryList.push(i); });
   if (dryList.length) add("water", -1, 8, [`umsaad:${nAr(dryList.length)} بيت ${areaOf(s, dryList)} ما يوصلها ماء أبد، نجيب الماء بالجوالين من بعيد. البئر يوصل لين ٥ مربعات بس، حطوا واحد عندنا.`], dryList, "water");
-  if (n.wells > 0) add("water", -1, 7, [`abukhalid:حسبتها: الماء ناقص ${num(n.waterGap)} وحدة، والبئر يعطي ٣٠. يعني نحتاج ${nAr(n.wells)} ${n.wells === 1 ? "بئر" : "آبار"} زيادة${s.era >= 1 ? `، أو خزان واحد يكفي الكل` : ""}.`]);
-  if (n.generators > 0) add("power", -1, 7, [`jawaher:الكهرباء ناقصة ${num(n.powerGap)}. مولد واحد يعطي ٧٠، فنحتاج ${nAr(n.generators)}${s.tech.solar ? `، والألواح الشمسية أنظف` : ""}.`]);
+  // the biggest source the town can build, so a big town hears «محطة تحلية وحدة» and not «٢٤ بئر» (11 Dec 2026)
+  const fix = supplyFix(s, n);
+  if (fix.water) add("water", -1, 7, [`abukhalid:حسبتها: الماء ناقص ${num(n.waterGap)} وحدة، و«${fix.water.name}» يعطي ${nAr(fix.water.gives)}. يعني نحتاج ${fix.water.k === 1 ? "واحد" : nAr(fix.water.k)} منه زيادة.`]);
+  if (fix.power) add("power", -1, 7, [`jawaher:الكهرباء ناقصة ${num(n.powerGap)}، و«${fix.power.name}» يعطي ${nAr(fix.power.gives)}. فنحتاج ${fix.power.k === 1 ? "واحد" : nAr(fix.power.k)} منه.`]);
   if (n.jobGap >= 8) add("jobs", -1, 8, [`noura:فيه ${num(n.jobGap)} شخص يبي شغل زيادة عن الوظايف. ${n.jobIdea}`]);
-  for (const sv of n.uncovered) add(sv.topic, -1, 4 + Math.min(4, sv.homes / 4), [`${sv.who}:${nAr(sv.homes)} بيت ${sv.area} ما يوصلها ${sv.what}. ${sv.idea}`], sv.list, sv.svc);
+  // the town has it, only too far from these homes: said plainly, so it does not read as asking for what is there
+  for (const sv of n.uncovered) add(sv.topic, -1, 4 + Math.min(4, sv.homes / 4), [`${sv.who}:صح عندنا ${sv.have}، بس بعيد عن ${nAr(sv.homes)} بيت ${sv.area} وما يوصلها ${sv.what}. ${sv.idea}`], sv.list, sv.svc);
   // a service is there but stands idle for want of a road: they ask for the road, not for another one
   for (const sv of n.noRoad) add("svcroad", -1, 6, [`${sv.who}:${sv.name} اللي ${sv.area} واقف وما يخدم أحد لأنه ما عليه طريق، و${nAr(sv.homes)} بيت حوله محرومة منه. وصّلوه بطريق بس.`], sv.list, sv.svc);
   if (n.polluted) add("pollution", -1, 6, [`drYousef:${nAr(n.polluted.homes)} بيت ${n.polluted.area} جنب ${n.polluted.by} وأهلها يشتكون من الدخان والإزعاج. ${n.polluted.by === "مولد كهرباء" ? "انقلوا المولد بعيد ووصّلوا الكهرب بعمدان." : "الأفضل نبعده عن البيوت أو نحط حديقة بينهم."}`], n.polluted.list, "smoke");
@@ -209,6 +212,16 @@ function areaOf(s, list) {
   return `ب${districtName(s, d)}`;
 }
 
+/**
+ * What fills a water or power gap: the biggest source the town can build (11 Dec 2026: a big town heard «٢٤ بئر»
+ * and «١٠ مولدات»), and how many of it. { water: { name, gives, k }, power: … } for the gaps there are.
+ */
+export function supplyFix(s, n) {
+  const out = {};
+  if (n.waterGap > 0) { const b = s.era >= 2 && s.tech?.desal ? B.desal : s.era >= 1 ? B.tank : B.well; out.water = { name: b.name, gives: b.water, k: Math.ceil(n.waterGap / b.water) }; }
+  if (n.powerGap > 0) { const b = s.era >= 2 && s.tech?.wind ? B.windfarm : s.era >= 2 ? B.powerplant : s.tech?.solar ? B.solar : B.generator; out.power = { name: b.name, gives: b.power, k: Math.ceil(n.powerGap / b.power) }; }
+  return out;
+}
 /** The arithmetic behind the complaints: what is missing, how many, where. */
 export function needs(s, a) {
   const out = { uncovered: [], noRoad: [] };
@@ -222,10 +235,10 @@ export function needs(s, a) {
   const homes = [];
   s.tiles.forEach((t, i) => { if (t.b?.id === "house" && t.b.works) homes.push(i); });
   const services = [
-    { svc: "mosque", topic: "mosque", what: "صوت الأذان", who: "abunasser", has: a.count.mosque + a.count.bigmosque, idea: "مسجد ثاني هناك يغطيهم ويفرّحهم." },
-    { svc: "school", topic: "school", what: "مدرسة", who: "noura", has: a.count.school + a.count.library + a.count.university, idea: "مدرسة ثانية بينهم، والبيوت اللي حولها تتطور أسرع." },
-    { svc: "health", topic: "health", what: "مستوصف", who: "drYousef", has: a.count.clinic + a.count.hospital, idea: "مستوصف قريب منهم ينقذ أرواح." },
-    { svc: "safety", topic: "safety", what: "دورية أمن", who: "jawaher", has: a.count.police + a.count.civil, idea: "مركز شرطة هناك يطمّنهم." }
+    { svc: "mosque", topic: "mosque", have: "مسجد", what: "صوت الأذان", who: "abunasser", has: a.count.mosque + a.count.bigmosque, idea: "مسجد ثاني هناك يغطيهم ويفرّحهم." },
+    { svc: "school", topic: "school", have: "مدرسة", what: "مدرسة", who: "noura", has: a.count.school + a.count.library + a.count.university, idea: "مدرسة ثانية بينهم، والبيوت اللي حولها تتطور أسرع." },
+    { svc: "health", topic: "health", have: "مستوصف", what: "مستوصف", who: "drYousef", has: a.count.clinic + a.count.hospital, idea: "مستوصف قريب منهم ينقذ أرواح." },
+    { svc: "safety", topic: "safety", have: "أمن", what: "دورية أمن", who: "jawaher", has: a.count.police + a.count.civil, idea: "مركز شرطة هناك يطمّنهم." }
   ];
   // homes next to a service that is there but not working: no road (they ask for the road), or still being built,
   // in ruins, the council broke or on strike (they wait, or the money, repair and strike posts speak for it)
@@ -588,7 +601,8 @@ export function answerPost(s, a, season, post, kind) {
     if (missing) { s.promises ||= []; s.promises = s.promises.filter((p) => p.topic !== post.topic); s.promises.push({ who: post.who, person: post.person, topic: post.topic, ...whereOf(post), day: s.day, said: PROMISE_LINE[post.topic] || "معك حق، بنحلها قريب", asked: post.text }); }
     s.comebacks = (s.comebacks || []).filter((c) => c.topic !== post.topic);
     const n = needs(s, a);
-    const detail = post.topic === "water" && n.wells ? ` ترى نحتاج ${nAr(n.wells)} ${n.wells === 1 ? "بئر" : "آبار"} بالضبط.` : post.topic === "power" && n.generators ? ` نحتاج ${nAr(n.generators)} مولد على الأقل.` : post.topic === "jobs" && n.jobGap ? ` ${num(n.jobGap)} شخص ينتظرون.` : "";
+    const fx = supplyFix(s, n);
+    const detail = post.topic === "water" && fx.water ? ` ترى نحتاج ${fx.water.k === 1 ? `«${fx.water.name}» واحد` : `${nAr(fx.water.k)} من «${fx.water.name}»`} بالضبط.` : post.topic === "power" && fx.power ? ` نحتاج ${fx.power.k === 1 ? `«${fx.power.name}» واحد` : `${nAr(fx.power.k)} من «${fx.power.name}»`} على الأقل.` : post.topic === "jobs" && n.jobGap ? ` ${num(n.jobGap)} شخص ينتظرون.` : "";
     const text = missing ? `${post.noCalm ? "هذا الجواب اللي أبيه." : "كلمة عمدة!"} ننتظر، وبنذكّرك إن تأخر.${detail}` : `الله يجزاك خير، ${TOPIC_NAMES[post.topic] || "الموضوع"} ما عليه كلام الحين.`;
     return { text, change };
   }
