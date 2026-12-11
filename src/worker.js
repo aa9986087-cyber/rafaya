@@ -1711,8 +1711,10 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       const town = this.sql.exec("SELECT plot, owner, town, terrain, pop, happy, money, era, updated, snapshot, restarted, save_version AS saveVersion FROM plots WHERE plot = ?", plot).toArray()[0];
       if (!town || (this.hiddenPlots().has(plot) && town.owner !== name)) return json({ error: "no such town" }, 404);
       const comments = this.sql.exec("SELECT author, text, at FROM comments WHERE code = ? ORDER BY id DESC LIMIT 30", `w${plot}`).toArray();
-      town.money = 0; town.snapshot = visitorSnapshot(town.snapshot); // a visitor never reads the town's money (the owner, 11 Dec 2026: only «🛸 مسيّرة تجسس» tells it); the owner reads it whole with his key (below)
-      return json({ town, comments, damage: this.war.publicDamage(plot) });
+      // a visitor never reads the town's money (the owner, 11 Dec 2026: only «🛸 مسيّرة تجسس» tells it); the owner reads it whole
+      // with his key (below). A new object: the row Cloudflare's SQL gives back is not written to (11 Dec 2026: the money still showed)
+      const shown = { ...town, money: 0, snapshot: visitorSnapshot(town.snapshot) };
+      return json({ town: shown, comments, damage: this.war.publicDamage(plot) });
     }
     if (post && p[0] === "join") {
       const name = clean(body.name, 16);
