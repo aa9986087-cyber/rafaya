@@ -1614,6 +1614,7 @@ async function enterWorldTown() {
   if (id?.plot != null) nameLandmarks(worldPlace(id.plot));
   worldMode = true; document.body.classList.add("world"); showWhatsNewDot();
   liveOpen(); lastTouch = Date.now();
+  chatPoll(true); wnewsPoll(true); onlinePoll(true); // asked now (the owner, 11 Dec 2026): they come back while the town is built below, not a round trip after it
   S = town;
   marketFoodHud(null);
   if (!S.world.syncConflict) S.idle = null;
