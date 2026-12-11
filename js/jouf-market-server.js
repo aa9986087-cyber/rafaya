@@ -12,11 +12,13 @@ const tradeArms = WEAPON_IDS.filter(id => !WEAPONS[id].state && !WEAPONS[id].pla
 // the seller sets the price above the least one (the owner, 8 Dec 2026): no highest price any more, only a ceiling
 // far past any real price so a cost (price × quantity) stays an exact number
 const MARKET_CEIL = 1e9;
+/** «الشراء الغالي»: above x times an item's price, a buyer pays one seller at most limit a day. */
+const MARKET_DEAR = { x: 3, limit: 100000 };
 const marketItem = (id) => {
-  if (Object.hasOwn(FOOD, id)) return { ...FOOD[id], max: MARKET_CEIL };
+  if (Object.hasOwn(FOOD, id)) return { ...FOOD[id], max: MARKET_CEIL, fair: FOOD[id].price * MARKET_DEAR.x };
   if (!tradeArms.includes(id)) return null;
   const w = WEAPONS[id];
-  return { name: w.name, icon: w.icon, price: w.price, min: Math.ceil(w.price * 0.75), max: MARKET_CEIL };
+  return { name: w.name, icon: w.icon, price: w.price, min: Math.ceil(w.price * 0.75), max: MARKET_CEIL, fair: w.price * MARKET_DEAR.x };
 };
 const emptyFood = () => Object.fromEntries(FOOD_IDS.map(id => [id, 0]));
 const countFood = (stock) => FOOD_IDS.reduce((total, id) => total + stock[id], 0);
@@ -191,7 +193,8 @@ export const marketMixin = {
       const have = isFood ? food.stock[k] : a.arsenal[k] || 0;
       return [k, { ...marketItem(k), have, sellable: isFood ? Math.min(have, surplus) : have }];
     }));
-    return { food, foodStats: this.foodStats(food, a), request: this.marketFoodRequest(info, food), own, list, items, money: this.available(info, a) };
+    const today = Math.floor(this.now() / 86400000);
+    return { food, foodStats: this.foodStats(food, a), request: this.marketFoodRequest(info, food), own, list, items, money: this.available(info, a), dear: { limit: MARKET_DEAR.limit, x: MARKET_DEAR.x, used: a.dear?.day === today ? a.dear.by : {} } };
   },
   tradeChange(body, me) {
     const id = String(body.item || ""), item = marketItem(id);
@@ -227,6 +230,14 @@ export const marketMixin = {
     if (body.rev !== offer.rev || body.price !== offer.price || n > offer.n) return { error: "تغيّر العرض. حدّث السوق قبل الشراء" };
     const info = this.townInfo(me.plot), a = this.acct(me.plot), seller = this.acct(from), cost = offer.price * n;
     if (!info?.snapshot || this.available(info, a) < cost) return { error: "الرصيد المتاح ما يكفي" };
+    // «الشراء الغالي» (the owner, 11 Dec 2026: money passed between friends through dear offers): above the fair
+    // price, one buyer pays one seller 100,000 a day at most; at the fair price or under, no limit
+    const today = Math.floor(this.now() / 86400000), dear = offer.price > item.fair;
+    const book = a.dear?.day === today ? a.dear : { day: today, by: {} }, used = book.by[from] || 0;
+    if (dear && used + cost > MARKET_DEAR.limit) {
+      const left = MARKET_DEAR.limit - used;
+      return { error: left > 0 ? `⛔ الشراء الغالي من «${this.townName(from)}» حده ١٠٠ ألف باليوم: باقي لك ${left.toLocaleString("ar-SA")} ريال. قلّل الكمية، أو اشترِ بالسعر الطبيعي` : `⛔ وصلت حد الشراء الغالي من «${this.townName(from)}» اليوم (١٠٠ ألف). تقدر تشتري بالسعر الطبيعي، أو ترجع بكرة` };
+    }
     const food = FOOD_IDS.includes(id) ? this.foodTown(info) : null;
     if (food) {
       if (food.total + n > food.cap) return { error: `مخزن الأكل ما فيه مكان كافي (فيه ${(food.cap - food.total).toLocaleString("ar-SA")} بس). كبّره بـ«صوامع ومطحنة»` };
@@ -237,6 +248,7 @@ export const marketMixin = {
       if (why) return { error: why };
       a.arsenal[id] = (a.arsenal[id] || 0) + n;
     }
+    if (dear) { book.by[from] = used + cost; a.dear = book; }
     this.charge(me.plot, a, cost, "سوق الجوف · شراء " + item.name + " من «" + this.townName(from) + "»");
     this.charge(from, seller, -cost, "سوق الجوف · بيع " + item.name + " لـ«" + info.town + "»");
     if (food) {

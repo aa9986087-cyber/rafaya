@@ -346,3 +346,20 @@ test("a full pantry refuses the port's fish until the player throws some food aw
   assert.equal(war.importMarketFish(10, 400, "full-2", take).fish, 400);
   assert.equal(hold, 100);
 });
+
+test("dear buying: above three times the price one buyer pays one seller 100,000 a day at most; the fair price has no limit", () => {
+  const { trade, add, advance } = marketWorld();
+  const [seller] = add(10, 500, [], 3, 200000), [buyer] = add(20, 400);
+  const fair = FOOD.wheat.price * 3;
+  assert.equal(trade(seller, "list", { item: "wheat", n: 300, price: 1000, req: "dear" }).ok, true);
+  const buy = (n, req) => { const [offer] = trade(buyer, "view").list; return trade(buyer, "buy", { item: "wheat", from: 10, n, price: offer.price, rev: offer.rev, req }); };
+  assert.equal(buy(60, "d1").cost, 60000);
+  assert.equal(trade(buyer, "view").dear.used[10], 60000);
+  assert.match(buy(50, "d2").error, /باقي لك ٤٠/);
+  assert.equal(buy(40, "d3").cost, 40000);
+  assert.match(buy(1, "d4").error, /وصلت حد الشراء الغالي/);
+  assert.equal(trade(seller, "list", { item: "wheat", n: 300, price: fair, rev: trade(seller, "view").own[0].rev, req: "fair" }).ok, true);
+  assert.ok(buy(200, "f1").cost > 0, "the fair price is free of the limit");
+  advance(86400000);
+  assert.deepEqual(trade(buyer, "view").dear.used, {});
+});
