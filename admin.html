@@ -2,49 +2,133 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0a07">
 <meta name="robots" content="noindex">
 <title>لوحة تحكم الجوف</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@600;700&family=Almarai:wght@400;700;800&display=swap">
 <style>
-  :root { --paper: #fbf3e4; --card: #f3e6cc; --ink: #2a1d12; --muted: #7a6650; --teal: #2c8a7a; --red: #c0412f; --green: #1d6b45; }
+  /* The control panel (redesigned 11 Dec 2026, the owner: «فخم ورايق»): the game's gold on deep brown, five groups. */
+  :root {
+    --bg: #0e0a07; --panel: #17110c; --card: #1f1711; --card2: #271d15; --line: rgba(224, 189, 114, .15); --line2: rgba(224, 189, 114, .32);
+    --ink: #f3e7cc; --muted: #a8977a; --gold: #e0bd72; --gold2: #b8893c; --teal: #46b8a2; --red: #e3644e; --green: #5cc28a;
+    --paper: var(--card); --title: "El Messiri", "Almarai", serif; --body: "Almarai", system-ui, sans-serif;
+    color-scheme: dark;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: var(--paper); color: var(--ink); }
-  header { position: sticky; top: 0; z-index: 2; background: #2a1d12; color: #f3d9a0; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; }
-  header h1 { margin: 0; font-size: 18px; }
-  header button { background: none; border: 1px solid #6b5338; color: #f3d9a0; border-radius: 10px; padding: 6px 10px; font: inherit; }
-  nav { display: flex; gap: 6px; overflow-x: auto; padding: 10px 16px; background: var(--card); position: sticky; top: 50px; z-index: 1; }
-  nav button { flex: none; border: 0; border-radius: 999px; padding: 8px 14px; background: #fff7e8; color: var(--ink); font: inherit; font-weight: 700; }
-  nav button.on { background: var(--teal); color: #fff; }
-  main { padding: 16px; max-width: 720px; margin: 0 auto; }
-  .card { background: #fff7e8; border-radius: 14px; padding: 12px; margin: 0 0 10px; box-shadow: 0 2px 0 #e7d6b4; }
-  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-  .stat b { display: block; font-size: 26px; }
-  .stat span { color: var(--muted); font-size: 13px; }
-  .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  html { background: var(--bg); }
+  body { margin: 0; min-height: 100vh; font: 400 15px/1.6 var(--body); color: var(--ink);
+    background: radial-gradient(1200px 600px at 85% -10%, rgba(224, 189, 114, .10), transparent 60%), radial-gradient(900px 500px at -10% 110%, rgba(70, 184, 162, .07), transparent 60%), var(--bg); background-attachment: fixed; }
+  h1, h2, h3 { font-family: var(--title); color: var(--gold); line-height: 1.3; }
+  h2 { font-size: 22px; margin: 4px 0 10px; } h3 { font-size: 18px; margin: 18px 0 8px; }
+  a { color: var(--gold); }
+  b { color: #fff3d6; }
   small, .muted { color: var(--muted); }
-  input, textarea { width: 100%; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid #d9c6a3; background: #fffdf7; }
-  textarea { min-height: 80px; }
-  .btn { border: 0; border-radius: 10px; padding: 9px 12px; font: inherit; font-weight: 700; background: var(--card); color: var(--ink); }
-  .btn.go { background: var(--teal); color: #fff; }
-  .btn.bad { background: var(--red); color: #fff; }
-  .btn.block { width: 100%; margin-top: 8px; }
-  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #fde8e4; color: var(--red); }
-  .tag.ok { background: #e6f4ec; color: var(--green); }
-  #toast { position: fixed; bottom: 16px; inset-inline: 16px; background: #2a1d12; color: #fff; padding: 12px; border-radius: 12px; text-align: center; display: none; }
-  .login { max-width: 360px; margin: 60px auto; text-align: center; }
-  .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+
+  /* the frame: a side list on wide screens, a dock at the bottom on phones */
+  .shell { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100vh; }
+  .shell > div { min-width: 0; }
+  .side { display: none; }
+  .top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 12px;
+    background: rgba(14, 10, 7, .82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  .crest { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 12px; font-size: 20px;
+    background: linear-gradient(145deg, #3a2a1a, #1a120c); border: 1px solid var(--line2); box-shadow: 0 0 22px -6px rgba(224, 189, 114, .55) inset; }
+  .top .ttl { flex: 1; min-width: 0; }
+  .top .ttl small { display: block; font-size: 12px; letter-spacing: .3px; }
+  .top h1 { margin: 0; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top button, .out { flex: none; background: transparent; border: 1px solid var(--line2); color: var(--muted); border-radius: 12px; padding: 7px 12px; font: 700 13px var(--body); cursor: pointer; }
+  .top button:hover { color: var(--gold); border-color: var(--gold); }
+  .subs { display: flex; gap: 8px; overflow-x: auto; padding: 12px 16px 4px; scrollbar-width: none; }
+  .subs::-webkit-scrollbar { display: none; }
+  .subs button { flex: none; position: relative; border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 999px; padding: 8px 14px; font: 700 14px var(--body); cursor: pointer; transition: .2s; }
+  .subs button:hover { color: var(--ink); border-color: var(--line2); }
+  .subs button.on { color: #1a120b; background: linear-gradient(180deg, #f0d38e, var(--gold2)); border-color: transparent; box-shadow: 0 6px 18px -8px rgba(224, 189, 114, .8); }
+  main { padding: 14px 16px calc(env(safe-area-inset-bottom, 0px) + 96px); max-width: 880px; width: 100%; margin: 0 auto; }
+  .dock { position: fixed; z-index: 3; inset-inline: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 6px;
+    background: rgba(23, 17, 12, .9); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--line2); border-radius: 20px; box-shadow: 0 14px 40px -12px #000; }
+  .dock button, .side button { position: relative; border: 0; background: transparent; color: var(--muted); font: 700 11px var(--body); border-radius: 14px; padding: 6px 2px; cursor: pointer; display: grid; justify-items: center; gap: 2px; }
+  .dock button i, .side button i { font-style: normal; font-size: 20px; line-height: 1.2; filter: grayscale(.6); transition: .2s; }
+  .dock button.on, .side button.on { color: var(--gold); background: rgba(224, 189, 114, .12); }
+  .dock button.on i, .side button.on i { filter: none; transform: translateY(-1px); }
+  .dot { position: absolute; top: 3px; inset-inline-end: 12%; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font: 800 11px/18px var(--body); box-shadow: 0 0 0 2px var(--panel); }
+  .subs .dot { top: -6px; inset-inline-end: -4px; }
+  @media (min-width: 900px) {
+    .shell { grid-template-columns: 240px minmax(0, 1fr); }
+    .side { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 0; height: 100vh; padding: 22px 14px; background: linear-gradient(180deg, #19120d, #120d09); border-inline-end: 1px solid var(--line); }
+    .side .brand { display: flex; align-items: center; gap: 10px; margin: 0 6px 18px; }
+    .side .brand b { font: 700 18px var(--title); color: var(--gold); }
+    .side button { grid-template-columns: 30px 1fr; justify-items: start; align-items: center; font-size: 15px; padding: 11px 12px; text-align: start; }
+    .side button .dot { top: 50%; transform: translateY(-50%); inset-inline-end: 12px; }
+    .side .out { margin-top: auto; }
+    .dock { display: none; }
+    .top .crest, .top .out-top { display: none; }
+    main { padding-bottom: 40px; }
+  }
+
+  /* content */
+  .card { background: linear-gradient(180deg, var(--card2), var(--card)); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; margin: 0 0 12px; box-shadow: 0 10px 30px -20px #000; }
+  .card .card { background: rgba(255, 255, 255, .025); box-shadow: none; }
+  details.card > summary { cursor: pointer; list-style: none; } details.card > summary::-webkit-details-marker { display: none; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat { position: relative; overflow: hidden; margin: 0; }
+  .stat::after { content: ""; position: absolute; inset: auto -30% -60% auto; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(rgba(224, 189, 114, .14), transparent 70%); }
+  .stat i { font-style: normal; font-size: 18px; opacity: .9; }
+  .stat b { display: block; font: 800 28px/1.2 var(--body); color: var(--gold); margin-top: 4px; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  .stat.hot { border-color: rgba(227, 100, 78, .55); } .stat.hot b { color: #ff8c75; }
+  .rank { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); } .rank:last-child { border: 0; }
+  .rank em { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; font: 800 14px var(--body); font-style: normal; color: var(--gold); background: rgba(224, 189, 114, .1); border: 1px solid var(--line); }
+  .rank:nth-child(1) em { background: linear-gradient(180deg, #f0d38e, var(--gold2)); color: #1a120b; }
+  .rank span { flex: 1; min-width: 0; }
+  .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  input, textarea, select { width: 100%; font: inherit; color: var(--ink); padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line2); background: #120d09; outline: none; transition: border-color .2s, box-shadow .2s; }
+  input:focus, textarea:focus, select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(224, 189, 114, .15); }
+  input[type=checkbox], input[type=radio] { width: auto; accent-color: var(--gold); }
+  textarea { min-height: 90px; resize: vertical; }
+  label { color: var(--muted); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line2); border-radius: 12px; padding: 9px 14px; font: 700 14px var(--body); background: rgba(255, 255, 255, .04); color: var(--ink); cursor: pointer; text-decoration: none; transition: .2s; }
+  .btn:hover { border-color: var(--gold); color: var(--gold); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.go { background: linear-gradient(180deg, #f0d38e, var(--gold2)); color: #1a120b; border-color: transparent; box-shadow: 0 8px 20px -10px rgba(224, 189, 114, .9); }
+  .btn.go:hover { color: #1a120b; filter: brightness(1.06); }
+  .btn.bad { background: rgba(227, 100, 78, .14); color: #ff9a86; border-color: rgba(227, 100, 78, .45); }
+  .btn.bad:hover { background: var(--red); color: #fff; }
+  .btn.block { width: 100%; margin-top: 10px; }
+  .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .tag, .chip { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 999px; background: rgba(227, 100, 78, .14); color: #ff9a86; border: 1px solid rgba(227, 100, 78, .35); }
+  .tag.ok { background: rgba(92, 194, 138, .12); color: var(--green); border-color: rgba(92, 194, 138, .35); }
+  .chip { background: rgba(224, 189, 114, .12); color: var(--gold); border-color: var(--line2); margin: 2px; }
+  #toast { position: fixed; z-index: 9; bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); inset-inline: 16px; max-width: 520px; margin: 0 auto; background: linear-gradient(180deg, #f0d38e, var(--gold2)); color: #1a120b; font-weight: 800; padding: 12px 16px; border-radius: 14px; text-align: center; display: none; box-shadow: 0 16px 40px -12px #000; }
+  @media (min-width: 900px) { #toast { bottom: 24px; } }
+  .login { max-width: 380px; margin: 12vh auto 0; text-align: center; padding: 28px 22px; }
+  .login .crest { width: 64px; height: 64px; font-size: 32px; margin: 0 auto 8px; border-radius: 20px; }
+  .login h2 { font-size: 26px; }
   .feedback-text { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .play-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; } .play-table th, .play-table td { padding: 8px 6px; border-bottom: 1px solid rgba(127,127,127,.25); text-align: start; } .play-table td:nth-child(n+3), .play-table th:nth-child(n+3) { white-space: nowrap; }
-  .feedback-img { display: block; max-width: 100%; max-height: 420px; margin-top: 8px; border-radius: 10px; cursor: zoom-in; }
-  #stmt { position: fixed; inset: 0; z-index: 9; background: #fff; overflow: auto; padding: 16px; display: none; }
+  .play-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+  .play-table th, .play-table td { padding: 9px 6px; border-bottom: 1px solid var(--line); text-align: start; }
+  .play-table th { color: var(--gold); font-weight: 700; }
+  .feedback-img { display: block; max-width: 100%; max-height: 420px; margin-top: 8px; border-radius: 12px; cursor: zoom-in; border: 1px solid var(--line); }
+  .loading { display: grid; place-items: center; padding: 60px 0; color: var(--muted); }
+  .loading::before { content: ""; width: 34px; height: 34px; margin-bottom: 10px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--gold); animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  main > * { animation: rise .35s ease both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  @media (prefers-reduced-motion: reduce) { main > *, .loading::before { animation: none; } }
+
+  /* the statement to print stays on white paper */
+  #stmt { position: fixed; inset: 0; z-index: 9; background: #fff; color: #2a1d12; overflow: auto; padding: 16px; display: none; color-scheme: light; }
+  #stmt b, #stmt h2, #stmt h3 { color: #2a1d12; } #stmt small, #stmt .muted { color: #7a6650; }
   #stmt table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
   #stmt th, #stmt td { border-bottom: 1px solid #e3d6bd; padding: 6px 4px; text-align: start; vertical-align: top; }
   #stmt th { background: #f3e6cc; }
-  #stmt .plus { color: var(--green); font-weight: 700; } #stmt .minus { color: var(--red); font-weight: 700; }
+  #stmt .plus { color: #1d6b45; font-weight: 700; } #stmt .minus { color: #c0412f; font-weight: 700; }
   #stmt h2 { margin: 0 0 4px; } #stmt h3 { margin: 14px 0 4px; }
+  #stmt .btn { color: #2a1d12; border-color: #d9c6a3; } #stmt .btn.go { color: #1a120b; }
   @media print { body > *:not(#stmt) { display: none !important; } #stmt { position: static; display: block !important; padding: 0; } #stmt .noprint { display: none; } }
-.chip{display:inline-block;background:rgba(214,160,60,.16);border:1px solid rgba(214,160,60,.45);border-radius:999px;padding:2px 8px;margin:2px;font-size:12px}
 </style>
 </head>
 <body>
@@ -81,7 +165,7 @@ async function api(path, body) {
   return j;
 }
 function login() {
-  $("app").innerHTML = `<div class="login card"><h2>🛠️ لوحة تحكم الجوف</h2><p class="muted">اكتب الرمز السري حقك</p>
+  $("app").innerHTML = `<div class="login card"><div class="crest">🛠️</div><h2>لوحة تحكم الجوف</h2><p class="muted">اكتب الرمز السري حقك</p>
     <input id="code" placeholder="XXXX-XXXX-XXXX" autocomplete="off" style="text-align:center;letter-spacing:2px;text-transform:uppercase">
     <button class="btn go block" id="go">دخول</button></div>`;
   $("go").onclick = async () => {
@@ -91,22 +175,42 @@ function login() {
   };
 }
 const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["samedevice", "📱 نفس الجوال"], ["suspectwars", "🕵️ حروب مشكوك فيها"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["citizen", "💰 حساب المواطن"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
+// five groups instead of one long strip (11 Dec 2026); each remembers the section last opened in it
+const GROUPS = [["watch", "📡", "المتابعة", ["home", "clientlog", "play"]], ["people", "💬", "المجتمع", ["reports", "chat", "allychat", "feedback", "announce"]],
+  ["players", "👥", "اللاعبين", ["players", "names", "samedevice", "review"]], ["money", "💰", "الاقتصاد", ["comp", "gifts", "citizen", "away"]],
+  ["war", "⚔️", "الحروب والدول", ["suspectwars", "jouf"]]];
+const LABEL = Object.fromEntries(TABS), groupOf = (k) => GROUPS.find((g) => g[3].includes(k)) || GROUPS[0];
+const lastIn = (() => { try { return JSON.parse(localStorage.getItem("rafaya-admin-last") || "{}"); } catch { return {}; } })();
+const dots = {}; // waiting for the owner: { reports: 3 }
+const dot = (v) => (v > 0 ? `<span class="dot">${n(v)}</span>` : "");
+const groupDot = (g) => dot(g[3].reduce((sum, k) => sum + (dots[k] || 0), 0));
 function frame(inner) {
-  $("app").innerHTML = `<header><h1>🛠️ لوحة تحكم الجوف</h1><button id="out">خروج</button></header>
-    <nav>${TABS.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav><main>${inner}</main>`;
-  $("out").onclick = () => { localStorage.removeItem("rafaya-admin"); token = ""; login(); };
-  document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; show(); }));
+  const g = groupOf(tab);
+  const groupBtn = ([k, icon, name, tabs]) => `<button class="${k === g[0] ? "on" : ""}" data-group="${k}"><i>${icon}</i><span>${name}</span>${groupDot([k, icon, name, tabs])}</button>`;
+  $("app").innerHTML = `<div class="shell">
+    <aside class="side"><div class="brand"><span class="crest">🛠️</span><b>لوحة الجوف</b></div>${GROUPS.map(groupBtn).join("")}<button class="out" id="out2">خروج</button></aside>
+    <div><header class="top"><span class="crest">🛠️</span><div class="ttl"><small>${g[1]} ${g[2]}</small><h1>${esc(LABEL[tab] || "")}</h1></div><button class="out-top" id="out">خروج</button></header>
+      <nav class="subs">${g[3].map((k) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${LABEL[k]}${dot(dots[k])}</button>`).join("")}</nav>
+      <main>${inner}</main></div>
+    <nav class="dock">${GROUPS.map(groupBtn).join("")}</nav></div>`;
+  const out = () => { localStorage.removeItem("rafaya-admin"); token = ""; login(); };
+  $("out").onclick = out; $("out2").onclick = out;
+  const go = (k) => { tab = k; lastIn[groupOf(k)[0]] = k; try { localStorage.setItem("rafaya-admin-last", JSON.stringify(lastIn)); } catch { /* fine */ } scrollTo(0, 0); show(); };
+  document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => go(b.dataset.tab)));
+  document.querySelectorAll("[data-group]").forEach((b) => (b.onclick = () => { const gr = GROUPS.find((x) => x[0] === b.dataset.group); go(lastIn[gr[0]] && gr[3].includes(lastIn[gr[0]]) ? lastIn[gr[0]] : gr[3][0]); }));
 }
 async function show() {
   if (!token) return login();
-  frame(`<p class="muted">نحمّل…</p>`);
+  frame(`<div class="loading">نحمّل…</div>`);
   try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, samedevice, suspectwars, play, names, gifts, citizen, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
-  frame(`<div class="grid">
-    ${[["اللاعبين", s.players], ["المدن", s.towns], ["جدد اليوم", s.newToday], ["لعبوا اليوم", s.activeToday], ["رسايل الشات اليوم", s.chatToday], ["البلاغات", s.reports], ["محظورين", s.banned], ["جوالات فيها تنبيهات", s.pushPhones], ["آخر تنبيه وصلها ✅", s.pushOk], ["آخر تنبيه فشل ❌", s.pushFail]].map(([t, v]) => `<div class="card stat"><b>${n(v)}</b><span>${t}</span></div>`).join("")}
-    </div><h3>🏆 أكبر المدن</h3>${s.biggest.map((t) => `<div class="card row"><span><b>${esc(t.town)}</b> <small>${esc(t.owner)}</small></span><span>${n(t.pop)} ساكن · ${ERAS[t.era] || ""}</span></div>`).join("")}`);
+  dots.reports = s.reports || 0;
+  const tiles = [["👥", "اللاعبين", s.players], ["🏙️", "المدن", s.towns], ["✨", "جدد اليوم", s.newToday], ["🎮", "لعبوا اليوم", s.activeToday], ["💬", "رسايل الشات اليوم", s.chatToday],
+    ["🚩", "البلاغات", s.reports, s.reports > 0], ["⛔", "محظورين", s.banned], ["🔔", "جوالات فيها تنبيهات", s.pushPhones], ["✅", "آخر تنبيه وصلها", s.pushOk], ["❌", "آخر تنبيه فشل", s.pushFail]];
+  frame(`<div class="grid">${tiles.map(([i, t, v, hot]) => `<div class="card stat${hot ? " hot" : ""}"><i>${i}</i><b>${n(v)}</b><span>${t}</span></div>`).join("")}</div>
+    <div class="card"><h3 style="margin-top:0">🏆 أكبر المدن</h3>${s.biggest.map((t, i) => `<div class="rank"><em>${n(i + 1)}</em><span><b>${esc(t.town)}</b><br><small>${esc(t.owner)}</small></span><small>${n(t.pop)} ساكن · ${ERAS[t.era] || ""}</small></div>`).join("")}</div>`);
 }
 async function suspectwars() {
   const { list } = await api("suspectwars");
@@ -128,6 +232,7 @@ async function samedevice() {
 }
 async function reports() {
   const { list } = await api("reports");
+  dots.reports = list.length;
   frame(list.length ? list.map((r) => `<div class="card"><div class="row"><b>${esc(r.town || "مدينة محذوفة")}</b><small>${ago(r.at)}</small></div>
       <div>${esc(r.reason)}</div><small>العمدة: ${esc(r.owner || "-")} · بلّغ: ${esc(r.by)}</small>
       <div class="acts"><button class="btn" data-clear="${r.id}">✓ تم، شيله</button>${r.owner ? `<button class="btn bad" data-ban="${esc(r.owner)}">⛔ احظر العمدة</button>${purgeButton(r.owner)}<button class="btn" data-rename="${r.plot}" data-town="${esc(r.town)}">✏️ غيّر اسم المدينة</button>` : ""}</div></div>`).join("") : `<p class="muted">ما فيه بلاغات ✓</p>`);

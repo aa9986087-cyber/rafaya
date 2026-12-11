@@ -32,6 +32,11 @@
   25 MB file limit) played back to back (`playIntro`'s `next` in `js/ui-zero.js`). No release note (the owner).
   Its making tools are on the branch `film/air-sea-handoff`.
 
+- The control panel (`admin.html`) redesigned: dark gold theme, five groups (bottom dock on phones, side list on
+  wide screens), a red count on what waits (reports). Every action works as before.
+- The release stamp is now a hash of the game's own files (`gameStamp` in `scripts/copy-site.mjs`): a release of
+  only `admin.html`, docs or tools keeps the stamp, so players are not asked to update.
+
 **Waiting for the owner (do nothing until they answer):**
 - If the owner says «رجّع» about أبو النار: restore that town's defences with
   `this.layoutOnce("abunar_def_v2_undo")` at the worker's start-up, then release.
