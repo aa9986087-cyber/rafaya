@@ -13,6 +13,7 @@ export const JOUF = {
   medalDinar: 3,          // each medal's champion
   winDinar: 3,            // the winner of a war with real strikes (2 until the owner, 7 Dec 2026)
   winAgainMs: 72 * JH,     // …not again from the same town within three days
+  winMinHurt: 0.15,        // …and only when the beaten town's harm is above 15% (the owner, 11 Dec 2026; wars declared from then on)
   fazaaDinar: 1,          // the ally who came to help in a war that was won
   tgDinar: 2, tgWait: 15 * 60000, // the Telegram channel: 2 dinars, a quarter of an hour after the link
   allyOff: true,          // «التحالف موقوف» (the owner, 6 Dec 2026): it upset the balance of power; no alliance until he turns it back on

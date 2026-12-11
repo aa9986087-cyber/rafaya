@@ -315,6 +315,8 @@ export class Board extends DurableObject {
     this.clockBan();
     this.clockChat();
     this.friendsMsg("friends_msg_v1"); // the owner, 5 Dec 2026: a word from the heart, the game stays in the game
+    this.dinarRuleOnce("dinar15_v1"); // the owner, 11 Dec 2026: a war's dinars only above 15% harm, for the wars declared from now on
+    this.cancelWarOnce("cancel_war_75_985_v1", 75, 985); // the owner, 11 Dec 2026: «وينترفيل» on «حاره ابو النار» was a mistake: taken back quietly
     this.devTownOnce("devtown_v1"); // the owner, 9 Dec 2026: «الايطريه» becomes the developer's grand state, once
     this.calmStart("calm_reopen_v1");
     if (truceOn()) this.chatOnce("truce_all_v1", "🕊️ هدنة عامة: من الحين ما فيه إعلان حرب ولا جزية ولا تهديد على أحد. الحروب المفتوحة تكمل لين تخلص، وبعدها الجوف كلها بهدنة لين نعلن نهايتها."); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
@@ -349,6 +351,33 @@ export class Board extends DurableObject {
    * key unset; while frozen it waits. The chat is told.
    */
   /** Once per key: a note from «المطور» in the world's chat. */
+  /** Once per key: «الدنانير فوق ١٥٪» starts now (the wars declared from this moment), told in the bulletin and the chat. */
+  dinarRuleOnce(key) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    const now = vnow();
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(now));
+    try { if (!this.war.db.get("jmeta", "dinar15")) this.war.db.put("jmeta", "dinar15", { at: now }, { at: now }); } catch { /* the rule then holds for every war */ }
+    if (!this.sql.exec("SELECT 1 FROM players LIMIT 1").toArray().length) return; // a brand-new world (tests)
+    const text = "📢 قرار جديد: دنانير النصر بالحرب ما تنحسب إلا إذا كان ضرر المدينة الخسرانة فوق ١٥٪. أقل من كذا: النصر والجايزة لك، بس بدون دنانير. القرار على الحروب الجديدة من الحين";
+    this.news("admin", text, null, null, false);
+    this.chatOnce(key + "_chat", text);
+  }
+  /** Once per key: a war the owner takes back (declared by mistake): peace as if never declared, and its lines out of the bulletin; nothing new announced. */
+  cancelWarOnce(key, a, b) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(vnow()));
+    try {
+      const r = this.war.db.get("rel", `${Math.min(a, b)}:${Math.max(a, b)}`), since = (r?.warStart || 0) - this.war.cfg.T.warning - 60000;
+      if (!this.war.cancelWar(a, b)) return;
+      const town = (p) => this.sql.exec("SELECT town FROM plots WHERE plot = ?", p).toArray()[0]?.town || "";
+      for (const [x, y] of [[a, b], [b, a]]) {
+        const tx = town(x), ty = town(y);
+        if (!tx || !ty) continue;
+        this.sql.exec("DELETE FROM wnews WHERE kind = 'war' AND at >= ? AND (text = ? OR text LIKE ?)", since, `⚔️ «${tx}» أعلنت الحرب على «${ty}»`, `🛡️ «${ty}» صامدة قدام مدينتين%`);
+      }
+      this.live({ t: "news" });
+    } catch { /* never stops the start */ }
+  }
   chatOnce(key, text) {
     if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
     const now = vnow(); this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(now));
@@ -1333,6 +1362,14 @@ export class Board extends DurableObject {
       const id = int(new URL(request.url).searchParams.get("id"));
       const row = this.sql.exec("SELECT data FROM feedimg WHERE fid = ?", id).toArray()[0];
       return json(row ? { data: row.data } : { error: "ما فيه صورة" });
+    }
+    if (!post && p[0] === "samedevice") { // «📱 نفس الجوال» (the owner, 11 Dec 2026): accounts last played on one phone (its hashed number), for the owner's eyes only
+      const rows = this.sql.exec(`SELECT p.device, p.name, p.plot, p.created, p.banned, p.purged, t.town, t.pop, t.era, t.updated FROM players p LEFT JOIN plots t ON t.plot = p.plot
+        WHERE p.device IN (SELECT device FROM players WHERE device IS NOT NULL AND device != '' AND COALESCE(purged, 0) = 0 GROUP BY device HAVING COUNT(*) > 1) AND COALESCE(p.purged, 0) = 0
+        ORDER BY p.device, t.pop DESC`).toArray();
+      const groups = new Map();
+      for (const r of rows) { if (!groups.has(r.device)) groups.set(r.device, []); const { device, ...x } = r; groups.get(r.device).push(x); }
+      return json({ groups: [...groups.values()].sort((a, b) => b.length - a.length || Math.max(...b.map((x) => x.pop || 0)) - Math.max(...a.map((x) => x.pop || 0))) });
     }
     if (p[0] === "players") {
       const q = `%${clean(new URL(request.url).searchParams.get("q"), 20)}%`;

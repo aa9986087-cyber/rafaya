@@ -127,9 +127,13 @@ export const joufMixin = {
   },
 
   // ---------- after a war is judged ----------
-  /** The winner of a war with real strikes gets 3 dinars (JOUF.winDinar) (not again from the same town within 3 days); its helper 1. */
+  /** The winner of a war with real strikes gets 3 dinars (JOUF.winDinar) (not again from the same town within 3 days, and only above 15% harm); its helper 1. */
   joufWin(w, l, hl, now, war = null) {
     if (!(hl > 0)) return null;
+    // «فوق ١٥٪» (the owner, 11 Dec 2026): a war declared since the rule (jmeta «dinar15», set when the server took it) gives
+    // dinars only when the beaten town's harm is above 15%; an older war keeps the rule it began under
+    const rule = this.db.get("jmeta", "dinar15")?.at ?? 0, declared = war?.warStart ? war.warStart - this.cfg.T.warning : now;
+    if (declared >= rule && !(hl > JOUF.winMinHurt)) return { low: true };
     const wa = this.acct(w);
     wa.dwin ||= {};
     let out;

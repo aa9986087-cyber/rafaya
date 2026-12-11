@@ -89,7 +89,7 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["citizen", "💰 حساب المواطن"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["samedevice", "📱 نفس الجوال"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["citizen", "💰 حساب المواطن"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
 function frame(inner) {
   $("app").innerHTML = `<header><h1>🛠️ لوحة تحكم الجوف</h1><button id="out">خروج</button></header>
     <nav>${TABS.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav><main>${inner}</main>`;
@@ -99,13 +99,19 @@ function frame(inner) {
 async function show() {
   if (!token) return login();
   frame(`<p class="muted">نحمّل…</p>`);
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, play, names, gifts, citizen, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, samedevice, play, names, gifts, citizen, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
   frame(`<div class="grid">
     ${[["اللاعبين", s.players], ["المدن", s.towns], ["جدد اليوم", s.newToday], ["لعبوا اليوم", s.activeToday], ["رسايل الشات اليوم", s.chatToday], ["البلاغات", s.reports], ["محظورين", s.banned], ["جوالات فيها تنبيهات", s.pushPhones], ["آخر تنبيه وصلها ✅", s.pushOk], ["آخر تنبيه فشل ❌", s.pushFail]].map(([t, v]) => `<div class="card stat"><b>${n(v)}</b><span>${t}</span></div>`).join("")}
     </div><h3>🏆 أكبر المدن</h3>${s.biggest.map((t) => `<div class="card row"><span><b>${esc(t.town)}</b> <small>${esc(t.owner)}</small></span><span>${n(t.pop)} ساكن · ${ERAS[t.era] || ""}</span></div>`).join("")}`);
+}
+async function samedevice() {
+  const { groups } = await api("samedevice");
+  frame(`<div class="card"><b>📱 حسابات انلعبت من نفس الجوال</b><p class="muted">كل مجموعة = حسابات آخر دخول لها كان من جوال واحد. مو حكم أكيد: إخوان أو عيال بجوال واحد يطلعون هنا، واللي يمسح بيانات المتصفح أو يلعب من متصفح ثاني ما يطلع. تأكد قبل تسوي شي.</p></div>
+    ${groups.length ? groups.map((g, i) => `<div class="card"><div class="row"><b>جوال ${n(i + 1)}</b><small>${n(g.length)} حسابات</small></div>
+      ${g.map((x) => `<div class="row"><span><b>${esc(x.name)}</b> <small>${x.town ? esc(x.town) + " · " + (ERAS[x.era] || "") + " · " + n(x.pop || 0) + " ساكن" : "بدون مدينة"}${x.banned ? " · ⛔ محظور" : ""}</small></span><small>${x.updated ? "آخر لعب " + ago(x.updated) : x.created ? "سجّل " + ago(x.created) : ""}</small></div>`).join("")}</div>`).join("") : `<p class="muted">ما فيه حسابين بنفس الجوال.</p>`}`);
 }
 async function reports() {
   const { list } = await api("reports");

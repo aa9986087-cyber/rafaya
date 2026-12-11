@@ -585,3 +585,32 @@ test("the developer's town is laid out once as his state, crowned, and no other 
   assert.ok(!devShielded("trade", { from: DEV_PLOT }, other), "the market stays open");
   assert.equal(board.war.handle("rel", { req: "r1", other: DEV_PLOT, act: "war" }, other).error, DEV_SAFE);
 });
+
+test("«📱 نفس الجوال»: the owner sees accounts sharing one phone, never the phone's number; others see nothing (11 Dec 2026)", async (t) => {
+  const { board, db, request } = worldFixture(t, {});
+  const clock = await request("clock");
+  db.prepare("INSERT INTO players (name, secret, created, plot, device) VALUES ('twinA','s',1,NULL,'dev1'), ('twinB','s',2,NULL,'dev1'), ('alone','s',3,NULL,'dev2'), ('gone','s',4,NULL,'dev3'), ('gone2','s',5,NULL,'dev3')").run();
+  db.prepare("UPDATE players SET purged = 1 WHERE name = 'gone2'").run();
+  const token = "test-owner-session-dev";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const r = await (await board.fetch(new Request("https://example.test/api/admin/samedevice", { headers: { "x-admin": token } }))).json();
+  assert.equal(r.groups.length, 1);
+  assert.deepEqual(r.groups[0].map((p) => p.name).sort(), ["twinA", "twinB"]);
+  assert.ok(!JSON.stringify(r).includes("dev1"));
+  assert.equal((await board.fetch(new Request("https://example.test/api/admin/samedevice"))).status, 401);
+});
+
+test("the mistaken war 75/985 is cancelled once, quietly; the 15% dinar rule is announced once in the bulletin and the chat", async (t) => {
+  const { board, db } = worldFixture(t);
+  db.prepare("INSERT INTO players (name, secret, created, plot) VALUES ('a', 's', 1, 5)").run();
+  const rule = () => db.prepare("SELECT COUNT(*) n FROM wnews WHERE kind = 'admin' AND text LIKE '%فوق ١٥٪%'").get().n;
+  db.prepare("DELETE FROM meta WHERE key LIKE 'dinar15_v1%'").run();
+  db.prepare("DELETE FROM wnews WHERE text LIKE '%فوق ١٥٪%'").run();
+  db.prepare("DELETE FROM chat WHERE text LIKE '%فوق ١٥٪%'").run();
+  board.dinarRuleOnce("dinar15_v1"); board.dinarRuleOnce("dinar15_v1");
+  assert.equal(rule(), 1);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM chat WHERE text LIKE '%فوق ١٥٪%'").get().n, 1);
+  assert.ok(board.war.db.get("jmeta", "dinar15")?.at > 0);
+  assert.doesNotThrow(() => board.cancelWarOnce("cancel_test_v1", 75, 985)); // no war there: nothing happens, no news
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM wnews WHERE text LIKE '%إلغاء%'").get().n, 0);
+});

@@ -263,7 +263,7 @@ export class WarServer {
       const wa = this.acct(w); this.stat(wa, "wins"); this.saveAcct(w, wa); this.medalCache = null;
       let dw = null; try { dw = this.joufWin(w, l, hl, now, r); } catch { /* the dinar never stops the war */ }
       const hrs = dw?.wait > 0 ? Math.max(1, Math.ceil(dw.wait / 3600e3)) : 0;
-      const noDinar = hrs ? ` 🪙 ما انحسبت لك دنانير هالمرة: فزت على «${ln}» قبل أقل من ٣ أيام، والدنانير منها مرة كل ٣ أيام. تقدر تاخذها منها بعد ${nf(hrs)} ساعة.` : "";
+      const noDinar = dw?.low ? ` 🪙 ما انحسبت لك دنانير: ضرر «${ln}» ${pct(hl)} بس، والدنانير للنصر اللي ضرر الخصم فيه فوق ١٥٪.` : hrs ? ` 🪙 ما انحسبت لك دنانير هالمرة: فزت على «${ln}» قبل أقل من ٣ أيام، والدنانير منها مرة كل ٣ أيام. تقدر تاخذها منها بعد ${nf(hrs)} ساعة.` : "";
       out.hist = [...(r.hist || []), { at: now, by: w, kind: "victory", text: "انتصار", prize }].slice(-30);
       out.result = { winner: w, prize, hurt: { [w]: Math.round(hw * 1000) / 1000, [l]: Math.round(hl * 1000) / 1000 } };
       try { const bn = this.bountyClaim?.({ from: w, to: l, dmg: hl }, now); if (bn) out.result.bounty = bn; } catch { /* the bounty never stops the war */ } // «صيد الرؤوس»: the winner of the war takes the head's price
@@ -553,6 +553,30 @@ export class WarServer {
     this.news("war", `⚔️ «${on}» ما دفعت جزية «${bn}»: حرب`, other);
     this.saveRel(r.a, r.b, out);
     return out;
+  }
+  /**
+   * The owner's word (11 Dec 2026, «وينترفيل» on «حاره ابو النار»: declared by mistake): a running war (or one about to
+   * start) is taken back as if never declared: peace, its declaration out of the log and the notes, its end timer gone,
+   * and both free to declare again. Nothing in the bulletin. Strikes already landed stay (their repairs are as any).
+   * Returns true when a war was taken back.
+   */
+  cancelWar(a, b) {
+    const r = this.db.get("rel", pairId(a, b)), now = this.now();
+    if (!r?.warStart || !["warning", "war"].includes(relNow(r, now, this.cfg).state) || r.judged === r.warStart) return false;
+    const from = (r.warStart || now) - this.cfg.T.warning - 1000;
+    const out = { ...r, state: "peace", since: now, offer: null, tribute: null };
+    for (const k of ["warStart", "warEnd", "rules", "fazaa", "ko", "surrender", "lapsed", "warCool"]) delete out[k];
+    out.hist = (r.hist || []).filter((h) => !(h.kind === "war" && h.at >= from));
+    this.saveRel(a, b, out);
+    for (const [me, other] of [[a, b], [b, a]]) {
+      for (const n of this.db.rowsOf(String(me))) if (n.tbl === "note" && n.k1 === String(me) && n.row.kind === "war" && n.row.at >= from && Number(n.row.from) === other) this.db.del("note", n.id);
+    }
+    for (const o of this.db.list("op", { k1: String(a), k2: String(b), since: from, limit: 500 }).concat(this.db.list("op", { k1: String(b), k2: String(a), since: from, limit: 500 }))) {
+      if (o.status === "flying" || o.status === "queued") { o.status = "done"; o.doneAt = now; o.result = { blocked: "truce", hits: [], area: [], dmg: 0 }; this.db.put("op", o.id, o, { k1: String(o.from), k2: String(o.to), at: o.launchAt || now }); this.db.del("fly", o.id); }
+    }
+    const key = pairId(a, b); this.hurtCache?.delete?.(key); this.scoreCache?.clear?.(); this.koCache?.delete?.(key);
+    try { this.world?.ping?.(Number(a)); this.world?.ping?.(Number(b)); } catch { /* the phones ask again anyway */ }
+    return true;
   }
   saveRel(a, b, r) {
     this.db.put("rel", pairId(a, b), r, { k1: String(Math.min(a, b)), k2: String(Math.max(a, b)), at: this.now() });
