@@ -115,6 +115,24 @@ export class WarServer {
       out[me] = total ? Math.min(1, hurt / total) : 0;
       if (line) line[me] = this.hurtLine(line[me] || [], total, r);
     }
+    return this.hurtPeak(r, out, line);
+  }
+  /**
+   * The harm never goes down (the owner, 11 Dec 2026): it is the strikes over what the town is worth now, so a town
+   * that built or upgraded during the war saw its percent fall by itself. Each side keeps its highest percent of the
+   * war; once the war is judged its numbers stay as they were.
+   */
+  hurtPeak(r, out, line) {
+    if (!r?.warStart || r.a == null || r.b == null) return out;
+    const id = `${pairId(r.a, r.b)}:${r.warStart}`, pk = this.db.get("hpeak", id) || {};
+    let up = false;
+    for (const me of [r.a, r.b]) {
+      const was = pk[me] || 0, now = out[me] || 0;
+      if (now > was && r.judged !== r.warStart) { pk[me] = now; up = true; }
+      else if (was > now || (r.judged === r.warStart && pk[me] != null)) out[me] = was;
+      if (line?.[me]) { let m = 0; line[me] = line[me].map((v) => (m = Math.max(m, v))); const top = Math.round((out[me] || 0) * 1000) / 10; if (line[me].length) line[me][line[me].length - 1] = Math.max(line[me][line[me].length - 1], top); }
+    }
+    if (up) this.db.put("hpeak", id, pk, { k1: String(r.a), k2: String(r.b), at: this.now() });
     return out;
   }
   /**

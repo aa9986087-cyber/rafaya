@@ -1102,3 +1102,21 @@ test("a layout the owner set reaches that town's game in its state, and no other
   assert.deepEqual(W.war.handle("state", {}, a).layout, { key: "plan_v1", steps: [[1, 1, 2, 2, "factory"]] });
   assert.equal(W.war.handle("state", {}, b).layout, null);
 });
+
+test("the harm never goes down in a war: building more during it does not lower it, and a judged war keeps its numbers (the owner, 11 Dec 2026)", () => {
+  const W = makeWorld(), a = W.addTown(10, "أ", { mil: BASE }), b = W.addTown(30, "ب", { mil: BASE });
+  atWar(W, a, b);
+  W.war.db.put("op", "hp1", { id: "hp1", from: 10, to: 30, status: "done", launchAt: W.now(), arriveAt: W.now(), result: { dmg: 80, area: [{ x: 22, y: 20, id: "dronebase", lvl: 0, dmg: 80 }] } }, { k1: "10", k2: "30", at: W.now() });
+  const r = () => W.war.db.get("rel", "10:30");
+  const first = W.war.warHurt(r())[30];
+  assert.ok(first > 0);
+  // «ب» builds a lot more during the war: its worth grows, the harm stays
+  W.resync(30, (s) => { for (let i = 0; i < 12; i++) s.tiles[idx(40 + i, 40)].b = { id: "milhq", lvl: 0, res: 0, cond: 100 }; });
+  W.war.townCache?.clear?.();
+  const after = W.war.warHurt(r())[30];
+  assert.equal(after, first);
+  const line = {}; W.war.warHurt(r(), line);
+  assert.ok(line[30].every((v, i, l) => i === 0 || v >= l[i - 1]));
+  W.tick(WAR.T.war + MIN); W.war.settle();
+  assert.equal(W.war.warHurt(r())[30], first);
+});
