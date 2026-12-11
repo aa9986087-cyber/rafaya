@@ -43,15 +43,14 @@
   on 3+ players in 6 h), maintenance switch (`maint`, the front serves `maintenance.html` for "/"), general truce
   (`calm`), scheduled notices (`sched` table, `schedTick`), server health (`health`, needs the Worker secret
   `CF_API_TOKEN` that the owner adds himself). Test: `test/admin-panel.test.mjs`. No release note.
-
-**Waiting for the owner (do nothing until they answer):**
-- If the owner says «رجّع» about أبو النار: restore that town's defences with
-  `this.layoutOnce("abunar_def_v2_undo")` at the worker's start-up, then release.
-
 - «⚔️ الحروب» in the control panel: `GET /api/admin/wars?q=` (owner only, `warScore`), the `wars` tab.
 - Citizens' requests (the owner: «الاكل لا تغير شي به الباقي عدله وارفعه»): civil defence counts as safety,
   stadium and theme park count as a place for families, «homes out of reach» says the town has one but it is far,
   water and power gaps name the biggest source the stage can build (`supplyFix` in `js/news.js`, also the advisor).
   The food request is unchanged on purpose. Release note «طلبات الأهالي صارت أوضح».
+
+**Waiting for the owner (do nothing until they answer):**
+- If the owner says «رجّع» about أبو النار: restore that town's defences with
+  `this.layoutOnce("abunar_def_v2_undo")` at the worker's start-up, then release.
 
 **Next:** nothing queued. Ask the owner what they want.
