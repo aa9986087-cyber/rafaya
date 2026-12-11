@@ -322,6 +322,7 @@ export class Board extends DurableObject {
     this.newsOnce("war_watch_v1", "🕵️ تنبيه من الإدارة: من الحين فيه نظام يراقب كل حروب الجوف ٢٤ ساعة. أي حرب وهمية أو اتفاق بين مدن عشان تحمي بعضها أو تتلاعب بالحروب ينكشف، والإدارة بتعاقب المتلاعبين. العبوا بنزاهة"); // the owner, 11 Dec 2026
     this.devTownOnce("devtown_v1"); // the owner, 9 Dec 2026: «الايطريه» becomes the developer's grand state, once
     this.calmStart("calm_reopen_v1");
+    this.adminInit();
     if (truceOn()) this.chatOnce("truce_all_v1", "🕊️ هدنة عامة: من الحين ما فيه إعلان حرب ولا جزية ولا تهديد على أحد. الحروب المفتوحة تكمل لين تخلص، وبعدها الجوف كلها بهدنة لين نعلن نهايتها."); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
     if (truceOn()) this.chatOnce("truce_timer_v1", "🕊️ الهدنة العامة تنتهي بعد ٧ ساعات: الساعة ٦:٤٥ الفجر بتوقيت السعودية. بعدها تنفتح الحرب، بالقوانين الجديدة: حربين بالكثير، و«الصامد»، وجائزة النصر ٣ دنانير. تشوف العداد بمدينتك.");
     if (!FREEZE) this.pushAllOnce("reopen_push_v2", "🎮 رجعت الرافعية!", "خلصت الصيانة واللعبة رجعت ✨ شكل جديد فخم، دولاب للقوائم، ومركز القيادة يتصلح على طول. ومعها هدنة عامة ٢٤ ساعة 🕊️ ادخل وشوف الجديد");
@@ -569,6 +570,67 @@ export class Board extends DurableObject {
     }
   }
   async flush() { const out = this.outbox.splice(0); if (out.length) await Promise.allSettled(out); }
+
+  // ---------- the owner's panel (11 Dec 2026): action log, owner alerts, scheduled notices, truce and maintenance ----------
+  adminInit() {
+    this.sql.exec("CREATE TABLE IF NOT EXISTS adminlog (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, act TEXT, target TEXT, detail TEXT)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS sched (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)");
+    const meta = (k) => this.sql.exec("SELECT value FROM meta WHERE key = ?", k).toArray()[0]?.value;
+    const calm = Number(meta("calm_admin")) || 0;
+    if (calm > (this.calmAt || 0)) this.calmAt = calm;
+    this.maint = meta("maint_on") === "1";
+  }
+  /** Every change the owner makes from the panel, kept (the newest 500): what, on whom, and the details. */
+  adminLog(act, body) {
+    if (!body || typeof body !== "object") return;
+    let target = typeof body.name === "string" ? body.name : "";
+    const plot = Number(body.plot ?? body.dinar ?? body.gift);
+    if (!target && Number.isFinite(plot)) target = this.sql.exec("SELECT town FROM plots WHERE plot = ?", plot).toArray()[0]?.town || `#${plot}`;
+    const keep = {};
+    for (const [k, v] of Object.entries(body)) if (!["name", "code", "token", "secret", "key"].includes(k) && v != null && v !== "") keep[k] = typeof v === "string" ? v.slice(0, 120) : v;
+    let detail = ""; try { detail = JSON.stringify(keep).slice(0, 400); } catch { /* none */ }
+    this.sql.exec("INSERT INTO adminlog (at, act, target, detail) VALUES (?, ?, ?, ?)", Date.now(), String(act).slice(0, 30), String(target).slice(0, 60), detail);
+    this.sql.exec("DELETE FROM adminlog WHERE id NOT IN (SELECT id FROM adminlog ORDER BY id DESC LIMIT 500)");
+  }
+  /** A note on the owner's own phone (his town's notifications), at most one of a kind every few minutes. */
+  ownerAlert(kind, title, body, gapMs = 120000) {
+    const now = Date.now(), key = `alert_${kind}`;
+    const last = Number(this.sql.exec("SELECT value FROM meta WHERE key = ?", key).toArray()[0]?.value) || 0;
+    if (now - last < gapMs) return;
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(now));
+    try { this.push(DEV_PLOT, title, body, `owner-${kind}`, true); } catch { /* no phone */ }
+  }
+  /** A public notice from the management: the bulletin, the chat and every open game. */
+  announceNow(text) {
+    this.news("admin", `📢 إعلان من الإدارة: ${text}`);
+    this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, ?, ?, ?, ?)", "📢 الإدارة", null, "", text, vnow());
+    const message = this.sql.exec("SELECT id, name, plot, town, text, at FROM chat ORDER BY id DESC LIMIT 1").toArray()[0];
+    try { this.live({ t: "chat", message }); } catch { /* nobody listening */ }
+  }
+  /** Scheduled notices that came due (looked at with the requests, at most every 20 s). */
+  schedTick() {
+    const now = Date.now();
+    if (now - (this.schedAt || 0) < 20000) return;
+    this.schedAt = now;
+    for (const r of this.sql.exec("SELECT id, text FROM sched WHERE done = 0 AND at <= ? ORDER BY at LIMIT 5", now).toArray()) {
+      this.sql.exec("UPDATE sched SET done = 1 WHERE id = ?", r.id);
+      this.announceNow(r.text);
+    }
+  }
+  /** Cloudflare's numbers for today (only if the owner added CF_API_TOKEN to the Worker's settings). */
+  async cfHealth() {
+    const token = this.env?.CF_API_TOKEN;
+    if (!token) return { needKey: true };
+    const cf = (path, init = {}) => fetch(`https://api.cloudflare.com/client/v4${path}`, { ...init, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" } }).then((r) => r.json());
+    const acc = this.env?.CF_ACCOUNT_ID || (await cf("/accounts?per_page=1")).result?.[0]?.id;
+    if (!acc) return { error: "المفتاح ما يقدر يقرا الحساب" };
+    const since = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
+    const query = `query($a:String!,$d:Date!){viewer{accounts(filter:{accountTag:$a}){w:workersInvocationsAdaptive(limit:20,filter:{date_geq:$d,scriptName:"rafaya"},orderBy:[date_ASC]){sum{requests errors} dimensions{date}} s:durableObjectsStorageGroups(limit:20,filter:{date_geq:$d},orderBy:[date_ASC]){max{storedBytes} dimensions{date}}}}}`;
+    const r = await cf("/graphql", { method: "POST", body: JSON.stringify({ query, variables: { a: acc, d: since } }) });
+    const a = r?.data?.viewer?.accounts?.[0];
+    if (!a) return { error: r?.errors?.[0]?.message || "ما قدرنا نقرا الأرقام" };
+    return { days: a.w.map((x) => ({ day: x.dimensions.date, requests: x.sum.requests, errors: x.sum.errors })), storage: a.s.map((x) => ({ day: x.dimensions.date, bytes: x.max.storedBytes })) };
+  }
 
   // ---------- live: one socket per open game, so news reaches everyone the moment it happens ----------
   // The server pushes small hints ({ t: "chat", message } / { t: "war" } / { t: "news" } / { t: "town", plot });
@@ -1061,11 +1123,15 @@ export class Board extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
     const parts = url.pathname.split("/").filter(Boolean); // ["api", ...]
+    try { this.schedTick(); } catch { /* next time */ }
+    if (parts[1] === "maint") return json({ on: !!this.maint }); // the front asks before serving the game's page
     if (parts[1] === "world" && parts[2] === "live" && ((WORLD_OPEN && !FREEZE) || this.env?.WAR_TEST === "1")) return this.liveSocket(request);
     if (parts[1] === "move") { try { return await this.move(request, parts[2]); } catch (e) { return json({ error: String(e.message || e) }, 500); } }
     if (parts[1] === "admin") {
       try {
+        const logBody = request.method === "POST" && !["login", "seen", "helper"].includes(parts[2]) ? await request.clone().json().catch(() => null) : null;
         const res = await this.admin(request, parts.slice(2));
+        if (logBody && res.ok) { const out = await res.clone().json().catch(() => ({})); if (!out.error) try { this.adminLog(parts[2], logBody); } catch { /* the log never stops a change */ } }
         if (res.ok) {
           res.headers.set("x-rafaya-world-now", String(vnow()));
           res.headers.set("x-rafaya-world-pauses", JSON.stringify(FROZEN.pauses));
@@ -1310,7 +1376,9 @@ export class Board extends DurableObject {
         if ((await hash(bearer.toUpperCase())) !== ADMIN_CODE_HASH) { this.adminFails.push(authNow); return json({ error: "الرمز غلط" }, 401); }
         if (one("SELECT 1 FROM meta WHERE key = 'review_access_disabled'")) return json({ error: "وصول المراجعة مقفل من لوحة الإدارة" }, 401);
       }
-      if (request.method !== "GET" || p.length !== 1 || !(REVIEW_ROUTES.has(p[0]) || p[0] === "jouf" || p[0] === "arms")) return json({ error: "وصول المساعد للقراءة فقط" }, 403);
+      // the helper reads everything the panel shows (the owner, 11 Dec 2026: «مفروض عندك صلاحية كاملة»), and changes nothing
+      if (request.method !== "GET" || p.length !== 1 || !(REVIEW_ROUTES.has(p[0]) || HELPER_READ.has(p[0]))) return json({ error: "وصول المساعد للقراءة فقط" }, 403);
+      if (p[0] === "reports" && new URL(request.url).searchParams.has("clear")) return json({ error: "وصول المساعد للقراءة فقط" }, 403);
     } else if (!owner) {
       if (!request.headers.has("x-rafaya-review-proof")) return json({ error: "سجّل دخول" }, 401);
       if (request.method !== "GET" || p.length !== 1 || !REVIEW_ROUTES.has(p[0])) return json({ error: "وصول المراجعة للقراءة فقط" }, 403);
@@ -1628,12 +1696,115 @@ export class Board extends DurableObject {
     if (post && p[0] === "announce") {
       const text = clean(body.text, 200);
       if (!text) return json({ error: "اكتب الإعلان" });
-      this.news("admin", `📢 إعلان من الإدارة: ${text}`);
-      this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, ?, ?, ?, ?)", "📢 الإدارة", null, "", text, now);
-      const message = one("SELECT id, name, plot, town, text, at FROM chat ORDER BY id DESC LIMIT 1");
-      this.live({ t: "chat", message });
+      this.announceNow(text);
       return json({ ok: true });
     }
+    if (!owner && (post || !HELPER_READ.has(p[0]))) return json({ error: "للمالك بس" }, 403); // the helper reads, never changes
+    // «👤 ملف اللاعب»: everything about one player in one place
+    if (!post && p[0] === "profile") {
+      const nm = clean(new URL(request.url).searchParams.get("name"), 16);
+      const pl = one("SELECT p.name, p.plot, p.created, p.banned, p.ban_reason, p.purged, p.played, p.device, p.google IS NOT NULL AS google, p.chat_muted_until AS muted, t.town, t.pop, t.money, t.era, t.updated FROM players p LEFT JOIN plots t ON t.plot = p.plot WHERE p.name = ?", nm);
+      if (!pl) return json({ error: "ما لقيت اللاعب" });
+      const dev = pl.device; delete pl.device;
+      pl.hidden = pl.plot != null && this.hiddenPlots().has(pl.plot);
+      pl.phones = pl.plot == null ? 0 : one("SELECT COUNT(*) AS n FROM pushsubs WHERE plot = ?", pl.plot).n;
+      const days = this.sql.exec("SELECT day, secs FROM playday WHERE name = ? ORDER BY day DESC LIMIT 14", nm).toArray();
+      const reports = pl.plot == null ? [] : this.sql.exec("SELECT id, by, reason, at FROM reports WHERE plot = ? ORDER BY at DESC LIMIT 20", pl.plot).toArray();
+      const chat = this.sql.exec("SELECT id, text, at FROM chat WHERE name = ? ORDER BY id DESC LIMIT 20", nm).toArray();
+      const feedback = this.sql.exec("SELECT id, text, at FROM feedback WHERE name = ? ORDER BY id DESC LIMIT 10", nm).toArray();
+      const crashes = this.sql.exec("SELECT id, kind, at FROM clientlog WHERE name = ? ORDER BY id DESC LIMIT 10", nm).toArray();
+      const same = dev ? this.sql.exec("SELECT p.name, t.town FROM players p LEFT JOIN plots t ON t.plot = p.plot WHERE p.device = ? AND p.name != ? LIMIT 10", dev, nm).toArray() : [];
+      const fix = one("SELECT what, due, removed FROM namefix WHERE name = ?", nm) || null;
+      let wars = [];
+      try { wars = pl.plot == null ? [] : this.war.db.list("rel", { either: String(pl.plot) }).filter((r) => r.state && r.state !== "peace").map((r) => { const other = r.a === pl.plot ? r.b : r.a; return { other, town: one("SELECT town FROM plots WHERE plot = ?", other)?.town || `#${other}`, state: r.state }; }); } catch { /* none */ }
+      const actions = this.sql.exec("SELECT at, act, detail FROM adminlog WHERE target = ? OR target = ? ORDER BY id DESC LIMIT 10", nm, pl.town || "\u0000").toArray();
+      return json({ player: pl, days, reports, chat, feedback, crashes, same, fix, wars, actions });
+    }
+    // what is waiting for the owner, as red counts on the panel
+    if (!post && p[0] === "pending") {
+      const seen = (k) => Number(one("SELECT value FROM meta WHERE key = ?", `seen_${k}`)?.value) || 0;
+      let suspect = 0; try { suspect = this.war.suspectWars(vnow(), 3).filter((w) => w.flags.length && (w.warStart || 0) > seen("suspectwars")).length; } catch { /* none */ }
+      return json({
+        reports: one("SELECT COUNT(*) AS n FROM reports").n,
+        feedback: one("SELECT COUNT(*) AS n FROM feedback WHERE at > ?", seen("feedback")).n,
+        clientlog: one("SELECT COUNT(*) AS n FROM clientlog WHERE at > ? AND kind = 'crash'", seen("clientlog")).n,
+        names: one("SELECT COUNT(*) AS n FROM namefix WHERE removed = 0").n,
+        suspectwars: suspect
+      });
+    }
+    if (post && p[0] === "seen") {
+      const what = String(body.what || "");
+      if (!["feedback", "clientlog", "suspectwars"].includes(what)) return json({ error: "؟" });
+      this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", `seen_${what}`, String(vnow()));
+      return json({ ok: true });
+    }
+    // the last 30 days: who played, how long, who joined (days by Riyadh's date)
+    if (!post && p[0] === "trend") {
+      const from = riyadhDay(Date.now() - 29 * 86400000);
+      const play = this.sql.exec("SELECT day, COUNT(*) AS players, SUM(secs) AS secs FROM playday WHERE day >= ? GROUP BY day ORDER BY day", from).toArray();
+      const joined = {};
+      for (const r of this.sql.exec("SELECT created FROM players WHERE created > ?", vnow() - 31 * 86400000).toArray()) { const d = riyadhDay(r.created); joined[d] = (joined[d] || 0) + 1; }
+      const days = [];
+      for (let i = 29; i >= 0; i--) { const d = riyadhDay(Date.now() - i * 86400000), row = play.find((x) => x.day === d); days.push({ day: d, players: row?.players || 0, secs: row?.secs || 0, joined: joined[d] || 0 }); }
+      return json({ days });
+    }
+    // «⚔️ الحروب» (the owner, 11 Dec 2026): every war of a town (or the last 3 days' wars) with both sides' harm,
+    // what each fired, what landed, what was stopped, and its course hour by hour; the same numbers the bulletin shows
+    if (!post && p[0] === "wars") {
+      const q = clean(new URL(request.url).searchParams.get("q"), 30), now = vnow();
+      let rels;
+      if (q) {
+        const plots = this.sql.exec("SELECT t.plot FROM plots t LEFT JOIN players p ON p.plot = t.plot WHERE t.town LIKE ? OR p.name LIKE ? OR t.owner LIKE ? LIMIT 5", `%${q}%`, `%${q}%`, `%${q}%`).toArray().map((r) => r.plot);
+        const seen = new Set();
+        rels = plots.flatMap((pl) => this.war.db.list("rel", { either: String(pl) })).filter((r) => r.warStart && !seen.has(`${r.a}:${r.b}`) && seen.add(`${r.a}:${r.b}`));
+      } else rels = this.war.db.list("rel", { since: now - 5 * 86400000, limit: 3000 }).filter((r) => r.warStart && r.warStart >= now - 3 * 86400000 && r.warStart <= now);
+      rels.sort((x, y) => (y.warStart || 0) - (x.warStart || 0));
+      const owner = (pl) => one("SELECT owner FROM plots WHERE plot = ?", pl)?.owner || "";
+      const list = [];
+      for (const r of rels.slice(0, 25)) {
+        try { const w = this.war.warScore(r.a, r.b, now); if (!w.error) list.push({ ...w, ownerA: owner(r.a), ownerB: owner(r.b) }); } catch { /* one bad war never hides the rest */ }
+      }
+      return json({ list, now });
+    }
+    // «🔬 تفاصيل الحرب»: every operation of a town's wars, read only (warAudit)
+    if (!post && p[0] === "waraudit") {
+      const q = clean(new URL(request.url).searchParams.get("q"), 30);
+      if (!q) return json({ error: "اكتب اسم مدينة" });
+      const plots = this.sql.exec("SELECT t.plot FROM plots t LEFT JOIN players p ON p.plot = t.plot WHERE t.town LIKE ? OR p.name LIKE ? LIMIT 3", `%${q}%`, `%${q}%`).toArray().map((r) => r.plot);
+      const seen = new Set(), list = [];
+      const rels = plots.flatMap((pl) => this.war.db.list("rel", { either: String(pl) })).filter((r) => r.warStart && !seen.has(`${r.a}:${r.b}`) && seen.add(`${r.a}:${r.b}`)).sort((x, y) => y.warStart - x.warStart).slice(0, 5);
+      for (const r of rels) { try { const w = this.war.warAudit(r.a, r.b, vnow()); if (!w.error) list.push(w); } catch (e) { list.push({ error: String(e.message || e) }); } }
+      return json({ list });
+    }
+    if (!post && p[0] === "adminlog") return json({ list: this.sql.exec("SELECT id, at, act, target, detail FROM adminlog ORDER BY id DESC LIMIT 200").toArray(), banned: this.sql.exec("SELECT name FROM players WHERE banned = 1").toArray().map((r) => r.name) });
+    // «⚙️ التحكم»: the general truce, maintenance, scheduled notices, Cloudflare's numbers
+    if (!post && p[0] === "control") {
+      const sched = this.sql.exec("SELECT id, at, text, done FROM sched ORDER BY done, at DESC LIMIT 30").toArray();
+      return json({ calmUntil: this.calmAt || 0, now: vnow(), maint: !!this.maint, sched, alertsTo: DEV_PLOT, alertPhones: one("SELECT COUNT(*) AS n FROM pushsubs WHERE plot = ?", DEV_PLOT).n });
+    }
+    if (post && p[0] === "calm") { // a truce for everyone: no new war and no strike until then (0 ends it)
+      const hours = Math.max(0, Math.min(24 * 14, Number(body.hours) || 0));
+      this.calmAt = hours ? vnow() + hours * 3600000 : 0;
+      this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('calm_admin', ?)", String(this.calmAt));
+      const text = hours ? `🕊️ هدنة عامة من الإدارة لمدة ${hours} ساعة: ما فيه إعلان حرب ولا ضربات لين تخلص.` : "⚔️ انتهت الهدنة العامة.";
+      this.announceNow(text); this.live({ t: "war" });
+      return json({ ok: true, calmUntil: this.calmAt });
+    }
+    if (post && p[0] === "maint") { // the game's page shows «تحت الصيانة»; open games reload into it
+      this.maint = body.on === true;
+      this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('maint_on', ?)", this.maint ? "1" : "0");
+      if (this.maint) this.live({ t: "maint" });
+      return json({ ok: true, maint: this.maint });
+    }
+    if (post && p[0] === "sched") {
+      if (body.cancel) { this.sql.exec("DELETE FROM sched WHERE id = ? AND done = 0", int(body.cancel)); return json({ ok: true }); }
+      const text = clean(body.text, 200), at = Number(body.at) || 0;
+      if (!text) return json({ error: "اكتب الإعلان" });
+      if (!(at > Date.now() - 60000) || at > Date.now() + 60 * 86400000) return json({ error: "اختر وقت بالمستقبل (خلال شهرين)" });
+      this.sql.exec("INSERT INTO sched (at, text) VALUES (?, ?)", at, text);
+      return json({ ok: true });
+    }
+    if (!post && p[0] === "health") { try { return json(await this.cfHealth()); } catch (e) { return json({ error: String(e.message || e) }); } }
     return json({ error: "not found" }, 404);
   }
   /** Is this the player's key (the first one, or one given to another app by a move code)? */
@@ -1862,6 +2033,14 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
         const kind = ["crash", "glreload"].includes(it?.kind) ? it.kind : "other";
         let data = ""; try { data = JSON.stringify({ ...(it?.data && typeof it.data === "object" ? it.data : {}), sentAt: int(it?.at) }).slice(0, 3000); } catch { data = "{}"; }
         this.sql.exec("INSERT INTO clientlog (name, town, kind, data, at) VALUES (?, ?, ?, ?, ?)", name, town, kind, data, now);
+        // the same script error on three players' phones within 6 hours: the owner hears of it (once a day each)
+        try {
+          const err = String(it?.data?.errs?.[0] || "").split(" @")[0].slice(0, 100);
+          if (err.length > 8) {
+            const n = this.sql.exec("SELECT COUNT(DISTINCT name) AS n FROM clientlog WHERE at > ? AND instr(data, ?) > 0", now - 6 * 3600000, err).toArray()[0].n;
+            if (n >= 3) this.ownerAlert(`err_${[...err].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)}`, "🧯 عطل يتكرر", `${n} لاعبين: ${err}`, 24 * 3600000);
+          }
+        } catch { /* fine */ }
       }
       this.sql.exec("DELETE FROM clientlog WHERE id NOT IN (SELECT id FROM clientlog ORDER BY id DESC LIMIT 1000)");
       return json({ ok: true });
@@ -2173,6 +2352,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
     }
     if (p[0] === "report") {
       this.sql.exec("INSERT INTO reports (plot, by, reason, at) VALUES (?, ?, ?, ?)", int(body.plot), name, clean(body.reason, 200), vnow());
+      try { const town = this.sql.exec("SELECT town FROM plots WHERE plot = ?", int(body.plot)).toArray()[0]?.town || "مدينة"; this.ownerAlert("report", "🚩 بلاغ جديد", `على «${town}»: ${clean(body.reason, 80)}`); } catch { /* fine */ }
       return json({ ok: true });
     }
     return json({ error: "not found" }, 404);
@@ -2196,6 +2376,10 @@ async function googleBack(request) {
   return page(`try{sessionStorage.setItem("rafaya-gcred",${JSON.stringify(credential).replace(/</g, "\\u003c")})}catch(e){}`);
 }
 
+// what the owner's helper may read (GET only, never a change): everything the panel shows
+const HELPER_READ = new Set(["jouf", "arms", "wars", "waraudit", "profile", "pending", "trend", "adminlog", "control", "health", "suspectwars", "samedevice", "playtime", "allychat", "name-rules", "feedbackimg", "citizen", "away"]);
+let MAINT = { at: 0, on: false }; // the owner's «صيانة» switch, asked at most every 15 s
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -2209,6 +2393,12 @@ export default {
       return board.fetch(request);
     }
     const opening = request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html");
+    if (opening) { // «🛠️ صيانة» from the owner's panel: the game's page is the maintenance page until he opens it again
+      try {
+        if (Date.now() - MAINT.at > 15000) MAINT = { at: Date.now(), on: !!(await env.BOARD.get(env.BOARD.idFromName("rafaya")).fetch(new Request(new URL("/api/maint", url))).then((r) => r.json()))?.on };
+        if (MAINT.on) { const page = await env.ASSETS.fetch(new Request(new URL("/maintenance", url))); if (page.ok) return new Response(page.body, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "600" } }); }
+      } catch { /* the game opens */ }
+    }
     if (opening) {
       const requestHeaders = new Headers(request.headers);
       requestHeaders.delete("If-None-Match");

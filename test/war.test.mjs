@@ -1165,3 +1165,37 @@ test("the war log tells every open game the moment it changes: a war, a launch, 
   assert.ok(heard.some((p) => p.includes(30)), "a landing");
   assert.ok(W.war.handle("feed", {}, a).items.some((it) => it.kind === "op" && it.status === "done"), "the landing is in the log at once");
 });
+
+test("🔬 the owner's war audit: every operation of a war, what got through, what landed on nothing, read only", () => {
+  const W = makeWorld({ rolls: [] });
+  const a = W.addTown(10, "الرافعية", { mil: BASE, money: 1e7 }), b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [30, 30, "generator"]], money: 1e7 });
+  W.war.handle("buy", { req: "b1", kind: "missile", n: 2 }, a);
+  atWar(W, a, b);
+  const r = W.war.handle("launch", { op: "o1", to: 30, x: 30, y: 30, load: { missile: 1 } }, a);
+  assert.equal(r.ok, true, r.error);
+  W.tick(r.op.arriveAt - W.now() + 1); W.war.settle();
+  const audit = W.war.warAudit(10, 30);
+  assert.equal(audit.side[30].ops, 1, "one operation reached «صفان»");
+  assert.equal(audit.side[30].fired, 1);
+  assert.equal(audit.side[30].landed + audit.side[30].stopped, 1);
+  assert.equal(audit.side[10].ops, 0);
+  assert.ok(audit.side[30].worth > 0);
+  assert.match(W.war.warAudit(10, 10).error || "", /حرب/);
+});
+
+test("a building raised again on cleared rubble counts like a repaired one when it is struck (11 Dec 2026, «الارنبية ⚔️ اصفان»)", () => {
+  const W = makeWorld();
+  W.tick(Date.UTC(2026, 11, 9) - W.now()); // after the server read a town's damage whole
+  W.addTown(10, "اصفان", {}); W.addTown(30, "الارنبية", {});
+  W.resync(30, (s) => { s.tiles[idx(5, 90)].b = { id: "house", lvl: 0, res: 0, cond: 100 }; }); // the house standing there now
+  const total = W.war.townInfo(30).snap.list.filter((b) => !(b.build > 0)).reduce((n, b) => n + worthOf(b.id, b.lvl), 0);
+  const t0 = W.now(), r = { a: 10, b: 30, warStart: t0 };
+  const op = (id, at, area) => W.db.put("op", id, { id, from: 10, to: 30, x: area[0].x, y: area[0].y, status: "done", launchAt: at, arriveAt: at + 1000, result: { dmg: 1, area } }, { k1: "10", k2: "30", at });
+  op("flat", t0 + 1000, [{ x: 5, y: 90, id: "house", lvl: 0, dmg: 100, flat: true }]);
+  const once = W.war.warHurt(r)[30];
+  // its rubble cleared (the record deleted), a house built there again, and struck: the strike's area holds it
+  op("again", t0 + 9e6, [{ x: 5, y: 90, id: "house", lvl: 0, dmg: 100, flat: true }]);
+  const twice = W.war.warHurt(r)[30];
+  assert.ok(twice > once * 1.9, `${once} → ${twice}`);
+  assert.ok(Math.abs(twice - 2 * worthOf("house", 0) / total) < 1e-9, "the old house is not counted in the town's worth on top of the new one");
+});

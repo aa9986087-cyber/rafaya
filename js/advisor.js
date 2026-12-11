@@ -3,7 +3,7 @@
 // Everything comes from the same arithmetic as the rest of the game (sim.js), so it is never wrong about the town.
 import { B, ERAS, TECH, MAP_SIZE as N, GROUND } from "./data.js";
 import { idleWhy, moneyCap, districtOf, districtName, idx } from "./sim.js";
-import { needs } from "./news.js";
+import { needs, supplyFix } from "./news.js";
 
 /** The price of a consultation by stage (the first one is free). */
 export const ADVISOR_FEE = [50, 200, 500, 1000, 2000];
@@ -91,7 +91,7 @@ export function advise(s, a) {
   // ---- water ----
   const dry = homes.filter((i) => tiles[i].b.works && !a.watered?.[i]);
   if (n.wells > 0 || dry.length) add(85, "💧", "الماء ناقص", `${n.wells ? `الماء ناقص ${advNum(n.waterGap)} وحدة (عندك ${advPct(a.waterRatio)} من الحاجة). ` : ""}${dry.length ? `${advCount(dry.length, "بيت", "بيتين", "بيوت")} ${advWhere(s, dry)} ما توصلها مواسير.` : ""}`,
-    [n.wells ? `ابنِ ${advCount(n.wells, "بئر", "بئرين", "آبار", "بئر")} (كل بئر ٣٠ وحدة)${s.era >= 1 ? " أو خزان (١٤٠ وحدة ويوصل ٩ مربعات)" : ""}.` : "", dry.length ? "حط البئر أو الخزان وسط البيوت اللي ما يوصلها ماء." : ""].filter(Boolean), dry[0] ?? -1);
+    [n.wells ? (({ name, gives, k }) => `ابنِ ${k === 1 ? `«${name}» واحد` : `${advAr(k)} من «${name}»`} (كل واحد ${advNum(gives)} وحدة).`)(supplyFix(s, n).water) : "", dry.length ? "حط البئر أو الخزان وسط البيوت اللي ما يوصلها ماء." : ""].filter(Boolean), dry[0] ?? -1);
   if ((s.aquifer ?? 100) < GROUND.low && (s.aquiferRate ?? 0) <= 0.05) add(80, "🏜️", "الماء الجوفي ينزل", `الماء الجوفي ${advPct((s.aquifer ?? 0) / 100)}، والآبار والخزانات تعطي أقل من ماها. عندك ${advAr(a.count.well)} بئر و${advAr(a.count.tank)} خزان و${advAr(a.count.pivot)} مزرعة محورية تسحب.`,
     [s.tech.dams ? "ابنِ سد أو سدّين على الوادي: يرجّعون الماء للأرض." : "ابحث «سدود الأودية» من المجلس، وابنِ سد.",
       s.era >= B.desal.era ? (s.tech.desal ? "التحلية تعطي ماء بدون ما تسحب من الأرض." : "ابحث «تحلية المياه» قبل بناء محطة التحلية.") : "خفّف الآبار الزايدة.",
@@ -100,7 +100,7 @@ export function advise(s, a) {
   // ---- power ----
   const dark = homes.filter((i) => tiles[i].b.works && tiles[i].b.lvl >= 3 && a.grid && !a.powered?.[i]);
   if (n.generators > 0 || dark.length) add(70, "⚡", "الكهرب ناقصة", `${n.generators ? `ناقصة ${advNum(n.powerGap)} (عندك ${advPct(a.powerRatio)}). ` : ""}${dark.length ? `${advAr(dark.length)} فيلا وعمارة ${advWhere(s, dark)} ما توصلها كهرب، وأهلها زعلانين.` : ""}`,
-    [n.generators ? `ابنِ ${advCount(n.generators, "مولد", "مولدين", "مولدات", "مولد")}${s.tech.solar ? " أو ألواح شمسية (أنظف)" : ""}.` : "", dark.length ? "مد لها عمدان كهرب أو «طريق مكهرب» من المولد." : ""].filter(Boolean), dark[0] ?? -1);
+    [n.generators ? (({ name, gives, k }) => `ابنِ ${k === 1 ? `«${name}» واحد` : `${advAr(k)} من «${name}»`} (كل واحد ${advNum(gives)} وحدة).`)(supplyFix(s, n).power) : "", dark.length ? "مد لها عمدان كهرب أو «طريق مكهرب» من المولد." : ""].filter(Boolean), dark[0] ?? -1);
 
   // ---- people: jobs, homes ----
   if (a.unemployment > 0.15 && s.pop > 30) add(65, "👷", "بطالة", `${advPct(a.unemployment)} من الشباب بلا شغل (${advNum(a.workers - a.employed)} شخص). كل عاطل ما يصرف بالمحلات.`, [n.jobIdea, "الوظايف تزيد الدخل والرضا مع بعض."]);

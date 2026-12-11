@@ -2,49 +2,151 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0a07">
 <meta name="robots" content="noindex">
 <title>لوحة تحكم الجوف</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@600;700&family=Almarai:wght@400;700;800&display=swap">
 <style>
-  :root { --paper: #fbf3e4; --card: #f3e6cc; --ink: #2a1d12; --muted: #7a6650; --teal: #2c8a7a; --red: #c0412f; --green: #1d6b45; }
+  /* The control panel (redesigned 11 Dec 2026, the owner: «فخم ورايق»): the game's gold on deep brown, five groups. */
+  :root {
+    --bg: #0e0a07; --panel: #17110c; --card: #1f1711; --card2: #271d15; --line: rgba(224, 189, 114, .15); --line2: rgba(224, 189, 114, .32);
+    --ink: #f3e7cc; --muted: #a8977a; --gold: #e0bd72; --gold2: #b8893c; --teal: #46b8a2; --red: #e3644e; --green: #5cc28a;
+    --paper: var(--card); --title: "El Messiri", "Almarai", serif; --body: "Almarai", system-ui, sans-serif;
+    color-scheme: dark;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: var(--paper); color: var(--ink); }
-  header { position: sticky; top: 0; z-index: 2; background: #2a1d12; color: #f3d9a0; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; }
-  header h1 { margin: 0; font-size: 18px; }
-  header button { background: none; border: 1px solid #6b5338; color: #f3d9a0; border-radius: 10px; padding: 6px 10px; font: inherit; }
-  nav { display: flex; gap: 6px; overflow-x: auto; padding: 10px 16px; background: var(--card); position: sticky; top: 50px; z-index: 1; }
-  nav button { flex: none; border: 0; border-radius: 999px; padding: 8px 14px; background: #fff7e8; color: var(--ink); font: inherit; font-weight: 700; }
-  nav button.on { background: var(--teal); color: #fff; }
-  main { padding: 16px; max-width: 720px; margin: 0 auto; }
-  .card { background: #fff7e8; border-radius: 14px; padding: 12px; margin: 0 0 10px; box-shadow: 0 2px 0 #e7d6b4; }
-  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-  .stat b { display: block; font-size: 26px; }
-  .stat span { color: var(--muted); font-size: 13px; }
-  .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  html { background: var(--bg); }
+  body { margin: 0; min-height: 100vh; font: 400 15px/1.6 var(--body); color: var(--ink);
+    background: radial-gradient(1200px 600px at 85% -10%, rgba(224, 189, 114, .10), transparent 60%), radial-gradient(900px 500px at -10% 110%, rgba(70, 184, 162, .07), transparent 60%), var(--bg); background-attachment: fixed; }
+  h1, h2, h3 { font-family: var(--title); color: var(--gold); line-height: 1.3; }
+  h2 { font-size: 22px; margin: 4px 0 10px; } h3 { font-size: 18px; margin: 18px 0 8px; }
+  a { color: var(--gold); }
+  b { color: #fff3d6; }
   small, .muted { color: var(--muted); }
-  input, textarea { width: 100%; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid #d9c6a3; background: #fffdf7; }
-  textarea { min-height: 80px; }
-  .btn { border: 0; border-radius: 10px; padding: 9px 12px; font: inherit; font-weight: 700; background: var(--card); color: var(--ink); }
-  .btn.go { background: var(--teal); color: #fff; }
-  .btn.bad { background: var(--red); color: #fff; }
-  .btn.block { width: 100%; margin-top: 8px; }
-  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #fde8e4; color: var(--red); }
-  .tag.ok { background: #e6f4ec; color: var(--green); }
-  #toast { position: fixed; bottom: 16px; inset-inline: 16px; background: #2a1d12; color: #fff; padding: 12px; border-radius: 12px; text-align: center; display: none; }
-  .login { max-width: 360px; margin: 60px auto; text-align: center; }
-  .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  /* nothing may widen the page on a phone (11 Dec 2026: a long «هههه…» in the chat let the panel slide sideways) */
+  body { overflow-x: clip; }
+  main, .card, .row > *, .acts, details, summary { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+  main img, main video, main iframe { max-width: 100%; }
+  .play-table { display: block; overflow-x: auto; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+
+  /* the frame: a side list on wide screens, a dock at the bottom on phones */
+  .shell { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100vh; }
+  .shell > div { min-width: 0; }
+  .side { display: none; }
+  .top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 12px;
+    background: rgba(14, 10, 7, .82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  .crest { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 12px; font-size: 20px;
+    background: linear-gradient(145deg, #3a2a1a, #1a120c); border: 1px solid var(--line2); box-shadow: 0 0 22px -6px rgba(224, 189, 114, .55) inset; }
+  .top .ttl { flex: 1; min-width: 0; }
+  .top .ttl small { display: block; font-size: 12px; letter-spacing: .3px; }
+  .top h1 { margin: 0; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top button, .out { flex: none; background: transparent; border: 1px solid var(--line2); color: var(--muted); border-radius: 12px; padding: 7px 12px; font: 700 13px var(--body); cursor: pointer; }
+  .top button:hover { color: var(--gold); border-color: var(--gold); }
+  .subs { display: flex; gap: 8px; overflow-x: auto; padding: 12px 16px 4px; scrollbar-width: none; }
+  .subs::-webkit-scrollbar { display: none; }
+  .subs button { flex: none; position: relative; border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 999px; padding: 8px 14px; font: 700 14px var(--body); cursor: pointer; transition: .2s; }
+  .subs button:hover { color: var(--ink); border-color: var(--line2); }
+  .subs button.on { color: #1a120b; background: linear-gradient(180deg, #f0d38e, var(--gold2)); border-color: transparent; box-shadow: 0 6px 18px -8px rgba(224, 189, 114, .8); }
+  main { padding: 14px 16px calc(env(safe-area-inset-bottom, 0px) + 96px); max-width: 880px; width: 100%; margin: 0 auto; }
+  .dock { position: fixed; z-index: 3; inset-inline: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 6px;
+    background: rgba(23, 17, 12, .9); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--line2); border-radius: 20px; box-shadow: 0 14px 40px -12px #000; }
+  .dock button, .side button { position: relative; border: 0; background: transparent; color: var(--muted); font: 700 11px var(--body); border-radius: 14px; padding: 6px 2px; cursor: pointer; display: grid; justify-items: center; gap: 2px; }
+  .dock button i, .side button i { font-style: normal; font-size: 20px; line-height: 1.2; filter: grayscale(.6); transition: .2s; }
+  .dock button.on, .side button.on { color: var(--gold); background: rgba(224, 189, 114, .12); }
+  .dock button.on i, .side button.on i { filter: none; transform: translateY(-1px); }
+  .who { cursor: pointer; text-decoration: underline dotted rgba(243,207,122,.5); text-underline-offset: 4px; }
+  .who:hover { color: var(--gold); }
+  .find { flex: 0 1 220px; min-width: 0; margin: 0; }
+  @media (max-width: 640px) { .top { flex-wrap: wrap; } .find { order: 9; flex: 1 1 100%; } }
+  .charts { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .find input { margin: 0; padding: 7px 12px; font-size: 13px; border-radius: 12px; width: 100%; }
+  .grid.mini { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin: 10px 0; }
+  .grid.mini .stat { padding: 8px; }
+  .chart { width: 100%; height: auto; display: block; margin: 4px 0; }
+  .chart .ax { font: 9px var(--body); fill: var(--muted); }
+  .wside { margin: 10px 0; }
+  .hbar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; margin: 4px 0; }
+  .hbar i { display: block; height: 100%; border-radius: 4px; }
+  .dot { position: absolute; top: 3px; inset-inline-end: 12%; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font: 800 11px/18px var(--body); box-shadow: 0 0 0 2px var(--panel); }
+  .subs .dot { top: -6px; inset-inline-end: -4px; }
+  @media (min-width: 900px) {
+    .shell { grid-template-columns: 240px minmax(0, 1fr); }
+    .side { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 0; height: 100vh; padding: 22px 14px; background: linear-gradient(180deg, #19120d, #120d09); border-inline-end: 1px solid var(--line); }
+    .side .brand { display: flex; align-items: center; gap: 10px; margin: 0 6px 18px; }
+    .side .brand b { font: 700 18px var(--title); color: var(--gold); }
+    .side button { grid-template-columns: 30px 1fr; justify-items: start; align-items: center; font-size: 15px; padding: 11px 12px; text-align: start; }
+    .side button .dot { top: 50%; transform: translateY(-50%); inset-inline-end: 12px; }
+    .side .out { margin-top: auto; }
+    .dock { display: none; }
+    .top .crest, .top .out-top { display: none; }
+    main { padding-bottom: 40px; }
+  }
+
+  /* content */
+  .card { background: linear-gradient(180deg, var(--card2), var(--card)); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; margin: 0 0 12px; box-shadow: 0 10px 30px -20px #000; }
+  .card .card { background: rgba(255, 255, 255, .025); box-shadow: none; }
+  details.card > summary { cursor: pointer; list-style: none; } details.card > summary::-webkit-details-marker { display: none; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat { position: relative; overflow: hidden; margin: 0; }
+  .stat::after { content: ""; position: absolute; inset: auto -30% -60% auto; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(rgba(224, 189, 114, .14), transparent 70%); }
+  .stat i { font-style: normal; font-size: 18px; opacity: .9; }
+  .stat b { display: block; font: 800 28px/1.2 var(--body); color: var(--gold); margin-top: 4px; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  .stat.hot { border-color: rgba(227, 100, 78, .55); } .stat.hot b { color: #ff8c75; }
+  .rank { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); } .rank:last-child { border: 0; }
+  .rank em { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; font: 800 14px var(--body); font-style: normal; color: var(--gold); background: rgba(224, 189, 114, .1); border: 1px solid var(--line); }
+  .rank:nth-child(1) em { background: linear-gradient(180deg, #f0d38e, var(--gold2)); color: #1a120b; }
+  .rank span { flex: 1; min-width: 0; }
+  .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  input, textarea, select { width: 100%; font: inherit; color: var(--ink); padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line2); background: #120d09; outline: none; transition: border-color .2s, box-shadow .2s; }
+  input:focus, textarea:focus, select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(224, 189, 114, .15); }
+  input[type=checkbox], input[type=radio] { width: auto; accent-color: var(--gold); }
+  textarea { min-height: 90px; resize: vertical; }
+  label { color: var(--muted); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line2); border-radius: 12px; padding: 9px 14px; font: 700 14px var(--body); background: rgba(255, 255, 255, .04); color: var(--ink); cursor: pointer; text-decoration: none; transition: .2s; }
+  .btn:hover { border-color: var(--gold); color: var(--gold); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.go { background: linear-gradient(180deg, #f0d38e, var(--gold2)); color: #1a120b; border-color: transparent; box-shadow: 0 8px 20px -10px rgba(224, 189, 114, .9); }
+  .btn.go:hover { color: #1a120b; filter: brightness(1.06); }
+  .btn.bad { background: rgba(227, 100, 78, .14); color: #ff9a86; border-color: rgba(227, 100, 78, .45); }
+  .btn.bad:hover { background: var(--red); color: #fff; }
+  .btn.block { width: 100%; margin-top: 10px; }
+  .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .tag, .chip { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 999px; background: rgba(227, 100, 78, .14); color: #ff9a86; border: 1px solid rgba(227, 100, 78, .35); }
+  .tag.ok { background: rgba(92, 194, 138, .12); color: var(--green); border-color: rgba(92, 194, 138, .35); }
+  .chip { background: rgba(224, 189, 114, .12); color: var(--gold); border-color: var(--line2); margin: 2px; }
+  #toast { position: fixed; z-index: 9; bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); inset-inline: 16px; max-width: 520px; margin: 0 auto; background: linear-gradient(180deg, #f0d38e, var(--gold2)); color: #1a120b; font-weight: 800; padding: 12px 16px; border-radius: 14px; text-align: center; display: none; box-shadow: 0 16px 40px -12px #000; }
+  @media (min-width: 900px) { #toast { bottom: 24px; } }
+  .login { max-width: 380px; margin: 12vh auto 0; text-align: center; padding: 28px 22px; }
+  .login .crest { width: 64px; height: 64px; font-size: 32px; margin: 0 auto 8px; border-radius: 20px; }
+  .login h2 { font-size: 26px; }
   .feedback-text { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .play-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; } .play-table th, .play-table td { padding: 8px 6px; border-bottom: 1px solid rgba(127,127,127,.25); text-align: start; } .play-table td:nth-child(n+3), .play-table th:nth-child(n+3) { white-space: nowrap; }
-  .feedback-img { display: block; max-width: 100%; max-height: 420px; margin-top: 8px; border-radius: 10px; cursor: zoom-in; }
-  #stmt { position: fixed; inset: 0; z-index: 9; background: #fff; overflow: auto; padding: 16px; display: none; }
+  .play-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+  .play-table th, .play-table td { padding: 9px 6px; border-bottom: 1px solid var(--line); text-align: start; }
+  .play-table th { color: var(--gold); font-weight: 700; }
+  .feedback-img { display: block; max-width: 100%; max-height: 420px; margin-top: 8px; border-radius: 12px; cursor: zoom-in; border: 1px solid var(--line); }
+  .loading { display: grid; place-items: center; padding: 60px 0; color: var(--muted); }
+  .loading::before { content: ""; width: 34px; height: 34px; margin-bottom: 10px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--gold); animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  main > * { animation: rise .35s ease both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  @media (prefers-reduced-motion: reduce) { main > *, .loading::before { animation: none; } }
+
+  /* the statement to print stays on white paper */
+  #stmt { position: fixed; inset: 0; z-index: 9; background: #fff; color: #2a1d12; overflow: auto; padding: 16px; display: none; color-scheme: light; }
+  #stmt b, #stmt h2, #stmt h3 { color: #2a1d12; } #stmt small, #stmt .muted { color: #7a6650; }
   #stmt table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
   #stmt th, #stmt td { border-bottom: 1px solid #e3d6bd; padding: 6px 4px; text-align: start; vertical-align: top; }
   #stmt th { background: #f3e6cc; }
-  #stmt .plus { color: var(--green); font-weight: 700; } #stmt .minus { color: var(--red); font-weight: 700; }
+  #stmt .plus { color: #1d6b45; font-weight: 700; } #stmt .minus { color: #c0412f; font-weight: 700; }
   #stmt h2 { margin: 0 0 4px; } #stmt h3 { margin: 14px 0 4px; }
+  #stmt .btn { color: #2a1d12; border-color: #d9c6a3; } #stmt .btn.go { color: #1a120b; }
   @media print { body > *:not(#stmt) { display: none !important; } #stmt { position: static; display: block !important; padding: 0; } #stmt .noprint { display: none; } }
-.chip{display:inline-block;background:rgba(214,160,60,.16);border:1px solid rgba(214,160,60,.45);border-radius:999px;padding:2px 8px;margin:2px;font-size:12px}
 </style>
 </head>
 <body>
@@ -81,7 +183,7 @@ async function api(path, body) {
   return j;
 }
 function login() {
-  $("app").innerHTML = `<div class="login card"><h2>🛠️ لوحة تحكم الجوف</h2><p class="muted">اكتب الرمز السري حقك</p>
+  $("app").innerHTML = `<div class="login card"><div class="crest">🛠️</div><h2>لوحة تحكم الجوف</h2><p class="muted">اكتب الرمز السري حقك</p>
     <input id="code" placeholder="XXXX-XXXX-XXXX" autocomplete="off" style="text-align:center;letter-spacing:2px;text-transform:uppercase">
     <button class="btn go block" id="go">دخول</button></div>`;
   $("go").onclick = async () => {
@@ -90,23 +192,188 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["samedevice", "📱 نفس الجوال"], ["suspectwars", "🕵️ حروب مشكوك فيها"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["citizen", "💰 حساب المواطن"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["samedevice", "📱 نفس الجوال"], ["suspectwars", "🕵️ حروب مشكوك فيها"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["citizen", "💰 حساب المواطن"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"], ["profile", "👤 ملف اللاعب"], ["adminlog", "🗂️ سجل الإجراءات"], ["controls", "⚙️ التحكم والصيانة"], ["wars", "⚔️ الحروب"]];
+// five groups instead of one long strip (11 Dec 2026); each remembers the section last opened in it
+const GROUPS = [["watch", "📡", "المتابعة", ["home", "clientlog", "play", "adminlog", "controls"]], ["people", "💬", "المجتمع", ["reports", "chat", "allychat", "feedback", "announce"]],
+  ["players", "👥", "اللاعبين", ["players", "profile", "names", "samedevice", "review"]], ["money", "💰", "الاقتصاد", ["comp", "gifts", "citizen", "away"]],
+  ["war", "⚔️", "الحروب والدول", ["wars", "suspectwars", "jouf"]]];
+const LABEL = Object.fromEntries(TABS), groupOf = (k) => GROUPS.find((g) => g[3].includes(k)) || GROUPS[0];
+const lastIn = (() => { try { return JSON.parse(localStorage.getItem("rafaya-admin-last") || "{}"); } catch { return {}; } })();
+const dots = {}; // waiting for the owner: { reports: 3 }
+const dot = (v) => (v > 0 ? `<span class="dot">${n(v)}</span>` : "");
+const groupDot = (g) => dot(g[3].reduce((sum, k) => sum + (dots[k] || 0), 0));
 function frame(inner) {
-  $("app").innerHTML = `<header><h1>🛠️ لوحة تحكم الجوف</h1><button id="out">خروج</button></header>
-    <nav>${TABS.map(([k, t]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav><main>${inner}</main>`;
-  $("out").onclick = () => { localStorage.removeItem("rafaya-admin"); token = ""; login(); };
-  document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; show(); }));
+  const g = groupOf(tab);
+  const groupBtn = ([k, icon, name, tabs]) => `<button class="${k === g[0] ? "on" : ""}" data-group="${k}"><i>${icon}</i><span>${name}</span>${groupDot([k, icon, name, tabs])}</button>`;
+  $("app").innerHTML = `<div class="shell">
+    <aside class="side"><div class="brand"><span class="crest">🛠️</span><b>لوحة الجوف</b></div>${GROUPS.map(groupBtn).join("")}<button class="out" id="out2">خروج</button></aside>
+    <div><header class="top"><span class="crest">🛠️</span><div class="ttl"><small>${g[1]} ${g[2]}</small><h1>${esc(LABEL[tab] || "")}</h1></div><form class="find" id="find"><input id="findQ" type="search" placeholder="🔎 لاعب أو مدينة" autocomplete="off"></form><button class="out-top" id="out">خروج</button></header>
+      <nav class="subs">${g[3].map((k) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${LABEL[k]}${dot(dots[k])}</button>`).join("")}</nav>
+      <main>${inner}</main></div>
+    <nav class="dock">${GROUPS.map(groupBtn).join("")}</nav></div>`;
+  const out = () => { localStorage.removeItem("rafaya-admin"); token = ""; login(); };
+  $("out").onclick = out; $("out2").onclick = out;
+  $("find").onsubmit = (e) => { e.preventDefault(); const q = $("findQ").value.trim(); if (q) { lastQ = q; go("players"); } };
+  const go = (k) => { tab = k; lastIn[groupOf(k)[0]] = k; try { localStorage.setItem("rafaya-admin-last", JSON.stringify(lastIn)); } catch { /* fine */ } scrollTo(0, 0); show(); };
+  document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => go(b.dataset.tab)));
+  document.querySelectorAll("[data-group]").forEach((b) => (b.onclick = () => { const gr = GROUPS.find((x) => x[0] === b.dataset.group); go(lastIn[gr[0]] && gr[3].includes(lastIn[gr[0]]) ? lastIn[gr[0]] : gr[3][0]); }));
 }
 async function show() {
   if (!token) return login();
-  frame(`<p class="muted">نحمّل…</p>`);
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, samedevice, suspectwars, play, names, gifts, citizen, jouf, allychat, announce, away })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  frame(`<div class="loading">نحمّل…</div>`);
+  try { await pending(); } catch { return; }
+  if (["feedback", "clientlog", "suspectwars"].includes(tab) && dots[tab]) { dots[tab] = 0; api("seen", { what: tab }).catch(() => {}); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, samedevice, suspectwars, play, names, gifts, citizen, jouf, allychat, announce, away, profile, adminlog, controls, wars })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
-  frame(`<div class="grid">
-    ${[["اللاعبين", s.players], ["المدن", s.towns], ["جدد اليوم", s.newToday], ["لعبوا اليوم", s.activeToday], ["رسايل الشات اليوم", s.chatToday], ["البلاغات", s.reports], ["محظورين", s.banned], ["جوالات فيها تنبيهات", s.pushPhones], ["آخر تنبيه وصلها ✅", s.pushOk], ["آخر تنبيه فشل ❌", s.pushFail]].map(([t, v]) => `<div class="card stat"><b>${n(v)}</b><span>${t}</span></div>`).join("")}
-    </div><h3>🏆 أكبر المدن</h3>${s.biggest.map((t) => `<div class="card row"><span><b>${esc(t.town)}</b> <small>${esc(t.owner)}</small></span><span>${n(t.pop)} ساكن · ${ERAS[t.era] || ""}</span></div>`).join("")}`);
+  dots.reports = s.reports || 0;
+  const tiles = [["👥", "اللاعبين", s.players], ["🏙️", "المدن", s.towns], ["✨", "جدد اليوم", s.newToday], ["🎮", "لعبوا اليوم", s.activeToday], ["💬", "رسايل الشات اليوم", s.chatToday],
+    ["🚩", "البلاغات", s.reports, s.reports > 0], ["⛔", "محظورين", s.banned], ["🔔", "جوالات فيها تنبيهات", s.pushPhones], ["✅", "آخر تنبيه وصلها", s.pushOk], ["❌", "آخر تنبيه فشل", s.pushFail]];
+  frame(`<div class="grid">${tiles.map(([i, t, v, hot]) => `<div class="card stat${hot ? " hot" : ""}"><i>${i}</i><b>${n(v)}</b><span>${t}</span></div>`).join("")}</div>
+    <div class="card"><h3 style="margin-top:0">🏆 أكبر المدن</h3>${s.biggest.map((t, i) => `<div class="rank"><em>${n(i + 1)}</em><span><b>${esc(t.town)}</b><br><small>${esc(t.owner)}</small></span><small>${n(t.pop)} ساكن · ${ERAS[t.era] || ""}</small></div>`).join("")}</div>
+    <div class="charts" id="charts"><div class="card muted">نحمّل الرسوم…</div></div>`);
+  try {
+    const { days } = await api("trend");
+    if (tab !== "home" || !days || !$("charts")) return;
+    $("charts").innerHTML = [["🎮 لاعبين لعبوا كل يوم", "players", n, "var(--gold)"], ["✨ لاعبين جدد كل يوم", "joined", n, "#6fbf8f"], ["⏱️ ساعات اللعب كل يوم", "secs", (v) => n(Math.round(v / 3600)) + " س", "#7fa8e0"]]
+      .map(([t, k, f, c]) => `<div class="card"><h3 style="margin-top:0">${t}</h3>${bars(days, k, f, c)}</div>`).join("");
+  } catch (e) { if (e.message === "login") throw e; }
+}
+
+// ---------- the red counts: what waits for the owner (asked at most once a minute) ----------
+let pendingAt = 0;
+async function pending() {
+  if (Date.now() - pendingAt < 60000) return;
+  pendingAt = Date.now();
+  try { const r = await api("pending"); if (!r.error) for (const k of ["reports", "feedback", "clientlog", "names", "suspectwars"]) dots[k] = r[k] || 0; } catch (e) { if (e.message === "login") throw e; }
+}
+// ---------- 👤 the player's file: everything about one player on one page ----------
+let who = "";
+const ACT = { ban: "حظر/فك حظر", gift: "هدية", dinar: "دينار", fixtown: "إصلاح مدينة", rename: "تغيير اسم مدينة", hide: "إخفاء/إظهار", namefix: "طلب تغيير اسم", handoffcode: "رمز دخول", newcode: "رقم استرجاع", announce: "إعلان", calm: "هدنة عامة", maint: "صيانة", sched: "إعلان مجدول", chatdel: "مسح رسالة", reportdel: "مسح بلاغ" };
+const actName = (a) => ACT[a] || a;
+async function profile() {
+  if (!who) { frame(`<div class="card"><p>اضغط على اسم أي لاعب بأي مكان باللوحة، أو دوّر عنه بالبحث فوق 🔎</p></div>`); return; }
+  const name = who;
+  const [r, { list }] = await Promise.all([api("profile?name=" + encodeURIComponent(name)), api("players?q=" + encodeURIComponent(name))]);
+  if (tab !== "profile" || who !== name) return;
+  if (r.error) { frame(`<div class="card"><p>${esc(r.error)}</p></div>`); return; }
+  const p = r.player, full = (list || []).find((x) => x.name === p.name);
+  const secs = r.days.reduce((a, d) => a + d.secs, 0);
+  const sec = (title, body) => `<div class="card"><h3 style="margin-top:0">${title}</h3>${body}</div>`;
+  const none = (t) => `<p class="muted">${t}</p>`;
+  frame(`<div class="card profile-head"><div class="row"><span><b style="font-size:20px">${esc(p.name)}</b><br><small>${p.town ? `🏙️ ${esc(p.town)} · ${ERAS[p.era] || ""} · ${n(p.pop)} ساكن` : "بدون مدينة"}</small></span>
+      <span>${p.banned ? `<span class="tag">⛔ محظور${p.ban_reason ? ": " + esc(p.ban_reason) : ""}</span>` : ""}${p.hidden ? ' <span class="tag">👻 مخفية</span>' : ""}</span></div>
+      <div class="grid mini">${[["💰", "ريال", p.money], ["⏱️", "لعب آخر ١٤ يوم", null, hrs(secs)], ["🚩", "بلاغات عليه", r.reports.length], ["🔔", "جوالات تنبيهات", p.phones]].map(([i, t, v, txt]) => `<div class="stat"><i>${i}</i><b>${txt || n(v)}</b><span>${t}</span></div>`).join("")}</div>
+      <small class="muted">سجّل ${p.created ? ago(p.created) : "؟"}${p.updated ? " · آخر دخول " + ago(p.updated) : ""}${p.google ? " · مربوط بقوقل" : ""}${p.muted > adminWorldNow() ? " · 🔇 ممنوع من الشات" : ""}${r.fix ? ` · ✏️ مطلوب منه يغيّر ${WHAT[r.fix.what] || ""}${r.fix.removed ? " (تم)" : ""}` : ""}</small></div>
+    ${full ? playerCard(full) : ""}
+    ${sec("⚔️ حروبه الحين", r.wars.length ? r.wars.map((w) => `<div class="row"><b>«${esc(w.town)}»</b><small>${w.state === "war" ? "🔴 حرب" : esc(w.state)}</small></div>`).join("") : none("ما عنده حروب"))}
+    ${sec("🚩 البلاغات عليه", r.reports.length ? r.reports.map((x) => `<div class="row"><span>${esc(x.reason || "بدون سبب")} <small>من ${esc(x.by)}</small></span><small>${ago(x.at)}</small></div>`).join("") : none("ما عليه بلاغات"))}
+    ${sec("💬 آخر رسايله بالشات", r.chat.length ? r.chat.map((x) => `<div class="row"><span dir="auto">${esc(x.text)}</span><small>${ago(x.at)}</small></div>`).join("") : none("ما كتب بالشات"))}
+    ${sec("🔒 ملاحظاته", r.feedback.length ? r.feedback.map((x) => `<div class="row"><span dir="auto">${esc(x.text)}</span><small>${ago(x.at)}</small></div>`).join("") : none("ما أرسل ملاحظات"))}
+    ${sec("📱 حسابات من نفس جواله", r.same.length ? r.same.map((x) => `<div class="row"><b class="who" data-who="${esc(x.name)}">${esc(x.name)}</b><small>${esc(x.town || "بدون مدينة")}</small></div>`).join("") : none("ما فيه حسابات ثانية من جواله"))}
+    ${sec("⏱️ لعبه آخر ١٤ يوم", r.days.length ? r.days.map((d) => `<div class="row"><span>${esc(d.day)}</span><small>${hrs(d.secs)}</small></div>`).join("") : none("ما لعب"))}
+    ${sec("🧯 أعطال عنده", r.crashes.length ? r.crashes.map((x) => `<div class="row"><span>${esc(x.kind)}</span><small>${ago(x.at)}</small></div>`).join("") : none("ما وصل منه أعطال"))}
+    ${sec("🗂️ إجراءاتك عليه", r.actions.length ? r.actions.map((x) => `<div class="row"><span>${esc(actName(x.act))} <small dir="auto">${esc(Object.entries((() => { try { return JSON.parse(x.detail || "{}"); } catch { return {}; } })()).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · "))}</small></span><small>${new Date(x.at).toLocaleString("ar-SA")}</small></div>`).join("") : none("ما سويت عليه شي"))}`);
+  bindActs();
+}
+// ---------- 🗂️ the log of everything done from the panel ----------
+async function adminlog() {
+  const { list, banned } = await api("adminlog");
+  if (tab !== "adminlog") return;
+  const ban = new Set(banned || []);
+  const detail = (x) => { let d = {}; try { d = JSON.parse(x.detail || "{}"); } catch { /* raw */ } return d; };
+  frame(`<div class="card"><p class="muted">كل شي تسويه من اللوحة ينحفظ هنا: وش سويت، على مين، ومتى. الحظر تقدر تفكه من هنا.</p></div>
+    ${list.length ? list.map((x) => { const d = detail(x), banOn = x.act === "ban" && d.on === true && ban.has(x.target);
+      return `<div class="card"><div class="row"><span><b>${esc(actName(x.act))}</b>${x.target ? ` · <b class="who" data-who="${esc(x.target)}">${esc(x.target)}</b>` : ""}</span><small>${new Date(x.at).toLocaleString("ar-SA")}</small></div>
+      <small class="muted" dir="auto">${esc(Object.entries(d).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · "))}</small>
+      ${banOn ? `<div class="acts"><button class="btn go" data-unban="${esc(x.target)}">↩️ فك الحظر</button></div>` : ""}</div>`; }).join("") : `<div class="card"><p class="muted">ما فيه إجراءات للحين.</p></div>`}`);
+  bindActs();
+}
+// ---------- ⚙️ the general truce, maintenance, scheduled notices, server health ----------
+async function controls() {
+  const [c, h] = await Promise.all([api("control"), api("health").catch(() => ({ error: "؟" }))]);
+  if (tab !== "controls") return;
+  const calmOn = c.calmUntil > c.now, hoursLeft = calmOn ? Math.ceil((c.calmUntil - c.now) / 3600000) : 0;
+  const local = (ms) => new Date(ms).toLocaleString("ar-SA", { dateStyle: "medium", timeStyle: "short" });
+  const bytes = (b) => b > 1e9 ? (b / 1e9).toFixed(2) + " GB" : (b / 1e6).toFixed(1) + " MB";
+  const healthHtml = h.needKey ? `<p class="muted">عشان تشوف هنا عدد الطلبات والأخطاء والتخزين من كلاودفلير، أضف مفتاح قراءة للسيرفر مرة وحدة:</p>
+      <ol class="muted"><li>بكلاودفلير: My Profile ← API Tokens ← Create Token ← Custom، وأعطه صلاحية <b dir="ltr">Account Analytics: Read</b> بس.</li>
+      <li>Workers & Pages ← rafaya ← Settings ← Variables and Secrets ← Add، النوع <b>Secret</b> والاسم <b dir="ltr">CF_API_TOKEN</b> والقيمة المفتاح.</li>
+      <li>ارجع هنا وحدّث. (لا ترسل المفتاح لأحد ولا بالشات)</li></ol>`
+    : h.error ? `<p class="muted">ما قدرنا نقرا الأرقام: ${esc(h.error)}</p>`
+    : `<table class="play-table"><thead><tr><th>اليوم</th><th>الطلبات</th><th>الأخطاء</th></tr></thead><tbody>${h.days.map((d) => `<tr><td>${esc(d.day)}</td><td>${n(d.requests)}</td><td>${n(d.errors)}</td></tr>`).join("")}</tbody></table>
+      ${h.storage?.length ? `<p class="muted">التخزين: ${bytes(h.storage[h.storage.length - 1].bytes)}</p>` : ""}`;
+  const soon = new Date(Date.now() + 3600000); soon.setMinutes(0, 0, 0);
+  const pad = (v) => String(v).padStart(2, "0"), dtl = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  frame(`<div class="card"><h3 style="margin-top:0">🛠️ الصيانة</h3>
+      <p class="muted">${c.maint ? "🔴 اللعبة الحين <b>تحت الصيانة</b>: اللي يفتحها يشوف صفحة الصيانة، وترجع لهم بروحها أول ما تطفيها." : "🟢 اللعبة شغالة عادي. لو شغلت الصيانة: اللي فاتح اللعبة تنقفل عنده بعد ٤ ثواني وتطلع له صفحة الصيانة، ومدنهم محفوظة."}</p>
+      <button class="btn ${c.maint ? "go" : "bad"}" id="maintBtn">${c.maint ? "✅ رجّع اللعبة" : "🛠️ شغّل الصيانة"}</button></div>
+    <div class="card"><h3 style="margin-top:0">🕊️ هدنة عامة</h3>
+      <p class="muted">${calmOn ? `فيه هدنة الحين، تخلص ${local(c.calmUntil)} (باقي تقريبًا ${n(hoursLeft)} ساعة).` : "ما فيه هدنة الحين."} وقت الهدنة ما أحد يقدر يعلن حرب ولا يضرب. تنكتب بالشات والنشرة.</p>
+      <div class="acts"><input id="calmH" type="number" min="1" max="336" value="24" style="width:110px"> <span class="muted">ساعة</span>
+      <button class="btn go" id="calmGo">🕊️ ابدأ الهدنة</button>${calmOn ? '<button class="btn bad" id="calmEnd">⚔️ أنهِ الهدنة</button>' : ""}</div></div>
+    <div class="card"><h3 style="margin-top:0">⏰ إعلان مجدول</h3>
+      <p class="muted">ينزل بالشات والنشرة بالوقت اللي تختاره (بتوقيت جوالك).</p>
+      <textarea id="schText" rows="2" maxlength="200" placeholder="نص الإعلان"></textarea>
+      <div class="acts"><input id="schAt" type="datetime-local" value="${dtl(soon)}"><button class="btn go" id="schGo">⏰ جدوله</button></div>
+      ${c.sched.map((x) => `<div class="row"><span dir="auto">${esc(x.text)}</span><small>${x.done ? "✅ نزل " : "⏳ "}${local(x.at)} ${x.done ? "" : `<button class="btn" data-unsched="${x.id}">إلغاء</button>`}</small></div>`).join("")}</div>
+    <div class="card"><h3 style="margin-top:0">🔔 تنبيهات لجوالك</h3><p class="muted">كل بلاغ جديد، وكل عطل يتكرر عند ٣ لاعبين أو أكثر، يجيك تنبيه على جوال مدينتك. الجوالات المشتركة الحين: ${n(c.alertPhones)}${c.alertPhones ? "" : " (شغّل التنبيهات من اللعبة بمدينتك)"}.</p></div>
+    <div class="card"><h3 style="margin-top:0">📶 صحة السيرفر (آخر ٧ أيام)</h3>${healthHtml}</div>`);
+  $("maintBtn").onclick = async () => {
+    if (!confirm(c.maint ? "ترجّع اللعبة للكل؟" : "تشغّل الصيانة؟ اللعبة تنقفل عند الكل لين ترجعها.")) return;
+    const r = await api("maint", { on: !c.maint }); toast(r.error || (r.maint ? "🛠️ الصيانة شغالة" : "✅ رجعت اللعبة")); controls();
+  };
+  $("calmGo").onclick = async () => { const hours = Number($("calmH").value); if (!(hours > 0)) return; if (!confirm(`تبدأ هدنة عامة ${hours} ساعة؟`)) return; const r = await api("calm", { hours }); toast(r.error || "🕊️ بدت الهدنة"); controls(); };
+  if ($("calmEnd")) $("calmEnd").onclick = async () => { if (!confirm("تنهي الهدنة العامة؟")) return; const r = await api("calm", { hours: 0 }); toast(r.error || "انتهت الهدنة"); controls(); };
+  $("schGo").onclick = async () => { const text = $("schText").value.trim(), at = new Date($("schAt").value).getTime(); const r = await api("sched", { text, at }); toast(r.error || "⏰ انجدول"); if (!r.error) controls(); };
+  document.querySelectorAll("[data-unsched]").forEach((b) => (b.onclick = async () => { const r = await api("sched", { cancel: Number(b.dataset.unsched) }); toast(r.error || "انلغى"); controls(); }));
+}
+// ---------- charts on the home page: the last 30 days ----------
+function bars(days, key, fmt, color) {
+  const max = Math.max(1, ...days.map((d) => d[key])), W = 300, H = 90, bw = W / days.length;
+  return `<svg viewBox="0 0 ${W} ${H + 14}" class="chart" role="img">${days.map((d, i) => { const h = Math.round((d[key] / max) * H); return `<rect x="${(days.length - 1 - i) * bw + 1}" y="${H - h}" width="${bw - 2}" height="${Math.max(h, d[key] ? 2 : 0)}" rx="2" fill="${color}"><title>${d.day}: ${fmt(d[key])}</title></rect>`; }).join("")}
+    <text x="${W}" y="${H + 12}" class="ax" text-anchor="start">قبل ٣٠ يوم</text><text x="0" y="${H + 12}" class="ax" text-anchor="end">اليوم</text></svg>
+    <small class="muted">اليوم ${fmt(days[days.length - 1][key])} · أعلى يوم ${fmt(max)} · المعدل ${fmt(Math.round(days.reduce((a, d) => a + d[key], 0) / days.length))}</small>`;
+}
+// ---------- ⚔️ every war of a town, with both sides' numbers (11 Dec 2026) ----------
+let warsQ = "";
+const W_NAME = { drone: "مسيّرة", drone2: "مسيّرة متطورة", missile: "صاروخ", missile2: "صاروخ النفود", quake: "زلزال", storm: "عاصفة", cruise: "كروز", thunder: "رعد", ghost: "شبح", hyper: "فرط صوتي", flood: "طوفان" };
+const W_HOW = { knockout: "💥 ضربة قاضية", surrender: "🏳️ استسلام", time: "⏱️ خلص وقتها وانحكمت", draw: "🤝 تعادل", truce: "🕊️ هدنة", peace: "🤝 صلح", judging: "⚖️ تنتظر الحكم" };
+function warLine(a, b) {
+  const W = 300, H = 70, len = Math.max(a?.length || 0, b?.length || 0);
+  if (len < 2) return "";
+  const max = Math.max(1, ...(a || []), ...(b || []));
+  const pts = (l) => (l || []).map((v, i) => `${(W - (i / (len - 1)) * W).toFixed(1)},${(H - (v / max) * H).toFixed(1)}`).join(" ");
+  return `<svg viewBox="0 -4 ${W} ${H + 8}" class="chart"><polyline points="${pts(a)}" fill="none" stroke="var(--gold)" stroke-width="2"/><polyline points="${pts(b)}" fill="none" stroke="#e07a6a" stroke-width="2"/></svg>
+    <small class="muted">📈 مجرى الضرر ساعة بساعة (من اليمين للحين يسار) · أعلى نقطة ${n(max)}٪</small>`;
+}
+async function wars(q = warsQ) {
+  warsQ = q;
+  const { list, error } = await api("wars?q=" + encodeURIComponent(q));
+  if (tab !== "wars") return;
+  if (error) throw new Error(error);
+  const side = (w, me, owner, color) => { const s = w.side[me.plot] || {}; const top = Object.entries(s.weapons || {}).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => `${W_NAME[k] || k} ${n(v)}`).join("، ");
+    return `<div class="wside"><div class="row"><span><b style="color:${color}">«${esc(me.town)}»</b>${owner ? ` <small class="who" data-who="${esc(owner)}">${esc(owner)}</small>` : ""}${w.winner === me.plot ? ' <span class="tag">🏆 فاز</span>' : ""}</span><b style="font-size:20px;color:${color}">${n(s.hurtPct)}٪</b></div>
+      <div class="hbar"><i style="width:${Math.min(100, s.hurtPct || 0)}%;background:${color}"></i></div>
+      <small class="muted">الضرر اللي صار فيها (قيمة الخراب من قيمة مدينتها). أطلقت ${n(s.fired)} · أصاب ${n(s.landed)} · انصد ${n(s.stopped)} · مباني انضربت عند خصمها ${n(s.bhit)} · صارت ركام ${n(s.flat)}${top ? ` · أكثر سلاح: ${top}` : ""}</small></div>`; };
+  frame(`<form class="card" id="warsF"><input id="warsQ" placeholder="اسم مدينة أو لاعب (فاضي = حروب آخر ٣ أيام)" value="${esc(q)}"><p class="muted" style="margin:6px 0 0">النسبة هي اللي تحكم الحرب: قيمة الخراب اللي صار بالمدينة مقسومة على قيمة المدينة نفسها، فمدينة صغيرة يطيح فيها مباني كثير ممكن نسبتها تطلع قريبة من مدينة كبيرة انضرب جيشها. والنسبة ما تنزل لو صلّح أو شال الركام.</p></form>
+    ${list.length ? list.map((w) => `<div class="card"><div class="row"><b>«${esc(w.a.town)}» ⚔️ «${esc(w.b.town)}»</b><small>${w.state === "war" ? "🔴 شغالة" : w.state === "soon" ? "⏳ إنذار" : W_HOW[w.how] || "انتهت"} · بدت ${ago(w.warStart)}</small></div>
+      ${side(w, w.a, w.ownerA, "var(--gold)")}${side(w, w.b, w.ownerB, "#e07a6a")}${w.line ? warLine(w.line[w.a.plot], w.line[w.b.plot]) : ""}
+      <div class="acts"><button class="btn" data-audit="${esc(w.a.town)}" data-pair="${w.a.plot}:${w.b.plot}">🔬 تفاصيل الضربات</button></div><div class="audit"></div></div>`).join("") : `<div class="card"><p class="muted">ما لقيت حروب${q ? " لهالاسم" : " بآخر ٣ أيام"}.</p></div>`}`);
+  $("warsF").onsubmit = (e) => { e.preventDefault(); wars($("warsQ").value.trim()); };
+  document.querySelectorAll("[data-audit]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    const box = b.parentElement.nextElementSibling, [pa, pb] = b.dataset.pair.split(":").map(Number);
+    const r = await api("waraudit?q=" + encodeURIComponent(b.dataset.audit)).catch(() => ({}));
+    const w = (r.list || []).find((x) => x.a && [x.a.plot, x.b.plot].sort().join() === [pa, pb].sort().join());
+    if (!w) { box.innerHTML = `<p class="muted">${esc(r.error || "ما لقيت التفاصيل")}</p>`; b.disabled = false; return; }
+    box.innerHTML = [w.a, w.b].map((t) => { const s = w.side[t.plot], heavy = Object.entries(s.heavy).map(([k, v]) => `${W_NAME[k] || k} ${n(v)}`).join("، ") || "ولا واحد";
+      return `<div class="wside"><b>الضربات اللي جت على «${esc(t.town)}»</b> <small class="muted">(قيمة المدينة ${n(Math.round(s.worth / 1e6))} مليون)</small>
+        <p class="muted">${n(s.ops)} عملية · ${n(s.fired)} سلاح · انصد ${n(s.stopped)} · وصل ${n(s.landed)} · منها ${n(s.emptyShots)} طاحت على شي ما يضيف ضرر (ركام أو مبنى وصل حده) بـ${n(s.empty)} عملية · صار ركام ${n(s.flat)} مبنى · أسلحة مدمّرة: ${heavy}<br>
+        ضرر كل الضربات ${n(s.harmPct)}٪ · منه ${n(s.againPct)}٪ على مباني انضربت مرة ثانية بعد ما تصلّحت · النسبة اللي تحكم ${n(s.hurtPct)}٪</p>
+        ${s.top.length ? `<small class="muted">أقوى الضربات: ${s.top.map((o) => `${o.w.map(([k, v]) => `${W_NAME[k] || k}×${n(v)}`).join("+") || "؟"} = ${n(o.pct)}٪`).join(" · ")}</small>` : ""}</div>`; }).join("");
+  }));
 }
 async function suspectwars() {
   const { list } = await api("suspectwars");
@@ -124,12 +391,13 @@ async function samedevice() {
   const { groups } = await api("samedevice");
   frame(`<div class="card"><b>📱 حسابات انلعبت من نفس الجوال</b><p class="muted">كل مجموعة = حسابات آخر دخول لها كان من جوال واحد. مو حكم أكيد: إخوان أو عيال بجوال واحد يطلعون هنا، واللي يمسح بيانات المتصفح أو يلعب من متصفح ثاني ما يطلع. تأكد قبل تسوي شي.</p></div>
     ${groups.length ? groups.map((g, i) => `<div class="card"><div class="row"><b>جوال ${n(i + 1)}</b><small>${n(g.length)} حسابات</small></div>
-      ${g.map((x) => `<div class="row"><span><b>${esc(x.name)}</b> <small>${x.town ? esc(x.town) + " · " + (ERAS[x.era] || "") + " · " + n(x.pop || 0) + " ساكن" : "بدون مدينة"}${x.banned ? " · ⛔ محظور" : ""}</small></span><small>${x.updated ? "آخر لعب " + ago(x.updated) : x.created ? "سجّل " + ago(x.created) : ""}</small></div>`).join("")}</div>`).join("") : `<p class="muted">ما فيه حسابين بنفس الجوال.</p>`}`);
+      ${g.map((x) => `<div class="row"><span><b class="who" data-who="${esc(x.name)}">${esc(x.name)}</b> <small>${x.town ? esc(x.town) + " · " + (ERAS[x.era] || "") + " · " + n(x.pop || 0) + " ساكن" : "بدون مدينة"}${x.banned ? " · ⛔ محظور" : ""}</small></span><small>${x.updated ? "آخر لعب " + ago(x.updated) : x.created ? "سجّل " + ago(x.created) : ""}</small></div>`).join("")}</div>`).join("") : `<p class="muted">ما فيه حسابين بنفس الجوال.</p>`}`);
 }
 async function reports() {
   const { list } = await api("reports");
+  dots.reports = list.length;
   frame(list.length ? list.map((r) => `<div class="card"><div class="row"><b>${esc(r.town || "مدينة محذوفة")}</b><small>${ago(r.at)}</small></div>
-      <div>${esc(r.reason)}</div><small>العمدة: ${esc(r.owner || "-")} · بلّغ: ${esc(r.by)}</small>
+      <div>${esc(r.reason)}</div><small>العمدة: ${r.owner ? `<b class="who" data-who="${esc(r.owner)}">${esc(r.owner)}</b>` : "-"} · بلّغ: <b class="who" data-who="${esc(r.by)}">${esc(r.by)}</b></small>
       <div class="acts"><button class="btn" data-clear="${r.id}">✓ تم، شيله</button>${r.owner ? `<button class="btn bad" data-ban="${esc(r.owner)}">⛔ احظر العمدة</button>${purgeButton(r.owner)}<button class="btn" data-rename="${r.plot}" data-town="${esc(r.town)}">✏️ غيّر اسم المدينة</button>` : ""}</div></div>`).join("") : `<p class="muted">ما فيه بلاغات ✓</p>`);
   bindActs();
   document.querySelectorAll("[data-clear]").forEach((b) => (b.onclick = async () => { await api("reports", { clear: b.dataset.clear }); toast("انشال"); show(); }));
@@ -137,7 +405,7 @@ async function reports() {
 async function chat() {
   const { list } = await api("chat");
   frame(`<div class="card"><b>🛠️ اكتب بالشات</b><p class="muted">يطلع للكل بشات الجوف باسم «🛠️ المطور».</p><textarea id="say" maxlength="200" placeholder="اكتب رسالتك"></textarea><button class="btn go block" id="sayGo">أرسل</button></div>` +
-    (list.length ? list.map((m) => `<div class="card"><div class="row"><b>${esc(m.name)}</b><small>${esc(m.town)} · ${ago(m.at)}</small></div><div>${esc(m.text)}</div>
+    (list.length ? list.map((m) => `<div class="card"><div class="row"><b class="who" data-who="${esc(m.name)}">${esc(m.name)}</b><small>${esc(m.town)} · ${ago(m.at)}</small></div><div>${esc(m.text)}</div>
       <div class="acts"><button class="btn" data-del="${m.id}">🗑️ امسح</button>${/^(📢|🛠️)/.test(m.name) ? "" : `<button class="btn bad" data-ban="${esc(m.name)}">⛔ احظر</button>${purgeButton(m.name)}<button class="btn" data-fix="${esc(m.name)}">✏️ اطلب تغيير الاسم</button>`}</div></div>`).join("") : `<p class="muted">الشات فاضي</p>`));
   $("sayGo").onclick = async (event) => {
     const send = event.currentTarget, text = $("say").value.trim();
@@ -195,12 +463,21 @@ async function clientlog() {
       ["الجهاز", (d.ios ? "iOS " + esc(d.ios) : "") + (d.app ? " · تطبيق من الشاشة الرئيسية" : " · متصفح") + " · شاشة " + esc(d.screen || "") + " ×" + esc(d.dpr || "")],
       ["حجم مدينته", (d.town || "؟") + " مبنى وشارع" + (d.visit ? " · المدينة المعروضة " + d.visit : "")], ["توقف الرسم بالجلسة", String(d.lost || 0)],
       ["طول الجلسة", d.start && d.t ? Math.round((d.t - d.start) / 60000) + " دقيقة" : "؟"], ["النسخة", esc(d.v || "")]];
-    return `<article class="card"><div class="row"><span><b>${esc(m.name)}</b> <small>${esc(m.town)}</small></span><small>${ago(m.at)}</small></div>
+    return `<article class="card"><div class="row"><span><b class="who" data-who="${esc(m.name)}">${esc(m.name)}</b> <small>${esc(m.town)}</small></span><small>${ago(m.at)}</small></div>
       <p><b>${head}</b></p><p class="muted">${facts.map(([k, v]) => `${k}: ${v}`).join("<br>")}</p>
       ${(d.errs || []).length ? `<p class="feedback-text" dir="ltr">${d.errs.map(esc).join("\n")}</p>` : ""}
       <details><summary class="muted">التفاصيل كاملة</summary><p class="feedback-text" dir="ltr">${esc(JSON.stringify(d, null, 1))}</p></details></article>`; };
+  const groups = new Map(); // the same error on many phones, counted once
+  for (const m of list) {
+    let d = {}; try { d = JSON.parse(m.data); } catch { /* raw */ }
+    const key = (d.errs || [])[0] ? String(d.errs[0]).split(" @")[0].slice(0, 120) : `${m.kind} · ${PHASES[d.phase] || d.phase || "؟"}`;
+    const g = groups.get(key) || { key, count: 0, names: new Set(), v: new Set(), at: 0 };
+    g.count++; g.names.add(m.name); if (d.v) g.v.add(String(d.v)); g.at = Math.max(g.at, m.at); groups.set(key, g);
+  }
+  const top = [...groups.values()].sort((a, b) => b.names.size - a.names.size || b.count - a.count).slice(0, 12);
   frame(`<div class="row"><h2>الأعطال على جوالات اللاعبين</h2><button class="btn" id="clRefresh" type="button">حدّث</button></div>
     <p class="muted">كل مرة تنقفل فيها الصفحة فجأة عند لاعب (مو هو اللي قفلها)، يوصل هنا وش كانت اللعبة تسوي وقتها.</p>
+    ${top.length ? `<div class="card"><h3 style="margin-top:0">📦 الأعطال مجمّعة</h3>${top.map((g) => `<div class="row"><span dir="auto"><b>${esc(g.key)}</b><br><small>صار ${n(g.count)} مرة عند ${n(g.names.size)} لاعب · النسخ: <span dir="ltr">${esc([...g.v].slice(0, 4).join(", ") || "؟")}</span></small></span><small>آخر مرة ${ago(g.at)}</small></div>`).join("")}</div>` : ""}
     ${list.length ? list.map(row).join("") : '<p class="muted">ما فيه أعطال وصلت 👍</p>'}`);
   $("clRefresh").onclick = () => show();
 }
@@ -211,7 +488,7 @@ async function feedback(before = 0) {
   if (error || !list) throw new Error(error || "تعذّر تحميل الملاحظات");
   frame(`<div class="row"><h2>ملاحظات اللاعبين الخاصة</h2>
     <button class="btn" id="feedbackLatest" type="button">${before ? "أحدث الملاحظات" : "حدّث الملاحظات"}</button></div>
-    ${list.map((m) => `<article class="card"><div class="row"><span><b>${esc(m.name)}</b> <small>${esc(m.town)}</small></span><small>${ago(m.at)}</small></div><p class="feedback-text" dir="auto">${esc(m.text)}</p>${m.img ? `<button class="btn" type="button" data-fimg="${m.id}">📷 شف الصورة</button>` : ""}</article>`).join("") || '<p class="muted">ما وصلت أي ملاحظات للحين.</p>'}
+    ${list.map((m) => `<article class="card"><div class="row"><span><b class="who" data-who="${esc(m.name)}">${esc(m.name)}</b> <small>${esc(m.town)}</small></span><small>${ago(m.at)}</small></div><p class="feedback-text" dir="auto">${esc(m.text)}</p>${m.img ? `<button class="btn" type="button" data-fimg="${m.id}">📷 شف الصورة</button>` : ""}</article>`).join("") || '<p class="muted">ما وصلت أي ملاحظات للحين.</p>'}
     ${nextBefore ? '<button class="btn block" id="feedbackOlder" type="button">ملاحظات أقدم</button>' : ""}`);
   $("feedbackLatest").onclick = () => show();
   document.querySelectorAll("[data-fimg]").forEach((b) => (b.onclick = async () => {
@@ -241,22 +518,18 @@ async function play(sort = playSort) {
   if (r.error || !r.list) throw new Error(r.error || "تعذّر التحميل");
   const since = (at) => hrs(Math.max(0, (r.now - at) / 1000));
   frame(`<div class="row"><h2>🟢 المتصلين الحين (${n(r.online.length)})</h2><button class="btn" id="playRefresh" type="button">حدّث</button></div>
-    ${r.online.length ? r.online.map((o) => `<div class="card row"><span><b>${esc(o.name)}</b> <small>${esc(o.town || "بدون مدينة")}${o.era != null && ERAS[o.era] ? " · " + ERAS[o.era] : ""}</small></span><small>متصل من ${since(o.since)}</small></div>`).join("") : '<p class="muted">ما فيه أحد متصل الحين.</p>'}
+    ${r.online.length ? r.online.map((o) => `<div class="card row"><span><b class="who" data-who="${esc(o.name)}">${esc(o.name)}</b> <small>${esc(o.town || "بدون مدينة")}${o.era != null && ERAS[o.era] ? " · " + ERAS[o.era] : ""}</small></span><small>متصل من ${since(o.since)}</small></div>`).join("") : '<p class="muted">ما فيه أحد متصل الحين.</p>'}
     <h2>⏱️ ساعات اللعب</h2>
     <p class="muted">اليوم لعب ${n(r.todayPlayers)} لاعب، ومجموع لعبهم ${hrs(r.todayTotal)}. (اليوم بتوقيت السعودية، ويُحسب وقت اللعب واللعبة مفتوحة قدامهم بس)</p>
     <div class="acts">${[["total", "الكل"], ["week", "آخر ٧ أيام"], ["today", "اليوم"]].map(([k, t]) => `<button class="btn${k === r.sort ? " go" : ""}" data-psort="${k}" type="button">رتّب: ${t}</button>`).join("")}</div>
     <table class="play-table"><thead><tr><th>#</th><th>اللاعب</th><th>اليوم</th><th>٧ أيام</th><th>الكل</th></tr></thead><tbody>
-    ${r.list.map((p, i) => `<tr><td>${n(i + 1)}</td><td><b>${esc(p.name)}</b><br><small>${esc(p.town || "-")}</small></td><td>${hrs(p.today)}</td><td>${hrs(p.week)}</td><td>${hrs(p.total)}</td></tr>`).join("")}
+    ${r.list.map((p, i) => `<tr><td>${n(i + 1)}</td><td><b class="who" data-who="${esc(p.name)}">${esc(p.name)}</b><br><small>${esc(p.town || "-")}</small></td><td>${hrs(p.today)}</td><td>${hrs(p.week)}</td><td>${hrs(p.total)}</td></tr>`).join("")}
     </tbody></table>
     <p class="muted">«اليوم» و«٧ أيام» تبدأ من الحين، و«الكل» من أول ما بدأ الحساب.</p>`);
   $("playRefresh").onclick = () => play();
   document.querySelectorAll("[data-psort]").forEach((b) => (b.onclick = () => play(b.dataset.psort)));
 }
-async function players(q = lastQ) {
-  lastQ = q;
-  const { list } = await api("players?q=" + encodeURIComponent(q));
-  frame(`<input id="q" placeholder="دوّر باسم اللاعب أو المدينة" value="${esc(q)}">
-    ${list.map((p) => `<div class="card"><div class="row"><span><b>${esc(p.town || "بدون مدينة")}</b> <small>${esc(p.name)}</small>${p.hidden ? ' <span class="tag">👻 مخفية</span>' : ""}</span>${p.banned ? `<span class="tag">${p.purged ? "محظور ومحتواه محذوف" : "محظور"}</span>` : ""}</div>
+const playerCard = (p) => `<div class="card"><div class="row"><span><b>${esc(p.town || "بدون مدينة")}</b> <small class="who" data-who="${esc(p.name)}">${esc(p.name)}</small>${p.hidden ? ' <span class="tag">👻 مخفية</span>' : ""}</span>${p.banned ? `<span class="tag">${p.purged ? "محظور ومحتواه محذوف" : "محظور"}</span>` : ""}</div>
       <small>${p.town ? `${n(p.pop)} ساكن · ${ERAS[p.era] || ""} · ${n(p.money)} ريال · آخر دخول ${ago(p.updated)}` : "ما أسس مدينة"}${p.banned && p.ban_reason ? ` · السبب: ${esc(p.ban_reason)}` : ""}</small>
       ${p.town ? `<div><small>🔔 ${(p.phones || []).length ? p.phones.map((x) => `<span dir="ltr">${esc(x.host)}</span> · ${x.status == null ? "ما انرسل له شي للحين" : x.status >= 200 && x.status < 300 ? `✅ آخر تنبيه انقبل (${x.status}) ${ago(x.at)}` : `❌ آخر تنبيه انرفض (${x.status || "ما وصل للمزوّد"}) ${ago(x.at)}`} · اشترك ${ago(x.created)}`).join("<br>🔔 ") : "التنبيهات مو مشغّلة"}</small></div>` : ""}
       <div class="acts">${p.banned ? `<button class="btn go" data-unban="${esc(p.name)}">فك الحظر</button>` : `<button class="btn bad" data-ban="${esc(p.name)}">⛔ احظر</button>`}
@@ -266,7 +539,12 @@ async function players(q = lastQ) {
       <button class="btn" data-handoff="${esc(p.name)}">📱 رمز دخول</button>
       <button class="btn" data-newcode="${esc(p.name)}">🔑 رقم استرجاع جديد</button>
       ${p.plot != null ? `<button class="btn ${p.hidden ? "go" : ""}" data-hide="${p.plot}" data-on="${p.hidden ? "" : "1"}" data-town="${esc(p.town)}">${p.hidden ? "👁️ أظهره" : "👻 أخفِ"}</button>` : ""}
-      ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-fixtown="${p.plot}" data-town="${esc(p.town)}">🛠️ أصلح المدينة</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
+      ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-fixtown="${p.plot}" data-town="${esc(p.town)}">🛠️ أصلح المدينة</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`;
+async function players(q = lastQ) {
+  lastQ = q;
+  const { list } = await api("players?q=" + encodeURIComponent(q));
+  frame(`<input id="q" placeholder="دوّر باسم اللاعب أو المدينة" value="${esc(q)}">
+    ${list.map(playerCard).join("") || `<p class="muted">ما لقيت أحد</p>`}`);
   $("q").onchange = () => players($("q").value);
   bindActs();
 }
@@ -281,7 +559,7 @@ async function names() {
     <textarea id="nameRulesLines" maxlength="4000" spellcheck="false">${esc((rules || []).join("\n"))}</textarea>
     <button class="btn go" type="submit">احفظ قائمة المنع</button></form>
     <h3>أسماء حالية تحتاج مراجعة</h3>
-    ${(matches || []).map((p) => `<article class="card"><div class="row"><b>${esc(p.name)}</b><small>${esc(p.town || "بدون مدينة")}</small></div>
+    ${(matches || []).map((p) => `<article class="card"><div class="row"><b class="who" data-who="${esc(p.name)}">${esc(p.name)}</b><small>${esc(p.town || "بدون مدينة")}</small></div>
       <div class="acts"><button class="btn" data-fix="${esc(p.name)}" data-what="${p.what}">اطلب تغيير الاسم</button>${purgeButton(p.name)}</div></article>`).join("") || '<p class="muted">ما فيه أسماء حالية تطابق القائمة.</p>'}
     <h3>طلبات تغيير الاسم</h3><p class="muted">مهلة تغيير الاسم ٢٤ ساعة. تقدر ترسل الطلب من هالقائمة أو من «اللاعبين» أو «الشات».</p>
     ${list.length ? list.map((f) => `<div class="card"><div class="row"><span><b>${esc(f.name)}</b> <small>${esc(f.town || "بدون مدينة")}</small></span>${f.removed ? `<span class="tag">🗑️ انحذفت مدينته</span>` : `<span class="tag">⏳ ${left(f.due)}</span>`}</div>
@@ -589,6 +867,12 @@ function bindActs() {
     const r = await api("rename", { plot: b.dataset.rename, town }); toast(r.error || "تغيّر الاسم ✓"); show();
   }));
 }
+// any player's name anywhere opens his file (11 Dec 2026)
+document.addEventListener("click", (e) => {
+  const el = e.target.closest?.("[data-who]");
+  if (!el || el.closest("button")) return;
+  who = el.dataset.who; tab = "profile"; lastIn.players = "profile"; scrollTo(0, 0); show();
+});
 show();
 </script>
 </body>

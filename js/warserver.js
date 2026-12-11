@@ -29,6 +29,8 @@ const SALVO_MAX = 6; // targets in one «دفعة»
 // every damage row of a town (a 100×100 town has at most 10,000 spots). Reading only the newest 500 (the default) let the
 // older rubble of a much-hit town («هجرة شاهر», 8 Dec 2026) stand again as whole buildings, and be hit again.
 const DMG_ALL = 10000;
+/** In the world's time: from here on a strike's area is read from a town's whole damage (see warHurt). */
+const WHOLE_DAMAGE_AT = Date.UTC(2026, 11, 6, 12);
 /** The rules a war was declared under: 2 = the war of 28 Nov 2026 (a prize, a stage lost). Wars from before end as they began. */
 const WAR_RULES = 2;
 const pairId = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
@@ -103,12 +105,18 @@ export class WarServer {
         const at = o.arriveAt || o.launchAt || 0;
         for (const a of o.result.area || []) {
           const k0 = `${a.x}:${a.y}`;
-          if (rubble.has(k0) && !(cleared.get(k0) < at)) continue;
+          // since the server reads a town's damage whole (8 Dec 2026), a strike's area holds only what stood there: a
+          // building raised again on cleared rubble counts like a repaired one (11 Dec 2026, «الارنبية ⚔️ اصفان»: the
+          // clearing's record is deleted once done, and every hit on the rebuilt buildings was lost). Older strikes keep
+          // the old check (then old rubble could look whole).
+          if (at < WHOLE_DAMAGE_AT && rubble.has(k0) && !(cleared.get(k0) < at)) continue;
           if (a.flat) rubble.set(k0, at);
           const b = lvlAt.get(k0), lvl = a.lvl ?? (b && b.id === a.id ? b.lvl : 0), v = worthOf(a.id, lvl);
           hurt += v * Math.min(100, a.dmg || 0) / 100;
           const k = `${a.x}:${a.y}:${a.id}`;
-          if ((!b || b.id !== a.id) && a.flat && !gone.has(k)) { gone.add(k); total += v; } // gone since (its rubble cleared): still part of what the town was
+          // gone since (its rubble cleared): still part of what the town was, but a building raised there since is not
+          // counted on top of it: the spot is worth the bigger of the two
+          if ((!b || b.id !== a.id) && a.flat && !gone.has(k)) { gone.add(k); total += Math.max(0, v - (b ? worthOf(b.id, b.lvl) : 0)); }
         }
         if (line) (line[me] ||= []).push([at, hurt]);
       }
@@ -116,6 +124,49 @@ export class WarServer {
       if (line) line[me] = this.hurtLine(line[me] || [], total, r);
     }
     return this.hurtPeak(r, out, line);
+  }
+  /**
+   * A war looked at closely, for the owner's panel (11 Dec 2026, «صفان صواريخه أكثر ونسبته متعادلة»): for each side,
+   * every operation it sent: which weapons, how many got through, how many landed on nothing left to hurt (rubble, or a
+   * building at its limit), the destructive weapons, and the harm counted again on a building hit after its repair.
+   * Read only: it changes nothing.
+   */
+  warAudit(a, b, now = this.now()) {
+    const r = this.rel(a, b);
+    if (!r?.warStart) return { error: "ما صار بينهم حرب" };
+    const from = (r.warStart || 0) - this.cfg.T.warning, end = Math.min(now, r.warEnd || now), side = {};
+    const hurt = this.hurtNow(r, now);
+    for (const [me, other] of [[r.a, r.b], [r.b, r.a]]) {
+      const list = this.townInfo(me)?.snap.list || [];
+      const total = Math.max(1, list.filter((x) => !(x.build > 0)).reduce((n, x) => n + worthOf(x.id, x.lvl), 0));
+      const s = { ops: 0, fired: 0, stopped: 0, landed: 0, empty: 0, emptyShots: 0, heavy: {}, weapons: {}, flat: 0, harm: 0, again: 0, top: [], hurtPct: Math.round((hurt[me] || 0) * 1000) / 10, worth: total };
+      const counted = new Map(); // how much of each building this war has counted so far (more than 100 = hit again after a repair)
+      const ops = this.db.list("op", { k1: String(other), k2: String(me), since: from - 1, limit: DMG_ALL }).filter((o) => o.status === "done" && o.result && o.launchAt >= from && o.launchAt <= end).sort((p, q) => (p.arriveAt || 0) - (q.arriveAt || 0));
+      for (const o of ops) {
+        s.ops++;
+        const hits = o.result.hits || [], through = hits.filter((h) => !h.intercepted);
+        for (const h of hits) { s.fired++; s.weapons[h.w] = (s.weapons[h.w] || 0) + 1; if (h.intercepted) s.stopped++; if (!h.intercepted && isHeavy(h.w)) s.heavy[h.w] = (s.heavy[h.w] || 0) + 1; }
+        s.landed += through.length;
+        const area = o.result.area || [];
+        if (through.length && !area.length && !o.result.blocked) { s.empty++; s.emptyShots += through.length; }
+        let v = 0;
+        for (const x of area) {
+          const w = worthOf(x.id, x.lvl), d = Math.min(100, x.dmg || 0), k = `${x.x}:${x.y}:${x.id}`, before = counted.get(k) || 0;
+          v += w * d / 100;
+          if (before + d > 100) s.again += w * Math.min(d, before + d - 100) / 100;
+          counted.set(k, before + d);
+          if (x.flat) s.flat++;
+        }
+        s.harm += v;
+        s.top.push({ at: o.arriveAt || o.launchAt, w: Object.entries(through.reduce((m, h) => ((m[h.w] = (m[h.w] || 0) + 1), m), {})), n: area.length, pct: Math.round(v / total * 1000) / 10 });
+      }
+      s.top = s.top.sort((p, q) => q.pct - p.pct).slice(0, 8);
+      s.harmPct = Math.round(s.harm / total * 1000) / 10; s.againPct = Math.round(s.again / total * 1000) / 10;
+      delete s.harm; delete s.again;
+      side[me] = s;
+    }
+    const town = (p) => ({ plot: p, town: this.townInfo(p)?.town || "مدينة" });
+    return { a: town(r.a), b: town(r.b), warStart: r.warStart, warEnd: r.warEnd, side };
   }
   /**
    * The harm never goes down (the owner, 11 Dec 2026): it is the strikes over what the town is worth now, so a town
