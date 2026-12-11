@@ -195,6 +195,7 @@ and import each other's functions. So:
      Never run top-level code that touches an imported binding from a module that imports you back;
      do it inside a function or `setTimeout(…, 0)`.)
   3. `git push origin HEAD:main`. Cloudflare builds and deploys automatically.
+     Phones keep js/css a minute, vendor/media a day (`_headers`): a changed vendor or media file needs a new name.
   4. Verify live: `node scripts/smoke-load.cjs https://rafaya.vamosx.workers.dev/`, then `curl https://rafaya.vamosx.workers.dev/js/main.js | grep <the new WHATS_NEW text>`.
      For server changes, wait about 5 minutes, then check the route or data.
   5. Tell the owner in Arabic what changed, what was verified, and anything not verified.
