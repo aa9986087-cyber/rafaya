@@ -168,6 +168,6 @@ function spyWatch(st) {
   for (const o of over) if (!SPYX.flyers.has(o.id)) { const f = spyMake(o); if (f) SPYX.flyers.set(o.id, f); }
   spyHitPlace();
 }
-(WARX.hooks ||= []).push(spyWatch);
+setTimeout(() => (WARX.hooks ||= []).push(spyWatch), 0); // after every module has loaded: ui-war.js may still be loading when this file runs (11 Dec 2026: the game stuck on «نجهّز الوادي»)
 /** A visit started or ended: the drones over home show again only at home. */
 export function spyRefresh() { if (WARX.st) spyWatch(WARX.st); }
