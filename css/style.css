@@ -1029,6 +1029,9 @@ body.war-scene .zero-chip, body.targeting .zero-chip, body:has(#sheet:not([hidde
 
 .intro-vid video { opacity: 0; transition: opacity .5s; background: #000; }
 .intro-vid.live video { opacity: 1; }
+.intro-vid video { grid-area: 1 / 1; } /* a film in two halves: the second waits under the first */
+.intro-vid.live video.iv-later { opacity: 0; }
+.intro-vid video.iv-next { transition: none; } /* the cut to the second half is a cut, not a fade */
 .intro-vid video::-webkit-media-controls, .intro-vid video::-webkit-media-controls-start-playback-button, .intro-vid video::-webkit-media-controls-overlay-play-button { display: none !important; -webkit-appearance: none; }
 .iv-wait { position: absolute; width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(224,189,114,.25); border-top-color: #e0bd72; animation: zSpin 1s linear infinite; }
 .intro-vid.live .iv-wait { display: none; }

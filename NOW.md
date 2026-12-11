@@ -27,10 +27,12 @@
 - Light colours only (`color-scheme: only light`): Galaxy browsers in dark mode no longer repaint the game.
   No release note.
 - The spy drone's hook in `js/ui-spy.js` waits for `ui-war.js` (it threw «Cannot access WARX» on some phones). No release note.
+- The air-and-sea trailer «صراع الجو والبحر» (v4) is in the game: once per player on entering their own town,
+  no skip, before the truce trailer; 1080p60 in two halves (`media/air-sea-1.mp4`, `-2.mp4`, each under the
+  25 MB file limit) played back to back (`playIntro`'s `next` in `js/ui-zero.js`). No release note (the owner).
+  Its making tools are on the branch `film/air-sea-handoff`.
 
 **Waiting for the owner (do nothing until they answer):**
-- The air-and-sea trailer «صراع الجو والبحر» v4: sent for private review. Its tools are on the branch
-  `film/air-sea-handoff` (read `PROMPT-AR.md` there). Never publish it in the game.
 - If the owner says «رجّع» about أبو النار: restore that town's defences with
   `this.layoutOnce("abunar_def_v2_undo")` at the worker's start-up, then release.
 

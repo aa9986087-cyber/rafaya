@@ -247,8 +247,21 @@ function trailerNow() {
   const ended = config.truceLeft && t0 && performance.now() - t0 >= Number(config.truceLeft);
   return trailerMedia(ended ? "open" : config.truceTrailer);
 }
+// «صراع الجو والبحر» (the owner, 11 Dec 2026): once per player on entering one's own town, no skip, before the truce
+// trailer (which waits for the next entry). Two halves (the site serves files up to 25 MB), played back to back.
+const AIRSEA_SEEN = "rafaya-airsea-trailer-seen", AIRSEA = ["media/air-sea-1.mp4", "media/air-sea-2.mp4"];
+const airseaOff = () => globalThis.RAFAYA_PREVIEW || location.protocol === "file:" || !!store.get(AIRSEA_SEEN) || document.body.dataset.truceTrailer === "off";
+const primeVideo = (src) => {
+  const v = document.createElement("video");
+  v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", ""); v.preload = "auto";
+  if (src) v.src = src;
+  try { const p = v.play(); v.pause(); p?.catch?.(() => {}); } catch { /* fine */ }
+  return v;
+};
+let primedAir = null;
 /** Call in the tap that enters the town: a phone lets a video play with sound only after a tap. */
 export function primeTrailer() {
+  if (!airseaOff()) { if (!primedAir) primedAir = AIRSEA.map(primeVideo); return; } // both halves, so the second plays with its sound too
   if (primed || trailerOff()) return;
   const v = document.createElement("video");
   v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", ""); v.preload = "auto";
@@ -259,6 +272,12 @@ export function primeTrailer() {
 }
 /** After entering one's own town: the trailer once, then `done`. */
 export function playTruceTrailer(done) {
+  if (!airseaOff()) {
+    const [first, second] = primedAir || [];
+    primedAir = null;
+    playIntro(done, { portrait: true, video: first || null, next: second || AIRSEA[1], seen: () => store.set(AIRSEA_SEEN, "1"), load: () => AIRSEA[0] });
+    return;
+  }
   if (trailerOff()) { done?.(); return; }
   playIntro(done, { portrait: true, video: primed, seen: () => store.set(TRAILER_SEEN, "1"), load: async () => {
     const src = trailerNow();
@@ -276,7 +295,7 @@ export function playTruceTrailer(done) {
 }
 
 /** Full screen, to its end (no skip), sound on when the phone allows (else a button for it); then `done`. */
-export function playIntro(done, { load = () => globalThis.RAFAYA_WAR_INTRO || "media/war-intro.mp4", portrait = false, video = null, seen = null } = {}) {
+export function playIntro(done, { load = () => globalThis.RAFAYA_WAR_INTRO || "media/war-intro.mp4", portrait = false, video = null, seen = null, next = null } = {}) {
   if ($("introVid")) return;
   const el = document.createElement("dialog");
   el.className = portrait ? "intro-vid portrait" : "intro-vid"; el.id = "introVid";
@@ -287,7 +306,14 @@ export function playIntro(done, { load = () => globalThis.RAFAYA_WAR_INTRO || "m
   if (el.showModal) el.showModal(); else el.setAttribute("open", "");
   if (!portrait) warMusic.play();
   if (video) { video.setAttribute("disablepictureinpicture", ""); video.setAttribute("disableremoteplayback", ""); el.querySelector(".iv-wait").after(video); }
-  const v = el.querySelector("video");
+  let v = el.querySelector("video");
+  // a second half (a long film in two files): loaded behind the first and started the moment the first ends
+  let later = null;
+  if (next) {
+    later = typeof next === "string" ? primeVideoless(next) : next;
+    later.setAttribute("disablepictureinpicture", ""); later.setAttribute("disableremoteplayback", ""); later.preload = "auto";
+    later.classList.add("iv-later", "iv-next"); v.after(later);
+  }
   const start = el.querySelector(".iv-start"), snd = el.querySelector(".iv-sound");
   let ended = false, timer, position = 0;
   const watch = () => {
@@ -299,7 +325,7 @@ export function playIntro(done, { load = () => globalThis.RAFAYA_WAR_INTRO || "m
     ended = true;
     clearTimeout(timer);
     document.removeEventListener("visibilitychange", visibility);
-    v.pause(); v.removeAttribute("src"); v.load();
+    for (const x of [v, later]) if (x) { x.pause(); x.removeAttribute("src"); x.load(); }
     el.classList.add("out");
     setTimeout(() => { el.close?.(); el.remove(); done?.(); }, 350);
   };
@@ -321,20 +347,37 @@ export function playIntro(done, { load = () => globalThis.RAFAYA_WAR_INTRO || "m
     else if (start.hidden) void play();
   };
   v.muted = false; // with its sound at once (the owner, 8 Dec 2026); a phone that refuses: muted, with «🔊 شغّل الصوت»
-  v.addEventListener("ended", end);
-  v.addEventListener("playing", () => { seen?.(); el.classList.add("live"); snd.hidden = !v.muted; watch(); });
-  v.addEventListener("timeupdate", () => {
-    if (v.currentTime > position) { position = v.currentTime; watch(); }
-  });
-  v.addEventListener("error", end);
+  const bind = (x) => {
+    x.addEventListener("ended", () => {
+      if (x !== v || !later) { end(); return; }
+      // the first half ended: the second takes its place at once (same sound setting), the first goes
+      const first = v; v = later; later = null; position = 0;
+      v.muted = first.muted; v.classList.remove("iv-later");
+      first.pause(); first.removeAttribute("src"); first.load(); first.remove();
+      void play();
+    });
+    x.addEventListener("playing", () => { if (x !== v) return; seen?.(); el.classList.add("live"); snd.hidden = !v.muted; watch(); });
+    x.addEventListener("timeupdate", () => {
+      if (x === v && v.currentTime > position) { position = v.currentTime; watch(); }
+    });
+    x.addEventListener("error", () => { if (x === v) end(); else later = null; }); // a second half that cannot load: the film ends with the first
+  };
+  bind(v); if (later) bind(later);
   start.addEventListener("click", () => { v.muted = false; void play(); });
-  snd.addEventListener("click", () => { v.muted = false; snd.hidden = true; void play(); });
+  snd.addEventListener("click", () => { v.muted = false; if (later) later.muted = false; snd.hidden = true; void play(); });
   document.addEventListener("visibilitychange", visibility);
   Promise.resolve().then(load).then((src) => {
     if (!src) { end(); return; }
     if (v.getAttribute("src") !== src) v.src = src;
     void play();
   }).catch(end);
+}
+
+/** A video for a second half that no tap primed (it may then need «🔊 شغّل الصوت» on some phones). */
+function primeVideoless(src) {
+  const v = document.createElement("video");
+  v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", ""); v.src = src;
+  return v;
 }
 
 // ---------- a war won ----------
