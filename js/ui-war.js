@@ -1016,7 +1016,25 @@ async function followPoll() {
   clearInterval(f.tick); f.tick = f.arrive ? setInterval(show, 1000) : 0;
   if (fresh.length && !WARX.scene && !WARX.targeting && sheetFor !== "decision") { fresh.forEach((o) => f.seen.add(o.id)); spectateScene(fresh); }
   if (!r.war && !flying.length && !fresh.length) { toast(`🕊️ ما عاد فيه حرب على «${f.town}»: وقفت المتابعة`, ""); stopFollow(true); return; }
-  next(flying.length ? Math.max(2500, Math.min(8000, flying[0].arriveAt - r.now + 1500)) : r.war ? 8000 : 20000); // a war on: a new launch shows within seconds
+  next(flying.length ? Math.max(2500, Math.min(8000, flying[0].arriveAt - r.now + 1500)) : LIVE.ok ? 60000 : r.war ? 8000 : 20000); // a war on: a new launch shows within seconds (the server's hint brings it at once)
+}
+/** The server: the war log changed (the owner, 11 Dec 2026). «تابع» asks at once when it is about its town; the open log
+ * and ranking follow within a second or two, never drawn again more than once every 2.5 s (a salvo is many hints). */
+export function feedLive(plots = []) {
+  const f = WARX.follow;
+  if (f && plots.includes(f.plot)) { clearTimeout(f.t); f.t = setTimeout(followPoll, 300); }
+  clearTimeout(feedLive.t);
+  feedLive.t = setTimeout(() => {
+    feedLive.at = Date.now();
+    if (sheetFor === "feed") ROOM.feedDraw?.();
+    else if (sheetFor === "rank") ROOM.rankDraw?.();
+    else if (sheetFor === "warroom" && ROOM.tab === "log" && ROOM.logView === "feed") warRoom("log");
+  }, Math.max(300, 2500 - (Date.now() - (feedLive.at || 0))));
+}
+/** A town saved (its size may have changed): the open ranking follows within 10 s (every save says so: never each time). */
+export function rankTownLive() {
+  if (sheetFor !== "rank" || rankTownLive.t) return;
+  rankTownLive.t = setTimeout(() => { rankTownLive.t = 0; if (sheetFor === "rank") ROOM.rankDraw?.(); }, Math.max(800, 10000 - (Date.now() - (ROOM.rankAt || 0))));
 }
 /** A strike between two other towns, seen from the town it lands on (nothing of yours changes). */
 async function spectateScene(ops) {

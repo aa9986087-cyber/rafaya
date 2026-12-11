@@ -5,7 +5,7 @@ import { helpButton, helpHeading } from "./ui-help.js";
 // repair. Alerts never throw the mayor out of it; a scene they choose to watch brings them back after.
 import { $, S, ar, closeSheet, money, sheet, sheetAt, sheetFor, visiting, world, worldMode, worldDate } from "./main.js";
 import { WARX, sceneMode, setSceneMode, weaponIcon, warApi, warNow, warPoll, warReq, warSyncNow, secLeft, fmtLeft, relTimer, weaponsText, replayOp, replayFeed, warDefenseScene, warSalvoScene, salvoOf, followTown, launcherTimes, warRepairAt, warSheet, startTargeting, stateTag, warTownKey, stateGapText } from "./ui-war.js";
-import { api, me } from "./ui-online.js";
+import { LIVE, api, me } from "./ui-online.js";
 import { ZERO } from "./ui-zero.js";
 import { row, toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
@@ -514,7 +514,7 @@ export async function warRoom(tab = ROOM.tab) {
   $("sheet").classList.add("warroom");
   $("wrGuide")?.addEventListener("click", () => { sfx.tap(); warGuide(); });
   $("wrAllyIn")?.addEventListener("click", () => { sfx.tap(); joufSheet("ally"); });
-  clearTimeout(ROOM.feedRT); if (tab === "log" && ROOM.logView === "feed") ROOM.feedRT = setTimeout(() => { if (sheetFor === "warroom" && ROOM.tab === "log" && ROOM.logView === "feed") warRoom("log"); }, 15000); // the world's log stays fresh
+  clearTimeout(ROOM.feedRT); if (tab === "log" && ROOM.logView === "feed") ROOM.feedRT = setTimeout(() => { if (sheetFor === "warroom" && ROOM.tab === "log" && ROOM.logView === "feed") warRoom("log"); }, LIVE.ok ? 60000 : 15000); // the world's log stays fresh
   const wb = $("sheetBody").querySelector(".wr-body"); if (wb && tab === ROOM.lastTab) wb.scrollTop = keep;
   ROOM.lastTab = tab;
   clearInterval(ROOM.tick); ROOM.tick = setInterval(tick, 1000);
@@ -816,20 +816,25 @@ export async function feedSheet() {
   sheet(`<h2>📡 سجل حروب الجوف</h2><p class="hint">نحمّل…</p>`, "feed");
   const draw = async () => {
     if (sheetFor !== "feed") { clearInterval(ROOM.feedT); return; }
+    ROOM.feedAt = Date.now();
     const feed = await warFeed(); if (sheetFor !== "feed") return;
     const keep = $("sheetBody").scrollTop;
     sheet(`${helpHeading("📡 سجل حروب الجوف", "feed", "سجل حروب الجوف")}${feedHtml(feed)}`, "feed"); $("sheetBody").scrollTop = keep;
     feedBind(draw);
   };
+  ROOM.feedDraw = draw;
   await draw();
-  clearInterval(ROOM.feedT); ROOM.feedT = setInterval(draw, 15000);
+  // the server says when the log changes (the owner, 11 Dec 2026): it follows at once; asked every 15 s only without the live socket
+  clearInterval(ROOM.feedT); ROOM.feedT = setInterval(() => { if (!LIVE.ok || Date.now() - (ROOM.feedAt || 0) > 60000) draw(); }, 15000);
 }
 /** The same table on its own (from the world map; anyone, with or without a command centre). */
 export async function rankSheet() {
   sheet(`<h2>🏆 الترتيب ومين يحارب مين</h2><p class="hint">نحمّل…</p>`, "rank");
-  const draw = async () => { if (sheetFor !== "rank") { clearInterval(ROOM.rankT); return; } const map = await worldMap(true); if (sheetFor !== "rank") return; const keep = $("sheetBody").scrollTop; sheet(`${helpHeading("🏆 الترتيب ومين يحارب مين", "rank", "الترتيب ومين يحارب مين")}${rankHtml(map)}`, "rank"); $("sheetBody").scrollTop = keep; rankGo(); };
+  const draw = async () => { if (sheetFor !== "rank") { clearInterval(ROOM.rankT); return; } ROOM.rankAt = Date.now(); const map = await worldMap(true); if (sheetFor !== "rank") return; const keep = $("sheetBody").scrollTop; sheet(`${helpHeading("🏆 الترتيب ومين يحارب مين", "rank", "الترتيب ومين يحارب مين")}${rankHtml(map)}`, "rank"); $("sheetBody").scrollTop = keep; rankGo(); };
+  ROOM.rankDraw = draw;
   await draw();
-  clearInterval(ROOM.rankT); ROOM.rankT = setInterval(draw, 20000); // as fresh as the map
+  // wars follow at once and the towns' sizes within 10 s, from the server's hints (the owner, 11 Dec 2026); asked every 20 s only without the live socket
+  clearInterval(ROOM.rankT); ROOM.rankT = setInterval(() => { if (!LIVE.ok || Date.now() - (ROOM.rankAt || 0) > 60000) draw(); }, 20000);
 }
 /** Before a war on a town beaten less than 3 days ago (the owner, 9 Dec 2026): a win now gives no dinars; when it will. */
 export function dinarWaitText(town, ms) {

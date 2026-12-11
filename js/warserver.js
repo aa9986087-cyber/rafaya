@@ -635,7 +635,14 @@ export class WarServer {
     try { this.world?.ping?.(Number(a)); this.world?.ping?.(Number(b)); } catch { /* the phones ask again anyway */ }
     return true;
   }
+  /** Something the war log shows changed (a strike launched or landed, a war declared, ended or settled): the cached
+   * log goes and every open game is told at once, so the log, the ranking and «تابع» follow without asking every few seconds. */
+  feedChanged(...plots) {
+    this.feedCache = null;
+    try { this.world?.feed?.(plots.map(Number).filter(Number.isFinite)); } catch { /* live hints never stop the war */ }
+  }
   saveRel(a, b, r) {
+    this.feedChanged(a, b); // the world's war log and «تابع» show it at once (the owner, 11 Dec 2026)
     this.db.put("rel", pairId(a, b), r, { k1: String(Math.min(a, b)), k2: String(Math.max(a, b)), at: this.now() });
     // a war running: the server wakes at its end to judge it then (who won, the prize, a ruined town's stage)
     if (["warning", "war"].includes(r.state) && r.warEnd && r.judged !== r.warStart) this.db.put("due", `end:${pairId(a, b)}`, { id: `end:${pairId(a, b)}`, kind: "end", a: Math.min(a, b), b: Math.max(a, b), at: r.warEnd }, { at: r.warEnd });
@@ -1342,7 +1349,7 @@ export class WarServer {
         load: pl.load, launchAt: now, arriveAt: now + pl.flight, status: "flying", fee: pl.fee, value: pl.value, detected, ...(pass ? { revenge: true } : {}), ...(pl.sea != null ? { sea: pl.sea } : {}),
         pads: readyPads.map((b) => [b.x, b.y]).slice(0, 2), bases: readyBases.map((b) => [b.x, b.y]).slice(0, 1)
       };
-      this.db.put("op", op.id, op, { k1: String(me.plot), k2: String(to), at: now });
+      this.db.put("op", op.id, op, { k1: String(me.plot), k2: String(to), at: now }); this.feedChanged(me.plot, to);
       this.db.put("fly", op.id, { id: op.id, at: op.arriveAt }, { at: op.arriveAt });
       return op;
     });
@@ -1376,7 +1383,7 @@ export class WarServer {
       load, launchAt: now, arriveAt: now + flight, status: "flying", fee, value: pl.value, detected: seen, ...(pass ? { revenge: true } : {}), ...(sea != null ? { sea } : {}),
       pads: pl.readyPads.map((b) => [b.x, b.y]).slice(0, 2), bases: pl.readyBases.map((b) => [b.x, b.y]).slice(0, 1)
     };
-    this.db.put("op", id, op, { k1: String(me.plot), k2: String(to), at: now });
+    this.db.put("op", id, op, { k1: String(me.plot), k2: String(to), at: now }); this.feedChanged(me.plot, to);
     this.db.put("fly", id, { id, at: op.arriveAt }, { at: op.arriveAt });
     // the defender's deputy fills the batteries when the attack is seen coming (within the owner's budget)
     if (seen) { const da = this.acct(to); if (da.settings.refill) this.deputy(them, da, now, true); }
@@ -1499,7 +1506,7 @@ export class WarServer {
     }
     res.state = damageState(res.after).name;
     op.status = "done"; op.result = res; op.doneAt = now;
-    this.db.put("op", op.id, op, { k1: String(op.from), k2: String(op.to), at: op.launchAt });
+    this.db.put("op", op.id, op, { k1: String(op.from), k2: String(op.to), at: op.launchAt }); this.feedChanged(op.from, op.to);
     // notifications for both sides
     const intercepted = res.hits.filter((h) => h.intercepted).length, total = res.hits.length;
     if (res.blocked) {

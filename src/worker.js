@@ -290,6 +290,7 @@ export class Board extends DurableObject {
       truceAll: () => truceOn(), // «هدنة عامة» until TRUCE_END: no new war, the running ones end as they stand
       truceEnd: () => truceEndV(),
       ping: (plot) => this.live({ t: "war" }, plot), // a war note for this town: its game asks for the state now
+      feed: (plots) => this.feedHint(plots), // the war log changed: every open game hears it at once
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
     }, { now: vnow, ...(env?.WAR_TEST === "1" ? { cfg: fastWar(30) } : {}) }); // the war's time is the virtual one too // WAR_TEST: local testing only (wrangler dev --var WAR_TEST:1), never set on the live site
@@ -1033,6 +1034,20 @@ export class Board extends DurableObject {
     try { this.namefixSweep(); } catch { /* next time */ }
     await this.flush();
     await this.armWar();
+  }
+  /** The war log changed (a strike, a war, its end): one hint to every open game within a second, the towns gathered
+   * (a salvo is one hint, not ten). The open log, the ranking and «تابع» ask then, instead of every 15–20 s. Hidden
+   * towns are never named. */
+  feedHint(plots = []) {
+    const f = this.feedSoon || (this.feedSoon = { plots: new Set(), t: 0 });
+    for (const p of plots) f.plots.add(p);
+    if (f.t) return;
+    f.t = setTimeout(() => {
+      f.t = 0;
+      let hid = new Set(); try { hid = this.hiddenPlots(); } catch { /* none hidden */ }
+      const list = [...f.plots].filter((p) => !hid.has(p)); f.plots.clear();
+      try { this.live({ t: "feed", plots: list }); } catch { /* nobody listening */ }
+    }, 1000);
   }
   /** Tell every open game (or only the town at plot) that something changed. */
   live(msg, plot = null) {

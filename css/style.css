@@ -21,7 +21,7 @@
   --view-bottom: 0px;
   --visible-safe-top: max(0px, calc(var(--top) - var(--view-top)));
   --visible-safe-bottom: max(0px, calc(var(--bottom) - var(--view-bottom)));
-  color-scheme: light;
+  color-scheme: only light; /* «only»: Chrome and Samsung Internet do not darken the game on a phone in dark mode */
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
