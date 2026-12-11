@@ -257,7 +257,7 @@ export function renameSheet(t, plots) {
   });
 }
 export async function readCloudTown(id) {
-  const { town } = await api(`/world/town/${id.plot}`);
+  const { town } = await api(`/world/town/${id.plot}`, { name: id.name, secret: id.secret }); // with the key: the whole save, money too (visitors get it without)
   if (town.owner !== id.name) throw new Error("different town owner");
   const state = town.snapshot ? unpack(town.snapshot) : makeWorldTown(id, town.town, town.restarted);
   if (state.world?.plot !== id.plot) throw new Error("different town plot");

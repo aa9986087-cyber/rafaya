@@ -19,6 +19,7 @@ import { bountySheet, onMeHtml, bindBounty } from "./ui-bounty.js";
 import { WNEWS } from "./ui-news.js";
 import { JOUF } from "./jouf.js";
 import { airTab, bindAirTab, navyTab, bindNavyTab } from "./ui-air.js";
+import { spyCard, bindSpy } from "./ui-spy.js";
 const JOUF_ALLY_OFF = JOUF.allyOff; // alliances are off (the owner, 6 Dec 2026)
 
 export const ROOM = { tab: "attack", enemy: null, talk: null, sel: null, form: "", pick: {}, towns: new Map(), tick: null, back: false };
@@ -240,7 +241,8 @@ async function attackTab(st) {
   const wars = st.rels.filter((r) => r.state === "war");
   const ars = st.arsenal, p = st.profile;
   const stock = WEAPON_IDS.filter((w) => !WEAPONS[w].plane && !WEAPONS[w].navy && !weaponBlocker(p, w)).map((w) => `<span class="wr-stock ch-corner">${weaponIcon(w)} ${WEAPONS[w].name} <b>${ar(ars[w])}</b><small>مدى ${ar(WEAPONS[w].blast)}</small>${helpButton("weapon", w, WEAPONS[w].name, { plot: ROOM.enemy ?? undefined })}</span>`).join("");
-  if (!wars.length) return `<h3>🚀 جاهزية المنصات</h3>${launchersHtml(st)}<p class="hint">ما فيه حرب الحين. الهجوم يفتح لا صار بينك وبين مدينة حرب: من «🗺️ الجوف والتفاوض» اضغط أي مدينة وأعلن عليها الحرب أو طالبها بجزية.</p>`;
+  const spy = spyCard(st, (await worldMap())?.plots || []);
+  if (!wars.length) return `${spy}<h3>🚀 جاهزية المنصات</h3>${launchersHtml(st)}<p class="hint">ما فيه حرب الحين. الهجوم يفتح لا صار بينك وبين مدينة حرب: من «🗺️ الجوف والتفاوض» اضغط أي مدينة وأعلن عليها الحرب أو طالبها بجزية.</p>`;
   if (!wars.some((r) => r.other === ROOM.enemy)) ROOM.enemy = wars[0].other;
   const enemy = wars.find((r) => r.other === ROOM.enemy);
   return `<div class="wr-enemies">${wars.map((r) => `<button type="button" class="${r.other === enemy.other ? "on" : ""}" data-wrenemy="${r.other}">🔥 «${r.town}»<small>${relTimer(r).replace(/^\s*·\s*/, "")}</small></button>`).join("")}</div>
@@ -248,7 +250,7 @@ async function attackTab(st) {
     <div class="wr-aim"><b>🎯 اختر أماكن الضربة على «${enemy.town}»</b><small>تدخل على مدينتهم، وتضغط أي مكان: الضربة تنزل عليه وعلى اللي حوله حسب مدى السلاح. لين ٦ أماكن بالدفعة، ولكل مكان سلاحه. المساجد محمية.</small>
       <button class="btn go block" type="button" id="wrMapTarget">🎯 افتح مدينة «${enemy.town}» واختر الأماكن</button></div>
     <h3>🚀 جاهزية المنصات</h3>${launchersHtml(st)}
-    <h3>📦 الذخيرة</h3><div class="wr-stocks">${stock || "—"}</div>`;
+    <h3>📦 الذخيرة</h3><div class="wr-stocks">${stock || "—"}</div>${spy}`;
 }
 /** al-Jouf's towns and fronts (the public map), kept a short while. */
 async function worldMap(force) {
@@ -517,6 +519,7 @@ export async function warRoom(tab = ROOM.tab) {
   ROOM.lastTab = tab;
   clearInterval(ROOM.tick); ROOM.tick = setInterval(tick, 1000);
   bind(st);
+  if (tab === "attack") bindSpy(st, () => warRoom("attack"));
   if (tab === "air") bindAirTab(() => warRoom("air"));
   if (tab === "navy") bindNavyTab(() => warRoom("navy"));
   const say = $("wrSay"); if (say) { say.value = draft; if (typing) say.focus(); }

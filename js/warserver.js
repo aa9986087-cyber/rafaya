@@ -23,6 +23,7 @@ import { portRaidMixin } from "./port-raid-server.js";
 import { portNavyMixin } from "./port-navy-server.js";
 import { SOV, JOUF } from "./jouf.js";
 import { marketMixin } from "./jouf-market-server.js";
+import { spyMixin } from "./spy-server.js";
 
 const SALVO_MAX = 6; // targets in one «دفعة»
 // every damage row of a town (a 100×100 town has at most 10,000 spots). Reading only the newest 500 (the default) let the
@@ -40,7 +41,7 @@ const nf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, (
  * action of another town may name it (declare, strike, salvo, navy, air, a port robbery, a bounty, sanctions, a fazaa).
  */
 export const DEV_SAFE = "👑 هذي ديرة المطوّر: محمية، ما تنهاجم ولا تنعلن عليها حرب ولا تنسرق";
-const DEV_ACTS = new Set(["rel", "launch", "salvo", "navy", "air", "port", "portsea", "bounty", "stakes", "enemy", "council", "ally"]);
+const DEV_ACTS = new Set(["rel", "launch", "salvo", "navy", "air", "port", "portsea", "bounty", "stakes", "enemy", "council", "ally", "spy"]);
 export function devShielded(action, body, me) {
   if (!DEV_ACTS.has(action) || me?.plot === DEV_PLOT || !body) return false;
   if (action === "rel" && !["war", "hostile", "threat", "tribute"].includes(body.act)) return false; // a town the developer fights may still give up, answer, pay or talk
@@ -447,7 +448,7 @@ export class WarServer {
   resetTown(plot) {
     const k = String(plot);
     try { const b = this.db.get("bounty", k); if (b?.pot > 0) this.bountyEnd?.(b, (p, n) => p !== plot && this.addDinar?.(p, n, "المدينة اللي حطيت عليها مكافأة راحت: رجعت لك")); } catch { /* fine */ }
-    for (const tbl of ["acct", "charge", "dmg", "hit", "note", "food", "stall", "lay"]) this.db.delK1(tbl, k);
+    for (const tbl of ["acct", "charge", "dmg", "hit", "note", "food", "stall", "lay", "spy"]) this.db.delK1(tbl, k);
   }
   /** Is anything of this town in the air (its own attack, or one coming at it)? A town does not move then. */
   inFlight(plot) { return this.db.list("op", { either: String(plot), limit: 500 }).some((o) => o.status === "flying"); }
@@ -755,6 +756,7 @@ export class WarServer {
       case "portsea": return this.portSea(body, me);
       case "port": return this.once(me.plot, body.req, () => this.portAct(body, me));
       case "air": return body.kind === "sortie" ? this.once(me.plot, body.op, () => this.airAct(body, me)) : this.once(me.plot, body.req, () => this.airAct(body, me));
+      case "spy": return this.once(me.plot, body.req, () => this.spyAct(body, me));
       case "op": return this.opView(String(body.op || ""), me);
       case "repair": return this.once(me.plot, body.req, () => this.repair(body, me));
       case "clear": return this.once(me.plot, body.req, () => this.clearRubble(body, me));
@@ -932,7 +934,7 @@ export class WarServer {
       demote: a.demote || null, ruin: info ? Math.round(this.ruinNow(me.plot).share * 1000) / 1000 : 0, ruinAt: this.cfg.ruin, prizeShare: this.cfg.prize,
       besieged: this.besieged(me.plot, now),
       intercept: (() => { const plus = this.allyRadarBonus(me.plot) + this.intelBonus(me.plot) + (this.besieged(me.plot, now) ? this.cfg.besieged.intc : 0); return Object.fromEntries(WEAPON_IDS.map((w) => [w, interceptChance(p, w) ? Math.min(stopMax(w, 0.97), interceptChance(p, w) + plus) : 0])); })(),
-      jouf: this.joufState(me, now), air: this.airState(me), port: this.portState(me)
+      jouf: this.joufState(me, now), air: this.airState(me), port: this.portState(me), spy: this.spyState(me, now)
     };
   }
   /** War damage of any town (for visitors and the town itself). */
@@ -1344,6 +1346,7 @@ export class WarServer {
     const timers = [...this.db.list("due", { upTo: now }), ...this.db.list("fly", { upTo: now })];
     timers.sort((a, b) => a.at - b.at); // an alarm can wake after both the impact and the war's deadline
     for (const t of timers) {
+      if (t.kind === "spy") { try { this.spyLand(t, t.at); } catch { this.db.del("due", t.id); } continue; }
       if (t.kind === "end" || t.kind === "ready") {
         try { this.settleDue(t, t.at); } catch { /* the next request can still read the relation */ }
         continue;
@@ -1577,5 +1580,5 @@ export function memWarDb(seed) {
 }
 
 Object.assign(WarServer.prototype, joufMixin, marketMixin);
-Object.assign(WarServer.prototype, airMixin);
+Object.assign(WarServer.prototype, airMixin, spyMixin);
 Object.assign(WarServer.prototype, portMixin, portRaidMixin, portNavyMixin);

@@ -448,7 +448,7 @@ body.visiting .speeds, body.visiting #councilBtn, body.visiting #deputyBtn, body
 .wn-tabs .btn { position: relative; min-width: 0; display: grid; place-items: center; align-content: center; gap: 4px; padding: 8px 2px; font-size: clamp(12px, 3.6vw, 15px); }
 .wn-tab-label { white-space: nowrap; overflow-wrap: normal; }
 .wn-tabs .dot { position: absolute; top: -3px; left: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--paper); }
-body.visiting .wn-chip { display: none; }
+body.visiting .wn-chip, body.visiting #statDinar { display: none; }
 .mbtn.news { background: linear-gradient(135deg, #f3cf7a, #d4a53a); color: #2a221d; border-color: #b88a2a; }
 .mbtn.news small { color: #4a3a20; }
 
@@ -2008,3 +2008,21 @@ details.wn-war > summary .ws-btn { align-self: end; }
 .home-veil .hv-dhikr{margin:2px 0 4px;font-size:16px;font-weight:700;color:#fff8ea;opacity:.92;max-width:300px;line-height:1.7}
 .home-veil i{display:block;width:120px;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,#e8c06a,transparent);background-size:200% 100%;animation:hvRun 1s linear infinite}
 @keyframes hvRun{from{background-position:100% 0}to{background-position:-100% 0}}
+
+/* «🛸 مسيّرة تجسس» (js/ui-spy.js) */
+.spy-card { margin: 10px 0; padding: 11px; background: #f3f0e6; border: 1px solid #d9cfb2; border-radius: 14px; }
+.spy-card h3 { display: flex; justify-content: space-between; align-items: center; margin: 0 0 4px; }
+.spy-card h3 small { font-size: 13px; font-weight: 700; color: #5b4a20; }
+.spy-send { display: flex; gap: 8px; }
+.spy-send select { flex: 1; min-width: 0; padding: 8px; border-radius: 10px; border: 1px solid #cdbf96; background: #fff; font: inherit; }
+.spy-why { color: #8a3b1e; }
+.spy-list { display: grid; gap: 6px; margin-top: 8px; }
+.spy-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; background: #fff; border-radius: 10px; }
+.spy-row span { display: grid; } .spy-row small { color: #6b5d3c; }
+.spy-row.down { background: #fbe9e4; }
+.spy-grid { display: grid; gap: 5px; }
+.spy-n { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 6px; padding: 6px 9px; background: #fff9ea; border: 1px solid #e6dcbd; border-radius: 10px; }
+.spy-n i { font-style: normal; text-align: center; }
+.spy-shield { margin-top: 10px; padding: 9px; text-align: center; font-weight: 700; background: #eef5ea; border-radius: 10px; }
+.spy-hit { position: fixed; left: 0; top: 0; z-index: 30; width: 60px; height: 60px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+body.visiting .spy-hit { display: none; }

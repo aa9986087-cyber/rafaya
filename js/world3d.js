@@ -2374,6 +2374,7 @@ export class World {
     this.stepWeather(dt);
     this.stepFlood(dt);
     this.fx?.step(dt);
+    this.onFrame?.(dt); // js/ui-spy.js: a spy drone wandering over the town
     this.stepLightning(dt);
     // the shadows' box: its size in steps and its centre on whole shadow texels, so the shadows do not swim or blink
     // as the camera moves or zooms out (on the 100 × 100 map the box is big and every redraw showed)
