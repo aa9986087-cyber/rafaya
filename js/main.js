@@ -36,6 +36,7 @@ import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, 
 import { plansSheet } from "./ui-plans.js";
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
 import { airPermit, airbaseSheet } from "./ui-air.js";
+import { spyRefresh } from "./ui-spy.js";
 import { SOV, joufMult, JOUF, sovCost } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
 import { playTruceTrailer, primeTrailer, setWarOpen, setTruceEnd, victoryScreen, zeroEnter } from "./ui-zero.js";
@@ -713,11 +714,11 @@ function portBoot() {
 export function refresh(fresh) {
   A = fresh || analyze(S);
   portBoot();
-  { const el = $("sMoney"), txt = money(S.money); // the budget always shows whole: a long sum gets a smaller font until it fits
+  { const el = $("sMoney"), txt = visiting ? "🔒" : money(S.money); // a visitor never sees the town's money (only «🛸 مسيّرة تجسس» tells it) // the budget always shows whole: a long sum gets a smaller font until it fits
     if (el.textContent !== txt || el.dataset.w !== String(el.clientWidth)) { el.textContent = txt; el.style.fontSize = ""; let f = parseFloat(getComputedStyle(el).fontSize) || 17; while (el.scrollWidth > el.clientWidth + 1 && f > 10) { f -= 0.5; el.style.fontSize = `${f}px`; } el.dataset.w = String(el.clientWidth); } }
   const cap = moneyCap(S), full = A.net > 0 && S.money >= cap;
-  $("sNet").textContent = full ? "🔒 الخزنة مليانة" : `${A.net >= 0 ? "+" : "−"}${money(Math.abs(A.net))} تقديري`;
-  $("sNet").className = full ? "down" : A.net >= 0 ? "up" : "down";
+  $("sNet").textContent = visiting ? "مخفية" : full ? "🔒 الخزنة مليانة" : `${A.net >= 0 ? "+" : "−"}${money(Math.abs(A.net))} تقديري`;
+  $("sNet").className = visiting ? "" : full ? "down" : A.net >= 0 ? "up" : "down";
   // al-Jouf: say it once when the vault fills (income stops until money is spent or a vault is built)
   if (full && !refresh.fullSaid && worldMode && !visiting) { refresh.fullSaid = true; toast(`🔒 الخزنة مليانة (${money(cap)}): الدخل يوقف لين تصرف أو تبني «خزنة» أو تطورها`, "bad"); }
   if (!full) refresh.fullSaid = false;
@@ -1013,6 +1014,7 @@ export function showVisit(code, info, comments, town, opts = {}) {
   world.newTown(); world.sync(S, { tiles: true, roads: true, buildings: true });
   focusTown(); world.view.zoom = 0.9; world.updateCamera();
   document.body.classList.add("visiting");
+  spyRefresh(); // a spy drone over home is not drawn over the town visited
   $("visitName").textContent = info.name; $("visitMayor").textContent = ` · العمدة ${info.mayor}`;
   $("visitBar").hidden = !!(opts.target || opts.scene);
   const dev = Number(code) === DEV_PLOT; // the game's developer's own town: a crown on the bar and a royal welcome
@@ -1111,6 +1113,7 @@ export function leaveVisit() {
   document.body.classList.remove("visiting"); $("visitBar").hidden = true;
   closeSheet();
   world.newTown();
+  spyRefresh(); // a spy drone over home shows again
   if (heavyTown(S)) {
     // a big town (the owner, 8 Dec 2026, «حاره ابو النار»: the phone let the page go on the way home): the town he looked at
     // is let go first (his ground with no buildings), and home is built a moment later
@@ -2015,7 +2018,7 @@ export function bankSheet() {
 }
 $("statUtil").addEventListener("click", () => { sfx.tap(); utilSheet(); });
 
-for (const id of ["budgetBtn", "statMoney"]) $(id).addEventListener("click", () => { sfx.tap(); budget(); });
+for (const id of ["budgetBtn", "statMoney"]) $(id).addEventListener("click", () => { sfx.tap(); if (visiting) { toast("🔒 فلوس المدينة ودخلها ما تنشاف للزوار", "bad"); return; } budget(); });
 bindJoufHud();
 setTimeout(googleResume, 2500); // back from Google's page on an iPhone: finish the sign-in
 $("statPop").addEventListener("click", () => { sfx.tap(); popSheet(); });

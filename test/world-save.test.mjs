@@ -185,7 +185,7 @@ test("world saves preserve newer progress across device handoffs and retries", a
     name, secret: device.secret, pop: 9, happy: 55, era: 0, money: s.money,
     restartAt: s.world.restartAt, warSeq: 0, snapshot: pack(s), ...revision
   });
-  const read = async () => (await request(`town/${plot}`)).town;
+  const read = async () => (await request(`town/${plot}`, { name, secret: first.secret })).town; // the owner reads his whole save with his key
   const write = (saveVersion, pendingWrites = []) => ({ saveVersion, saveWrite: crypto.randomUUID(), pendingWrites });
 
   const legacy = await sync(first, original);
@@ -293,13 +293,14 @@ test("the 80th eligible city credits all current towns once and announces it in 
 
   const auth = { name: "Mayor1", secret };
   assert.ok((await request("sync", { ...auth, money: 5000, warSeq: 0, snapshot: pack(save) })).ok);
-  assert.equal((await request("town/1")).town.money, 5000 + amount, "an earlier saved balance keeps its new credit");
+  assert.equal((await request("town/1", auth)).town.money, 5000 + amount, "an earlier saved balance keeps its new credit");
   const state = await request("war/state", { ...auth, seq: 0 });
   assert.equal(state.cityMilestoneSeq, state.charges[0].seq);
   save.money = 5000 + amount;
   save.war = { seq: state.cityMilestoneSeq };
   assert.ok((await request("sync", { ...auth, money: save.money, warSeq: save.war.seq, snapshot: pack(save) })).ok);
-  assert.equal((await request("town/1")).town.money, save.money);
+  assert.equal((await request("town/1", auth)).town.money, save.money);
+  { const seen = (await request("town/1")).town; assert.equal(seen.money, 0, "a visitor never reads the money"); assert.equal(JSON.parse(seen.snapshot).money, 0); }
   const seen = await request("war/state", { ...auth, seq: save.war.seq });
   assert.equal(seen.charges.length, 0);
   assert.equal(seen.cityMilestoneSeq, save.war.seq, "the on-screen announcement is independent of later ledger requests");
@@ -363,7 +364,7 @@ test("a phone clock pushed ahead does not pay the hours the world has not reache
     const r = await request("sync", { name, secret: me.secret, pop: 9, happy: 55, era: 1, money, restartAt: 0, warSeq: 0,
       ledger: { log: [], day, start: null, hour: null }, snapshot: pack(s), ...(version ? { saveVersion: version, saveWrite: crypto.randomUUID(), pendingWrites: [] } : {}) });
     if (r.saveVersion) version = r.saveVersion;
-    return (await request(`town/${plot}`)).town.money;
+    return (await request(`town/${plot}`, { name, secret: me.secret })).town.money;
   };
   assert.equal(await sync(5000, hourNow), 5000, "a normal sync keeps its money");
   assert.equal(await sync(15000, hourNow + 500), 5000, "hours ahead of the world earn nothing");

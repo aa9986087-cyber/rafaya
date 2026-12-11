@@ -27,7 +27,7 @@
 //        state · buy · rel · launch · op · repair · settings · enemy
 import { DurableObject } from "cloudflare:workers";
 import { WarServer, sqlWarDb } from "../js/warserver.js";
-import { fastWar, milTrimPlan, milValue, relNow, snapBuildings, stockTrimPlan, WEAPONS } from "../js/war.js";
+import { fastWar, milTrimPlan, milValue, relNow, snapBuildings, stockTrimPlan, visitorSnapshot, WEAPONS } from "../js/war.js";
 import { B, CITY_MILESTONE, ERAS, WORLD, WELCOME, worldPlace, townNameKey, MAP_SIZE, DEV_PLOT } from "../js/data.js";
 import { devTown } from "../js/devtown.js";
 import { AWAY_CAP, analyze, dayOf, joufHours, joufDayStart, worldVirtualTime, pack, unpack } from "../js/sim.js";
@@ -1674,6 +1674,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       const town = this.sql.exec("SELECT plot, owner, town, terrain, pop, happy, money, era, updated, snapshot, restarted, save_version AS saveVersion FROM plots WHERE plot = ?", plot).toArray()[0];
       if (!town || (this.hiddenPlots().has(plot) && town.owner !== name)) return json({ error: "no such town" }, 404);
       const comments = this.sql.exec("SELECT author, text, at FROM comments WHERE code = ? ORDER BY id DESC LIMIT 30", `w${plot}`).toArray();
+      town.money = 0; town.snapshot = visitorSnapshot(town.snapshot); // a visitor never reads the town's money (the owner, 11 Dec 2026: only «🛸 مسيّرة تجسس» tells it); the owner reads it whole with his key (below)
       return json({ town, comments, damage: this.war.publicDamage(plot) });
     }
     if (post && p[0] === "join") {
@@ -2008,6 +2009,12 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       this.news("rename", `✏️ «${row.town}» صار اسمها «${town}»`, me.plot, 0);
       this.live({ t: "town", plot: me.plot });
       return json({ ok: true, town });
+    }
+    if (post && p[0] === "town" && p[1] && !p[2]) { // the owner's own town, whole (its money too): read with his key
+      const plot = int(p[1]);
+      const town = this.sql.exec("SELECT plot, owner, town, terrain, pop, happy, money, era, updated, snapshot, restarted, save_version AS saveVersion FROM plots WHERE plot = ?", plot).toArray()[0];
+      if (!town || town.owner !== name) return json({ error: "no such town" }, 404);
+      return json({ town, comments: [], damage: this.war.publicDamage(plot) });
     }
     if (p[0] === "town" && p[2] === "comment") {
       const plot = int(p[1]), text = clean(body.text, 200);

@@ -238,6 +238,12 @@ export function snapBuildings(snap) {
   return { list, era: o.era || 0, money: Number(o.money) || 0, seq: Number(o.war?.seq) || 0, name: o.name, n };
 }
 
+/** A town's save as a visitor gets it: its budget, money record, loans and daily history (money and income) left out. */
+export function visitorSnapshot(snapshot) {
+  if (!snapshot) return snapshot;
+  try { const o = JSON.parse(snapshot); o.money = 0; delete o.moneyLog; delete o.loans; o.history = []; o.log = []; return JSON.stringify(o); } catch { return snapshot; } // not a save of the game: nothing in it to hide
+}
+
 /**
  * A town's military strength from its buildings and the war damage the server holds for it
  * (dmg: Map "x:y" → damage 0…100). Buildings still under construction do not count.

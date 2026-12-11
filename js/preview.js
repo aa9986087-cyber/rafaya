@@ -258,7 +258,31 @@ function pvDevTown(s) {
   devTown(s); s.state = true; s.name = "الايطريه";
   return s;
 }
+/** «مركز الاستخبارات» put on empty land of the owner's town (the trial: to send a spy drone at once). */
+function pvIntel(s) {
+  if (s.tiles.some((t) => t.b?.id === "intel")) return true;
+  const n = Math.round(Math.sqrt(s.tiles.length));
+  for (let y = 4; y < n - 5; y++) for (let x = 4; x < n - 5; x++) {
+    const free = [[0, 0], [1, 0], [0, 1], [1, 1]].every(([dx, dy]) => !s.tiles[idx(x + dx, y + dy)].b && !cantBuild(s, x + dx, y + dy, "park"));
+    if (!free) continue;
+    s.tiles[idx(x, y)].b = { id: "intel", lvl: 0, res: 0, day: s.day, cond: 100, span: 2 }; placeParts(s, idx(x, y));
+    return true;
+  }
+  return false;
+}
 const PV_SCENARIOS = [
+  ["jspy", "🛸 مسيّرة تجسس: أرسلها على مدينة", "مدينتك دولة وفيها «مركز الاستخبارات» ومعك ٥ ملايين. افتح «القيادة ← ⚔️ الحرب ← 🛸 مسيّرة تجسس»، اختر مدينة وأرسل، وبعد ٥ دقايق يجيك التقرير.", () => {
+    S.era = Math.max(S.era, 5); S.state = true; S.money = Math.max(S.money, 5000000);
+    if (!pvIntel(S)) throw new Error("ما فيه أرض فاضية للمركز");
+    world.sync(S); refresh(); save(); setTimeout(() => worldSync(true), 50);
+    return { msg: "🛸 مركز الاستخبارات جاهز: أرسل المسيّرة من القيادة", room: "attack" };
+  }],
+  ["jspyover", "🛸 مسيّرة غريبة فوق ديرتك", "«هجرة الشعيب» أرسلت مسيّرة تجسس تحوم فوق ديرتك ٥ دقايق. دوّرها بديرتك واضغط عليها ودمّرها: يطلع اسمهم بالنشرة.", () => {
+    const me = pvMe(), en = pvBot("enemy"), now = pvWar.now(), id = `spy:${en.plot}:${now}`, end = now + SPY.hover;
+    pvWar.db.put("spy", id, { id, from: en.plot, to: me.plot, town: pvState.plots[me.plot].town, mine: pvState.plots[en.plot].town, at: now, end, status: "over", seed: Math.floor(Math.random() * 1e6) }, { k1: String(me.plot), k2: String(en.plot), at: now });
+    pvWar.db.put("due", id, { id, kind: "spy", at: end }, { at: end });
+    return { msg: "🛸 فيه مسيّرة غريبة تحوم فوق ديرتك: دوّرها واضغط عليها", room: "none" };
+  }],
   ["devtown", "👑 ديرتك: الايطريه (دولة المطور)", "مدينتك تصير «الايطريه» بالتصميم الكامل: القصر ونصب المطور ونافورة التاج والبوابات والأعلام، وكل الأرض مبنية.", () => {
     pvDevTown(S); world.newTown(); world.sync(S, { tiles: true, roads: true, buildings: true }); refresh();
     world.focus(49, 49); world.view.zoom = 1.1; world.updateCamera();
@@ -608,7 +632,7 @@ const PV_SCENARIOS = [
   }],
 ];
 /** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
-const PV_NEW = { key: "sea-1", ids: ["jsea", "jseaguide", "jport", "jnavy", "jnavyfire", "jair"], first: "jsea" };
+const PV_NEW = { key: "spy-1", ids: ["jspyover", "jspy"], first: "jspyover" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
   const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>
@@ -691,10 +715,11 @@ function pvRoute(p, body) {
     const a = plotOf(p[1]), b = plotOf(p[2]);
     return a == null || b == null ? { error: "ما لقيت المدينة" } : pvWar.warScore(a, b);
   }
-  if (!post && p[0] === "town") {
+  if (p[0] === "town" && !p[2]) {
     const t = pvState.plots[Number(p[1])];
     if (!t) throw new Error("404");
-    return { town: t, comments: pvState.comments.filter((c) => c.plot === t.plot).slice(-30).reverse(), damage: pvWar.publicDamage(t.plot) };
+    const town = post && t.owner === pvMe()?.name ? t : { ...t, money: 0, snapshot: visitorSnapshot(t.snapshot) }; // a visitor never reads the money; the owner reads it with his key (as src/worker.js)
+    return { town, comments: pvState.comments.filter((c) => c.plot === t.plot).slice(-30).reverse(), damage: pvWar.publicDamage(t.plot) };
   }
   if (p[0] === "join") {
     const name = String(body.name || "").trim();
