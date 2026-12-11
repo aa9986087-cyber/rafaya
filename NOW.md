@@ -15,7 +15,8 @@
 
 ## وين وقفنا (last updated 2026-12-11, by Claude)
 
-**Branch:** nothing open. Everything below is released on `main` (latest release `b6be1f0`).
+**Branch:** `ccr-3c538531-v58jk9` holds one fix not yet on `main`: the spy drone's hook in `js/ui-spy.js` waits
+for `ui-war.js` (it threw «Cannot access WARX» on some phones). Tested (247 tests, 5 load checks). Waiting for «ارفع».
 
 **Done and released today:**
 - The developer's town «الايطريه» (plot 714) never loses people or contentment and does not wear
@@ -33,4 +34,4 @@
 - If the owner says «رجّع» about أبو النار: restore that town's defences with
   `this.layoutOnce("abunar_def_v2_undo")` at the worker's start-up, then release.
 
-**Next:** nothing queued. Ask the owner what they want.
+**Next:** on «ارفع», release that fix (merge main first) and check the live load 3–4 times and the clientlog.

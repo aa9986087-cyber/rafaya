@@ -168,6 +168,9 @@ function spyWatch(st) {
   for (const o of over) if (!SPYX.flyers.has(o.id)) { const f = spyMake(o); if (f) SPYX.flyers.set(o.id, f); }
   spyHitPlace();
 }
-setTimeout(() => (WARX.hooks ||= []).push(spyWatch), 0); // after every module has loaded: ui-war.js may still be loading when this file runs (11 Dec 2026: the game stuck on «نجهّز الوادي»)
+// after ui-war.js has loaded: on a slow phone it may still be loading when this file runs, even a moment later
+// (11 Dec 2026: «Cannot access WARX» on some phones). Tried again every 50 ms until it is there; never throws.
+const spyHook = (tries = 0) => { try { (WARX.hooks ||= []).push(spyWatch); if (WARX.st) spyWatch(WARX.st); } catch { if (tries < 600) setTimeout(() => spyHook(tries + 1), 50); } };
+setTimeout(spyHook, 0);
 /** A visit started or ended: the drones over home show again only at home. */
 export function spyRefresh() { if (WARX.st) spyWatch(WARX.st); }
