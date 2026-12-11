@@ -1,0 +1,13 @@
+/shots/
+/reference/
+/town-*.json
+/soundtrack.m4a
+/music.wav
+/air.html
+/sea.html
+/titles/
+/final-cuts/
+*.mp4
+*.wav
+*.m4a
+__pycache__/
