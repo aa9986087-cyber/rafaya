@@ -151,6 +151,8 @@ and import each other's functions. So:
     `restart`, `war/*`, `chat`, `news`, `map`, `town/<plot>`, `clock`, `me`.
   - Admin: `remove` (deletes a player and bans their device), `ban`.
 - **Moderation:** every name or chat text goes through `badText` and `this.moderation.blockedName/blockedChat`.
+- **SQL on Cloudflare:** never `LIKE ?` with a long pattern (Arabic text is long in bytes): Cloudflare throws
+  «LIKE or GLOB pattern too complex» and a `try` hides it. Match with `text = ?` or `instr(text, ?) = 1`.
 - **Bulletin:** add a line with `this.news(kind, text, plot, n)`. Removed towns are **never** announced (the owner's rule).
 - **Citizen support («حساب المواطن»):** rows in `citizen_support`. Round `c2` pays 250 every game week
   (7 days of al-Jouf), three times, to towns under 1000. The payment goes through `war.charge` and a note,
@@ -187,10 +189,15 @@ and import each other's functions. So:
   `dist/rafaya-trial.html`, which the owner opens from a link.
 - **Release (only after «ارفع"):**
   1. `git fetch origin main`, merge it (keep both sides on conflicts), then run `npm test`.
-  2. `git push origin HEAD:main`. Cloudflare builds and deploys automatically.
-  3. Verify live: `curl https://rafaya.vamosx.workers.dev/js/main.js | grep <the new WHATS_NEW text>`.
+  2. **Load check, every release, no exceptions:** `node scripts/smoke-load.cjs`. It opens the game like a
+     phone; if it fails, do NOT push. (11 Dec 2026: a new js file ran top-level code on `WARX` before
+     `ui-war.js` had loaded — a circular import — and the game stuck on «نجهّز الوادي» for every player.
+     Never run top-level code that touches an imported binding from a module that imports you back;
+     do it inside a function or `setTimeout(…, 0)`.)
+  3. `git push origin HEAD:main`. Cloudflare builds and deploys automatically.
+  4. Verify live: `node scripts/smoke-load.cjs https://rafaya.vamosx.workers.dev/`, then `curl https://rafaya.vamosx.workers.dev/js/main.js | grep <the new WHATS_NEW text>`.
      For server changes, wait about 5 minutes, then check the route or data.
-  4. Tell the owner in Arabic what changed, what was verified, and anything not verified.
+  5. Tell the owner in Arabic what changed, what was verified, and anything not verified.
 - Commit messages may be Arabic or English. Never put a model name in them.
 
 ---
