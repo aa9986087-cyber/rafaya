@@ -344,12 +344,12 @@ function warLineHtml(r, A0, B0, lead) {
   const hours = [0, Math.round(n / 2), n].filter((v, i, a) => a.indexOf(v) === i).map((k) => `<text x="${x(k)}" y="${H - 5}" text-anchor="middle" class="wl-t">${ar(k)}س</text>`).join("");
   const dot = (list, t) => `<circle cx="${x(list.length - 1)}" cy="${y(list[list.length - 1])}" r="3.5" fill="${col(t)}"/>`;
   const key = (t) => `<span><i style="background:${col(t)}"></i>${withFlags(`«${t.town}»`)}${lead === t.plot ? " 👑" : ""}</span>`;
-  return `<div class="ws-sec ws-line"><h4>📈 مجرى الحرب</h4><small>ضرر كل مدينة ساعة بساعة من بداية الحرب</small>
-    <svg viewBox="0 0 ${W} ${H}" dir="ltr" role="img" aria-label="ضرر المدينتين ساعة بساعة">${grid}${hours}
+  return `<details class="ws-sec ws-line"><summary>📈 مجرى الحرب <small>ضرر كل مدينة ساعة بساعة</small></summary>
+    <svg class="wl-chart" viewBox="0 0 ${W} ${H}" dir="ltr" role="img" aria-label="ضرر المدينتين ساعة بساعة">${grid}${hours}
       <path d="${path(la)}" fill="none" stroke="${col(A0)}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
       <path d="${path(lb)}" fill="none" stroke="${col(B0)}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
       ${dot(la, A0)}${dot(lb, B0)}</svg>
-    <div class="wl-key">${key(A0)}${key(B0)}</div></div>`;
+    <div class="wl-key">${key(A0)}${key(B0)}</div></details>`;
 }
 /** The records tab: the strongest alliances, the medal record, the biggest and happiest towns. */
 export async function recordsSheet(refreshed) {

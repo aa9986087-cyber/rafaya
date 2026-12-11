@@ -1964,7 +1964,9 @@ details.wn-war > summary .ws-btn { align-self: end; }
 .ws-row.ws-head > b { font-size: 13px; color: #d9b764; overflow-wrap: anywhere; }
 .ws-result { padding: 12px; border-radius: 14px; text-align: center; font-weight: 900; font-size: 15px; color: #1a140c; background: linear-gradient(180deg, #f3d68a, #c9a44c); }
 .ws + .btn { margin-top: 12px; }
-.ws-line svg { width: 100%; height: auto; display: block; }
+.ws-line svg.wl-chart { width: 100%; height: auto; display: block; margin-top: 8px; } /* only the chart: the 📈 in the heading is an icon too (11 Dec 2026: it grew to the card's width) */
+.ws-line > summary { cursor: pointer; font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ws-line > summary small { font-weight: 400; opacity: .7; font-size: 11px; }
 .ws-line .wl-grid { stroke: rgba(255, 255, 255, 0.12); stroke-width: 1; }
 .ws-line .wl-t { fill: #bfae8a; font-size: 9px; font-family: inherit; }
 .wl-key { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: 12px; color: #e9dcc0; }
@@ -2028,5 +2030,5 @@ details.wn-war > summary .ws-btn { align-self: end; }
 body.visiting .spy-hit { display: none; }
 
 /* «📊 نتيجة الحرب»: when the war was, and a warning when the line came long after it (11 Dec 2026) */
-.ws-when{font-size:12px;opacity:.75;margin:-2px 0 8px;text-align:center}
-.ws-old{background:rgba(214,160,60,.16);border:1px solid rgba(214,160,60,.5);border-radius:10px;padding:8px 10px;margin:0 0 10px;font-size:13px;line-height:1.6}
+.ws-when{font-size:11px;opacity:.7;margin:-4px 0 6px;text-align:center}
+.ws-old{background:rgba(214,160,60,.14);border:1px solid rgba(214,160,60,.45);border-radius:10px;padding:6px 10px;margin:0 0 8px;font-size:12px;line-height:1.5}
