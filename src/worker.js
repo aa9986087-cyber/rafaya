@@ -1377,6 +1377,21 @@ export class Board extends DurableObject {
       const row = this.sql.exec("SELECT data FROM feedimg WHERE fid = ?", id).toArray()[0];
       return json(row ? { data: row.data } : { error: "ما فيه صورة" });
     }
+    if (!post && p[0] === "suspectwars") { // «🕵️ حروب مشكوك فيها» (the owner, 11 Dec 2026): the signs of each war of the last 3 days; the owner decides
+      const list = this.war.suspectWars(vnow(), 3);
+      const info = new Map();
+      const one = (plot) => {
+        if (!info.has(plot)) info.set(plot, this.sql.exec("SELECT t.town, t.owner, p.device FROM plots t LEFT JOIN players p ON p.name = t.owner WHERE t.plot = ?", plot).toArray()[0] || {});
+        return info.get(plot);
+      };
+      for (const w of list) {
+        const A = one(w.a), Bt = one(w.b);
+        w.townA = A.town || "مدينة"; w.ownerA = A.owner || ""; w.townB = Bt.town || "مدينة"; w.ownerB = Bt.owner || "";
+        if (A.device && A.device === Bt.device) w.flags.unshift("الحسابين من نفس الجوال");
+      }
+      list.sort((x, y) => y.flags.length - x.flags.length || y.warStart - x.warStart);
+      return json({ list, now: vnow() });
+    }
     if (!post && p[0] === "samedevice") { // «📱 نفس الجوال» (the owner, 11 Dec 2026): accounts last played on one phone (its hashed number), for the owner's eyes only
       const rows = this.sql.exec(`SELECT p.device, p.name, p.plot, p.created, p.banned, p.purged, t.town, t.pop, t.era, t.updated FROM players p LEFT JOIN plots t ON t.plot = p.plot
         WHERE p.device IN (SELECT device FROM players WHERE device IS NOT NULL AND device != '' AND COALESCE(purged, 0) = 0 GROUP BY device HAVING COUNT(*) > 1) AND COALESCE(p.purged, 0) = 0

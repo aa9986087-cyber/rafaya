@@ -1120,3 +1120,26 @@ test("the harm never goes down in a war: building more during it does not lower 
   W.tick(WAR.T.war + MIN); W.war.settle();
   assert.equal(W.war.warHurt(r())[30], first);
 });
+
+test("«🕵️ حروب مشكوك فيها»: a war with no strikes that fills the target's two wars shows its signs; a real war shows none", () => {
+  const W = makeWorld(), a = W.addTown(10, "أ", { mil: BASE }), b = W.addTown(30, "ب", { mil: BASE }), c = W.addTown(50, "ج", { mil: BASE }), d = W.addTown(70, "د", { mil: BASE, money: 1e7 });
+  // «أ» and «ج» declare on «ب» and never strike: its two wars are full
+  assert.equal(W.war.handle("rel", { req: "s1", other: b.plot, act: "war" }, a).ok, true);
+  assert.equal(W.war.handle("rel", { req: "s2", other: b.plot, act: "war" }, c).ok, true);
+  // «د» declares on «أ» and strikes hard in the first hour
+  assert.equal(W.war.handle("rel", { req: "s3", other: a.plot, act: "war" }, d).ok, true);
+  const hits = [0, 1, 2].map(() => ({ w: "missile2", dmg: 60 }));
+  W.war.db.put("op", "sw1", { id: "sw1", from: 70, to: 10, status: "done", launchAt: W.now(), arriveAt: W.now(), result: { dmg: 60, hits, area: [{ x: 20, y: 20, id: "milhq", lvl: 0, dmg: 60 }] } }, { k1: "70", k2: "10", at: W.now() });
+  W.tick(4 * HOUR);
+  const list = W.war.suspectWars(W.now(), 3);
+  const fake = list.find((w) => w.a === 10 && w.b === 30);
+  assert.ok(fake.flags.includes("المعلن ما أطلق ولا ضربة"));
+  assert.ok(fake.flags.includes("الهدف داخل حربين الحين: ما أحد يقدر يعلن عليه"));
+  assert.equal(fake.by, 10);
+  const real = list.find((w) => w.a === 10 && w.b === 70);
+  assert.equal(real.by, 70);
+  assert.equal(real.sideB.fired, 3); assert.equal(real.sideB.spent, 33000);
+  assert.ok(!real.flags.some((f) => /ما أطلق|صرف المعلن قليل|أول ٣ ساعات|الهدف داخل حربين/.test(f)));
+  assert.ok(list.indexOf(fake) < list.indexOf(real)); // the most signs first
+});
+

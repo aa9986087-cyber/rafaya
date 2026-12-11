@@ -627,3 +627,13 @@ test("the two bulletin lines of the cancelled war go, once, and nothing else", a
   assert.equal(db.prepare("SELECT COUNT(*) n FROM wnews WHERE at BETWEEN 1796763276588 - 3600000 AND 1796763276588 + 3600000 AND plot = 985").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM wnews WHERE plot IN (7, 985) AND (text LIKE '%«ب»%' OR at > 1796763276588 + 3600000)").get().n, 2);
 });
+
+test("«🕵️ حروب مشكوك فيها» is the owner's only", async (t) => {
+  const { board, db, request } = worldFixture(t, {});
+  const clock = await request("clock");
+  const token = "test-owner-session-sus";
+  db.prepare("INSERT INTO admintokens (token, at) VALUES (?, ?)").run(createHash("sha256").update(token).digest("hex"), clock.now);
+  const r = await (await board.fetch(new Request("https://example.test/api/admin/suspectwars", { headers: { "x-admin": token } }))).json();
+  assert.ok(Array.isArray(r.list));
+  assert.equal((await board.fetch(new Request("https://example.test/api/admin/suspectwars"))).status, 401);
+});

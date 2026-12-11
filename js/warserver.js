@@ -578,6 +578,45 @@ export class WarServer {
    * and both free to declare again. Nothing in the bulletin. Strikes already landed stay (their repairs are as any).
    * Returns true when a war was taken back.
    */
+  /**
+   * «🕵️ حروب مشكوك فيها» (the owner, 11 Dec 2026): a war declared only to fill a town's two wars, so nobody else may
+   * declare on it for a day. Nothing is judged here: each war of the last days with its signs, for the owner to decide.
+   */
+  suspectWars(now = this.now(), days = 3) {
+    const H = 3600e3, out = [];
+    const rels = this.db.list("rel", { since: now - (days + 2) * 24 * H, limit: 3000 }).filter((r) => r.warStart && r.warStart >= now - days * 24 * H && r.warStart <= now);
+    const price = (w) => WEAPONS[w]?.price || 0;
+    for (const r of rels) {
+      const from = r.warStart - this.cfg.T.warning, end = Math.min(now, r.warEnd || now);
+      const decl = (r.hist || []).find((h) => h.kind === "war" && h.at >= from - 60000 && h.at <= r.warStart + 60000);
+      const by = decl?.by === r.a || decl?.by === r.b ? decl.by : null, to = by == null ? null : by === r.a ? r.b : r.a;
+      const side = (me, other) => {
+        const s = { fired: 0, landed: 0, spent: 0, first3: 0 };
+        for (const o of this.db.list("op", { k1: String(me), k2: String(other), since: from - 1, limit: 5000 })) {
+          if (o.status !== "done" || o.launchAt < from || o.launchAt > end || !o.result) continue;
+          for (const h of o.result.hits || []) { s.fired++; s.spent += price(h.w); if (!h.intercepted && h.dmg > 0) s.landed++; if (o.launchAt < r.warStart + 3 * H) s.first3++; }
+        }
+        return s;
+      };
+      const A = side(r.a, r.b), Bs = side(r.b, r.a);
+      let hurt = {}; try { hurt = this.warHurt(r); } catch { hurt = {}; }
+      const after = (r.hist || []).filter((h) => h.at >= r.warStart);
+      const ended = after.find((h) => ["truce", "peace", "shield"].includes(h.kind));
+      const pairWars = (r.hist || []).filter((h) => h.kind === "war" && h.at >= now - 14 * 24 * H).length;
+      const atk = by == null ? null : by === r.a ? A : Bs, live = ["warning", "war"].includes(relNow(r, now, this.cfg).state);
+      const flags = [];
+      if (atk && atk.fired === 0) flags.push("المعلن ما أطلق ولا ضربة");
+      else if (atk && atk.first3 === 0 && now - r.warStart > 3 * H) flags.push("أول ٣ ساعات بدون ضربات من المعلن");
+      if (atk && atk.fired > 0 && atk.spent < 15000) flags.push("صرف المعلن قليل");
+      if (A.fired + Bs.fired === 0) flags.push("ما أحد ضرب الثاني");
+      if (to != null && (hurt[to] || 0) < 0.01 && now - r.warStart > 3 * H) flags.push("ضرر الهدف أقل من ١٪");
+      if (ended && ended.at - r.warStart < 6 * H) flags.push(ended.kind === "shield" ? "انتهت بدرع خلال ساعات" : `انتهت ب${ended.kind === "peace" ? "صلح" : "هدنة"} خلال ساعات`);
+      if (pairWars >= 2) flags.push(`${pairWars} حروب بينهم بأسبوعين`);
+      if (flags.length && to != null && live && this.warsOf(to, now) >= this.cfg.maxWars) flags.push("الهدف داخل حربين الحين: ما أحد يقدر يعلن عليه"); // the motive: only beside another sign (a real second war fills it too)
+      out.push({ a: r.a, b: r.b, by, warStart: r.warStart, warEnd: r.warEnd, live, sideA: A, sideB: Bs, hurtA: Math.round((hurt[r.a] || 0) * 1000) / 10, hurtB: Math.round((hurt[r.b] || 0) * 1000) / 10, ended: ended ? { kind: ended.kind, at: ended.at } : null, flags });
+    }
+    return out.sort((x, y) => y.flags.length - x.flags.length || y.warStart - x.warStart);
+  }
   cancelWar(a, b) {
     const r = this.db.get("rel", pairId(a, b)), now = this.now();
     if (!r?.warStart || !["warning", "war"].includes(relNow(r, now, this.cfg).state) || r.judged === r.warStart) return false;
