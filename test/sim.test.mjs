@@ -804,3 +804,18 @@ test("people put out of their homes by a war leave over hours, not at once, and 
   const before = s.pop; delete t.b; step(s, fixedRandom());
   assert.ok(s.pop <= analyze(s).cap, `no waiting for a house he removed (${before} → ${s.pop})`);
 });
+
+test("the developer's town never loses people, is always content and does not wear", async () => {
+  const { devTown } = await import("../js/devtown.js");
+  const s = devTown(newGame(3)); s.dev = true;
+  s.pop = 10; s.happy = 5;
+  const r = fixedRandom();
+  for (let h = 0; h < 72; h++) {
+    step(s, r);
+    const a = analyze(s);
+    assert.equal(s.happy, 100);
+    assert.equal(s.pop, a.cap);
+  }
+  assert.ok(s.pop > 1000);
+  assert.ok(s.tiles.every((t) => !t.b || (t.b.cond ?? 100) === 100));
+});

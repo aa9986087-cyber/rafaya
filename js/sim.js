@@ -1492,6 +1492,9 @@ export function step(s, r = Math.random) {
     const waiting = Math.min(s.pop - a.cap, a.capWar || 0, Math.max(0, before - a.cap));
     s.pop = a.cap + Math.floor(waiting * 0.9);
   }
+  // The developer's town (devtown.js) is for show (the owner, 11 Dec 2026: «سكاني ماينقصون ولا يزعلون لانه ديرتي جماليه
+  // فقط»): every home always full, nobody leaves, nobody is unhappy, nothing wears.
+  if (s.dev) s.pop = a.cap;
   s.displaced = Math.max(0, s.pop - a.cap);
   // Spread residents evenly over the connected houses (every house about equally full).
   const concrete = s.tech.concrete ? 1.25 : 1;
@@ -1517,7 +1520,7 @@ export function step(s, r = Math.random) {
   for (const t of s.tiles) if (t.b?.build > 0 && --t.b.build <= 0) { delete t.b.build; done.push(B[t.b.id].name); }
   // Wear: every building loses a little every hour; mud houses faster. At zero it falls down.
   const fell = [];
-  if (!a.mending) s.tiles.forEach((t, i) => { // no wear while the town mends after a lost war
+  if (!a.mending && !s.dev) s.tiles.forEach((t, i) => { // no wear while the town mends after a lost war
     if (!wears(t.b)) return;
     const rate = t.b.id === "house" && t.b.lvl === 1 ? UPKEEP_RULES.mudDecay : B[t.b.id].cat === "deco" ? UPKEEP_RULES.decay / 2 : UPKEEP_RULES.decay;
     t.b.cond = Math.max(0, (t.b.cond ?? 100) - rate);
@@ -1537,7 +1540,7 @@ export function step(s, r = Math.random) {
     costs: a.costs,
     revenue: { tax: a.tax, shops: a.shopIncome, farms: a.farmIncome, industry: a.industryIncome, visitors: a.visitorIncome }
   });
-  s.happy = Math.round((s.happy * 0.7 + a.happyTarget * 0.3) * 10) / 10;
+  s.happy = s.dev ? 100 : Math.round((s.happy * 0.7 + a.happyTarget * 0.3) * 10) / 10;
   const seasonBefore = seasonOf(s.day).i, yearBefore = Math.floor((s.day - 1) / YEAR_HOURS);
   s.day++;
 
