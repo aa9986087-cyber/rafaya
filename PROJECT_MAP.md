@@ -70,7 +70,7 @@ The owner is Saudi and is not a programmer.
 | `admin.html` | The owner's control panel: stats, reports, chat, players, ban/delete, gifts, rename, name-fix requests, announcements. |
 | `privacy.html` | The Arabic privacy policy, served at `/privacy`. Update it when data collection changes. |
 | `sw.js`, `manifest.webmanifest` | Service worker (notifications) and the home-screen app. |
-| `scripts/copy-site.mjs` | The deploy build: copies the site into `dist/site` and stamps the version. |
+| `scripts/copy-site.mjs` | The deploy build: copies the site into `dist/site`, stamps the version (`?v=` on every game module), and writes `dist/site/_headers` (phones keep js/css a minute, then use their copy while checking in the background: a revisit no longer asks for ~70 files one after another). Never load a game module without its `?v=`. |
 | `scripts/bundle.mjs --preview` | Builds the one-file **trial** `dist/rafaya-trial.html`, with sounds inline. **A new `js/*.js` module must be added to its `mods` list.** |
 | `test/*.test.mjs` | `npm test`: about 60 tests (sim, war, saves, google, push, admin review). `test/balance.mjs` is a money-balance runner. |
 

@@ -1,4 +1,4 @@
-// الرافعية on Cloudflare Workers (free plan): a static site in its own Worker named "rafaya",
+// الرافعية on Cloudflare Workers (the owner's paid plan): a static site in its own Worker named "rafaya",
 // separate from every other game. Cloudflare builds it from the repository root on every push to main
 // and serves it at https://rafaya.vamosx.workers.dev
 {
@@ -12,7 +12,7 @@
   // The game's files, served as they are; /api/* goes to the Worker below (leaderboard, visits).
   "main": "src/worker.js",
   "assets": { "directory": "./dist/site", "binding": "ASSETS", "run_worker_first": ["/api/*", "/", "/index.html", "/sw.js", "/manifest.webmanifest"] },
-  // One Durable Object with SQLite storage keeps the published towns and their comments (free plan).
+  // One Durable Object with SQLite storage keeps the published towns and their comments.
   "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }]
 }

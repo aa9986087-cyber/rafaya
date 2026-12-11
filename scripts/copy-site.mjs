@@ -39,5 +39,14 @@ if (closed) {
       await writeFile(module, source.replace(/((?:from |import\()"\.\/[\w-]+\.js)(?=")/g, `$1?v=${tag}`));
     }
   }
+  // How long a phone keeps the files (Cloudflare reads _headers): the game's files carry the release key (?v=…), so a
+  // new release is a new address; a while without asking again, then the copy it has while it checks in the back.
+  await writeFile(new URL("_headers", out), [
+    "/js/*", "  Cache-Control: public, max-age=60, stale-while-revalidate=604800",
+    "/css/*", "  Cache-Control: public, max-age=60, stale-while-revalidate=604800",
+    "/vendor/*", "  Cache-Control: public, max-age=86400, stale-while-revalidate=604800",
+    "/media/*", "  Cache-Control: public, max-age=86400, stale-while-revalidate=604800",
+    "/icons/*", "  Cache-Control: public, max-age=86400",
+    ""].join("\n"));
   console.log("site copied to dist/site");
 }
