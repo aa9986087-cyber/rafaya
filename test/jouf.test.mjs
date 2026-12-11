@@ -32,7 +32,9 @@ function makeWorld() {
     towns.set(to, town);
     war.moveTown(from, to);
   };
-  return { war, addTown, resync, moveTown, tick: (ms) => { now += ms; }, now: () => now };
+  // wars declared before the 15% dinar rule (the owner, 11 Dec 2026) keep the old dinars
+  const oldRule = () => war.db.put("jmeta", "dinar15", { at: 9e15 }, { at: 9e15 });
+  return { war, addTown, resync, moveTown, oldRule, tick: (ms) => { now += ms; }, now: () => now };
 }
 const BASE = [[34, 34, "milhq"], [36, 34, "dronebase"], [38, 34, "missilepad"], [40, 34, "radar"], [42, 34, "airdef"]];
 let reqN = 0;
@@ -56,6 +58,7 @@ test("two wars at most, and a town two towns declared on stands its ground «ص�
 
 test("the dinar: a war won with strikes gives 3 dinars, not again from the same town within 3 days", () => {
   const W = makeWorld(), a = W.addTown(1, "أ", { mil: BASE }), b = W.addTown(2, "ب", { mil: BASE });
+  W.oldRule();
   const win = () => {
     assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true);
     W.war.db.put("dmg", `2:36:34`, { x: 36, y: 34, bid: "dronebase", wd: 40, by: 1, at: W.now() }, { k1: "2", at: W.now() });
@@ -433,9 +436,22 @@ test("«صيد الرؤوس»: secret, added to, never claimed by its owners, th
   assert.equal(W.war.bountyClaim({ from: c.plot, to: b.plot }, W.now()), null); // once
 });
 
+test("the 15% rule: a new war won with little harm gives no dinars, and the note says why; an old war still does", () => {
+  const W = makeWorld(), a = W.addTown(1, "أ", { mil: BASE }), b = W.addTown(2, "ب", { mil: BASE });
+  assert.equal(JOUF.winMinHurt, 0.15);
+  W.war.db.put("jmeta", "dinar15", { at: W.now() }, { at: W.now() });
+  assert.equal(W.war.handle("rel", { req: req(), other: b.plot, act: "war" }, a).ok, true);
+  W.war.db.put("dmg", `2:36:34`, { x: 36, y: 34, bid: "dronebase", wd: 40, by: 1, at: W.now() }, { k1: "2", at: W.now() });
+  W.war.db.put("op", "olow", { id: "olow", from: 1, to: 2, status: "done", launchAt: W.now(), result: { dmg: 40, area: [{ x: 36, y: 34, id: "dronebase", lvl: 0, dmg: 40 }] } }, { k1: "1", k2: "2", at: W.now() });
+  W.tick(WAR.T.war + MIN); W.war.settle();
+  assert.equal(W.war.dinarOf(a.plot), 0);
+  const notes = W.war.db.list("note", { k1: "1", limit: 60 }).filter((n) => n.kind === "victory");
+  assert.ok(notes.some((n) => /فوق ١٥٪/.test(n.text)));
+});
 test("«صيد الرؤوس»: only winning the war takes the bounty, on top of the war's prize; no ransom mid-war; it waits for the war", async () => {
   const { BOUNTY } = await import("../js/jouf.js");
   const W = makeWorld(), a = W.addTown(1, "أ", { mil: BASE }), b = W.addTown(2, "ب", { mil: BASE }), c = W.addTown(3, "الحاقد");
+  W.oldRule();
   W.war.addDinar(c.plot, 100, "test"); W.war.addDinar(b.plot, 500, "test");
   assert.equal(W.war.handle("bounty", { req: req(), sub: "put", to: b.plot, n: 70 }, c).ok, true);
   W.tick(BOUNTY.ms - 3600e3); // the war starts an hour before the bounty's time ends
