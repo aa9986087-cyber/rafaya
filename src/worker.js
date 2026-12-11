@@ -317,7 +317,7 @@ export class Board extends DurableObject {
     this.friendsMsg("friends_msg_v1"); // the owner, 5 Dec 2026: a word from the heart, the game stays in the game
     this.dinarRuleOnce("dinar15_v1"); // the owner, 11 Dec 2026: a war's dinars only above 15% harm, for the wars declared from now on
     this.cancelWarOnce("cancel_war_75_985_v1", 75, 985); // the owner, 11 Dec 2026: «وينترفيل» on «حاره ابو النار» was a mistake: taken back quietly
-    this.dropNewsOnce("cancel_war_75_985_news_v2", 985, ["⚔️ «وينترفيل» أعلنت الحرب على «حاره ابو النار»", "🛡️ «حاره ابو النار» صامدة قدام مدينتين%"], 1796763276588); // its two lines in the bulletin, by their own time
+    this.dropNewsOnce("cancel_war_75_985_news_v3", 985, ["⚔️ «وينترفيل» أعلنت الحرب على «حاره ابو النار»", "🛡️ «حاره ابو النار» صامدة قدام مدينتين"], 1796763276588); // its two lines in the bulletin, by their own time
     this.devTownOnce("devtown_v1"); // the owner, 9 Dec 2026: «الايطريه» becomes the developer's grand state, once
     this.calmStart("calm_reopen_v1");
     if (truceOn()) this.chatOnce("truce_all_v1", "🕊️ هدنة عامة: من الحين ما فيه إعلان حرب ولا جزية ولا تهديد على أحد. الحروب المفتوحة تكمل لين تخلص، وبعدها الجوف كلها بهدنة لين نعلن نهايتها."); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
@@ -364,15 +364,15 @@ export class Board extends DurableObject {
     this.chatOnce(key + "_chat", text);
   }
   /** Once per key: a war the owner takes back (declared by mistake): peace as if never declared, and its lines out of the bulletin; nothing new announced. */
-  dropNewsOnce(key, plot, texts, at) {
+  dropNewsOnce(key, plot, texts, at) { // texts: how each line starts (no LIKE: Cloudflare refuses a long LIKE pattern, 11 Dec 2026)
     if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
     this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(vnow()));
     try {
       let gone = 0;
       for (const t of texts) {
         const args = [plot, at - 3600000, at + 3600000, t];
-        gone += this.sql.exec("SELECT COUNT(*) n FROM wnews WHERE kind = 'war' AND plot = ? AND at BETWEEN ? AND ? AND text LIKE ?", ...args).toArray()[0].n;
-        this.sql.exec("DELETE FROM wnews WHERE kind = 'war' AND plot = ? AND at BETWEEN ? AND ? AND text LIKE ?", ...args);
+        gone += this.sql.exec("SELECT COUNT(*) n FROM wnews WHERE kind = 'war' AND plot = ? AND at BETWEEN ? AND ? AND instr(text, ?) = 1", ...args).toArray()[0].n;
+        this.sql.exec("DELETE FROM wnews WHERE kind = 'war' AND plot = ? AND at BETWEEN ? AND ? AND instr(text, ?) = 1", ...args);
       }
       if (gone) this.live({ t: "news" });
     } catch { /* never stops the start */ }
@@ -387,7 +387,7 @@ export class Board extends DurableObject {
       for (const [x, y] of [[a, b], [b, a]]) {
         const tx = town(x), ty = town(y);
         if (!tx || !ty) continue;
-        this.sql.exec("DELETE FROM wnews WHERE kind = 'war' AND at >= ? AND (text = ? OR text LIKE ?)", since, `⚔️ «${tx}» أعلنت الحرب على «${ty}»`, `🛡️ «${ty}» صامدة قدام مدينتين%`);
+        this.sql.exec("DELETE FROM wnews WHERE kind = 'war' AND at >= ? AND (text = ? OR instr(text, ?) = 1)", since, `⚔️ «${tx}» أعلنت الحرب على «${ty}»`, `🛡️ «${ty}» صامدة قدام مدينتين`);
       }
       this.live({ t: "news" });
     } catch { /* never stops the start */ }

@@ -623,7 +623,7 @@ test("the two bulletin lines of the cancelled war go, once, and nothing else", a
   ins.run("war", 985, "⚔️ «وينترفيل» أعلنت الحرب على «حاره ابو النار»", 1796763276588 + 5 * 3600000);
   ins.run("war", 7, "⚔️ «أ» أعلنت الحرب على «ب»", 1796763276588);
   db.prepare("DELETE FROM meta WHERE key = 'drop_t'").run();
-  board.dropNewsOnce("drop_t", 985, ["⚔️ «وينترفيل» أعلنت الحرب على «حاره ابو النار»", "🛡️ «حاره ابو النار» صامدة قدام مدينتين%"], 1796763276588);
+  board.dropNewsOnce("drop_t", 985, ["⚔️ «وينترفيل» أعلنت الحرب على «حاره ابو النار»", "🛡️ «حاره ابو النار» صامدة قدام مدينتين"], 1796763276588);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM wnews WHERE at BETWEEN 1796763276588 - 3600000 AND 1796763276588 + 3600000 AND plot = 985").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM wnews WHERE plot IN (7, 985) AND (text LIKE '%«ب»%' OR at > 1796763276588 + 3600000)").get().n, 2);
 });
