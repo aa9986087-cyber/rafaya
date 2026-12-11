@@ -160,7 +160,7 @@ function spyShoot(f) {
   requestAnimationFrame(fall);
 }
 /** From every war state: the drones over my town as the server has them (only drawn while I am home). */
-export function spyWatch(st) { // called by js/ui-war.js warPoll (never registered when this module loads: in the game's modules WARX is not ready then — 11 Dec 2026 crash)
+function spyWatch(st) {
   if (world && world.onFrame !== spyStep) world.onFrame = spyStep; // set here, not when the module loads (main.js is not ready then)
   const over = visiting || !worldMode ? [] : (st.spy?.over || []).filter((o) => o.end > warNow() && !SPYX.gone.has(o.id));
   const keep = new Set(over.map((o) => o.id));

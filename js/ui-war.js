@@ -1,4 +1,3 @@
-import { spyWatch } from "./ui-spy.js";
 import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // «صراع الجوف» on the game's side: the command, relations, targeting, scenes, war damage.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
@@ -127,7 +126,7 @@ export async function warPoll(force) {
   else if (FIX.ask && !st.error) { FIX.ask = null; if (sheetFor === "namefix") closeSheet(); } // the owner took the request back
   if (st.error) return WARX.st;
   WARX.st = st;
-  try { spyWatch(st); } catch (e) { console.warn(e); } // js/ui-spy.js: the drones over the town
+  for (const f of WARX.hooks || []) try { f(st); } catch (e) { console.warn(e); } // js/ui-spy.js: the drones over the town
   if (!(visiting?.home ?? S).world?.syncConflict) warApply(st);
   cycleWinners(st.cycleDone);
   if (WARX.again) { WARX.again = false; setTimeout(() => warPoll(true), 50); }
