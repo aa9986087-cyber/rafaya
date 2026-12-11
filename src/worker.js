@@ -318,6 +318,7 @@ export class Board extends DurableObject {
     this.dinarRuleOnce("dinar15_v1"); // the owner, 11 Dec 2026: a war's dinars only above 15% harm, for the wars declared from now on
     this.cancelWarOnce("cancel_war_75_985_v1", 75, 985); // the owner, 11 Dec 2026: «وينترفيل» on «حاره ابو النار» was a mistake: taken back quietly
     this.dropNewsOnce("cancel_war_75_985_news_v3", 985, ["⚔️ «وينترفيل» أعلنت الحرب على «حاره ابو النار»", "🛡️ «حاره ابو النار» صامدة قدام مدينتين"], 1796763276588); // its two lines in the bulletin, by their own time
+    this.newsOnce("war_watch_v1", "🕵️ تنبيه من الإدارة: من الحين فيه نظام يراقب كل حروب الجوف ٢٤ ساعة. أي حرب وهمية أو اتفاق بين مدن عشان تحمي بعضها أو تتلاعب بالحروب ينكشف، والإدارة بتعاقب المتلاعبين. العبوا بنزاهة"); // the owner, 11 Dec 2026
     this.devTownOnce("devtown_v1"); // the owner, 9 Dec 2026: «الايطريه» becomes the developer's grand state, once
     this.calmStart("calm_reopen_v1");
     if (truceOn()) this.chatOnce("truce_all_v1", "🕊️ هدنة عامة: من الحين ما فيه إعلان حرب ولا جزية ولا تهديد على أحد. الحروب المفتوحة تكمل لين تخلص، وبعدها الجوف كلها بهدنة لين نعلن نهايتها."); // the owner, 3 Dec 2026: after the maintenance, a day of truce for everyone
@@ -353,6 +354,13 @@ export class Board extends DurableObject {
    */
   /** Once per key: a note from «المطور» in the world's chat. */
   /** Once per key: «الدنانير فوق ١٥٪» starts now (the wars declared from this moment), told in the bulletin and the chat. */
+  /** Once: the bulletin says a watch is on the wars (the owner, 11 Dec 2026: how it works stays unsaid). */
+  newsOnce(key, text) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(vnow()));
+    if (!this.sql.exec("SELECT 1 FROM players LIMIT 1").toArray().length) return; // a brand-new world (tests)
+    this.news("admin", text, null, null, false);
+  }
   dinarRuleOnce(key) {
     if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
     const now = vnow();

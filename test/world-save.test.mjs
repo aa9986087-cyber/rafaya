@@ -637,3 +637,11 @@ test("«🕵️ حروب مشكوك فيها» is the owner's only", async (t) =
   assert.ok(Array.isArray(r.list));
   assert.equal((await board.fetch(new Request("https://example.test/api/admin/suspectwars"))).status, 401);
 });
+
+test("the war watch is announced once in the bulletin", async (t) => {
+  const { board, db } = worldFixture(t);
+  db.prepare("INSERT INTO players (name, secret, created, plot) VALUES ('a', 's', 1, 5)").run();
+  db.prepare("DELETE FROM meta WHERE key = 'war_watch_t'").run();
+  board.newsOnce("war_watch_t", "🕵️ تجربة مراقبة"); board.newsOnce("war_watch_t", "🕵️ تجربة مراقبة");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM wnews WHERE kind = 'admin' AND text = '🕵️ تجربة مراقبة'").get().n, 1);
+});
