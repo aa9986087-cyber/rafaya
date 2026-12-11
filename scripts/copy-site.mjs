@@ -9,8 +9,29 @@ const closed = await access(new URL("MAINTENANCE", root)).then(() => true, () =>
 // A fresh version stamp for this deploy (the Worker reads the same file: an older game on a phone must update).
 // Only on Cloudflare's build (CF_PAGES / WORKERS_CI) or when asked, so local runs keep "dev".
 let stamp;
+/** A short hash of every file the players' game and the server run (never admin.html, docs or tools). */
+async function gameStamp() {
+  const { createHash } = await import("node:crypto");
+  const { readdir: list } = await import("node:fs/promises");
+  const files = [];
+  const walk = async (rel) => {
+    const url = new URL(rel, root);
+    const entries = await list(url, { withFileTypes: true }).catch(() => null);
+    if (!entries) { files.push(rel); return; } // a file
+    for (const e of entries) await walk(`${rel}/${e.name}`);
+  };
+  for (const item of ["index.html", "privacy.html", "icon.svg", "icons", "manifest.webmanifest", "sw.js", "css", "js", "vendor", "media", "src", "wrangler.jsonc"]) await walk(item);
+  const hash = createHash("sha256");
+  for (const rel of files.filter((f) => f !== "js/version.js").sort()) {
+    const data = await readFile(new URL(rel, root)).catch(() => null);
+    if (data) hash.update(rel).update("\0").update(data).update("\0");
+  }
+  return hash.digest("hex").slice(0, 10);
+}
 if (process.env.WORKERS_CI || process.env.CI || process.env.STAMP_VERSION) {
-  stamp = process.env.WORKERS_CI_COMMIT_SHA?.slice(0, 10) || new Date().toISOString().replace(/[-:T]/g, "").slice(0, 12);
+  // the stamp is the game's own content (the owner, 11 Dec 2026): a release that changes only the control panel
+  // (admin.html), the docs or the tools keeps the same stamp, so no player is asked to update for it
+  stamp = await gameStamp();
   // UPDATE.json { "optional": true, "keep": "<stamp>" }: a release nobody has to update for: the server keeps asking
   // for <stamp>, so every copy from that release on carries on; without the file each release is a must.
   const rule = await readFile(new URL("UPDATE.json", root), "utf8").then(JSON.parse, () => null);
