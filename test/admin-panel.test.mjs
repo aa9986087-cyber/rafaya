@@ -75,4 +75,12 @@ test("the owner's panel: player file, counts, trend, action log, truce, maintena
   assert.equal((await ask("health")).needKey, true);
   assert.deepEqual((await ask("wars?q=Town")).list, []);
   assert.ok(Array.isArray((await ask("wars")).list));
+  assert.deepEqual((await ask("waraudit?q=Town")).list, []);
+  // the helper's key reads everything the panel shows, and changes nothing
+  sql("INSERT OR REPLACE INTO meta (key, value) VALUES ('helper_token', ?)", hash("helper-key"));
+  const helper = (route, body) => board.fetch(new Request(`https://x.test/api/admin/${route}`, { method: body ? "POST" : "GET", headers: { authorization: "Bearer helper-key" }, body: body && JSON.stringify(body) })).then(async (r) => ({ status: r.status, data: await r.json() }));
+  for (const route of ["wars", "waraudit?q=Town", "profile?name=Mayor", "pending", "trend", "adminlog", "control", "suspectwars", "jouf"]) assert.equal((await helper(route)).status, 200, route);
+  assert.equal((await helper("maint", { on: true })).status, 403);
+  assert.equal((await helper("reports?clear=1")).status, 403);
+  assert.equal((await ask("control")).maint, false);
 });

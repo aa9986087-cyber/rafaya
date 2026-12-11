@@ -359,8 +359,21 @@ async function wars(q = warsQ) {
       <small class="muted">الضرر اللي صار فيها (قيمة الخراب من قيمة مدينتها). أطلقت ${n(s.fired)} · أصاب ${n(s.landed)} · انصد ${n(s.stopped)} · مباني انضربت عند خصمها ${n(s.bhit)} · صارت ركام ${n(s.flat)}${top ? ` · أكثر سلاح: ${top}` : ""}</small></div>`; };
   frame(`<form class="card" id="warsF"><input id="warsQ" placeholder="اسم مدينة أو لاعب (فاضي = حروب آخر ٣ أيام)" value="${esc(q)}"><p class="muted" style="margin:6px 0 0">النسبة هي اللي تحكم الحرب: قيمة الخراب اللي صار بالمدينة مقسومة على قيمة المدينة نفسها، فمدينة صغيرة يطيح فيها مباني كثير ممكن نسبتها تطلع قريبة من مدينة كبيرة انضرب جيشها. والنسبة ما تنزل لو صلّح أو شال الركام.</p></form>
     ${list.length ? list.map((w) => `<div class="card"><div class="row"><b>«${esc(w.a.town)}» ⚔️ «${esc(w.b.town)}»</b><small>${w.state === "war" ? "🔴 شغالة" : w.state === "soon" ? "⏳ إنذار" : W_HOW[w.how] || "انتهت"} · بدت ${ago(w.warStart)}</small></div>
-      ${side(w, w.a, w.ownerA, "var(--gold)")}${side(w, w.b, w.ownerB, "#e07a6a")}${w.line ? warLine(w.line[w.a.plot], w.line[w.b.plot]) : ""}</div>`).join("") : `<div class="card"><p class="muted">ما لقيت حروب${q ? " لهالاسم" : " بآخر ٣ أيام"}.</p></div>`}`);
+      ${side(w, w.a, w.ownerA, "var(--gold)")}${side(w, w.b, w.ownerB, "#e07a6a")}${w.line ? warLine(w.line[w.a.plot], w.line[w.b.plot]) : ""}
+      <div class="acts"><button class="btn" data-audit="${esc(w.a.town)}" data-pair="${w.a.plot}:${w.b.plot}">🔬 تفاصيل الضربات</button></div><div class="audit"></div></div>`).join("") : `<div class="card"><p class="muted">ما لقيت حروب${q ? " لهالاسم" : " بآخر ٣ أيام"}.</p></div>`}`);
   $("warsF").onsubmit = (e) => { e.preventDefault(); wars($("warsQ").value.trim()); };
+  document.querySelectorAll("[data-audit]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    const box = b.parentElement.nextElementSibling, [pa, pb] = b.dataset.pair.split(":").map(Number);
+    const r = await api("waraudit?q=" + encodeURIComponent(b.dataset.audit)).catch(() => ({}));
+    const w = (r.list || []).find((x) => x.a && [x.a.plot, x.b.plot].sort().join() === [pa, pb].sort().join());
+    if (!w) { box.innerHTML = `<p class="muted">${esc(r.error || "ما لقيت التفاصيل")}</p>`; b.disabled = false; return; }
+    box.innerHTML = [w.a, w.b].map((t) => { const s = w.side[t.plot], heavy = Object.entries(s.heavy).map(([k, v]) => `${W_NAME[k] || k} ${n(v)}`).join("، ") || "ولا واحد";
+      return `<div class="wside"><b>الضربات اللي جت على «${esc(t.town)}»</b> <small class="muted">(قيمة المدينة ${n(Math.round(s.worth / 1e6))} مليون)</small>
+        <p class="muted">${n(s.ops)} عملية · ${n(s.fired)} سلاح · انصد ${n(s.stopped)} · وصل ${n(s.landed)} · منها ${n(s.emptyShots)} طاحت على شي ما يضيف ضرر (ركام أو مبنى وصل حده) بـ${n(s.empty)} عملية · صار ركام ${n(s.flat)} مبنى · أسلحة مدمّرة: ${heavy}<br>
+        ضرر كل الضربات ${n(s.harmPct)}٪ · منه ${n(s.againPct)}٪ على مباني انضربت مرة ثانية بعد ما تصلّحت · النسبة اللي تحكم ${n(s.hurtPct)}٪</p>
+        ${s.top.length ? `<small class="muted">أقوى الضربات: ${s.top.map((o) => `${o.w.map(([k, v]) => `${W_NAME[k] || k}×${n(v)}`).join("+") || "؟"} = ${n(o.pct)}٪`).join(" · ")}</small>` : ""}</div>`; }).join("");
+  }));
 }
 async function suspectwars() {
   const { list } = await api("suspectwars");

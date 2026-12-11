@@ -15,7 +15,13 @@
 
 ## وين وقفنا (last updated 2026-12-11, by Claude)
 
-**Branch:** nothing open. Everything below is released on `main`.
+**Branch:** `ccr-3c538531-v58jk9`, NOT released yet (waiting for «ارفع»): the owner's helper key (the read-only
+key the AI uses) now reads everything the panel shows (`HELPER_READ` in `src/worker.js`, GET only, never a change;
+«مفروض عندك صلاحية كاملة»), and «🔬 تفاصيل الضربات» per war (`warAudit` in `js/warserver.js`, route
+`waraudit?q=`): operations, weapons, shots that landed on nothing, destructive weapons, harm counted again after a
+repair. Why: «الارنبية ⚔️ اصفان» 49% vs 48.9% with 375 hits against 1,937. After release, read it live with the
+helper key and answer the owner; then he picks a fix (cap a building at its worth once per war, and/or warn when
+aiming at rubble). Everything else below is released on `main`.
 
 **Done and released today:**
 - The developer's town «الايطريه» (plot 714) never loses people or contentment and does not wear

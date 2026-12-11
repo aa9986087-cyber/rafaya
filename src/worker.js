@@ -1376,7 +1376,9 @@ export class Board extends DurableObject {
         if ((await hash(bearer.toUpperCase())) !== ADMIN_CODE_HASH) { this.adminFails.push(authNow); return json({ error: "الرمز غلط" }, 401); }
         if (one("SELECT 1 FROM meta WHERE key = 'review_access_disabled'")) return json({ error: "وصول المراجعة مقفل من لوحة الإدارة" }, 401);
       }
-      if (request.method !== "GET" || p.length !== 1 || !(REVIEW_ROUTES.has(p[0]) || p[0] === "jouf" || p[0] === "arms")) return json({ error: "وصول المساعد للقراءة فقط" }, 403);
+      // the helper reads everything the panel shows (the owner, 11 Dec 2026: «مفروض عندك صلاحية كاملة»), and changes nothing
+      if (request.method !== "GET" || p.length !== 1 || !(REVIEW_ROUTES.has(p[0]) || HELPER_READ.has(p[0]))) return json({ error: "وصول المساعد للقراءة فقط" }, 403);
+      if (p[0] === "reports" && new URL(request.url).searchParams.has("clear")) return json({ error: "وصول المساعد للقراءة فقط" }, 403);
     } else if (!owner) {
       if (!request.headers.has("x-rafaya-review-proof")) return json({ error: "سجّل دخول" }, 401);
       if (request.method !== "GET" || p.length !== 1 || !REVIEW_ROUTES.has(p[0])) return json({ error: "وصول المراجعة للقراءة فقط" }, 403);
@@ -1697,7 +1699,7 @@ export class Board extends DurableObject {
       this.announceNow(text);
       return json({ ok: true });
     }
-    if (!owner) return json({ error: "للمالك بس" }, 403);
+    if (!owner && (post || !HELPER_READ.has(p[0]))) return json({ error: "للمالك بس" }, 403); // the helper reads, never changes
     // «👤 ملف اللاعب»: everything about one player in one place
     if (!post && p[0] === "profile") {
       const nm = clean(new URL(request.url).searchParams.get("name"), 16);
@@ -1763,6 +1765,16 @@ export class Board extends DurableObject {
         try { const w = this.war.warScore(r.a, r.b, now); if (!w.error) list.push({ ...w, ownerA: owner(r.a), ownerB: owner(r.b) }); } catch { /* one bad war never hides the rest */ }
       }
       return json({ list, now });
+    }
+    // «🔬 تفاصيل الحرب»: every operation of a town's wars, read only (warAudit)
+    if (!post && p[0] === "waraudit") {
+      const q = clean(new URL(request.url).searchParams.get("q"), 30);
+      if (!q) return json({ error: "اكتب اسم مدينة" });
+      const plots = this.sql.exec("SELECT t.plot FROM plots t LEFT JOIN players p ON p.plot = t.plot WHERE t.town LIKE ? OR p.name LIKE ? LIMIT 3", `%${q}%`, `%${q}%`).toArray().map((r) => r.plot);
+      const seen = new Set(), list = [];
+      const rels = plots.flatMap((pl) => this.war.db.list("rel", { either: String(pl) })).filter((r) => r.warStart && !seen.has(`${r.a}:${r.b}`) && seen.add(`${r.a}:${r.b}`)).sort((x, y) => y.warStart - x.warStart).slice(0, 5);
+      for (const r of rels) { try { const w = this.war.warAudit(r.a, r.b, vnow()); if (!w.error) list.push(w); } catch (e) { list.push({ error: String(e.message || e) }); } }
+      return json({ list });
     }
     if (!post && p[0] === "adminlog") return json({ list: this.sql.exec("SELECT id, at, act, target, detail FROM adminlog ORDER BY id DESC LIMIT 200").toArray(), banned: this.sql.exec("SELECT name FROM players WHERE banned = 1").toArray().map((r) => r.name) });
     // «⚙️ التحكم»: the general truce, maintenance, scheduled notices, Cloudflare's numbers
@@ -2364,6 +2376,8 @@ async function googleBack(request) {
   return page(`try{sessionStorage.setItem("rafaya-gcred",${JSON.stringify(credential).replace(/</g, "\\u003c")})}catch(e){}`);
 }
 
+// what the owner's helper may read (GET only, never a change): everything the panel shows
+const HELPER_READ = new Set(["jouf", "arms", "wars", "waraudit", "profile", "pending", "trend", "adminlog", "control", "health", "suspectwars", "samedevice", "playtime", "allychat", "name-rules", "feedbackimg", "citizen", "away"]);
 let MAINT = { at: 0, on: false }; // the owner's «صيانة» switch, asked at most every 15 s
 
 export default {

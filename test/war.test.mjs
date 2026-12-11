@@ -1165,3 +1165,20 @@ test("the war log tells every open game the moment it changes: a war, a launch, 
   assert.ok(heard.some((p) => p.includes(30)), "a landing");
   assert.ok(W.war.handle("feed", {}, a).items.some((it) => it.kind === "op" && it.status === "done"), "the landing is in the log at once");
 });
+
+test("🔬 the owner's war audit: every operation of a war, what got through, what landed on nothing, read only", () => {
+  const W = makeWorld({ rolls: [] });
+  const a = W.addTown(10, "الرافعية", { mil: BASE, money: 1e7 }), b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [30, 30, "generator"]], money: 1e7 });
+  W.war.handle("buy", { req: "b1", kind: "missile", n: 2 }, a);
+  atWar(W, a, b);
+  const r = W.war.handle("launch", { op: "o1", to: 30, x: 30, y: 30, load: { missile: 1 } }, a);
+  assert.equal(r.ok, true, r.error);
+  W.tick(r.op.arriveAt - W.now() + 1); W.war.settle();
+  const audit = W.war.warAudit(10, 30);
+  assert.equal(audit.side[30].ops, 1, "one operation reached «صفان»");
+  assert.equal(audit.side[30].fired, 1);
+  assert.equal(audit.side[30].landed + audit.side[30].stopped, 1);
+  assert.equal(audit.side[10].ops, 0);
+  assert.ok(audit.side[30].worth > 0);
+  assert.match(W.war.warAudit(10, 10).error || "", /حرب/);
+});
