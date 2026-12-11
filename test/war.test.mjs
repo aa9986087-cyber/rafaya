@@ -1143,3 +1143,25 @@ test("«🕵️ حروب مشكوك فيها»: a war with no strikes that fills
   assert.ok(list.indexOf(fake) < list.indexOf(real)); // the most signs first
 });
 
+
+test("the war log tells every open game the moment it changes: a war, a launch, a landing (never only every 15 s)", () => {
+  const W = makeWorld({ rolls: [] }), heard = [];
+  W.world.feed = (plots) => heard.push(plots);
+  const a = W.addTown(10, "الرافعية", { mil: BASE }), b = W.addTown(30, "صفان", { mil: [[20, 20, "milhq"], [30, 30, "generator"]] });
+  W.war.handle("buy", { req: "b1", kind: "missile", n: 1 }, a);
+  const before = W.war.handle("feed", {}, a).items.length;
+  heard.length = 0;
+  atWar(W, a, b);
+  assert.ok(heard.some((p) => p.includes(10) && p.includes(30)), "a war declared");
+  assert.ok(W.war.handle("feed", {}, a).items.length > before, "the log shows it at once (its cache is dropped)");
+  heard.length = 0;
+  const r = W.war.handle("launch", { op: "o1", to: 30, x: 30, y: 30, load: { missile: 1 } }, a);
+  assert.equal(r.ok, true);
+  assert.ok(heard.some((p) => p.includes(10) && p.includes(30)), "a launch");
+  assert.ok(W.war.handle("feed", {}, a).items.some((it) => it.id === "o1" || it.id === r.op.id), "the launch is in the log at once");
+  heard.length = 0;
+  W.tick(r.op.arriveAt - W.now() + 1);
+  W.war.settle();
+  assert.ok(heard.some((p) => p.includes(30)), "a landing");
+  assert.ok(W.war.handle("feed", {}, a).items.some((it) => it.kind === "op" && it.status === "done"), "the landing is in the log at once");
+});

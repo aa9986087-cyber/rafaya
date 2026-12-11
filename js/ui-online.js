@@ -6,7 +6,7 @@ import { FIX, toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
 import { joufHours, newGame, pack } from "./sim.js";
 import { DECISIONS, worldTerrain } from "./data.js";
-import { WARX, warKey, warPoll, warSyncNow } from "./ui-war.js";
+import { WARX, feedLive, rankTownLive, warKey, warPoll, warSyncNow } from "./ui-war.js";
 import { REQUIRED, VERSION } from "./version.js";
 import { crumbEnd, crumbQueue, crumbSent } from "./crumbs.js";
 import { chatCount, chatPoll, mergeChat, removeChat } from "./ui-chat.js";
@@ -409,9 +409,11 @@ export function liveHint(m) {
     toast("حسابك بعالم الجوف موقوف من الإدارة وحُذفت مدينتك", "bad");
   }
   else if (m.t === "war" || m.t === "namefix") warPoll(true);
+  else if (m.t === "feed") feedLive(Array.isArray(m.plots) ? m.plots.map(Number) : []);
   else if (m.t === "news") { wnewsPoll(true).then(() => { if (sheetFor === "wnews") worldNewsSheet(true); }); }
   else if (m.t === "town") {
     if (m.plot === me()?.plot) return;
+    rankTownLive();
     // the open map follows the changes at most every 30 s (every town that saves says so: with many playing, the
     // map was drawn again every few seconds, jumping under the finger and reading the whole map from the server each time)
     if ($("wmMap") && !$("wmTown") && !liveHint.map) liveHint.map = setTimeout(() => {
