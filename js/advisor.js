@@ -2,8 +2,19 @@
 // and says, in order of what matters most, what is wrong, why, and the steps to fix it, with the numbers.
 // Everything comes from the same arithmetic as the rest of the game (sim.js), so it is never wrong about the town.
 import { B, ERAS, TECH, MAP_SIZE as N, GROUND } from "./data.js";
-import { idleWhy, moneyCap, districtOf, districtName, idx } from "./sim.js";
+import { incomeInTown, townTax, idleWhy, moneyCap, districtOf, districtName, idx } from "./sim.js";
 import { needs, supplyFix } from "./news.js";
+
+function powerAdvice(s, needs, dark) {
+  const steps = [];
+  const { power, cleanPower } = supplyFix(s, needs);
+  const describe = p => advAr(p.k) + " × " + p.name + " تعطي " + advNum(p.k * p.gives) + " وحدة، البناء " + advNum(p.cost) + " ريال والتشغيل " + advNum(p.upkeep) + " بالساعة.";
+  if (power) steps.push(describe(power) + (power.clean ? " طاقة نظيفة." : " أبعد الدخان عن البيوت."));
+  else if (needs.powerGap) steps.push("المولد ينفتح بمرحلة البلدة.");
+  if (cleanPower) steps.push("بديل نظيف بلا دخان. " + describe(cleanPower));
+  if (dark) steps.push("مد لها أعمدة كهرب أو طريق مكهرب من مصدر الكهرباء.");
+  return steps;
+}
 
 /** The price of a consultation by stage (the first one is free). */
 export const ADVISOR_FEE = [50, 200, 500, 1000, 2000];
@@ -52,10 +63,10 @@ export function advise(s, a) {
       s.tax < 12 ? `ارفع الضريبة شوي (الحين ${advAr(s.tax)}٪) من «الأرقام».` : "شيل المباني اللي ما تشتغل ومصروفها عليك (تحت)."
     ]);
   } else if (net < 0) {
-    const hours = s.money / -net;
+    const hours = s.money / -net, taxGain = townTax(s, s.pop, 12) - townTax(s);
     add(100, "📉", "مدينتك خسرانة", `تخسر ${advNum(-net)} ريال بالساعة. إذا كمّلت كذا تخلص فلوسك بعد ${hours < 48 ? `${advAr(Math.max(1, Math.round(hours)))} ساعة` : `${advAr(Math.round(hours / 24))} يوم`} باللعبة. أكبر مصاريفك: ${topCosts.map(([k, v]) => `${k} (${advNum(v)})`).join("، ")}.`, [
-      ...(a.shopDemand > (a.shopRaw || 0) * 1.15 ? [`الناس يبون يشترون أكثر من اللي تبيعه محلاتك (طلب ${advNum(a.shopDemand)} وبيع ${advNum(a.shopRaw || 0)}): ابنِ محلات (بقالة، مقهى، سوق) جنب البيوت.`] : []),
-      ...(s.tax < 11 && s.pop * 0.02 * (3 - Math.min(1.2, s.pop / 2500)) * (12 - s.tax) / 2 > -net * 0.15 ? [`الضريبة ${advAr(s.tax)}٪: رفعها لـ١٢٪ يزيد الدخل تقريباً ${advNum(s.pop * 0.02 * (3 - Math.min(1.2, s.pop / 2500)) * (12 - s.tax) / 2)} بالساعة، والناس ما يزعلون كثير.`] : []),
+      ...(a.shopDemand > (a.shopRaw || 0) * 1.15 ? [`الناس يبون يشترون أكثر من اللي تبيعه محلاتك (طلب ${advNum(incomeInTown(s, a.shopDemand))} وبيع ${advNum(incomeInTown(s, a.shopRaw || 0))}): ابنِ محلات (بقالة، مقهى، سوق) جنب البيوت.`] : []),
+      ...(s.tax < 11 && taxGain > -net * 0.15 ? [`الضريبة ${advAr(s.tax)}٪: رفعها لـ١٢٪ يزيد الدخل تقريباً ${advNum(taxGain)} بالساعة، والناس ما يزعلون كثير.`] : []),
       "شيل أو صلّح المباني الواقفة اللي تصرف بدون فايدة (تحت).",
       "لا تبني خدمات زيادة عن حاجتك: كل مسجد ومدرسة ومستوصف له راتب."
     ]);
@@ -63,7 +74,7 @@ export function advise(s, a) {
 
   // shops: too many for the people, or too few
   if ((a.shopRaw || 0) > a.shopDemand * 1.35 && a.count.grocery + a.count.cafe + a.count.souq + a.count.mandi + a.count.mall > 3)
-    add(55, "🏪", "محلات أكثر من الزباين", `محلاتك تقدر تبيع بـ${advNum(a.shopRaw)} والناس يصرفون ${advNum(a.shopDemand)} بس، فكل محل ياخذ أقل وتدفع تشغيله كامل.`, ["وقّف بناء المحلات لين يكبر عدد السكان.", "كبّر البلد بالبيوت: كل بيت جديد يزيد الزباين.", "حوّل بعض المحلات لبيوت إذا تبي ربح أسرع."]);
+    add(55, "🏪", "محلات أكثر من الزباين", `محلاتك تقدر تبيع بـ${advNum(incomeInTown(s, a.shopRaw))} والناس يصرفون ${advNum(incomeInTown(s, a.shopDemand))} بس، فكل محل ياخذ أقل وتدفع تشغيله كامل.`, ["وقّف بناء المحلات لين يكبر عدد السكان.", "كبّر البلد بالبيوت: كل بيت جديد يزيد الزباين.", "حوّل بعض المحلات لبيوت إذا تبي ربح أسرع."]);
 
   // vault full: money above the cap is lost
   const cap = moneyCap(s);
@@ -100,7 +111,7 @@ export function advise(s, a) {
   // ---- power ----
   const dark = homes.filter((i) => tiles[i].b.works && tiles[i].b.lvl >= 3 && a.grid && !a.powered?.[i]);
   if (n.generators > 0 || dark.length) add(70, "⚡", "الكهرب ناقصة", `${n.generators ? `ناقصة ${advNum(n.powerGap)} (عندك ${advPct(a.powerRatio)}). ` : ""}${dark.length ? `${advAr(dark.length)} فيلا وعمارة ${advWhere(s, dark)} ما توصلها كهرب، وأهلها زعلانين.` : ""}`,
-    [n.generators ? (({ name, gives, k }) => `ابنِ ${k === 1 ? `«${name}» واحد` : `${advAr(k)} من «${name}»`} (كل واحد ${advNum(gives)} وحدة).`)(supplyFix(s, n).power) : "", dark.length ? "مد لها عمدان كهرب أو «طريق مكهرب» من المولد." : ""].filter(Boolean), dark[0] ?? -1);
+    powerAdvice(s, n, dark.length), dark[0] ?? -1);
 
   // ---- people: jobs, homes ----
   if (a.unemployment > 0.15 && s.pop > 30) add(65, "👷", "بطالة", `${advPct(a.unemployment)} من الشباب بلا شغل (${advNum(a.workers - a.employed)} شخص). كل عاطل ما يصرف بالمحلات.`, [n.jobIdea, "الوظايف تزيد الدخل والرضا مع بعض."]);

@@ -3,7 +3,7 @@ import { $, A, S, ar, fine, money, visiting, worldMode } from "./main.js";
 import { B, BIZ_LEVELS, CHAINS, CATS, ERAS, FILL_COST, HOURS, LOANS, MAT, MIL, TECH, VAULT, bizLevel, greaterCityUpgrade } from "./data.js";
 import { BOUNTY, FACTORY, JOUF, MINE, RESEARCH, SOV, allyIntcDay, sovCost, tradeBonusOf } from "./jouf.js";
 import { FORT_UP, SURRENDER_AT, WAR, WEAPONS, WEAPON_IDS, flightMs, hitDamage, reloadText, shieldPrice, weaponFee, weaponPrice } from "./war.js";
-import { housePrice, levelName, loanPer, moneyCap, priceOf, upgradePrice, WORLD_INCOME } from "./sim.js";
+import { housePrice, levelName, loanPer, moneyCap, priceOf, upgradePrice, baseBuildingIncome } from "./sim.js";
 import { WARX } from "./ui-war.js";
 import { FOOD, FOOD_FARMS, FOOD_STORE, foodPlace } from "./jouf-market.js";
 import { AIRBASE_PRICE, PLANES, PLANE_IDS } from "./war.js";
@@ -66,7 +66,7 @@ function helpBuilding(id, data) {
   if (!built) rows.push(["تكلفة البناء", helpCost ? helpCash(helpCost.money, helpCost.dinar) : helpCash(lvl && id === "house" ? housePrice(h, lvl).total : priceOf(h, id))]);
   if (!built && id === "house" && lvl) rows.push(["الجاهزية", "جاهز على طول"]);
   else if (d.buildHours && !built) rows.push(["مدة البناء", helpTime(d.buildHours)]);
-  if (d.income) rows.push(["دخل أساسي بالساعة", helpCash(d.income * up.income * (S.world ? WORLD_INCOME : 1))]);
+  if (d.income) rows.push(["دخل أساسي بالساعة", helpCash(baseBuildingIncome(S, d, up.income))]);
   if (d.upkeep) rows.push(["تشغيل أساسي بالساعة", helpCash(d.upkeep * up.upkeep)]);
   if (d.jobs) rows.push(["وظائف", ar(Math.round(d.jobs * up.jobs))]);
   const farm = FOOD_FARMS.get(id);

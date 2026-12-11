@@ -125,10 +125,10 @@ export function showPending() {
   else if (tool.id === "bulldoze") $("toolName").textContent = `إزالة ${ar(ok.length)} ${ok.length === 1 ? "شي" : "أشياء"}؟`;
   else if (!ok.length) $("toolName").textContent = cantBuild(S, pending[0].x, pending[0].y, tool.id) || "ما ينفع هنا";
   else {
-    const pv = buildPreview(tool.id, ok);
+    const pv = buildPreview(tool.id, ok, tool.lvl || 0);
     const shortStaff = pv && pv.jobs && pv.net < 0 && A.workers - A.employed < pv.jobs;
     $("toolName").innerHTML = `${isMulti() ? `${ar(ok.length)} مربع` : tool.lvl ? B.house.levels[tool.lvl].name : d.name} · ${money(cost)} ريال${cost > S.money ? " · ما يكفي المال" : ""}`
-      + (pv && (pv.income || pv.upkeep) ? `<span class="tool-money">بالساعة: <b class="plus">دخل ${signed(pv.income)}</b> <b class="minus">مصروف −${fine(Math.max(0, pv.upkeep))}</b> <b class="${pv.net >= 0 ? "plus" : "minus"}">صافي ${signed(pv.net)}</b>${d.buildHours ? " (بعد ما يخلص)" : ""}</span>`
+      + (pv && (pv.income || pv.upkeep) ? `<span class="tool-money">بالساعة: <b class="plus">دخل ${signed(pv.income)}</b> <b class="minus">مصروف −${fine(Math.max(0, pv.upkeep))}</b> <b class="${pv.net >= 0 ? "plus" : "minus"}">صافي ${signed(pv.net)}</b>${d.buildHours ? " (بعد ما يخلص)" : tool.id === "house" ? " (إذا امتلأ)" : ""}</span>`
         + (shortStaff ? `<span class="tool-hint">💡 الناس قليل: الدخل يزيد لا كبرت البلد</span>` : "") : "")
       + (reachLine(tool.id, ok) ? `<span class="tool-hint ${d.pollute && reachHomes(ok, d.radius).homes ? "warn" : ""}">${reachLine(tool.id, ok)}</span>` : "");
   }

@@ -2,8 +2,8 @@
 // Every post comes from the town's real state (water, jobs, services, season, events…), spoken by
 // one of the residents in their own voice. They work out what is needed and how much, say where,
 // remember what they asked for and what the mayor promised, answer each other and react to decisions.
-import { B, ERAS, DECISIONS, MAP_SIZE } from "./data.js";
-import { districtOf, districtName, springGreen } from "./sim.js";
+import { B, ERAS, DECISIONS, MAP_SIZE, bizLevel } from "./data.js";
+import { incomeInTown, districtOf, districtName, springGreen } from "./sim.js";
 import { MEN, WOMEN, jobOf, someFamilies, familiesAt } from "./people.js";
 
 // The quarters people live in (by the names the mayor gave them), so a speaker says where they are from.
@@ -71,17 +71,26 @@ const nAr = (n) => String(n).replace(/\d/g, (d) => NEWS_DIGITS[d]);
 const num = (n) => nAr(Math.round(n).toLocaleString("en-US"));
 const pct = (x) => `${nAr(Math.round(x * 100))}٪`;
 
+// Count providers by the same service used for coverage, including state
+// buildings. A service can exist without reaching every home.
+const serviceProviders = Object.entries(B).filter(([, def]) => def.service);
+function townServiceCounts(a) {
+  const counts = { mosque: 0, school: 0, health: 0, safety: 0 };
+  for (const [id, def] of serviceProviders) counts[def.service] += a.count[id] || 0;
+  return counts;
+}
+
 /** Everything worth talking about, measured from the town. Used by the local writer and by Claude. */
 export function townFacts(s, a, season) {
-  const homes = a.count.house, tents = a.levels[0];
+  const homes = a.count.house, tents = a.levels[0], providers = townServiceCounts(a);
   const projects = ["gate", "heritage", "tower", "airport"].map((id) => ({ id, t: s.tiles.find((t) => t.b?.id === id) })).filter((p) => p.t);
   return {
     stage: ERAS[s.era].name, day: Math.floor((s.day - 1) / 24) + 1, season: season.name, pop: s.pop, cap: a.cap, homes, tents,
     money: Math.round(s.money), netPerHour: a.net, tax: s.tax, happy: Math.round(s.happy),
     water: +a.waterRatio.toFixed(2), power: a.grid ? +a.powerRatio.toFixed(2) : null, unemployment: +a.unemployment.toFixed(2),
     jobs: a.jobs, workers: a.workers, unconnectedHomes: a.unconnected,
-    mosques: a.count.mosque + a.count.bigmosque, schools: a.count.school + a.count.library + a.count.university, clinics: a.count.clinic + a.count.hospital,
-    police: a.count.police, civil: a.count.civil, parks: a.count.park, palms: a.count.palms, wells: a.count.well,
+    mosques: providers.mosque, schools: providers.school, clinics: providers.health,
+    safety: providers.safety, police: a.count.police, civil: a.count.civil, parks: a.count.park, palms: a.count.palms, wells: a.count.well,
     shops: a.count.grocery + a.count.cafe + a.count.souq + a.count.mandi, roadsDirt: a.count.road, roadsPaved: a.count.asphalt,
     decorations: ["streetpalm", "flowers", "lantern", "fountain", "dallah", "incense"].reduce((n, k) => n + a.count[k], 0),
     faydaGreen: a.fayda || 0, events: s.events.map((e) => e.name || e.id), plotsOwned: Object.values(s.owned || {}).filter(Boolean).length,
@@ -99,13 +108,13 @@ function topics(s, a, season, f) {
   // near: the homes it is about (the speaker lives in one, and the wish counts as met once most of them have it); svc: the service
   const add = (topic, mood, weight, lines, at, svc) => out.push({ topic, mood, weight, lines, ...(at?.length ? { near: at.slice(0, AT_MAX) } : {}), ...(svc ? { svc } : {}) });
   // Water
-  if (f.water < 0.6) add("water", -1, 10, [`الماء ما يكفي نص الناس! الماء ${pct(f.water)} من حاجتنا بس. نبي مصدر ماء جديد اليوم قبل بكرة.`, `umsaad:من الفجر وأنا واقفة عند البئر، والسطل ما يمتلي. يا العمدة الماء ${pct(f.water)} من حاجتنا بس، هذا ما يصير.`, `abukhalid:النخل بدأ يصفار من العطش. إذا ما زاد الماء بنخسر محصول السنة كله.`]);
-  else if (f.water < 0.95) add("water", -1, 6, [`الماء صار يخلص العصر. ${pct(1 - f.water)} من حاجتنا ناقصة، بئر واحد زيادة يحلها.`, `قبل الصيف لازم نزيد الماء، الحر جاي والاستهلاك يزيد عشرة بالمية.`]);
+  if (f.water < 0.6) add("water", -1, 10, [`الماء ما يكفينا! الماء ${pct(f.water)} من حاجتنا بس. نبي مصدر ماء جديد اليوم قبل بكرة.`, `umsaad:من الفجر وأنا واقفة عند البئر، والسطل ما يمتلي. يا العمدة الماء ${pct(f.water)} من حاجتنا بس، هذا ما يصير.`, `abukhalid:النخل بدأ يصفار من العطش. إذا ما زاد الماء بنخسر محصول السنة كله.`]);
+  else if (f.water < 0.95) add("water", -1, 6, [`الماء صار يخلص العصر. ${pct(1 - f.water)} من حاجتنا ناقصة، نحتاج نزيد إنتاج الماء.`, `قبل الصيف لازم نزيد الماء، الحر جاي والاستهلاك يزيد عشرة بالمية.`]);
   else if (f.wells >= 2 && Math.random() < 0.3) add("water", 1, 1, [`abukhalid:الحمد لله الماء متوفر والبئر الجديد ريّحنا. الله يجزى العمدة خير.`]);
   // Power
-  if (f.power !== null && f.power < 0.7) add("power", -1, 9, [`الكهرباء تطفي كل ساعة، والمكيف واقف والعيال يبكون من الحر. نبي مولد ثاني!`, `abufahad:ثلاجة المحل خربت من انقطاع الكهرباء، خسرت بضاعة. الكهرباء ${pct(f.power)} من الحاجة بس.`]);
-  else if (f.power !== null && f.power < 0.98) add("power", -1, 5, [`الكهرباء على الحافة، أي بيت جديد بيطفيها. فكّروا بألواح شمسية قبل لا تصير مشكلة.`]);
-  if (s.era >= 1 && f.power === null) add("power", 0, 5, [`صرنا ${f.stage} وللحين ما عندنا كهرباء! الفلل ما تنبني بدونها، والمحلات تبي إنارة.`, `كل البلدان اللي حولنا فيها كهرباء. مولد واحد يكفينا البداية.`]);
+  if (f.power !== null && f.power < 0.7) add("power", -1, 9, [`الكهرباء تطفي كل ساعة، والمكيف واقف والعيال يبكون من الحر. نحتاج كهرباء أكثر!`, `abufahad:ثلاجة المحل خربت من انقطاع الكهرباء، خسرت بضاعة. الكهرباء ${pct(f.power)} من الحاجة بس.`]);
+  else if (f.power !== null && f.power < 0.98) add("power", -1, 5, [`الكهرباء على الحافة، أي بيت جديد بيطفيها. زيدوا الإنتاج قبل لا تصير مشكلة.`]);
+  if (s.era >= 1 && f.power === null) add("power", 0, 5, [`صرنا ${f.stage} وللحين ما عندنا كهرباء! الفلل ما تنبني بدونها، والمحلات تبي إنارة.`, `كل البلدان اللي حولنا فيها كهرباء. نحتاج مصدر كهرباء لشبكتنا.`]);
   // Jobs
   if (f.unemployment > 0.35 && f.pop > 20) add("jobs", -1, 9, [`${pct(f.unemployment)} من الشباب بلا شغل! الرافعية فيها ${num(f.jobs)} وظيفة بس لـ${num(f.workers)} يبون يشتغلون. افتحوا مزارع ومحلات.`, `saud:خلصت دراستي وقاعد بالبيت. لو فيه سوق أو ورشة كان اشتغلت بكرة.`, `الشباب بدوا يطلعون للمدن يدورون شغل. إذا ما فتحنا وظايف بتفضى البلد.`]);
   else if (f.unemployment > 0.15) add("jobs", 0, 4, [`فيه شباب يدورون شغل، بقالة أو مزرعة خضار زيادة تمشّيهم.`]);
@@ -118,15 +127,15 @@ function topics(s, a, season, f) {
   if (f.pop >= 25 && !f.mosques) add("mosque", -1, 8, [`صار عددنا ${num(f.pop)} ولا عندنا مسجد! نصلي بالخيام. أول شي يُبنى بالبلد المسجد.`, `abunasser:يا عيالي، البلد اللي ما فيها مسجد ما فيها بركة. ابنوا مسجد قبل أي شي.`]);
   if (f.pop >= 60 && !f.schools) add("school", -1, 7, [`umsaad:عيالي يمشون ساعة للمدرسة بالقرية الثانية. ${num(f.pop)} نفس وما عندنا مدرسة؟`, `noura:التعليم أساس. مدرسة وحدة تخلي البيوت اللي حولها تتطور أسرع.`]);
   if (f.pop >= 60 && !f.clinics) add("health", -1, 7, [`umsaad:أقرب مستوصف بعيد، وأمس ولد الجيران تعب بالليل وما لقينا طبيب.`, `drYousef:مع هالعدد من الناس لازم مستوصف. الوقاية أرخص من العلاج.`]);
-  if (f.pop >= 150 && !f.police && !f.civil && s.era < 1) add("dream", 0, 2, [`jawaher:البلد كبرت ما شاء الله. إذا صرنا قرية نبي مركز شرطة، والحين الجيران يعرفون بعض ويحرسون بعض.`]);
-  else if (f.pop >= 150 && !f.police && !f.civil) add("safety", -1, 5, [`jawaher:صارت فيه سرقات بالليل. نبي مركز شرطة يطمّنا.`]);
+  if (f.pop >= 150 && !f.safety && s.era < 1) add("dream", 0, 2, [`jawaher:البلد كبرت ما شاء الله. إذا صرنا بلدة نبي مركز شرطة، والحين الجيران يعرفون بعض ويحرسون بعض.`]);
+  else if (f.pop >= 150 && !f.safety) add("safety", -1, 5, [`jawaher:صارت فيه سرقات بالليل. نبي مركز شرطة يطمّنا.`]);
   if (f.pop >= 40 && !f.parks && !(a.count.stadium || 0) && !(a.count.themepark || 0)) add("parks", 0, 4, [`haya:ما فيه مكان نطلع فيه العصر غير الشارع. حديقة صغيرة تكفي العوايل.`, `umsaad:العيال يلعبون بين السيارات. وين الحدائق؟`]);
   // Tax and money
   if (s.tax >= 15) add("tax", -1, 6 + (s.tax - 15), [`abufahad:الضريبة ${nAr(s.tax)}٪ كثيرة! المحل بالكاد يغطي. خففوها شوي والناس بترتاح.`, `كل شهر الضريبة تاكل نص الدخل. الناس بدوا يتذمرون.`]);
   else if (s.tax <= 6 && Math.random() < 0.4) add("tax", 1, 2, [`الضريبة خفيفة الله يجزاهم خير، الناس مرتاحين.`]);
   if (f.inDebt) add("money", -1, 8, [`سمعت إن البلدية مديونة والرواتب متأخرة! وش صاير؟ قللوا المصاريف.`, `الرواتب تأخرت أسبوع. البلدية لازم تشد الحزام.`]);
   // Roads
-  if (f.roadsDirt >= 20 && !s.tech.asphalt && s.era < 1) add("dream", 0, 2, [`mishal:الطرق الترابية ماشية الحين، بس إذا كبرنا وصرنا قرية ياليت نسفلتها. الغبار تعبنا.`]);
+  if (f.roadsDirt >= 20 && !s.tech.asphalt && s.era < 1) add("dream", 0, 2, [`mishal:الطرق الترابية ماشية الحين، بس إذا كبرنا وصرنا بلدة ياليت نسفلتها. الغبار تعبنا.`]);
   else if (f.roadsDirt >= 20 && !s.tech.asphalt) add("dust", -1, 4, [`mishal:الجيب صار لونه لون التراب! الطرق الترابية كثرت، متى السفلتة؟`, `umsaad:كل ما مرت سيارة دخل الغبار البيت. نبي طرق مسفلتة.`]);
   if (f.roadsPaved >= 10 && Math.random() < 0.4) add("asphalt", 1, 2, [`mishal:الطريق المسفلت فرق كبير! وصلت المحل بنص الوقت.`]);
   // Season and weather
@@ -166,7 +175,7 @@ function topics(s, a, season, f) {
   if (s.lastFlood !== undefined && s.day - s.lastFlood < 48) add("flood", -1, 9, [`abukhalid:السيل أخذ مزرعتي اللي بالوادي. قلت لهم الوادي خصب بس خطير، والحين ${s.tech.dams ? "حتى السدود ما كفت" : s.era >= 1 ? "نحتاج سدود (بحث «سدود الأودية» من المجلس)" : "لا تبنون بقاع الوادي"}.`, `mubarak:الله يعوضنا. السيل جرف كل اللي بقاع الوادي. لا تبنون فيه إلا وأنتم مأمّنين.`]);
   if (a.aquifer < 40) add("aquifer", -1, 8, [`abukhalid:البئر اللي بمزرعتي صار يطلّع نص ماه. الماء الجوفي نزل لـ${nAr(Math.round(a.aquifer))}٪. ${s.era >= 1 ? "نبي سد يجمع المطر قبل لا تنشف الآبار كلها." : "خففوا المزارع اللي تشرب كثير، ولا تحفرون آبار زيادة عن الحاجة."}`, `abuabdullah:كل بئر جديد يسحب من نفس الماء. الماء الجوفي ${nAr(Math.round(a.aquifer))}٪ بس، والحل ${s.era >= 2 ? "سد على الوادي أو تحلية" : s.era >= 1 ? "سد على الوادي" : "نقلل الآبار والمزارع"}.`]);
   if ((s.lake || 0) > 40 && a.lakeTiles) add("lake", 1, 4, [`saud:كشتة على بحيرة السد البارحة، والله ما توقعت نشوف ماء بالرافعية كذا!`, `umsaad:العيال يحبون البحيرة، كل عصر نطلع لها.`]);
-  if (a.costs.theft > 1 && s.era < 1) add("dream", 0, 3, [`jawaher:انسرق من المحل البارحة، والسرقات تاخذ ${num(a.costs.theft)} ريال بالساعة. أول ما نصير قرية نبي مركز شرطة.`]);
+  if (a.costs.theft > 1 && s.era < 1) add("dream", 0, 3, [`jawaher:انسرق من المحل البارحة، والسرقات تاخذ ${num(a.costs.theft)} ريال بالساعة. أول ما نصير بلدة نبي مركز شرطة.`]);
   else if (a.costs.theft > 1) {
     const unsafe = [];
     s.tiles.forEach((t, i) => { if (t.b?.id === "house" && t.b.works && !a.services[i].has("safety")) unsafe.push(i); });
@@ -178,7 +187,7 @@ function topics(s, a, season, f) {
   if (s.events.some((e) => e.id === "locust")) add("farms", -1, 6, [`abukhalid:الجراد أكل نص الزرع! ${s.tech.pest ? "الحمد لله على المكافحة، خففت الضرر." : "لو عندنا مكافحة آفات كان سلمنا."}`]);
 
   // The market and the council's money
-  if (a.shopRaw > a.shopDemand * 1.3 && a.shopRaw > 10) add("shops", -1, 6, [`abufahad:المحلات كثرت والزباين نفسهم! الأهالي يصرفون ${num(a.shopDemand)} بالساعة بس، وكل محل يقاسم الثاني. نبي ناس أكثر مو محلات أكثر.`, `jawaher:السوق مشبع، فتحت المشغل وما جاني إلا القليل. البلد تحتاج سكان قبل المحلات.`]);
+  if (a.shopRaw > a.shopDemand * 1.3 && a.shopRaw > 10) add("shops", -1, 6, [`abufahad:المحلات كثرت والزباين نفسهم! الأهالي يصرفون ${num(incomeInTown(s, a.shopDemand))} بالساعة بس، وكل محل يقاسم الثاني. نبي ناس أكثر مو محلات أكثر.`, `jawaher:السوق مشبع، فتحت المشغل وما جاني إلا القليل. البلد تحتاج سكان قبل المحلات.`]);
   if (s.broke) add("money", -1, 12, [`umsaad:البلدية أفلست! المدرسة مقفلة والمستوصف مسكّر. وين راحت الفلوس؟`, `abuabdullah:الإفلاس ما يجي فجأة. المصاريف ${num(a.upkeep)} بالساعة والدخل أقل. قفلوا اللي ما يرجع وارفعوا الدخل.`]);
   else if (s.money < 0) add("money", -1, 9, [`drYousef:المستوصف يشتغل بنص طاقته لأن الرواتب متأخرة. الديون تأثر على صحة الناس.`]);
 
@@ -188,7 +197,7 @@ function topics(s, a, season, f) {
   const dryList = [];
   s.tiles.forEach((t, i) => { if (t.b?.id === "house" && t.b.works && !a.watered?.[i]) dryList.push(i); });
   if (dryList.length) add("water", -1, 8, [`umsaad:${nAr(dryList.length)} بيت ${areaOf(s, dryList)} ما يوصلها ماء أبد، نجيب الماء بالجوالين من بعيد. البئر يوصل لين ٥ مربعات بس، حطوا واحد عندنا.`], dryList, "water");
-  // the biggest source the town can build, so a big town hears «محطة تحلية وحدة» and not «٢٤ بئر» (11 Dec 2026)
+  // Use the same available sources as the advisor.
   const fix = supplyFix(s, n);
   if (fix.water) add("water", -1, 7, [`abukhalid:حسبتها: الماء ناقص ${num(n.waterGap)} وحدة، و«${fix.water.name}» يعطي ${nAr(fix.water.gives)}. يعني نحتاج ${fix.water.k === 1 ? "واحد" : nAr(fix.water.k)} منه زيادة.`]);
   if (fix.power) add("power", -1, 7, [`jawaher:الكهرباء ناقصة ${num(n.powerGap)}، و«${fix.power.name}» يعطي ${nAr(fix.power.gives)}. فنحتاج ${fix.power.k === 1 ? "واحد" : nAr(fix.power.k)} منه.`]);
@@ -212,22 +221,34 @@ function areaOf(s, list) {
   return `ب${districtName(s, d)}`;
 }
 
-/**
- * What fills a water or power gap: the biggest source the town can build (11 Dec 2026: a big town heard «٢٤ بئر»
- * and «١٠ مولدات»), and how many of it. { water: { name, gives, k }, power: … } for the gaps there are.
- */
+// Compare single-source plans by total construction price, not the unit
+// price. Keep a clean alternative and show the operating cost separately.
+function powerPlans(s, gap) {
+  const plans = [B.generator, B.solar, B.powerplant, B.windfarm]
+    .filter(b => s.era >= b.era && (!b.tech || s.tech?.[b.tech]))
+    .map(b => {
+      const k = Math.ceil(gap / b.power);
+      return { name: b.name, gives: b.power, k, cost: k * b.cost, upkeep: k * b.upkeep, clean: !b.pollute };
+    });
+  return plans.sort((a, b) => a.cost - b.cost || a.upkeep - b.upkeep || a.k - b.k);
+}
+
 export function supplyFix(s, n) {
   const out = {};
   if (n.waterGap > 0) { const b = s.era >= 2 && s.tech?.desal ? B.desal : s.era >= 1 ? B.tank : B.well; out.water = { name: b.name, gives: b.water, k: Math.ceil(n.waterGap / b.water) }; }
-  if (n.powerGap > 0) { const b = s.era >= 2 && s.tech?.wind ? B.windfarm : s.era >= 2 ? B.powerplant : s.tech?.solar ? B.solar : B.generator; out.power = { name: b.name, gives: b.power, k: Math.ceil(n.powerGap / b.power) }; }
+  if (n.powerGap > 0) {
+    const plans = powerPlans(s, n.powerGap);
+    out.power = plans[0];
+    if (out.power && !out.power.clean) out.cleanPower = plans.find(p => p.clean);
+  }
   return out;
 }
 /** The arithmetic behind the complaints: what is missing, how many, where. */
 export function needs(s, a) {
-  const out = { uncovered: [], noRoad: [] };
-  out.waterGap = Math.max(0, Math.round(a.waterUse - a.waterSupply));
+  const out = { uncovered: [], noRoad: [] }, providers = townServiceCounts(a);
+  out.waterGap = Math.max(0, Math.ceil(a.waterUse - a.waterSupply));
   out.wells = out.waterGap > 0 ? Math.ceil(out.waterGap / 30) : 0;
-  out.powerGap = a.grid ? Math.max(0, Math.round(a.powerUse - a.powerSupply)) : 0;
+  out.powerGap = a.grid ? Math.max(0, Math.ceil(a.powerUse - a.powerSupply)) : 0;
   out.generators = out.powerGap > 0 ? Math.ceil(out.powerGap / 70) : 0;
   out.jobGap = Math.max(0, a.workers - a.jobs);
   out.jobIdea = s.era >= 1 ? `سوق شعبي يفتح ١٤ وظيفة، والورشة ١٢، ومزرعة الخضار ٦.` : `مزرعة خضار تفتح ٦ وظايف، والبقالة ٤، والمقهى ٥.`;
@@ -235,10 +256,10 @@ export function needs(s, a) {
   const homes = [];
   s.tiles.forEach((t, i) => { if (t.b?.id === "house" && t.b.works) homes.push(i); });
   const services = [
-    { svc: "mosque", topic: "mosque", have: "مسجد", what: "صوت الأذان", who: "abunasser", has: a.count.mosque + a.count.bigmosque, idea: "مسجد ثاني هناك يغطيهم ويفرّحهم." },
-    { svc: "school", topic: "school", have: "مدرسة", what: "مدرسة", who: "noura", has: a.count.school + a.count.library + a.count.university, idea: "مدرسة ثانية بينهم، والبيوت اللي حولها تتطور أسرع." },
-    { svc: "health", topic: "health", have: "مستوصف", what: "مستوصف", who: "drYousef", has: a.count.clinic + a.count.hospital, idea: "مستوصف قريب منهم ينقذ أرواح." },
-    { svc: "safety", topic: "safety", have: "أمن", what: "دورية أمن", who: "jawaher", has: a.count.police + a.count.civil, idea: "مركز شرطة هناك يطمّنهم." }
+    { svc: "mosque", topic: "mosque", have: "مسجد", what: "صوت الأذان", who: "abunasser", has: providers.mosque, idea: "مسجد ثاني هناك يغطيهم ويفرّحهم." },
+    { svc: "school", topic: "school", have: "مدرسة", what: "مدرسة", who: "noura", has: providers.school, idea: "مدرسة ثانية بينهم، والبيوت اللي حولها تتطور أسرع." },
+    { svc: "health", topic: "health", have: "مستوصف", what: "مستوصف", who: "drYousef", has: providers.health, idea: "مستوصف قريب منهم ينقذ أرواح." },
+    { svc: "safety", topic: "safety", have: "أمن", what: "دورية أمن", who: "jawaher", has: providers.safety, idea: "مركز شرطة هناك يطمّنهم." }
   ];
   // homes next to a service that is there but not working: no road (they ask for the road), or still being built,
   // in ruins, the council broke or on strike (they wait, or the money, repair and strike posts speak for it)
@@ -247,7 +268,7 @@ export function needs(s, a) {
     const b = t.b, d = b && B[b.id];
     if (!d?.service || !d.radius || b.works) return;
     const why = b.build > 0 || b.ruin > 0 || s.broke || strike ? "wait" : "road";
-    const x = k % MAP_SIZE, y = Math.floor(k / MAP_SIZE), r = d.radius;
+    const x = k % MAP_SIZE, y = Math.floor(k / MAP_SIZE), r = d.radius + (bizLevel(b).radius || 0);
     const box = (idle[d.service] ||= { road: new Set(), wait: new Set(), name: {} });
     if (why === "road") box.name.road ||= { name: d.name, at: k };
     for (let yy = Math.max(0, y - r); yy <= Math.min(MAP_SIZE - 1, y + r); yy++) for (let xx = Math.max(0, x - r); xx <= Math.min(MAP_SIZE - 1, x + r); xx++)
@@ -279,7 +300,7 @@ export function needs(s, a) {
   ].sort((x, y) => y[0] - x[0]);
   if (reasons[0][0] > 3) out.worst = reasons[0][1];
   // what to save for next
-  const next = !a.count.mosque && s.pop >= 20 ? "mosque" : !a.count.school && s.pop >= 50 ? "school" : !a.count.clinic && s.pop >= 50 ? "clinic" : null;
+  const next = !providers.mosque && s.pop >= 20 ? "mosque" : !providers.school && s.pop >= 50 ? "school" : !providers.health && s.pop >= 50 ? "clinic" : null;
   if (next && a.net > 0 && s.money < B[next].cost) out.saveFor = `${B[next].name} يبي ${num(B[next].cost)}، يعني نوفّر ${nAr(Math.ceil((B[next].cost - s.money) / a.net))} ساعة تقريبًا.`;
   return out;
 }

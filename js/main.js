@@ -9,7 +9,7 @@ import { PORT_ERA } from "./port.js";
 import { pendingSaveMatches, rememberPendingSave, townSaveWriter } from "./save-version.js";
 import { GREATER_CITY_STAGE, greaterCityUpgrade, DEV_PLOT } from "./data.js";
 import { B, MIL, CATS, TECH, GOALS, ERAS, EVENTS, DECISIONS, ACHIEVEMENTS, MAP_SIZE as N, HOURS, SEASON_DAYS, SEASONS, PRAYERS, PLOTS, LOANS, SUBSIDY, BIZ_LEVELS, bizLevel, VAULT, DISTRICT_NAMES, ELECTION_GRANT, PROVINCE_FEES, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TERRAINS, SITES, REGION, WORLD, worldTerrain, worldPlace, worldXY, worldPlot, townNameKey } from "./data.js";
-import { stageAfterWar, onRoad, newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy, worldWallTime, WORLD_INCOME, MEND_MS } from "./sim.js";
+import { stageAfterWar, onRoad, newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy, worldWallTime, baseBuildingIncome, constructionQuote, MEND_MS } from "./sim.js";
 import { World, thumbnail, ZOOM_MIN } from "./world3d.js";
 import { advise, ADVISOR_FEE, ADVISOR_HOURS } from "./advisor.js";
 import { WarFX } from "./warfx.js";
@@ -269,7 +269,9 @@ export function scheduleLayout() {
     side.style.top = `${top}px`;
     side.style.setProperty("--rail-height", `${available}px`);
     side.style.setProperty("--sz", `${size}px`);
-    root.style.setProperty("--rail-space", `${size + 10}px`);
+    // The wheel stays wider than its buttons even when a short viewport shrinks them.
+    const railWidth = side.classList.contains("wheel-on") ? side.offsetWidth : size;
+    root.style.setProperty("--rail-space", `${railWidth + 10}px`);
     root.style.setProperty("--dock-space", `${dockHeight}px`);
     root.style.setProperty("--hud-bottom", `${Math.round(hud.getBoundingClientRect().bottom) + 8}px`); // the war alert sits under the town's banners, never over them
   });
@@ -279,7 +281,7 @@ view?.addEventListener("resize", scheduleLayout);
 view?.addEventListener("scroll", scheduleLayout);
 if (window.ResizeObserver) {
   const observer = new ResizeObserver(scheduleLayout);
-  for (const target of [hud, dock, $("visitBar"), $("toolChip")]) observer.observe(target);
+  for (const target of [hud, side, dock, $("visitBar"), $("toolChip")]) observer.observe(target);
 }
 new MutationObserver(scheduleLayout).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 document.fonts?.ready.then(scheduleLayout);
@@ -373,28 +375,9 @@ export let placeRot = 0;
 export let pending = []; /** Buildings ready to move up a level right now (lit up while the upgrade tool is in hand). */
 // ---------- road upgrades: the same as buildings (gold = ready, tap or drag, then ✓) ----------
 
-/**
- * What a building would do to the town's money, BEFORE it is bought: the town is worked out as if it
- * already stood on these spots (staff, power, water, the market), then put back as it was.
- * Returns { income, upkeep, net } per hour, or null. Homes: the tax when full (people come over time).
- */
-export function buildPreview(id, spots) {
-  const d = B[id];
-  if (!d || !spots.length || d.cat === "road") return null;
-  const before = A, saved = spots.map((p) => { const t = S.tiles[idx(p.x, p.y)]; return [t, t.b, t.t]; });
-  for (const [t, b] of saved) {
-    if (b?.id === id && d.quarter) t.b = { ...b, n: (b.n || 1) + 1 };
-    else if (b?.id === "roundabout" && d.monument) t.b = { ...b, monument: id };
-    else t.b = { id, lvl: 0, res: 0, cond: 100, span: d.span };
-  }
-  let after;
-  try { after = analyze(S); } finally { for (const [t, b, g] of saved) { t.b = b; t.t = g; } A = analyze(S); }
-  const inc = (x) => (x.income || 0) + (x.farmIncome || 0) + (x.tax || 0);
-  let income = inc(after) - inc(before), upkeep = after.upkeep - before.upkeep;
-  if (id === "house") { const perHead = (S.tax / 100) * (3 - Math.min(1.2, S.pop / 2500)); income += d.levels[0].cap * spots.length * perHead; }
-  return { income, upkeep, net: income - upkeep, jobs: (d.jobs || 0) * spots.length };
+export function buildPreview(id, spots, lvl = 0) {
+  return constructionQuote(S, A, id, spots, lvl);
 }
-
 
 export function roadStroke(t) {
   const r = drag.road ||= { ...roadAimStart(t), base: pending.slice() };
@@ -910,7 +893,7 @@ export function inspect(x, y) {
     if (cg > 0.3) html += `<div class="need">زحمة هنا! ${t.b.id === "road" ? "سفلته أو حوله شارع رئيسي" : t.b.id === "asphalt" ? "حوله شارع رئيسي، أو حط دوار على التقاطع" : "فك الزحمة بطرق ثانية توصل الحارات بالشغل"}.</div>`;
   }
   // the building's numbers in small tiles (the owner, 28 Nov 2026), not a long list
-  { const tiles = [d.jobs ? [ar(Math.round(d.jobs * up.jobs)), "وظيفة", ""] : null, d.income ? [`+${money(Math.round(d.income * up.income * (S.world ? WORLD_INCOME : 1)))}`, "دخل بالساعة", "plus"] : null, d.upkeep ? [`−${money(Math.round(d.upkeep * up.upkeep))}`, "مصروف بالساعة", "minus"] : null].filter(Boolean);
+  { const tiles = [d.jobs ? [ar(Math.round(d.jobs * up.jobs)), "وظيفة", ""] : null, d.income ? [`+${fine(baseBuildingIncome(S, d, up.income))}`, "دخل بالساعة", "plus"] : null, d.upkeep ? [`−${money(Math.round(d.upkeep * up.upkeep))}`, "مصروف بالساعة", "minus"] : null].filter(Boolean);
     if (tiles.length) html += `<div class="ins-stats">${tiles.map(([v, n, c]) => `<div><b class="${c}">${v}</b><small>${n}</small></div>`).join("")}</div>`; }
   if (t.b.id === "vault") { html += row("تشيل", `${money(VAULT[t.b.lvl || 0].cap)} ريال`, "plus"); html += row("الخزنة كلها (مع البلدية)", `${money(Math.max(0, S.money))} من ${money(moneyCap(S))}`); }
   if (d.water > 0) html += row("يعطي ماء", ar(Math.round(d.water * (up.capacity || 1))), "plus");

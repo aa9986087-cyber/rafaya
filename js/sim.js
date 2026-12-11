@@ -6,6 +6,13 @@ import { upCostX, milSlotsMax, milSlotsUsed, fortPrice, CENTRAL_VAULT_LEVEL, GRE
 /** عالم الجوف: what a town earns, against the solo game (0.65: a third lower, 8 Dec 2026). */
 export const WORLD_INCOME = 0.65;
 
+// Quotes use the same income factor as the simulation. Upkeep stays unscaled.
+export const incomeInTown = (s, amount) => amount * (s.world ? WORLD_INCOME : 1);
+export const baseBuildingIncome = (s, def, up = 1) => incomeInTown(s, (def.income || 0) * up);
+export function townTax(s, pop = s.pop, rate = s.tax) {
+  return incomeInTown(s, pop * (rate / 100) * (3 - Math.min(1.2, pop / 2500)));
+}
+
 const N = MAP_SIZE;
 export const idx = (x, y) => y * N + x;
 export const inMap = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
@@ -370,6 +377,27 @@ export function priceOf(s, id) {
   const n = s.tiles.reduce((k, t) => k + (t.b?.id === "vault" ? 1 : 0), 0);
   return Math.round(d.cost * (1 + VAULT_MORE * n));
 }
+/** Per-hour change after completion. Analyze once on a private set of buildings:
+ * analyze writes works and local. Real buildings and the live analysis stay untouched. */
+export function constructionQuote(s, before, id, spots, lvl = 0) {
+  const d = B[id];
+  if (!d || !spots.length || d.cat === "road") return null;
+  const tiles = s.tiles.map(t => t.b ? { ...t, b: { ...t.b } } : t);
+  for (const { x, y } of spots) {
+    const i = idx(x, y), t = tiles[i], b = t.b;
+    if (b?.id === id && d.quarter) b.n = (b.n || 1) + 1;
+    else if (b?.id === "roundabout" && d.monument) b.monument = id;
+    else tiles[i] = { ...t, b: { id, lvl, res: 0, cond: 100, span: d.span } };
+  }
+  const after = analyze({ ...s, tiles });
+  const revenue = a => a.income + a.farmIncome + a.tax;
+  let income = revenue(after) - revenue(before);
+  const upkeep = after.upkeep - before.upkeep;
+  // Housing earns additional tax as new residents arrive, only where connected.
+  if (id === "house") income += townTax(s, s.pop + Math.max(0, after.cap - before.cap)) - townTax(s);
+  return { income, upkeep, net: income - upkeep, jobs: (d.jobs || 0) * spots.length };
+}
+
 /** Full build price, including every rock under a multi-tile building. */
 export function buildCost(s, x, y, id) {
   const def = B[id], tile = s.tiles[idx(x, y)];
@@ -1161,9 +1189,9 @@ export function analyze(s) {
     a.upkeep += a.costs.theft;
   }
   // Tax per person falls a little as the town grows, so big cities do not drown in money.
-  a.tax = s.pop * (s.tax / 100) * (3 - Math.min(1.2, s.pop / 2500));
+  a.tax = townTax(s);
   if (s.world) { // عالم الجوف: every kind of income a third lower (the owner, 8 Dec 2026: big towns filled their vault in 10–15 minutes); costs stay
-    for (const k of ["shopIncome", "visitorIncome", "industryIncome", "farmIncome", "tax"]) a[k] *= WORLD_INCOME;
+    for (const k of ["shopIncome", "visitorIncome", "industryIncome", "farmIncome", "shopMoodLoss"]) a[k] *= WORLD_INCOME;
     a.income = a.shopIncome + a.visitorIncome + a.industryIncome;
   }
   a.net = Math.round(a.income + a.farmIncome + a.tax - a.upkeep);
@@ -1355,9 +1383,9 @@ export function upgradeEffect(s, b) {
   if (b.id === "house") {
     const now = def.levels[b.lvl], next = def.levels[b.lvl + 1];
     if (!next) return null;
-    const concrete = s.tech?.concrete ? 1.25 : 1, perHead = (s.tax / 100) * (3 - Math.min(1.2, s.pop / 2500));
+    const concrete = s.tech?.concrete ? 1.25 : 1;
     const capNow = Math.round(now.cap * concrete), capNext = Math.round(next.cap * concrete);
-    return { house: true, capNow, capNext, taxGain: (capNext - capNow) * perHead };
+    return { house: true, capNow, capNext, taxGain: townTax(s, s.pop + capNext - capNow) - townTax(s) };
   }
   if (b.id === "vault") {
     const now = VAULT[b.lvl || 0], next = VAULT[(b.lvl || 0) + 1];
@@ -1378,7 +1406,7 @@ export function upgradeEffect(s, b) {
     return { utility: true, output, outputNext: Math.round(output * civic.capacity), upkeepNow: def.upkeep * u0.upkeep, upkeepNext: def.upkeep * next.upkeep };
   }
   return {
-    incomeNow: (def.income || 0) * u0.income, incomeNext: (def.income || 0) * next.income,
+    incomeNow: baseBuildingIncome(s, def, u0.income), incomeNext: baseBuildingIncome(s, def, next.income),
     upkeepNow: (def.upkeep || 0) * u0.upkeep, upkeepNext: (def.upkeep || 0) * next.upkeep,
     jobsNow: Math.round((def.jobs || 0) * u0.jobs), jobsNext: Math.round((def.jobs || 0) * next.jobs),
     happyNow: (def.happy || 0) * (u0.happy || 1), happyNext: (def.happy || 0) * (next.happy || 1),
@@ -1873,13 +1901,15 @@ export function riseStage(s, msgs = []) {
 }
 
 export function pack(s) {
+  // Preserve fractional wear in the existing numeric field. Rounding changes
+  // repair costs on reload and can cross the 40% threshold.
   const tiles = s.tiles.map(({ t, b }) => {
     const ground = t === "sand" ? "" : t[0];
     if (!b) return ground;
     const ext = [b.n, b.span, b.of, b.monument, b.ruin].map((value) => value ?? "").join(",").replace(/,+$/, "");
     const rotation = b.rot || b.wd || ext ? `:${b.rot || 0}` : "";
     const damage = b.wd || ext ? `:${Math.round((b.wd || 0) * 10) / 10}` : "";
-    return `${ground}:${b.id}:${b.lvl || 0}:${b.res || 0}:${b.build || 0}:${Math.round(b.cond ?? 100)}${rotation}${damage}${ext ? `:${ext}` : ""}`;
+    return `${ground}:${b.id}:${b.lvl || 0}:${b.res || 0}:${b.build || 0}:${b.cond ?? 100}${rotation}${damage}${ext ? `:${ext}` : ""}`;
   });
   const { tiles: _, ...rest } = s;
   return JSON.stringify({ ...rest, tiles });
@@ -1925,7 +1955,7 @@ export function unpack(text) {
     const [t, id, lvl, res, build, cond, rot, wd, ext] = String(str).split(":");
     const ground = t === "w" ? "wadi" : t === "r" ? "rock" : t === "f" ? "fayda" : t === "l" ? "lake" : "sand";
     const civic = greaterCityUpgrade({ id });
-    const maxLevel = civic ? civic.from + 1 : (B[id]?.levels?.length || BIZ_LEVELS[id]?.length || MIL[id]?.length || (id === "vault" ? VAULT.length : 1)) - 1;
+    const maxLevel = SOV[id] ? sovMax(id) - 1 : civic ? civic.from + 1 : (B[id]?.levels?.length || BIZ_LEVELS[id]?.length || MIL[id]?.length || (id === "vault" ? VAULT.length : 1)) - 1;
     const level = id === "house" && toTents ? 0 : clamp(Math.floor(Number(lvl) || 0), 0, maxLevel);
     const b = id && B[id] ? { id, lvl: level, res: Number(res) || 0 } : null;
     if (b && Number(build) > 0) b.build = Number(build);

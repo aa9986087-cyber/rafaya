@@ -13,7 +13,15 @@
 
 ---
 
-## وين وقفنا (last updated 2026-12-11, by Claude)
+## وين وقفنا (2026-12-11, Codex)
+
+**Release to main** on top of `1ec4620` — «ارفع ووضح بالنشره الاصلاحات».
+- Preserve saved building condition and state upgrades. Align displayed income, tax and lost sales with the simulation. Correct service coverage, power advice, construction previews and small-screen spacing. No price or payout changes.
+- New entries in «النشرة ← التحديثات» for both modes. Added nine regression tests. Verified the world bulletin and 15 panels in WebKit. Reloads preserve the levels still in a save, but cannot recover levels already lost.
+- All 259 tests and phone startup passed. Release key `3208b7559e`. Verify the live key, notes and three phone loads after deployment.
+
+## Previous status
+### 2026-12-11, Claude
 
 **Branch:** nothing open; everything is released. The helper key now reads everything (`HELPER_READ`), and
 «🔬 تفاصيل الضربات» (`warAudit`, `waraudit?q=`) is live.
