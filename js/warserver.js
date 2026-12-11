@@ -29,6 +29,8 @@ const SALVO_MAX = 6; // targets in one «دفعة»
 // every damage row of a town (a 100×100 town has at most 10,000 spots). Reading only the newest 500 (the default) let the
 // older rubble of a much-hit town («هجرة شاهر», 8 Dec 2026) stand again as whole buildings, and be hit again.
 const DMG_ALL = 10000;
+/** In the world's time: from here on a strike's area is read from a town's whole damage (see warHurt). */
+const WHOLE_DAMAGE_AT = Date.UTC(2026, 11, 6, 12);
 /** The rules a war was declared under: 2 = the war of 28 Nov 2026 (a prize, a stage lost). Wars from before end as they began. */
 const WAR_RULES = 2;
 const pairId = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
@@ -103,12 +105,18 @@ export class WarServer {
         const at = o.arriveAt || o.launchAt || 0;
         for (const a of o.result.area || []) {
           const k0 = `${a.x}:${a.y}`;
-          if (rubble.has(k0) && !(cleared.get(k0) < at)) continue;
+          // since the server reads a town's damage whole (8 Dec 2026), a strike's area holds only what stood there: a
+          // building raised again on cleared rubble counts like a repaired one (11 Dec 2026, «الارنبية ⚔️ اصفان»: the
+          // clearing's record is deleted once done, and every hit on the rebuilt buildings was lost). Older strikes keep
+          // the old check (then old rubble could look whole).
+          if (at < WHOLE_DAMAGE_AT && rubble.has(k0) && !(cleared.get(k0) < at)) continue;
           if (a.flat) rubble.set(k0, at);
           const b = lvlAt.get(k0), lvl = a.lvl ?? (b && b.id === a.id ? b.lvl : 0), v = worthOf(a.id, lvl);
           hurt += v * Math.min(100, a.dmg || 0) / 100;
           const k = `${a.x}:${a.y}:${a.id}`;
-          if ((!b || b.id !== a.id) && a.flat && !gone.has(k)) { gone.add(k); total += v; } // gone since (its rubble cleared): still part of what the town was
+          // gone since (its rubble cleared): still part of what the town was, but a building raised there since is not
+          // counted on top of it: the spot is worth the bigger of the two
+          if ((!b || b.id !== a.id) && a.flat && !gone.has(k)) { gone.add(k); total += Math.max(0, v - (b ? worthOf(b.id, b.lvl) : 0)); }
         }
         if (line) (line[me] ||= []).push([at, hurt]);
       }

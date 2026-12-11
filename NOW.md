@@ -18,17 +18,11 @@
 **Branch:** nothing open; everything is released. The helper key now reads everything (`HELPER_READ`), and
 «🔬 تفاصيل الضربات» (`warAudit`, `waraudit?q=`) is live.
 
-**Found, waiting for the owner's choice (do nothing until he picks):** «الارنبية ⚔️ اصفان» (49% vs 48.9%).
-On الارنبية: 2,118 shots by اصفان (2,104 Nafud, 1 quake, 3 storms; one storm got through), 1,937 landed, only 36
-on nothing; the strikes add up to 117.5% of its worth (25.1% of that on buildings hit again after a repair or a
-rebuild), yet `warHurt` counts 49%. Cause: `warHurt` skips a hit on a spot that became rubble earlier in the war
-unless its clearing is still in the `dmg` rows, and line ~477 deletes that row once the rubble is cleared, so every
-hit on a building rebuilt there is lost (and the old building stays in the total too). On اصفان: 493 shots
-(4 quakes, all stopped), the strikes add up to 55.5% (4.3% again after repairs), counted 48.9%.
-Options sent: (1) remember clearings for the whole war so hits on rebuilt buildings count; (2) count each spot
-at most once per war (repairs and rebuilds never raise it); for wars started after the release.
-
 **Done and released today:**
+- War harm fix «الارنبية ⚔️ اصفان» (the owner chose option 1, no release note): a building raised again on
+  cleared rubble counts like a repaired one when struck, and the flattened old building is not counted in the
+  town's worth on top of the new one (`warHurt` in `js/warserver.js`, `WHOLE_DAMAGE_AT`). Applies to running wars
+  too (the peak never goes down). Test in `test/war.test.mjs`.
 - The developer's town «الايطريه» (plot 714) never loses people or contentment and does not wear
   (`s.dev` in `js/sim.js step()`); no release note (the owner).
 - War log «سجل حروب الجوف», «الترتيب ومين يحارب مين» and «تابع» update at once: the server sends a `feed`

@@ -1182,3 +1182,20 @@ test("🔬 the owner's war audit: every operation of a war, what got through, wh
   assert.ok(audit.side[30].worth > 0);
   assert.match(W.war.warAudit(10, 10).error || "", /حرب/);
 });
+
+test("a building raised again on cleared rubble counts like a repaired one when it is struck (11 Dec 2026, «الارنبية ⚔️ اصفان»)", () => {
+  const W = makeWorld();
+  W.tick(Date.UTC(2026, 11, 9) - W.now()); // after the server read a town's damage whole
+  W.addTown(10, "اصفان", {}); W.addTown(30, "الارنبية", {});
+  W.resync(30, (s) => { s.tiles[idx(5, 90)].b = { id: "house", lvl: 0, res: 0, cond: 100 }; }); // the house standing there now
+  const total = W.war.townInfo(30).snap.list.filter((b) => !(b.build > 0)).reduce((n, b) => n + worthOf(b.id, b.lvl), 0);
+  const t0 = W.now(), r = { a: 10, b: 30, warStart: t0 };
+  const op = (id, at, area) => W.db.put("op", id, { id, from: 10, to: 30, x: area[0].x, y: area[0].y, status: "done", launchAt: at, arriveAt: at + 1000, result: { dmg: 1, area } }, { k1: "10", k2: "30", at });
+  op("flat", t0 + 1000, [{ x: 5, y: 90, id: "house", lvl: 0, dmg: 100, flat: true }]);
+  const once = W.war.warHurt(r)[30];
+  // its rubble cleared (the record deleted), a house built there again, and struck: the strike's area holds it
+  op("again", t0 + 9e6, [{ x: 5, y: 90, id: "house", lvl: 0, dmg: 100, flat: true }]);
+  const twice = W.war.warHurt(r)[30];
+  assert.ok(twice > once * 1.9, `${once} → ${twice}`);
+  assert.ok(Math.abs(twice - 2 * worthOf("house", 0) / total) < 1e-9, "the old house is not counted in the town's worth on top of the new one");
+});
