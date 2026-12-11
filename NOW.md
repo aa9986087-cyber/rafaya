@@ -19,6 +19,10 @@
 «🔬 تفاصيل الضربات» (`warAudit`, `waraudit?q=`) is live.
 
 **Done and released today:**
+- «الحاضرة الكبرى» opens at 75,000 people (was 23,000; `ERAS` in `js/data.js`), no release note. The owner: towns
+  already in it keep it; but a town that loses a war and has fewer than 75,000 drops back (`stageAfterWar`, his
+  choice). On release 7 towns were in it under 75,000 (هجرة الشايم, طبرجل, السريحة, مملكة النخيل, هجرة شاهر,
+  حارة الفارس, الارنبية).
 - War harm fix «الارنبية ⚔️ اصفان» (the owner chose option 1, no release note): a building raised again on
   cleared rubble counts like a repaired one when struck, and the flattened old building is not counted in the
   town's worth on top of the new one (`warHurt` in `js/warserver.js`, `WHOLE_DAMAGE_AT`). Applies to running wars

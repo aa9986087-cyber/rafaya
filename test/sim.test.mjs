@@ -725,7 +725,7 @@ test("after a war, a town whose people fell below its stage drops to the stage t
   const { ERAS } = await import("../js/data.js");
   const top = ERAS.at(-1).id;
   assert.equal(stageAfterWar({ era: top, pop: 5000, world: {} }), 3); // الحاضرة الكبرى with 5,000 people: محافظة
-  assert.equal(stageAfterWar({ era: top, pop: 30000, world: {} }), top);
+  assert.equal(stageAfterWar({ era: top, pop: 80000, world: {} }), top);
   assert.equal(stageAfterWar({ era: 2, pop: 9999, world: {} }), 2); // never up here: rising is the usual way
   assert.equal(stageAfterWar({ era: top, pop: 100, world: {}, state: true }), top);
 });

@@ -801,7 +801,7 @@ test("a town half in ruins at its war's end drops a stage (even the greater city
 });
 
 test("the stage cap: a town held down by a war does not rise past it", () => {
-  const s = newGame(7, { site: "world", name: "صفان" }); s.world = { plot: 7 }; s.era = 3; s.pop = 30000; s.war = { seq: 0, eraCap: 4 };
+  const s = newGame(7, { site: "world", name: "صفان" }); s.world = { plot: 7 }; s.era = 3; s.pop = 80000; s.war = { seq: 0, eraCap: 4 };
   riseStage(s);
   assert.equal(s.era, 4, "up to the cap");
   assert.equal(unpack(pack(s)).war.eraCap, 4, "the cap is kept in the save");
