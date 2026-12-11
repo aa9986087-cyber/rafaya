@@ -15,13 +15,18 @@
 
 ## وين وقفنا (last updated 2026-12-11, by Claude)
 
-**Branch:** `ccr-3c538531-v58jk9`, NOT released yet (waiting for «ارفع»): the owner's helper key (the read-only
-key the AI uses) now reads everything the panel shows (`HELPER_READ` in `src/worker.js`, GET only, never a change;
-«مفروض عندك صلاحية كاملة»), and «🔬 تفاصيل الضربات» per war (`warAudit` in `js/warserver.js`, route
-`waraudit?q=`): operations, weapons, shots that landed on nothing, destructive weapons, harm counted again after a
-repair. Why: «الارنبية ⚔️ اصفان» 49% vs 48.9% with 375 hits against 1,937. After release, read it live with the
-helper key and answer the owner; then he picks a fix (cap a building at its worth once per war, and/or warn when
-aiming at rubble). Everything else below is released on `main`.
+**Branch:** nothing open; everything is released. The helper key now reads everything (`HELPER_READ`), and
+«🔬 تفاصيل الضربات» (`warAudit`, `waraudit?q=`) is live.
+
+**Found, waiting for the owner's choice (do nothing until he picks):** «الارنبية ⚔️ اصفان» (49% vs 48.9%).
+On الارنبية: 2,118 shots by اصفان (2,104 Nafud, 1 quake, 3 storms; one storm got through), 1,937 landed, only 36
+on nothing; the strikes add up to 117.5% of its worth (25.1% of that on buildings hit again after a repair or a
+rebuild), yet `warHurt` counts 49%. Cause: `warHurt` skips a hit on a spot that became rubble earlier in the war
+unless its clearing is still in the `dmg` rows, and line ~477 deletes that row once the rubble is cleared, so every
+hit on a building rebuilt there is lost (and the old building stays in the total too). On اصفان: 493 shots
+(4 quakes, all stopped), the strikes add up to 55.5% (4.3% again after repairs), counted 48.9%.
+Options sent: (1) remember clearings for the whole war so hits on rebuilt buildings count; (2) count each spot
+at most once per war (repairs and rebuilds never raise it); for wars started after the release.
 
 **Done and released today:**
 - The developer's town «الايطريه» (plot 714) never loses people or contentment and does not wear
