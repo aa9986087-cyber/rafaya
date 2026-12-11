@@ -33,6 +33,7 @@ import { devTown } from "../js/devtown.js";
 import { AWAY_CAP, analyze, dayOf, joufHours, joufDayStart, worldVirtualTime, pack, unpack } from "../js/sim.js";
 import { VERSION, REQUIRED } from "../js/version.js";
 import { pendingSaveMatches } from "../js/save-version.js";
+import { LAYOUTS, undoSteps } from "../js/layouts.js";
 import { encryptPush, pushKeys } from "./web-push.js";
 import { createModeration, nameRuleKey } from "./moderation.js";
 import { REVIEW_ROUTES, verifyReview } from "./review-access.js";
@@ -305,6 +306,9 @@ export class Board extends DurableObject {
     this.migrateMap("map100_v1"); // 29 Nov 2026: every town onto the 100 × 100 map, in its middle, with its war
     this.fixEarlyGrown("map100_fix_v1"); // the towns whose new game sent the 100 × 100 town before the server moved: their war too
     this.thanksGift("thanks_100_v1"); // the owner, 29 Nov 2026: 10,000 riyals to every town, for passing 100 players
+    this.thanksDinar("thanks_150_v1"); // the owner, 10 Dec 2026: 2 dinars to every town, for passing 150 players
+    this.layoutOnce("abunar_def_v1"); // the owner, 10 Dec 2026: حاره ابو النار's defence plan
+    this.layoutOnce("abunar_def_v2"); // the owner, 10 Dec 2026: the whole town's defence design (to undo, back to his own: "abunar_def_v2_undo")
     this.welcomeCatchUp("welcome_v1"); // the owner, 29 Nov 2026: a welcome for every new town, and now for those who came after the gift
     this.renameAgain("rename_again_v1", "ابو سعود", "الطويل"); // the owner, 28 Nov 2026: أبو سعود (الطويل) may rename once more, quietly
     this.pushAllOnce("reopen_push_v1", "🎮 رجعت الرافعية!", "اللعبة رجعت تشتغل، ومعها تحديثات جديدة: أسلحة مدمّرة، ومنظومة الحصن، ومباني عسكرية أكثر. ادخل وشوف وش الجديد 🔥");
@@ -905,6 +909,36 @@ export class Board extends DurableObject {
     this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, NULL, '', ?, ?)", DEV_NAME, text, now);
     this.sql.exec("DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 500)");
     this.news("thanks", text, null, null, false);
+  }
+  /** Once (by its meta key): a layout from js/layouts.js for its town; «<key>_undo» puts it back. */
+  layoutOnce(key) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    const base = key.replace(/_undo$/, ""), plan = LAYOUTS[base];
+    if (!plan || !this.war.townInfo(plan.plot)) return; // only the world it was made for (a fresh or test world: nothing)
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, JSON.stringify({ at: vnow() }));
+    try { this.war.setLayout(plan.plot, key, key === base ? plan.steps : plan.undo || undoSteps(plan.steps)); } catch { /* the town is gone */ }
+  }
+  /** Once (by its meta key): 2 dinars to every town for passing 150 players, in a box, the chat and the bulletin. */
+  thanksDinar(key) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    const n = 2, title = "شكرًا يا أهل الجوف! عدّينا ١٥٠ لاعب", sign = "ابراهيم";
+    const thanks = "🔥 رقم والله ما توقعنا نوصله بهالسرعة، وكل هذا بفضلكم وبحماسكم ومنافستكم. هدية بسيطة منا لكل واحد فيكم: 🪙 دينارين وصلت حسابك الحين. والقادم أحلى وأكبر: تحديثات جديدة بالطريق، وحروب أقوى، والجوف بتكبر فيكم 💪 خلّك جاهز، وادعِ ربعك ينضمون للعالم… وبالتوفيق للجميع 🤝🏆";
+    const towns = this.sql.exec(`SELECT t.plot FROM plots t JOIN players p ON p.plot = t.plot AND p.name = t.owner WHERE p.banned = 0`).toArray();
+    const players = this.sql.exec("SELECT COUNT(*) AS n FROM players WHERE banned = 0").toArray()[0]?.n || 0;
+    if (Math.max(players, towns.length) < 150) return; // only a world that has passed 150 (a fresh or test world: nothing)
+    const now = vnow();
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, JSON.stringify({ at: now, towns: towns.length }));
+    for (const { plot } of towns) {
+      try {
+        this.war.addDinar(plot, n, "هدية ١٥٠ لاعب من إدارة الجوف", null, false);
+        this.war.note(plot, "dinargift", `🎉 ${title} ${thanks} — ${sign}`, { n, title, text: thanks, sign }, false);
+      } catch { /* the next town still gets it */ }
+    }
+    const text = `🎉 ${title} ${thanks} — ${sign}`;
+    this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, NULL, '', ?, ?)", DEV_NAME, text, now);
+    this.sql.exec("DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 500)");
+    try { const message = this.sql.exec("SELECT id, name, plot, town, text, at FROM chat ORDER BY id DESC LIMIT 1").toArray()[0]; this.live({ t: "chat", message }); } catch { /* nobody listening */ }
+    this.news("thanks", text);
   }
   /**
    * Once (by its meta key): one player may change his name and his town's name once more (the owner's gift, told to

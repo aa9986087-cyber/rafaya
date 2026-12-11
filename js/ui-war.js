@@ -16,9 +16,18 @@ import { medalSvg } from "./icons.js";
 import { JOUF } from "./jouf.js";
 import { planeIcon } from "./ui-air.js";
 import { warCardSheet } from "./ui-warcard.js";
-import { B, DEV_PLOT, CITY_MILESTONE, ERAS, MAP_SIZE as N, MIL, WORLD, worldXY } from "./data.js";
+import { B, DEV_PLOT, CITY_MILESTONE, ERAS, GREATER_CITY_STAGE, MAP_SIZE as N, MIL, WORLD, worldXY } from "./data.js";
 import { idx, levelName } from "./sim.js";
 
+/**
+ * «الدولة تحارب الدول والحاضرة الكبرى بس» (the server's stateBlock, js/jouf-server.js), read from al-Jouf's states:
+ * why a war cannot be started between these two, or "".
+ */
+export function stateGapText(myPlot, myEra, plot, era, tags = WARX.st?.jouf?.tags || {}) {
+  const sa = !!tags[myPlot], sb = !!tags[plot];
+  if (sa === sb || sa && (era || 0) >= GREATER_CITY_STAGE || sb && (myEra || 0) >= GREATER_CITY_STAGE) return "";
+  return sa ? "الدولة تحارب الدول والحاضرة الكبرى بس" : "هذي دولة: تحاربها الدول والحاضرة الكبرى بس";
+}
 export const WARX = {
   st: null,          // the last state from the server
   polled: 0,         // when it was asked (ms)
@@ -73,7 +82,10 @@ export function apologyBox(n, onClose) {
     <p class="hint">وتقدر تختار وش تبني بعدده: منصات، قواعد، رادارات، بطاريات… وكبّر مدينتك يزيد عددك 💪</p>` : milestone || n.kind === "gift" ? `<div class="apology-card"><div class="apology-ic">${milestone ? "🎉" : "🎁"}</div><h2>${milestone ? CITY_MILESTONE.title : n.title || "هدية من إدارة الجوف"}</h2>
     <div class="apology-back">وصلتك هدية<b>+${money(n.amount || 0)} ريال</b></div>
     ${n.text ? `<p>«${n.text.replace(/[<>]/g, "")}»</p>` : ""}
-    ${milestone ? `<p><bdi>— ${CITY_MILESTONE.signature}</bdi></p>` : n.sign ? `<p><bdi>— ${String(n.sign).replace(/[<>]/g, "")}</bdi></p>` : ""}` : n.kind === "shipgone" ? `<div class="apology-card"><div class="apology-ic">⚓</div><h2>رسالة من إدارة الجوف</h2>
+    ${milestone ? `<p><bdi>— ${CITY_MILESTONE.signature}</bdi></p>` : n.sign ? `<p><bdi>— ${String(n.sign).replace(/[<>]/g, "")}</bdi></p>` : ""}` : n.kind === "dinargift" ? `<div class="apology-card"><div class="apology-ic">🎉</div><h2>${String(n.title || "").replace(/[<>]/g, "")}</h2>
+    <p>${String(n.text || "").replace(/[<>]/g, "")}</p>
+    <div class="apology-back">وصلتك هدية<b>+${ar(n.n || 0)} 🪙 دينار</b></div>
+    ${n.sign ? `<p><bdi>— ${String(n.sign).replace(/[<>]/g, "")}</bdi></p>` : ""}` : n.kind === "shipgone" ? `<div class="apology-card"><div class="apology-ic">⚓</div><h2>رسالة من إدارة الجوف</h2>
     <p>انشالت «${String(n.ship || "").replace(/[<>]/g, "")}» من مينائك.</p>
     ${n.text ? `<p>«${String(n.text).replace(/[<>]/g, "")}»</p>` : ""}` : n.kind === "fixtown" ? `<div class="apology-card"><div class="apology-ic">🛠️</div><h2>إدارة الجوف صلّحت مدينتك</h2>
     <p>${[n.wear && "رجّعنا كل مبانيك سليمة ١٠٠٪ والخربانة صارت تشتغل", n.war && "شلنا ضرر الحرب عن مبانيك", n.rubble && "شلنا الركام والأرض صارت فاضية تبني عليها"].filter(Boolean).join("، ")}.</p>
@@ -304,7 +316,7 @@ export async function relSheet(plot) {
   if (!info) { try { const d = await api(`/world/town/${plot}`); info = { town: d.town.town, owner: d.town.owner, era: d.town.era }; } catch { toast("ما لقيت المدينة", "bad"); return; } }
   r ||= { state: "peace", hist: [] };
   const mine = me()?.plot, home = visiting ? visiting.home : S;
-  const block = plot === DEV_PLOT && mine !== DEV_PLOT ? "👑 ديرة المطوّر محمية: ما تنهاجم" : (home.era || 0) < WAR.minEra ? `مدينتك لازم تصير ${ERAS[WAR.minEra].name} أول` : (info.era || 0) < WAR.minEra ? "القرى محمية من الحروب" : !["hostile", "warning", "war"].includes(r.state) ? eraGap(home.era, info.era) : "";
+  const block = plot === DEV_PLOT && mine !== DEV_PLOT ? "👑 ديرة المطوّر محمية: ما تنهاجم" : (home.era || 0) < WAR.minEra ? `مدينتك لازم تصير ${ERAS[WAR.minEra].name} أول` : (info.era || 0) < WAR.minEra ? "القرى محمية من الحروب" : !["hostile", "warning", "war"].includes(r.state) ? eraGap(home.era, info.era) || stateGapText(mine, home.era, plot, info.era) : "";
   const acts = relActions(r.state === "peace" && !r.hist?.length ? null : { ...r, a: Math.min(mine, plot), b: Math.max(mine, plot) }, mine, warNow(), block);
   const btn = (act, label, cls = "") => `<button class="btn block ${cls}" type="button" data-act="${act}" ${acts[act] ? `data-why="${acts[act]}"` : ""} ${acts[act] ? "aria-disabled=true" : ""}>${label}${acts[act] ? `<small>${acts[act]}</small>` : ""}</button>`;
   sheet(`<h2>⚔️ العلاقات العسكرية</h2>

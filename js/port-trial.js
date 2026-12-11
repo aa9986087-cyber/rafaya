@@ -505,7 +505,9 @@ import { helpButton } from "./ui-help.js";
   function recall(s) { if (!["fish", "full"].includes(s.state)) return; srv("recall", { ship: s.i }).then((r) => r && gotText(s.name, r)); }
   function collect() { /* the catch goes into the warehouse when the ship is called home (the server) */ }
   function gotText(name, r) { const t = loadText(r.got || {}); log(`رجعت «${name}»: ${t}${r.lost ? ` (ما وسعها المخزن: راح ${ar(r.lost)})` : ""}${r.pearls ? ` و${ar(r.pearls)} لولو` : ""}`, r.lost ? "bad" : "good"); say(`وصل المخزن: ${t}`); }
-  const buildBlock = (s) => s.owned ? "" : s.state === "sinking" ? "تغرق الحين" : P.building ? "الحوض مشغول"
+  // what is in the yard, by name and time left (the owner, 11 Dec 2026: «الحوض مشغول» alone read as a fault)
+  const yardLeft = () => { const b = P.building && SHIPS[P.building.i]; return b ? `«${b.name}»، باقي ${dur(Math.max(0, Math.ceil(b.build - (P.building.t || 0))))}` : ""; };
+  const buildBlock = (s) => s.owned ? "" : s.state === "sinking" ? "تغرق الحين" : P.building ? `الحوض مشغول: ${yardLeft()}`
     : myEra() < s.era ? `تنفتح في مرحلة «${STAGES[s.era]}»` : ownedCount() >= PORT[P.lv].ships ? (PORT[P.lv].ships < SHIP_MAX ? `الميناء يشيل ${ar(PORT[P.lv].ships)} سفن بس: طوّره` : `الحد ${ar(SHIP_MAX)} سفن: فكّ وحدة من «سفني» قبل`) : "";
   const canBuild = (s) => !buildBlock(s) && money() >= s.cost.money && hasFish(s.cost.fish);
   function startBuild(s) { if (!canBuild(s)) return; srv("build", { ship: s.i }, `بدأ بناء «${s.name}» بالحوض`); }
@@ -988,7 +990,8 @@ import { helpButton } from "./ui-help.js";
         return `<div class="pt-card"><div class="pt-ship">${pic(s)}<div>${head(s)}${ups(s)}</div></div>
         ${c ? `<div class="pt-cost">${fishCost(c)}</div><div class="pt-acts"><button class="pt-btn" type="button" data-act="up" data-i="${s.i}" ${hasFish(c) && s.state === "dock" ? "" : "disabled"}>${s.state === "dock" ? `طوّرها لـ${ar(Math.round(Object.values(s.catch).reduce((a, b) => a + b, 0) * (1.2 + 0.2 * s.up)))} سمكة` : "لازم تكون راسية"}</button></div>` : `<div class="pt-ok">✓ مطوّرة بالكامل</div>`}</div>`; }).join("") +
       `<p class="pt-note" style="margin-top:14px">بناء سفن جديدة: كل سفينة تحتاج فلوس وسمك من السفينة اللي قبلها.</p>` +
-      SHIPS.filter((s) => !s.owned).map((s) => {
+      (P.building ? `<div class="pt-card"><div class="pt-st">🛠️ بالحوض الحين: ${yardLeft()}. الحوض يبني سفينة وحدة بالمرة، وتقدر تبني غيرها إذا خلصت.</div></div>` : "") +
+      SHIPS.filter((s) => !s.owned).sort((a, b) => (b.state === "building") - (a.state === "building")).map((s) => {
         const why = buildBlock(s);
         const foot = s.state === "building" ? `<div class="pt-st" id="ptSt${s.i}">${statusText(s)}</div><div class="pt-bar"><b id="ptPb${s.i}" style="width:${progress(s)}%"></b></div>`
           : `<div class="pt-cost"><span class="${money() >= s.cost.money ? "yes" : "no"}">${riyal(s.cost.money)}</span>${fishCost(s.cost.fish)}</div>

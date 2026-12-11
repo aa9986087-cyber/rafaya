@@ -2,6 +2,7 @@ import { bindCardHelp, helpButton, helpHeading } from "./ui-help.js";
 import { joufMarketSheet, marketFoodHud } from "./ui-jouf-market.js";
 // الرافعية: the game loop, the controls, the main menu and every screen around the 3D town.
 import { feedSheet, rankSheet, ROOM, warRoom } from "./ui-warroom.js";
+import { applyLayout } from "./layouts.js";
 import { VERSION, REQUIRED } from "./version.js";
 import { WHATS_NEW } from "./whats-new.js";
 import { PORT_ERA } from "./port.js";
@@ -1005,6 +1006,7 @@ export function showVisit(code, info, comments, town, opts = {}) {
   visiting = { code, world: true, info, comments, home: S, cam: S.cam };
   crumb({ phase: opts.target ? "aim" : opts.scene ? "visit-scene" : "visit", visit: town.tiles.reduce((n, t) => n + (t.b ? 1 : 0), 0) });
   nameLandmarks(worldPlace(Number(code))); // the visited town's landmarks are of its own place
+  town.decision = null; // its owner's pending decision is never put to a visitor (the owner, 10 Dec 2026: it covered the aiming)
   S = town; A = analyze(S);
   closeSheet(); setTool(null);
   world.stopFollow?.(); $("followTag").hidden = true;
@@ -1073,6 +1075,7 @@ export async function refreshVisit() {
   try { data = await api(`/world/town/${visit.code}`); town = unpack(data.town.snapshot); } catch { return; }
   if (visiting !== visit) return;
   warDamageOnto(town, data.damage, data.town.snapshot);
+  town.decision = null; // never its owner's decision to a visitor
   S = town; A = analyze(S);
   world.sync(S, { tiles: true, roads: true, buildings: true });
   refresh();
@@ -1690,6 +1693,12 @@ export function warApply(st) {
     home.war.fixedAt = n.at; changed = true;
     if (n.wear) for (const t of home.tiles) if (t.b && ((t.b.cond ?? 100) < 100 || t.b.ruin)) { t.b.cond = 100; t.b.ruin = 0; }
   }
+  // a layout the owner asked for (js/layouts.js): laid once by its key (an undo comes with its own key)
+  const lay = st.layout;
+  if (sameMap && lay?.key && Array.isArray(lay.steps) && !arrange && !(home.war.layouts ||= []).includes(lay.key)) {
+    home.war.layouts.push(lay.key); home.war.layouts = home.war.layouts.slice(-20); changed = true;
+    applyLayout(home, lay.steps);
+  }
   // rubble cleared (paid on the server): the land is empty, ready to build on
   home.war.razed ||= [];
   for (const r of sameMap ? st.cleared || [] : []) {
@@ -1775,7 +1784,7 @@ export function warApply(st) {
   const fresh = (st.notes || []).filter((n) => n.at > warSeen()).sort((a, b) => a.at - b.at);
   if (fresh.length) {
     store.set(warKey("seen"), String(fresh[fresh.length - 1].at));
-    for (const n of fresh) if (n.kind === "apology" || n.kind === "gift" || n.kind === "miltrim" || n.kind === "fixtown" || n.kind === "shipgone") apologyBox(n); // our own mistake: said plainly, in the middle of the screen
+    for (const n of fresh) if (n.kind === "apology" || n.kind === "gift" || n.kind === "miltrim" || n.kind === "fixtown" || n.kind === "shipgone" || n.kind === "dinargift") apologyBox(n); // our own mistake: said plainly, in the middle of the screen
     const won = fresh.find((n) => n.kind === "victory");
     if (won) { home.happy = Math.min(100, (home.happy || 0) + 10); if (!visiting) { A = analyze(S); refresh(); save(); } victoryScreen(won.enemy, won.card); }
     const ended = fresh.find((n) => (n.kind === "defeat" || n.kind === "draw") && n.card);
@@ -2404,7 +2413,7 @@ function frame(now) {
     }
     world.view.yawTarget += dt * 0.06; world.view.yaw = world.view.yawTarget; world.updateCamera(); tod = (tod + dt / 300) % 1;
   }
-  if (playing && S.decision && $("sheet").hidden && !WARX.scene) decisionSheet(); // never over a war scene
+  if (playing && S.decision && $("sheet").hidden && !WARX.scene && !visiting && !WARX.targeting) decisionSheet(); // never over a war scene, a visit or the aiming
   if (playing && worldMode && !arrange) { warPoll(); chatPoll(); wnewsPoll(); onlinePoll(); } // «صراع الجوف» every 25 s; the chat every 20 s (4 s while open)
   ambT -= dt;
   // lightning far off while it rains: a flash in the clouds, the rumble a moment later

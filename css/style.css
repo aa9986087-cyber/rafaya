@@ -1114,6 +1114,7 @@ body.targeting .hud .stats, body.targeting .hud .timebar, body.targeting .hud .g
 .rk-grid { display: grid; gap: 3px; text-align: center; font-size: 11px; align-items: center; }
 .rk-grid b { font-size: 11px; } .rk-grid i { font-style: normal; border-radius: 8px; padding: 6px 0; }
 .rk-grid i.ok { background: rgba(224, 87, 74, .14); } .rk-grid i.no { background: rgba(120, 120, 120, .12); }
+.rk-grid b.me { color: #d4a73c; } .rk-grid i.me { outline: 1.5px solid rgba(212, 167, 60, .75); outline-offset: -1.5px; }
 .rk-list { display: grid; gap: 4px; }
 .rk-row { display: flex; align-items: center; gap: 8px; border-radius: 12px; padding: 6px 8px; border: 1px solid rgba(184,145,63,.25); }
 .rk-n { width: 26px; text-align: center; font-weight: 800; opacity: .7; } .rk-t { flex: 1; display: grid; min-width: 0; } .rk-t b { font-size: 14px; } .rk-t small { font-size: 11px; }
@@ -1836,6 +1837,12 @@ body:not(.at-menu) .lux-dust { display: none; }
 .jm-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .jm-tabs button { min-width: 0; min-height: 44px; padding: 6px 3px; color: #34291b; font: inherit; font-size: .86rem; font-weight: 800; border: 1px solid #ded0ad; border-radius: 10px; background: #fff8e6; }
 .jm-tabs button[aria-pressed="true"] { color: #fff8e6; border-color: #214c40; background: #214c40; }
+.jm-offer.dear { border-color: #d98a7a; }
+.jm-dear { padding: 1px 6px; color: #fff; background: #b8432f; border-radius: 8px; font-style: normal; font-size: 12px; }
+.jm-dear-warn { color: #9a3220; }
+.jm-fair summary { cursor: pointer; font-weight: 700; }
+.jm-fair table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 13px; }
+.jm-fair th, .jm-fair td { padding: 4px; border-bottom: 1px solid #e6dcbd; text-align: start; }
 .jm-card, .jm-offer { min-width: 0; padding: 11px; background: #fff9ea; border: 1px solid #ddd1ae; border-radius: 14px; }
 .jm-balance { display: flex; justify-content: space-between; gap: 8px; margin: 0; font-size: .9rem; }
 .jm-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-block: 9px; }
