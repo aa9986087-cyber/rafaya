@@ -266,6 +266,8 @@ export async function worldNewsSheet(refreshed) {
     ${WNEWS.items.length > (WNEWS.show || 80) ? `<button type="button" class="btn block" id="wnMore">📰 أخبار أقدم (${ar(WNEWS.items.length - (WNEWS.show || 80))})</button>` : ""}`, "wnews");
   $("wnMore")?.addEventListener("click", () => { sfx.tap(); WNEWS.show = (WNEWS.show || 80) + 80; worldNewsSheet(true); }); // the newest 80 first: the whole day at once was heavy on phones
   bindNewsTabs(); goPlotLinks();
+  $("sheetBody").querySelectorAll("[data-score]").forEach((b) => b.addEventListener("pointerdown", () => { const [x, y] = b.dataset.score.split("|").map(decodeURIComponent); wsFetch(x, y); }, { passive: true })); // asked as the finger lands
+  setTimeout(wsPrefetch, 400);
   $("sheetBody").querySelectorAll("[data-score]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); sfx.tap(); const [x, y] = b.dataset.score.split("|").map(decodeURIComponent); warScoreSheet(x, y, false, Number(b.dataset.at) || 0); }));
   if (WNEWS.items.length) store.set("rafaya-wnews-seen", String(WNEWS.items[0].id));
   showNewsCount();
@@ -278,11 +280,34 @@ export async function worldNewsSheet(refreshed) {
  * «📊 نتيجة الحرب» (the owner, 8 Dec 2026): a war between two towns as the server judges it, for anyone reading the
  * bulletin: each side's harm (the less hurt wins), what each fired, what landed and what its defence stopped.
  */
+/** A war's result asked ahead (the owner, 11 Dec 2026: the card waited on the trip to the server): kept a minute. */
+const WS_CACHE = new Map();
+function wsFetch(a, b) {
+  const key = `${a}|${b}`, c = WS_CACHE.get(key);
+  if (c && Date.now() - c.at < 60000) return c.p;
+  const p = api(`/world/warscore/${encodeURIComponent(a)}/${encodeURIComponent(b)}`).catch(() => null);
+  WS_CACHE.set(key, { at: Date.now(), p });
+  p.then((r) => { if (!r || r.error) WS_CACHE.delete(key); });
+  if (WS_CACHE.size > 40) WS_CACHE.delete(WS_CACHE.keys().next().value);
+  return p;
+}
+/** The bulletin opened: the results of its newest wars are fetched quietly, so a tap shows one at once. */
+function wsPrefetch() {
+  const seen = new Set();
+  for (const b of $("sheetBody")?.querySelectorAll("[data-score]") || []) {
+    if (seen.size >= 6) break;
+    if (seen.has(b.dataset.score)) continue;
+    seen.add(b.dataset.score);
+    const [x, y] = b.dataset.score.split("|").map(decodeURIComponent);
+    wsFetch(x, y);
+  }
+}
 async function warScoreSheet(a, b, again = false, lineAt = 0) {
   const key = `${a}|${b}`;
+  if (again) WS_CACHE.delete(key); // a running war's minute refresh: fresh numbers
+  const p = wsFetch(a, b);
   if (!again) { warScoreSheet.key = key; sheet(`<div class="ws"><div class="ws-load">📊 نجيب نتيجة الحرب…</div></div>`, "warscore"); }
-  let r = null;
-  try { r = await api(`/world/warscore/${encodeURIComponent(a)}/${encodeURIComponent(b)}`); } catch { r = null; }
+  const r = await p;
   if (sheetFor !== "warscore" || warScoreSheet.key !== key) return; // closed, or another war opened meanwhile
   const back = `<button type="button" class="btn block" id="wsBack">↩️ رجوع للنشرة</button>`;
   if (!r || r.error) { sheet(`<div class="ws"><div class="ws-load">${r?.error || "ما قدرنا نجيب النتيجة، جرّب بعد شوي"}</div></div>${back}`, "warscore"); $("wsBack").addEventListener("click", () => { sfx.tap(); worldNewsSheet(true); }); return; }
