@@ -613,3 +613,16 @@ test("the mistaken war 75/985 is cancelled once, quietly; the 15% dinar rule is 
   assert.doesNotThrow(() => board.cancelWarOnce("cancel_test_v1", 75, 985)); // no war there: nothing happens, no news
   assert.equal(db.prepare("SELECT COUNT(*) n FROM wnews WHERE text LIKE '%إلغاء%'").get().n, 0);
 });
+
+test("the two bulletin lines of the cancelled war go, once, and nothing else", async (t) => {
+  const { board, db } = worldFixture(t);
+  const ins = db.prepare("INSERT INTO wnews (kind, plot, text, at) VALUES (?, ?, ?, ?)");
+  ins.run("war", 985, "⚔️ «وينترفيل» أعلنت الحرب على «حاره ابو النار»", 1796763276588);
+  ins.run("war", 985, "🛡️ «حاره ابو النار» صامدة قدام مدينتين أعلنوا عليها الحرب", 1796763276588);
+  ins.run("war", 985, "⚔️ «وينترفيل» أعلنت الحرب على «حاره ابو النار»", 1796763276588 + 5 * 3600000);
+  ins.run("war", 7, "⚔️ «أ» أعلنت الحرب على «ب»", 1796763276588);
+  db.prepare("DELETE FROM meta WHERE key = 'drop_t'").run();
+  board.dropNewsOnce("drop_t", 985, ["⚔️ «وينترفيل» أعلنت الحرب على «حاره ابو النار»", "🛡️ «حاره ابو النار» صامدة قدام مدينتين%"], 1796763276588);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM wnews WHERE at BETWEEN 1796763276588 - 3600000 AND 1796763276588 + 3600000 AND plot = 985").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM wnews WHERE plot IN (7, 985) AND (text LIKE '%«ب»%' OR at > 1796763276588 + 3600000)").get().n, 2);
+});
