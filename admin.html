@@ -27,6 +27,11 @@
   a { color: var(--gold); }
   b { color: #fff3d6; }
   small, .muted { color: var(--muted); }
+  /* nothing may widen the page on a phone (11 Dec 2026: a long «هههه…» in the chat let the panel slide sideways) */
+  body { overflow-x: clip; }
+  main, .card, .row > *, .acts, details, summary { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+  main img, main video, main iframe { max-width: 100%; }
+  .play-table { display: block; overflow-x: auto; }
   hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 
   /* the frame: a side list on wide screens, a dock at the bottom on phones */
