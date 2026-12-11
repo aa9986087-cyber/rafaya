@@ -20,7 +20,7 @@ async function gameStamp() {
     if (!entries) { files.push(rel); return; } // a file
     for (const e of entries) await walk(`${rel}/${e.name}`);
   };
-  for (const item of ["index.html", "privacy.html", "icon.svg", "icons", "manifest.webmanifest", "sw.js", "css", "js", "vendor", "media", "src", "wrangler.jsonc"]) await walk(item);
+  for (const item of ["index.html", "maintenance.html", "privacy.html", "icon.svg", "icons", "manifest.webmanifest", "sw.js", "css", "js", "vendor", "media", "src", "wrangler.jsonc"]) await walk(item);
   const hash = createHash("sha256");
   for (const rel of files.filter((f) => f !== "js/version.js").sort()) {
     const data = await readFile(new URL(rel, root)).catch(() => null);
@@ -47,7 +47,7 @@ if (closed) {
   await cp(new URL("admin.html", root), new URL("admin.html", out)); // the owner's control panel stays open (1 Dec 2026)
   console.log("MAINTENANCE: site copied as the maintenance page only (and the control panel)");
 } else {
-  for (const item of ["index.html", "admin.html", "privacy.html", "icon.svg", "icons", "manifest.webmanifest", "sw.js", "css", "js", "vendor", "media"]) await cp(new URL(item, root), new URL(item, out), { recursive: true });
+  for (const item of ["index.html", "maintenance.html", "admin.html", "privacy.html", "icon.svg", "icons", "manifest.webmanifest", "sw.js", "css", "js", "vendor", "media"]) await cp(new URL(item, root), new URL(item, out), { recursive: true });
   if (stamp) {
     const tag = encodeURIComponent(stamp);
     const page = new URL("index.html", out);

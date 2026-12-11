@@ -409,6 +409,7 @@ export function liveHint(m) {
     toast("حسابك بعالم الجوف موقوف من الإدارة وحُذفت مدينتك", "bad");
   }
   else if (m.t === "war" || m.t === "namefix") warPoll(true);
+  else if (m.t === "maint") { toast("🛠️ اللعبة بتدخل صيانة قصيرة، مدينتك محفوظة", "bad"); setTimeout(() => location.reload(), 4000); } // the owner's «صيانة» switch
   else if (m.t === "feed") feedLive(Array.isArray(m.plots) ? m.plots.map(Number) : []);
   else if (m.t === "news") { wnewsPoll(true).then(() => { if (sheetFor === "wnews") worldNewsSheet(true); }); }
   else if (m.t === "town") {

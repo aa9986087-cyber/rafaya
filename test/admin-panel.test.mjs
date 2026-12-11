@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { register } from "node:module";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+
+const loader = `export function resolve(specifier, context, next) {
+  if (specifier === "cloudflare:workers") return {
+    shortCircuit: true,
+    url: "data:text/javascript,export class DurableObject { constructor(ctx) { this.ctx = ctx; } }"
+  };
+  return next(specifier, context);
+}`;
+register(`data:text/javascript,${encodeURIComponent(loader)}`);
+const { Board } = await import("../src/worker.js");
+
+test("the owner's panel: player file, counts, trend, action log, truce, maintenance and scheduled notices", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const sql = (query, ...args) => db.prepare(query).all(...args);
+  const sent = [];
+  const board = new Board({
+    storage: { sql: { exec(query, ...args) { const rows = sql(query, ...args); return { toArray: () => rows }; } } },
+    getWebSockets: () => [{ send: (m) => sent.push(JSON.parse(m)), deserializeAttachment: () => ({}) }]
+  }, {});
+  const hash = (v) => createHash("sha256").update(v).digest("hex");
+  const now = Date.now(), tok = "local-test-owner";
+  sql("INSERT INTO admintokens (token, at) VALUES (?, ?)", hash(tok), now);
+  sql("INSERT INTO players (name, plot, created, banned, device) VALUES (?, ?, ?, 0, ?)", "Mayor", 20, now, "dev1");
+  sql("INSERT INTO players (name, plot, created, banned, device) VALUES (?, ?, ?, 0, ?)", "Twin", 21, now, "dev1");
+  sql("INSERT INTO plots (plot, owner, town, pop, era, money, updated) VALUES (?, ?, ?, ?, ?, ?, ?)", 20, "Mayor", "Town A", 37, 0, 1234, now);
+  sql("INSERT INTO reports (plot, by, reason, at) VALUES (?, ?, ?, ?)", 20, "Reporter", "bad words", now);
+  sql("INSERT INTO chat (name, plot, town, text, at) VALUES (?, ?, ?, ?, ?)", "Mayor", 20, "Town A", "hello", now);
+  const ask = async (route, body) => {
+    const res = await board.fetch(new Request(`https://x.test/api/admin/${route}`, { method: body ? "POST" : "GET", headers: { "x-admin": tok }, body: body && JSON.stringify(body) }));
+    return res.json();
+  };
+
+  const file = await ask("profile?name=Mayor");
+  assert.equal(file.player.town, "Town A");
+  assert.equal(file.reports[0].reason, "bad words");
+  assert.equal(file.chat[0].text, "hello");
+  assert.deepEqual(file.same.map((x) => x.name), ["Twin"]);
+
+  const waiting = await ask("pending");
+  assert.equal(waiting.reports, 1);
+  assert.equal((await ask("trend")).days.length, 30);
+
+  assert.ok((await ask("rename", { plot: 20, town: "Town B" })).ok !== false);
+  const log = await ask("adminlog");
+  assert.equal(log.list[0].act, "rename");
+  assert.equal(log.list[0].target, "Town B");
+  assert.match(log.list[0].detail, /Town B/);
+
+  const calm = await ask("calm", { hours: 5 });
+  assert.ok(calm.calmUntil > 0);
+  assert.ok((await ask("control")).calmUntil > 0);
+  await ask("calm", { hours: 0 });
+  assert.equal((await ask("control")).calmUntil, 0);
+
+  await ask("maint", { on: true });
+  assert.ok(sent.some((m) => m.t === "maint"));
+  const m = await board.fetch(new Request("https://x.test/api/maint")).then((r) => r.json());
+  assert.equal(m.on, true);
+  await ask("maint", { on: false });
+
+  assert.ok((await ask("sched", { text: "soon", at: Date.now() + 3600000 })).ok);
+  assert.ok((await ask("sched", { text: "past", at: Date.now() - 3600000 })).error);
+  sql("UPDATE sched SET at = ?", Date.now() - 1000);
+  board.schedAt = 0;
+  await ask("control");
+  assert.equal((await ask("control")).sched[0].done, 1);
+  assert.ok(sql("SELECT 1 FROM chat WHERE text = 'soon'").length);
+
+  assert.equal((await ask("health")).needKey, true);
+});

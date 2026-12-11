@@ -37,6 +37,13 @@
 - The release stamp is now a hash of the game's own files (`gameStamp` in `scripts/copy-site.mjs`): a release of
   only `admin.html`, docs or tools keeps the stamp, so players are not asked to update.
 
+- Control panel batch (the owner: «سو كل شي قلته وارفع»): the player's file (click any name), search at the top,
+  red counts (`pending`/`seen`), 30-day charts (`trend`), the admin action log (`adminlog` table; every successful
+  POST is logged in the admin wrapper), grouped errors, owner alerts on his phone (`ownerAlert`: new report, an error
+  on 3+ players in 6 h), maintenance switch (`maint`, the front serves `maintenance.html` for "/"), general truce
+  (`calm`), scheduled notices (`sched` table, `schedTick`), server health (`health`, needs the Worker secret
+  `CF_API_TOKEN` that the owner adds himself). Test: `test/admin-panel.test.mjs`. No release note.
+
 **Waiting for the owner (do nothing until they answer):**
 - If the owner says «رجّع» about أبو النار: restore that town's defences with
   `this.layoutOnce("abunar_def_v2_undo")` at the worker's start-up, then release.
