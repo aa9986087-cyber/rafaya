@@ -22,7 +22,8 @@
 - War harm fix «الارنبية ⚔️ اصفان» (the owner chose option 1, no release note): a building raised again on
   cleared rubble counts like a repaired one when struck, and the flattened old building is not counted in the
   town's worth on top of the new one (`warHurt` in `js/warserver.js`, `WHOLE_DAMAGE_AT`). Applies to running wars
-  too (the peak never goes down). Test in `test/war.test.mjs`.
+  too (the peak never goes down). Test in `test/war.test.mjs`. Live result: الارنبية 100%, اصفان 52%; the war
+  ended by knockout, اصفان won.
 - The developer's town «الايطريه» (plot 714) never loses people or contentment and does not wear
   (`s.dev` in `js/sim.js step()`); no release note (the owner).
 - War log «سجل حروب الجوف», «الترتيب ومين يحارب مين» and «تابع» update at once: the server sends a `feed`
