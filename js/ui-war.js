@@ -1191,7 +1191,7 @@ export function warDamageHtml(b) {
 }
 /** A building a destructive weapon flattened: only rubble is left, to clear (paid on the server) before building again. */
 export function warRubbleHtml(b) {
-  const clr = world.fx?.clearing?.get(WARX.inspectAt), cost = rubbleCostOf(b.id, b.lvl, WAR, S.era), ms = rubbleMsOf();
+  const clr = world.fx?.clearing?.get(WARX.inspectAt), cost = rubbleCostOf(b.id, b.lvl, WAR, S.era), ms = rubbleMsOf(WAR, b.id);
   let html = `<div class="ins-head rubble-head ch-corner"><b class="rubble-ic">🧱</b><div><h2>ركام ${levelName(b)}</h2><p>هذا المبنى انهدم بالحرب: ما يشتغل ولا يتصلح. شيل الركام، وبعدها الأرض تفضى وتبنيه من جديد من أول مستوى.</p></div>${helpButton("topic", "rubble", "إزالة الركام", { price: cost })}</div>`;
   if (visiting) return html;
   if (clr) html += `<div class="need ok">🧹 يتشال الركام الحين: يخلص بعد ${fmtLeft(clr.end - warNow())}</div><i class="prog"><i style="width:${Math.round(Math.min(1, Math.max(0, (warNow() - clr.start) / Math.max(1, clr.end - clr.start))) * 100)}%"></i></i>`;

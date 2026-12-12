@@ -15,6 +15,15 @@
 
 ## وين وقفنا (2026-12-12, Claude)
 
+**Released to main** (the owner: «سو الحل حقي ونقص مده تصليح القيادة الا سبع دقايق ... وارفع بالنشره»): a struck HQ
+(`wd > 0`, not rubble) can't be torn down or moved (`demolish`/`moveBlocker` in `js/sim.js`; client-side only, the
+server does not check it); the HQ's rubble clears in 7 min (`rubble.hqMs`, `rubbleMsOf(cfg, id)` in `js/war.js`).
+Release note «القيادة المضروبة تتصلح، ما تنهد». Still open on purpose: rubble path (clear + rebuild) stays cheaper
+than the paid HQ repair. Also found, waiting for the owner: people eat wheat first, so wheat stock stays 0
+(`FOOD_IDS` order in the pantry loop, `js/jouf-market-server.js`); the owner was offered «eat from each kind by its
+share» and has not answered.
+
+
 **Released to main** (the owner: «سوه مع الدفاع المدني وارفعه بالنشره»): police and civil defence have 3 upgrades
 (`BIZ_LEVELS` in `js/data.js`, the usual `BIZ_UP`): reach 7 → 8 → 9 → 10, prices 1,680 / 3,360 / 6,240 (the same
 formula as every building), level 3 needs بلدة and level 4 محافظة, both need power. Release note «تطوير الشرطة

@@ -1199,3 +1199,19 @@ test("a building raised again on cleared rubble counts like a repaired one when 
   assert.ok(twice > once * 1.9, `${once} → ${twice}`);
   assert.ok(Math.abs(twice - 2 * worthOf("house", 0) / total) < 1e-9, "the old house is not counted in the town's worth on top of the new one");
 });
+
+test("a struck HQ is repaired, never torn down or moved; its rubble clears in 7 minutes (the owner, 12 Dec 2026)", async () => {
+  const { demolish, moveBuilding, idx: at, newGame: fresh } = await import("../js/sim.js");
+  const { rubbleMsOf, WAR: rules } = await import("../js/war.js");
+  const s = fresh(5, { site: "world" }); s.world = { plot: 5 }; s.money = 1e6;
+  const x = 50, y = 50, spot = at(x, y);
+  for (const i of [spot, at(x + 1, y)]) s.tiles[i] = { ...s.tiles[i], t: "sand", b: null };
+  s.tiles[spot].b = { id: "milhq", lvl: 2, cond: 100, res: 0, wd: 40 };
+  assert.match(demolish(s, x, y), /صلّحها/);
+  assert.match(moveBuilding(s, x, y, x + 1, y), /صلّحها/);
+  assert.equal(s.tiles[spot].b?.id, "milhq");
+  s.tiles[spot].b.wd = 0;
+  assert.equal(demolish(s, x, y), "", "a whole HQ is torn down as before");
+  assert.equal(rubbleMsOf(rules, "milhq"), 7 * 60 * 1000 * (rules.rubble.ms / (15 * 60 * 1000)));
+  assert.equal(rubbleMsOf(rules, "house"), rules.rubble.ms);
+});

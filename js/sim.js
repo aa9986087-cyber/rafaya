@@ -779,6 +779,7 @@ export const moveCost = (b) => (b ? Math.max(5, Math.round(B[b.id].cost * 0.1)) 
 export function moveBlocker(s, fx, fy, tx, ty) {
   const from = inMap(fx, fy) && s.tiles[idx(fx, fy)].b;
   if (!from) return "ما فيه مبنى هنا";
+  if (from.id === "milhq" && from.wd > 0 && !from.flat) return "القيادة مضروبة: صلّحها أول، ما تنقل وهي مضروبة";
   if (ROAD_IDS.includes(from.id)) return "الطرق ما تنقل: أزلها وارسمها من جديد";
   if (from.span || from.id === "decopart") return "الزينة الكبيرة ما تنقل: أزلها وابنها من جديد";
   if (from.build > 0) return "تحت الإنشاء: انتظر لين يخلص";
@@ -835,6 +836,8 @@ export function demolish(s, x, y) {
   if (t.b?.id === "decopart" && s.tiles[t.b.of]?.b?.span) return demolish(s, t.b.of % N, Math.floor(t.b.of / N)); // a piece of a big decoration: the whole of it
   if (t.b?.id === "decopart") { t.b = null; return ""; }
   if (t.b?.flat) return "هذا ركام: شيله أول من «🧹 شيل الركام»";
+  // a struck HQ is repaired (paid), never torn down or moved to shed its damage (the owner, 12 Dec 2026); its rubble is cleared as usual
+  if (t.b?.id === "milhq" && t.b.wd > 0 && !t.b.flat) return "القيادة مضروبة: صلّحها أول، ما تنهد وهي مضروبة";
   if (t.b?.span) dropParts(s, idx(x, y));
   if (t.b) {
     changeMoney(s, removalRefund(t.b), "remove", levelName(t.b));

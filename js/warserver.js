@@ -1640,7 +1640,7 @@ export class WarServer {
     if (r.clr) return { error: now >= r.clr.end ? "انشال الركام" : "يتشال الحين" };
     const a = this.acct(me.plot), cost = Math.round(rubbleCostOf(r.bid, r.lvl, this.cfg, info?.snap.era || info?.era || 0) * this.repairFactor(me.plot)), name = r.bid === "house" ? "مبنى سكني" : B[r.bid]?.name || "مبنى";
     if (!info || this.available(info, a) < cost) return { error: "ما يكفي المال" };
-    const ms = Math.round(rubbleMsOf(this.cfg) * this.repairFactor(me.plot));
+    const ms = Math.round(rubbleMsOf(this.cfg, r.bid) * this.repairFactor(me.plot));
     this.db.put("dmg", key, { ...r, clr: { start: now, end: now + ms } }, { k1: String(me.plot), at: now });
     this.charge(me.plot, a, cost, `شيل ركام ${name}`);
     this.saveAcct(me.plot, a);
