@@ -34,6 +34,11 @@ const atWar = (W, a, b) => {
   assert.equal(W.war.handle("rel", { req: "w1", other: b.plot, act: "war" }, a).ok, true);
   W.tick(WAR.T.warning + MIN);
 };
+/** A war from before «حرب بلا ضرب» (12 Dec 2026): no 5-hour look, for tests that strike only near its end. */
+const oldWar = (W, a, b) => {
+  atWar(W, a, b);
+  const r = W.war.rel(a.plot, b.plot); delete r.calm5; W.war.saveRel(r.a, r.b, r);
+};
 
 test("military buildings: world only, need the command centre, wear war damage separately", () => {
   const solo = newGame(1); solo.era = 2; solo.money = 1e6;
@@ -399,7 +404,7 @@ test("a town that moves to other land takes its war with it", () => {
 
 test("a late alarm counts impacts due before the war deadline before awarding victory", () => {
   const W = makeWorld(), a = W.addTown(10, "أ", { mil: BASE }), b = W.addTown(30, "ب", { mil: BASE });
-  atWar(W, a, b);
+  oldWar(W, a, b);
   const relation = W.war.rel(a.plot, b.plot);
   const flight = (id, at) => {
     W.db.put("op", id, { id, from: a.plot, to: b.plot, x: 22, y: 20, bname: "قاعدة", load: { drone: 1 }, status: "flying", launchAt: W.now(), arriveAt: at }, { k1: "10", k2: "30", at: W.now() });
@@ -1067,7 +1072,7 @@ test("💥 a town that starts again mid-war, or sits at 100% with nothing left t
 
 test("a war's result belongs to that war: a truce or a draw after it keeps no old winner; the victory keeps its prize in the log", async () => {
   const W = makeWorld(), a = W.addTown(10, "أ", { mil: BASE }), b = W.addTown(30, "ب", { mil: BASE });
-  atWar(W, a, b);
+  oldWar(W, a, b);
   const relation = W.war.rel(a.plot, b.plot);
   W.db.put("op", "hit", { id: "hit", from: a.plot, to: b.plot, x: 22, y: 20, bname: "قاعدة", load: { drone: 1 }, status: "flying", launchAt: W.now(), arriveAt: relation.warEnd - 1000 }, { k1: "10", k2: "30", at: W.now() });
   W.db.put("fly", "hit", { id: "hit", at: relation.warEnd - 1000 }, { at: relation.warEnd - 1000 });
@@ -1214,4 +1219,45 @@ test("a struck HQ is repaired, never torn down or moved; its rubble clears in 7 
   assert.equal(demolish(s, x, y), "", "a whole HQ is torn down as before");
   assert.equal(rubbleMsOf(rules, "milhq"), 7 * 60 * 1000 * (rules.rubble.ms / (15 * 60 * 1000)));
   assert.equal(rubbleMsOf(rules, "house"), rules.rubble.ms);
+});
+
+test("«حرب بلا ضرب»: 5 hours in with neither side hurt 5%, the war ends a draw, pays nothing and leaves the two-war count", () => {
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: BASE });
+  const b = W.addTown(11, "صفان", { mil: BASE });
+  const c = W.addTown(12, "الشمال", { mil: BASE });
+  const d = W.addTown(13, "الجنوب", { mil: BASE });
+  atWar(W, a, b);
+  assert.equal(W.war.handle("rel", { req: "w2", other: c.plot, act: "war" }, a).ok, true);
+  assert.match(W.war.handle("rel", { req: "w3", other: d.plot, act: "war" }, a).error, /الحد/);
+  const money = W.war.acct(10).money;
+  W.tick(WAR.calm.after - 2 * MIN); W.war.settle();
+  assert.equal(relNow(W.war.rel(10, 11), W.now()).state, "war", "not yet at 5 hours");
+  W.tick(5 * MIN); W.war.settle();
+  const r = W.war.rel(10, 11);
+  assert.equal(relNow(r, W.now()).state, "hostile");
+  assert.equal(r.result, null);
+  assert.equal(r.calm.warStart, r.warStart);
+  assert.equal(W.war.acct(10).money, money, "nobody paid");
+  assert.equal(W.war.warScore(10, 11).how, "calm");
+  assert.ok(W.war.handle("rel", { req: "w4", other: d.plot, act: "war" }, a).ok, "the calm war no longer fills a place");
+  assert.match(W.war.handle("rel", { req: "w5", other: b.plot, act: "war" }, a).error || "", /./, "the same two still wait their day");
+  // the war declared on الشمال 2 minutes after: ended too at its own 5 hours
+  assert.equal(relNow(W.war.rel(10, 12), W.now()).state, "hostile");
+});
+
+test("«حرب بلا ضرب»: a war with real harm (5% or more) goes on past 5 hours", () => {
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2]] });
+  const b = W.addTown(11, "صفان", { mil: [[20, 20, "milhq"], [30, 30, "factory"]] });
+  W.war.handle("settings", { repair: false, refill: false, budget: 0 }, b);
+  atWar(W, a, b);
+  W.war.handle("buy", { req: "m", kind: "missile", n: 2 }, a);
+  const r1 = W.war.handle("launch", { op: "h1", to: 11, x: 30, y: 30, load: { missile: 1 } }, a);
+  assert.equal(r1.ok, true, r1.error);
+  W.tick(r1.op.arriveAt - W.now() + 1000); W.war.settle();
+  const hurt = W.war.warHurt(W.war.rel(10, 11))[11] || 0;
+  assert.ok(hurt >= WAR.calm.below, `the strike hurt ${hurt}`);
+  W.tick(WAR.calm.after); W.war.settle();
+  assert.equal(relNow(W.war.rel(10, 11), W.now()).state, "war");
 });

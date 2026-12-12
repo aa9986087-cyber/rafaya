@@ -45,6 +45,9 @@ export const WAR = {
   interceptor: { price: 600, name: "صاروخ اعتراضي" },
   shieldPrice: [5000, 10000, 20000, 35000, 55000, 75000], // the bought shield, by the town's stage (village … greater city)
   tribute: { min: 1000, share: 0.15 }, // a demand of tribute: at least this, at most this share of the other town's budget
+  // «حرب بلا ضرب» (the owner, 12 Dec 2026): 5 hours into a war, if neither side is hurt 5%, it ends a draw: no winner, no
+  // prize, no dinars, and it no longer holds a place among each side's two wars (a war declared to sit as a shield)
+  calm: { after: 5 * WAR_HOUR, below: 0.05 },
   maxWars: 2,                 // a town is at war with two towns at most at once (three until the owner, 7 Dec 2026)
   // «صامد» (the owner, 7 Dec 2026): a town two towns declared war on at once stands its ground: its air defence stops
   // more (+15 points) and their strikes do less damage (× 0.75); the destructive weapons still flatten what they reach

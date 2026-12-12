@@ -14,7 +14,7 @@ function makeWorld() {
   let now = Date.UTC(2026, 11, 1);
   const towns = new Map(), players = new Map();
   const world = { town: (p) => towns.get(p) || null, player: (n) => players.get(n) || null };
-  const war = new WarServer(memWarDb(), world, { now: () => now, rand: () => 0.5 });
+  const war = new WarServer(memWarDb(), world, { now: () => now, rand: () => 0.5, cfg: { ...WAR, calm: null } }); // «حرب بلا ضرب» off here: these wars strike late on purpose (its own tests are in war.test.mjs)
   const addTown = (plot, name, { era = 2, money = 20000000, mil = [] } = {}) => {
     const s = newGame(plot + 1, { site: "world", name });
     s.era = era; s.money = money; s.war = { seq: 0 };

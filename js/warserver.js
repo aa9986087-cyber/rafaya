@@ -299,7 +299,7 @@ export class WarServer {
     let line = null; try { line = {}; this.warHurt(r, line); } catch { line = null; } // «📈 مجرى الحرب»: never in the way of the score
     const last = (r.hist || []).filter((h) => h.at >= r.warStart - this.cfg.T.warning).pop()?.kind || "";
     const judged = r.judged === r.warStart, ko = r.ko?.warStart === r.warStart ? r.ko.by : null, gaveUp = r.surrender?.warStart === r.warStart ? r.surrender.by : ko;
-    const how = state !== "over" ? "" : ko != null ? "knockout" : gaveUp != null ? "surrender" : judged && r.result ? "time" : judged ? "draw" : ["truce", "peace"].includes(last) ? last : "judging";
+    const how = state !== "over" ? "" : r.calm?.warStart === r.warStart ? "calm" : ko != null ? "knockout" : gaveUp != null ? "surrender" : judged && r.result ? "time" : judged ? "draw" : ["truce", "peace"].includes(last) ? last : "judging";
     const out = { ...card, line, state, warStart: r.warStart, warEnd: r.warEnd, now, how, winner: how === "surrender" || how === "knockout" ? (gaveUp === r.a ? r.b : r.a) : how === "time" ? r.result?.winner ?? null : null, gaveUp };
     this.scoreCache.set(key, { at: now, v: out });
     if (this.scoreCache.size > 200) this.scoreCache.clear();
@@ -614,7 +614,7 @@ export class WarServer {
   lapse(r, now) {
     if (!(r?.tribute && now >= r.tribute.until)) return r;
     const t = r.tribute, v = relNow(r, now, this.cfg), by = t.by, other = r.a === by ? r.b : r.a;
-    const out = { ...r, state: "warning", since: t.until, warStart: v.warStart, warEnd: v.warEnd, tribute: null, offer: null, rules: WAR_RULES };
+    const out = { ...r, state: "warning", since: t.until, warStart: v.warStart, warEnd: v.warEnd, tribute: null, offer: null, rules: WAR_RULES, calm5: 1 };
     out.hist = [...(r.hist || []), { at: t.until, by: other, kind: "lapse", text: "ما رد على الجزية" }].slice(-30);
     const bn = this.townInfo(by)?.town || "مدينة", on = this.townInfo(other)?.town || "مدينة";
     this.note(by, "war", `⏳ «${on}» ما ردت على الجزية: الحرب بينكم ${now >= v.warStart ? "بدأت" : `تبدأ بعد ${minutesText(v.warStart - now)}`}.`, { from: other });
@@ -696,14 +696,43 @@ export class WarServer {
     this.feedChanged(a, b); // the world's war log and «تابع» show it at once (the owner, 11 Dec 2026)
     this.db.put("rel", pairId(a, b), r, { k1: String(Math.min(a, b)), k2: String(Math.max(a, b)), at: this.now() });
     // a war running: the server wakes at its end to judge it then (who won, the prize, a ruined town's stage)
-    if (["warning", "war"].includes(r.state) && r.warEnd && r.judged !== r.warStart) this.db.put("due", `end:${pairId(a, b)}`, { id: `end:${pairId(a, b)}`, kind: "end", a: Math.min(a, b), b: Math.max(a, b), at: r.warEnd }, { at: r.warEnd });
+    const live = ["warning", "war"].includes(r.state) && r.warEnd && r.judged !== r.warStart;
+    if (live) this.db.put("due", `end:${pairId(a, b)}`, { id: `end:${pairId(a, b)}`, kind: "end", a: Math.min(a, b), b: Math.max(a, b), at: r.warEnd }, { at: r.warEnd });
     else this.db.del("due", `end:${pairId(a, b)}`);
+    // «حرب بلا ضرب»: a war declared from 12 Dec 2026 is looked at 5 hours in (calmCheck)
+    const calmAt = (r.warStart || 0) + (this.cfg.calm?.after || 0);
+    if (live && r.calm5 && this.cfg.calm && calmAt < r.warEnd) this.db.put("due", `calm:${pairId(a, b)}`, { id: `calm:${pairId(a, b)}`, kind: "calm", a: Math.min(a, b), b: Math.max(a, b), warStart: r.warStart, at: calmAt }, { at: calmAt });
+    else this.db.del("due", `calm:${pairId(a, b)}`);
   }
   /** Timers that came due: wars that ran out (judged now) and launchers ready again (the mayor is told). */
   settleDue(d, now) {
     this.db.del("due", d.id);
     if (d.kind === "end") { const r = this.db.get("rel", pairId(d.a, d.b)); if (r) this.judgeEnded(this.lapse(r, now), now); }
+    else if (d.kind === "calm") this.calmCheck(d, now);
     else if (d.kind === "ready" && this.warsOf(d.plot, now)) this.readyNote(d.plot, now);
+  }
+  /**
+   * «حرب بلا ضرب» (the owner, 12 Dec 2026): 5 hours into a war, neither side hurt 5%: it ends now, a draw. Nobody wins
+   * or pays, no dinars, and it leaves each side's two wars (unlike a surrender or a knockout, which keep their place).
+   * The usual day before the same two may go to war again stays. Returns the ended row, or null.
+   */
+  calmCheck(d, now) {
+    const stored = this.db.get("rel", pairId(d.a, d.b));
+    if (!stored?.calm5 || stored.warStart !== d.warStart || stored.judged === stored.warStart) return null;
+    if (relNow(stored, now, this.cfg).state !== "war") return null;
+    const hurt = this.warHurt(stored), ha = hurt[stored.a] || 0, hb = hurt[stored.b] || 0, below = this.cfg.calm.below;
+    if (ha >= below || hb >= below) return null;
+    const ended = { ...stored, warEnd: now, calm: { warStart: stored.warStart, at: now } };
+    const out = { ...this.judge(ended, now, "calm"), state: "hostile", since: now, warCool: now + this.cfg.T.warCool, offer: null };
+    out.hist = [...(stored.hist || []), { at: now, by: stored.a, kind: "draw", text: "تعادل: حرب بلا ضرب" }].slice(-30);
+    this.saveRel(stored.a, stored.b, out);
+    const an = this.townInfo(stored.a)?.town || "مدينة", bn = this.townInfo(stored.b)?.town || "مدينة";
+    const pct = (v) => `${nf(Math.round(v * 1000) / 10)}٪`, lim = nf(Math.round(below * 100)), hrs = nf(Math.round(this.cfg.calm.after / 3600e3));
+    for (const [p, o, mine, theirs] of [[stored.a, bn, ha, hb], [stored.b, an, hb, ha]]) this.note(p, "draw", `🤝 انتهت الحرب مع «${o}» تعادل: مرّت ${hrs} ساعات وما وصل ضرر أحد ${lim}٪ (مدينتك ${pct(mine)}، «${o}» ${pct(theirs)}). ما أحد فاز ولا دفع شي، وما تنحسب من حروبك.`, { from: p === stored.a ? stored.b : stored.a });
+    this.news("draw", `🤝 انتهت الحرب بين «${an}» و«${bn}» تعادل: ${hrs} ساعات بدون ضرر يذكر`, stored.b);
+    const k2 = `${pairId(stored.a, stored.b)}:${stored.warStart}`;
+    this.hurtCache?.delete(k2); this.scoreCache?.delete(k2); this.koCache?.delete(k2);
+    return out;
   }
   /** A request already answered (the same request id sent again) gives back the same answer. */
   once(plot, req, fn) {
@@ -1144,7 +1173,7 @@ export class WarServer {
     const myName = mine.town, theirName = them.town;
     const log = (kind, text) => { r.hist.push({ at: now, by: me.plot, kind, text }); r.hist = r.hist.slice(-30); };
     const declare = (why) => {
-      r.state = "warning"; r.since = now; r.warStart = now + this.cfg.T.warning; r.warEnd = r.warStart + this.cfg.T.war; r.offer = null; r.tribute = null; r.rules = WAR_RULES;
+      r.state = "warning"; r.since = now; r.warStart = now + this.cfg.T.warning; r.warEnd = r.warStart + this.cfg.T.war; r.offer = null; r.tribute = null; r.rules = WAR_RULES; r.calm5 = 1;
       if (r.chat) r.chat.open = false;
       log("war", why);
       const soon = this.cfg.T.warning > 0 ? `أول ضربة ممكنة بعد ${minutesText(this.cfg.T.warning)}` : "الضربات ممكنة من الحين";
@@ -1194,7 +1223,7 @@ export class WarServer {
       r.tribute = null;
       log("refuse", "رفض الجزية");
       // the refusal is the war the demand promised: declared in the name of the one who asked
-      r.state = "warning"; r.since = now; r.warStart = now + this.cfg.T.warning; r.warEnd = r.warStart + this.cfg.T.war; r.offer = null; r.rules = WAR_RULES;
+      r.state = "warning"; r.since = now; r.warStart = now + this.cfg.T.warning; r.warEnd = r.warStart + this.cfg.T.war; r.offer = null; r.rules = WAR_RULES; r.calm5 = 1;
       const when = this.cfg.T.warning > 0 ? `تبدأ بعد ${minutesText(this.cfg.T.warning)}` : "بدأت";
       this.note(other, "war", `✋ «${myName}» رفضت الجزية: الحرب بينكم ${when}.`, { from: me.plot });
       this.note(me.plot, "war", `✋ رفضت الجزية: الحرب مع «${theirName}» ${when}. جهّز دفاعاتك.`, { from: other }, false);
@@ -1463,7 +1492,7 @@ export class WarServer {
     timers.sort((a, b) => a.at - b.at); // an alarm can wake after both the impact and the war's deadline
     for (const t of timers) {
       if (t.kind === "spy") { try { this.spyLand(t, t.at); } catch { this.db.del("due", t.id); } continue; }
-      if (t.kind === "end" || t.kind === "ready") {
+      if (t.kind === "end" || t.kind === "ready" || t.kind === "calm") {
         try { this.settleDue(t, t.at); } catch { /* the next request can still read the relation */ }
         continue;
       }
