@@ -13,7 +13,15 @@
 
 ---
 
-## وين وقفنا (2026-12-11, Codex)
+## وين وقفنا (2026-12-12, Claude)
+
+**Released to main** (the owner: «سوه مع الدفاع المدني وارفعه بالنشره»): police and civil defence have 3 upgrades
+(`BIZ_LEVELS` in `js/data.js`, the usual `BIZ_UP`): reach 7 → 8 → 9 → 10, prices 1,680 / 3,360 / 6,240 (the same
+formula as every building), level 3 needs بلدة and level 4 محافظة, both need power. Release note «تطوير الشرطة
+والدفاع المدني». Earlier today, no notes: meteor stop up to 20%, fort upgrade button on the fort's card, greater city
+at 75,000 (see below).
+
+## (before) 2026-12-11, Codex
 
 **Release to main** on top of `1ec4620` — «ارفع ووضح بالنشره الاصلاحات».
 - Preserve saved building condition and state upgrades. Align displayed income, tax and lost sales with the simulation. Correct service coverage, power advice, construction previews and small-screen spacing. No price or payout changes.

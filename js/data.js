@@ -279,6 +279,9 @@ export const BIZ_LEVELS = {
   pen: ["حظيرة حلال", "حظيرة كبيرة", "عزبة", "مشروع حلال"],
   // services grow too: they cheer more people, further away
   mosque: ["مسجد", "مسجد بمنارتين", "جامع الحي", "جامع كبير بساحات"],
+  // the owner, 12 Dec 2026: each level reaches one more square (BIZ_UP radius)
+  police: ["مركز شرطة", "مركز شرطة كبير", "شرطة الحي", "قيادة شرطة المنطقة"],
+  civil: ["دفاع مدني", "مركز دفاع مدني كبير", "دفاع مدني الحي", "قيادة الدفاع المدني"],
   hospital: ["مستشفى", "مستشفى تخصصي", "مدينة طبية", "مدينة طبية جامعية"]
 };
 /** What each step does: its price (× the building's price) and how income, staff and running costs grow. */
