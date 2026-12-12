@@ -883,6 +883,8 @@ export function inspect(x, y) {
     }
     html += milHtml(t.b);
     if (t.b.id === "airbase" && worldMode && !visiting && !(t.b.build > 0)) html += `<div class="sheet-actions"><button class="btn go block" id="airOpen" type="button">✈️ الطيارات: سبيتفاير · F-15 · B-52</button></div>`;
+    // «منظومة الحصن»'s upgrades from the building itself (the owner, 12 Dec 2026); the war room's button stays too
+    if (t.b.id === "fortdef" && worldMode && !visiting && !(t.b.build > 0)) html += `<div class="sheet-actions"><button class="btn go block" type="button" data-armsfort>🛡️ تطوير منظومة الحصن ضد الطوفان والنيزك</button></div>`;
     if (t.b.id === "milhq" && worldMode && !visiting) html += `<div class="sheet-actions"><button class="btn go block" id="warOpen" type="button">⚔️ افتح القيادة العسكرية</button></div>`;
   }
   html += warDamageHtml(t.b);
