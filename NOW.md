@@ -15,6 +15,14 @@
 
 ## وين وقفنا (2026-12-12, Claude)
 
+**Released to main with a note** «المدى يطلع وانت تعدّل مدينتك» (the owner: «ياسوى تعديل المباني اللي به مدى مايطلع
+له مداه … حطه وارفع»): in «تعديل المباني» a picked building with reach (radius or `reach`, with its upgrades via
+`bizLevel`) shows its reach on the ground; while dragging it (on land or from the tray) and in the move tool the reach
+follows it (`showReachOf` in `js/ui-arrange.js`). Looked at the overlay in the game; the drag itself was not tried on a
+phone. Still waiting for the owner: the 4 citizens'-text fixes for الشمال (see below).
+
+## (earlier today, 3) Claude
+
 **Released to main with a note** «الشارع الرئيسي المكهرب» (the owner: «سو الشارع الرئيسي المكهرب وارفعه بالنشره»;
 الشمال has 1,603 powered-road tiles at 110 cars each and a bad jam): new road `powerave` in `js/data.js` (cap 300 like
 the avenue, `wire`/`reach: 2` like `powerroad`, 150 riyals, upkeep 2, in `ROAD_IDS`). `roadNext` upgrades
