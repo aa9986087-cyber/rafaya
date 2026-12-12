@@ -383,7 +383,7 @@ test("«الطوفان» and «النيزك»: the strongest is never sold; the 
   assert.ok(interceptChance(p1, "flood") > 0); assert.equal(interceptChance(p1, "meteor"), 0);
   assert.equal(W.war.handle("fortup", { req: req(), lvl: 2 }, b).ok, true);
   assert.ok(interceptChance(W.war.profileOf(W.war.townInfo(b.plot)), "meteor") > 0);
-  assert.ok(interceptChance(W.war.profileOf(W.war.townInfo(b.plot)), "meteor") <= 0.01); // the owner: 1% at most
+  assert.ok(interceptChance(W.war.profileOf(W.war.townInfo(b.plot)), "meteor") <= 0.2); // the owner: 20% at most (1% until 12 Dec 2026)
   assert.ok(interceptChance(W.war.profileOf(W.war.townInfo(b.plot)), "flood") > 0.01);
   void milProfile;
 });

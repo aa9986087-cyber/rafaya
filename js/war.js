@@ -100,7 +100,7 @@ export const WEAPONS = {
   // makes it keeps it). shield: the «منظومة الحصن» upgrade (FORT_UP) a town needs before its fort can even try;
   // intc: interceptors one try takes.
   flood: { name: "صاروخ «الطوفان»", kind: "missile", state: true, heavy: true, price: 3000000, dinar: 10, fee: 150000, power: 100, evade: 0.7, blast: 3.2, speed: 1, intc: 3, shield: 1, needs: ["missilepad", 2], minEra: 4, icon: "🌊", text: "أقوى من الإعصار: يمسح مساحة أكبر ويخليها ركام. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع الطوفان»." },
-  meteor: { name: "صاروخ «النيزك»", kind: "missile", state: true, heavy: true, noSell: true, price: 8000000, dinar: 25, fee: 300000, power: 100, evade: 0.55, blast: 3.7, speed: 1, intc: 4, shield: 2, stopMax: 0.01, needs: ["missilepad", 2], minEra: 4, icon: "🌠", text: "أقوى سلاح بالجوف: ينزل من السما مثل النيزك ويمسح ضعف مساحة الإعصار. ما ينباع: للدولة بس تشتريه لحروبها. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع النيزك»، وحتى معها فرصة التصدي له ١٪ بس." },
+  meteor: { name: "صاروخ «النيزك»", kind: "missile", state: true, heavy: true, noSell: true, price: 8000000, dinar: 25, fee: 300000, power: 100, evade: 0.55, blast: 3.7, speed: 1, intc: 4, shield: 2, stopMax: 0.2 /* 1% until 12 Dec 2026 (the owner: its upgrade changed nothing) */, needs: ["missilepad", 2], minEra: 4, icon: "🌠", text: "أقوى سلاح بالجوف: ينزل من السما مثل النيزك ويمسح ضعف مساحة الإعصار. ما ينباع: للدولة بس تشتريه لحروبها. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع النيزك»، وحتى معها فرصة التصدي له ٢٠٪ بالكثير." },
   // the bombs of the military airport's planes (the owner, 6 Dec 2026): never sold or stored; a plane carries them out
   // on each sortie (PLANES below). kind "jet": their own flight times and never counted with the drones or missiles.
   spitb: { name: "قنبلة سبيتفاير", kind: "jet", plane: "spit", price: 0, fee: 15000, power: 40, evade: 0.75, blast: 1.3, speed: 1.3, needs: ["airbase", 0], icon: "💣", text: "ثلاث قنابل ثقيلة تنزل متفرقة على المكان وحوله." },
@@ -123,7 +123,7 @@ function HEAVY_WEAPONS() { return {
 /** «منظومة الحصن»'s upgrades against the state's destructive missiles (the owner: priced near the missiles). In order. */
 export const FORT_UP = [
   { name: "درع الطوفان", icon: "🌊", money: 2500000, dinar: 8, text: "منظومة الحصن تقدر تعترض صاروخ «الطوفان»." },
-  { name: "درع النيزك", icon: "🌠", money: 7000000, dinar: 20, text: "منظومة الحصن تقدر تعترض صاروخ «النيزك» بفرصة ١٪ بس (والطوفان بفرصتها العادية)." }
+  { name: "درع النيزك", icon: "🌠", money: 7000000, dinar: 20, text: "منظومة الحصن تقدر تعترض صاروخ «النيزك» بفرصة لين ٢٠٪ مع أقوى منظومة ورادار (والطوفان بفرصتها العادية)." }
 ];
 /**
  * «المطار العسكري» (the owner, 6 Dec 2026): the building costs 5 million riyals and 3 dinars; each plane is bought once
