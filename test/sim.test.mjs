@@ -725,7 +725,7 @@ test("after a war, a town whose people fell below its stage drops to the stage t
   const { ERAS } = await import("../js/data.js");
   const top = ERAS.at(-1).id;
   assert.equal(stageAfterWar({ era: top, pop: 5000, world: {} }), 3); // الحاضرة الكبرى with 5,000 people: محافظة
-  assert.equal(stageAfterWar({ era: top, pop: 30000, world: {} }), top);
+  assert.equal(stageAfterWar({ era: top, pop: 80000, world: {} }), top);
   assert.equal(stageAfterWar({ era: 2, pop: 9999, world: {} }), 2); // never up here: rising is the usual way
   assert.equal(stageAfterWar({ era: top, pop: 100, world: {}, state: true }), top);
 });
@@ -818,4 +818,12 @@ test("the developer's town never loses people, is always content and does not we
   }
   assert.ok(s.pop > 1000);
   assert.ok(s.tiles.every((t) => !t.b || (t.b.cond ?? 100) === 100));
+});
+
+test("police and civil defence grow in three levels, each reaching one square further (the owner, 12 Dec 2026)", async () => {
+  const { bizLevel, BIZ_LEVELS, B } = await import("../js/data.js");
+  for (const id of ["police", "civil"]) {
+    assert.equal(BIZ_LEVELS[id].length, 4);
+    assert.deepEqual([0, 1, 2, 3].map((lvl) => B[id].radius + bizLevel({ id, lvl }).radius), [7, 8, 9, 10]);
+  }
 });

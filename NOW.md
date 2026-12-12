@@ -13,16 +13,50 @@
 
 ---
 
-## وين وقفنا (last updated 2026-12-11, by Claude)
+## وين وقفنا (2026-12-12, Claude)
+
+**Released to main** (the owner: «سو الحل حقي ونقص مده تصليح القيادة الا سبع دقايق ... وارفع بالنشره»): a struck HQ
+(`wd > 0`, not rubble) can't be torn down or moved (`demolish`/`moveBlocker` in `js/sim.js`; client-side only, the
+server does not check it); the HQ's rubble clears in 7 min (`rubble.hqMs`, `rubbleMsOf(cfg, id)` in `js/war.js`).
+Release note «القيادة المضروبة تتصلح، ما تنهد». Still open on purpose: rubble path (clear + rebuild) stays cheaper
+than the paid HQ repair. Also found, waiting for the owner: people eat wheat first, so wheat stock stays 0
+(`FOOD_IDS` order in the pantry loop, `js/jouf-market-server.js`); the owner was offered «eat from each kind by its
+share» and has not answered.
+
+
+**Released to main** (the owner: «سوه مع الدفاع المدني وارفعه بالنشره»): police and civil defence have 3 upgrades
+(`BIZ_LEVELS` in `js/data.js`, the usual `BIZ_UP`): reach 7 → 8 → 9 → 10, prices 1,680 / 3,360 / 6,240 (the same
+formula as every building), level 3 needs بلدة and level 4 محافظة, both need power. Release note «تطوير الشرطة
+والدفاع المدني». Earlier today, no notes: meteor stop up to 20%, fort upgrade button on the fort's card, greater city
+at 75,000 (see below).
+
+## (before) 2026-12-11, Codex
+
+**Release to main** on top of `1ec4620` — «ارفع ووضح بالنشره الاصلاحات».
+- Preserve saved building condition and state upgrades. Align displayed income, tax and lost sales with the simulation. Correct service coverage, power advice, construction previews and small-screen spacing. No price or payout changes.
+- New entries in «النشرة ← التحديثات» for both modes. Added nine regression tests. Verified the world bulletin and 15 panels in WebKit. Reloads preserve the levels still in a save, but cannot recover levels already lost.
+- All 259 tests and phone startup passed. Release key `3208b7559e`. Verify the live key, notes and three phone loads after deployment.
+
+## Previous status
+### 2026-12-11, Claude
 
 **Branch:** nothing open; everything is released. The helper key now reads everything (`HELPER_READ`), and
 «🔬 تفاصيل الضربات» (`warAudit`, `waraudit?q=`) is live.
 
 **Done and released today:**
+- «النيزك» can be stopped up to 20% (was 1%; `stopMax` in `js/war.js`) by a fort with «درع النيزك» (the owner: the
+  upgrade changed nothing). Almost any fort reaches the 20% cap (level 1 with no radar: 15%). No release note.
+- «منظومة الحصن»'s own card (tap the building in your town) has the button «🛡️ تطوير منظومة الحصن ضد الطوفان
+  والنيزك» (`data-armsfort` in `js/main.js`, opens `fortSheet`); the war room's button stays. No release note.
+- «الحاضرة الكبرى» opens at 75,000 people (was 23,000; `ERAS` in `js/data.js`), no release note. The owner: towns
+  already in it keep it; but a town that loses a war and has fewer than 75,000 drops back (`stageAfterWar`, his
+  choice). On release 7 towns were in it under 75,000 (هجرة الشايم, طبرجل, السريحة, مملكة النخيل, هجرة شاهر,
+  حارة الفارس, الارنبية).
 - War harm fix «الارنبية ⚔️ اصفان» (the owner chose option 1, no release note): a building raised again on
   cleared rubble counts like a repaired one when struck, and the flattened old building is not counted in the
   town's worth on top of the new one (`warHurt` in `js/warserver.js`, `WHOLE_DAMAGE_AT`). Applies to running wars
-  too (the peak never goes down). Test in `test/war.test.mjs`.
+  too (the peak never goes down). Test in `test/war.test.mjs`. Live result: الارنبية 100%, اصفان 52%; the war
+  ended by knockout, اصفان won.
 - The developer's town «الايطريه» (plot 714) never loses people or contentment and does not wear
   (`s.dev` in `js/sim.js step()`); no release note (the owner).
 - War log «سجل حروب الجوف», «الترتيب ومين يحارب مين» and «تابع» update at once: the server sends a `feed`
@@ -58,8 +92,7 @@
 - If the owner says «رجّع» about أبو النار: restore that town's defences with
   `this.layoutOnce("abunar_def_v2_undo")` at the worker's start-up, then release.
 
-**On the work branch `ccr-0d55594b-h0tozc`, waiting for «ارفع»:** the jobs complaint only when at least 1% of
-workers have no job (`js/news.js`), «أقل من ١٪» in the unemployment rows, release note «طلب الشغل صار منطقي».
-Tests and smoke pass.
+- Jobs complaint only when at least 1% of workers have no job (`js/news.js`), «أقل من ١٪» in the unemployment
+  rows; release note «طلب الشغل صار منطقي» (released 12 Dec).
 
-**Next:** release the jobs fix when the owner says «ارفع».
+**Next:** nothing queued from Claude. Ask the owner what they want.

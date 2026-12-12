@@ -32,7 +32,7 @@ export const ERAS = [
   { id: 2, name: "مدينة", pop: 1200 },
   { id: 3, name: "محافظة", pop: 4000 },
   { id: 4, name: "حاضرة", pop: 9000 },
-  { id: GREATER_CITY_STAGE, name: "الحاضرة الكبرى", pop: 23000, worldOnly: true }
+  { id: GREATER_CITY_STAGE, name: "الحاضرة الكبرى", pop: 75000, worldOnly: true } // 23,000 until 11 Dec 2026 (the owner); a town already in it keeps it (a stage never goes down)
 ];
 
 /**
@@ -241,7 +241,7 @@ for (const d of Object.values(B)) {
 // «المطار العسكري»: the owner's price as it is (5 million riyals; its 3 dinars are paid on the server)
 B.airbase.cost = 5000000;
 // These are final prices after the ordinary catalog's price adjustments.
-// The greater city opens at 23,000 people (it was 15,000): its prices, its strongroom and its vaults were all
+// The greater city opened at 23,000 people (it was 15,000; 75,000 from 11 Dec 2026): its prices, its strongroom and its vaults were all
 // raised by the same ×1.53 (owner, 2026-11-26), so the path costs the same effort for the bigger town.
 export const GREATER_CITY_PROJECTS = {
   civic_offices: { name: "مجمّع الأعمال", cost: 430000, upkeep: 650, jobs: 350, income: 1200, power: -45, water: -30, buildHours: 48, text: "مكاتب وشركات توفر وظائف للمدينة." },
@@ -279,6 +279,9 @@ export const BIZ_LEVELS = {
   pen: ["حظيرة حلال", "حظيرة كبيرة", "عزبة", "مشروع حلال"],
   // services grow too: they cheer more people, further away
   mosque: ["مسجد", "مسجد بمنارتين", "جامع الحي", "جامع كبير بساحات"],
+  // the owner, 12 Dec 2026: each level reaches one more square (BIZ_UP radius)
+  police: ["مركز شرطة", "مركز شرطة كبير", "شرطة الحي", "قيادة شرطة المنطقة"],
+  civil: ["دفاع مدني", "مركز دفاع مدني كبير", "دفاع مدني الحي", "قيادة الدفاع المدني"],
   hospital: ["مستشفى", "مستشفى تخصصي", "مدينة طبية", "مدينة طبية جامعية"]
 };
 /** What each step does: its price (× the building's price) and how income, staff and running costs grow. */

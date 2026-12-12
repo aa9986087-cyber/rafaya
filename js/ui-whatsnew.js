@@ -7,7 +7,7 @@ import { $, A, S, ar, bankSheet, closeSheet, fine, money, refresh, save, sheet, 
 import { WORLD_SAVE, me } from "./ui-online.js";
 import { nameLandmarks, row, toast } from "./ui-build.js";
 import { MAP_SIZE as N, worldPlace } from "./data.js";
-import { dayOf, hoursToElection, moneyCap, provinceFee, repairAll, unpack } from "./sim.js";
+import { incomeInTown, dayOf, hoursToElection, moneyCap, provinceFee, repairAll, unpack } from "./sim.js";
 import { productionHtml } from "./ui-people.js";
 import { sfx } from "./sound.js";
 import { updateGuide } from "./ui-jouf.js";
@@ -221,12 +221,12 @@ export function budget() {
       ${row("الضرائب على الأهالي", `+${fine(A.tax)}`, "plus")}
       ${row("مبيعات المحلات", `+${fine(A.shopIncome)}`, "plus")}
       ${A.shopMoodLoss >= 1 ? `<div class="need">مبيعات المحلات أقل بـ${fine(A.shopMoodLoss)} ريال بالساعة بسبب الرضا.</div>` : ""}
-      ${A.shopRaw > A.shopDemand * 1.02 ? `<div class="need">السوق مشبع: الأهالي يصرفون ${fine(A.shopDemand)} بالساعة بس، والمحلات تقدر تبيع ${fine(A.shopRaw)}. محلات زيادة ما تجيب دخل، تحتاج ناس أكثر.</div>` : A.shopRaw > 0 ? `<div class="need ok">السوق فيه مجال: الأهالي يصرفون ${fine(A.shopDemand)} والمحلات تبيع ${fine(A.shopRaw)}.</div>` : ""}
+      ${A.shopRaw > A.shopDemand * 1.02 ? `<div class="need">السوق مشبع: الأهالي يصرفون ${fine(incomeInTown(S, A.shopDemand))} بالساعة بس، والمحلات تقدر تبيع ${fine(incomeInTown(S, A.shopRaw))}. محلات زيادة ما تجيب دخل، تحتاج ناس أكثر.</div>` : A.shopRaw > 0 ? `<div class="need ok">السوق فيه مجال: الأهالي يصرفون ${fine(incomeInTown(S, A.shopDemand))} والمحلات تبيع ${fine(incomeInTown(S, A.shopRaw))}.</div>` : ""}
       ${A.visitorIncome ? row("الزوار والمشاريع الكبرى", `+${fine(A.visitorIncome)}`, "plus") : ""}
       ${A.industryIncome ? row("الورش والمصانع", `+${fine(A.industryIncome)}`, "plus") : ""}
-      ${A.industryRaw > A.exportDemand * 1.02 ? `<div class="need">التجار يشترون من الورش والمصانع بقيمة ${fine(A.exportDemand)} بالساعة بس. الإنتاج الزايد (${fine(A.industryRaw - A.exportDemand)}) ينباع بثلث السعر. يزيد الطلب كل ما كثر سكان البلد.</div>` : ""}
+      ${A.industryRaw > A.exportDemand * 1.02 ? `<div class="need">التجار يشترون من الورش والمصانع بقيمة ${fine(incomeInTown(S, A.exportDemand))} بالساعة بس. الإنتاج الزايد (${fine(incomeInTown(S, A.industryRaw - A.exportDemand))}) ينباع بـ٣٥٪ من سعره. يزيد الطلب كل ما كثر سكان البلد.</div>` : ""}
       ${row("المزارع", `+${fine(A.farmIncome)}`, "plus")}
-      ${A.farmRaw > A.farmDemand * 1.02 ? `<div class="need">التجار يشترون من محاصيل المزارع بقيمة ${fine(A.farmDemand)} بالساعة بس. المحصول الزايد (${fine(A.farmRaw - A.farmDemand)}) ينباع بـ٤٠٪ من سعره. يزيد الطلب لما يزيد الناس أو توصّل مدن جارة بطريق.</div>` : ""}
+      ${A.farmRaw > A.farmDemand * 1.02 ? `<div class="need">التجار يشترون من محاصيل المزارع بقيمة ${fine(incomeInTown(S, A.farmDemand))} بالساعة بس. المحصول الزايد (${fine(incomeInTown(S, A.farmRaw - A.farmDemand))}) ينباع بـ٤٠٪ من سعره. يزيد الطلب لما يزيد الناس أو توصّل مدن جارة بطريق.</div>` : ""}
     </div></details>
     ${section("expenses", "↑ وين يروح الصرف؟")}
     <div class="rows">

@@ -58,7 +58,8 @@ export const WAR = {
   repairPrice: 0.006,         // repair: × the building's price, per point of damage (halved 28 Nov 2026: out of action ≈ half its price)
   autoBudget: 5000,           // the deputy's old default budget a day (a town still on it gets autoBudgets by its stage)
   autoBudgets: [5000, 5000, 15000, 40000, 80000, 150000], // the deputy's default budget a day by stage (village … greater city)
-  rubble: { price: 0.1, min: 500, ms: 15 * WAR_MIN }, // clearing the rubble of a building: × its price × (1 + level) (at least min), and this long
+  rubble: { price: 0.1, min: 500, ms: 15 * WAR_MIN, hqMs: 7 * WAR_MIN }, // the HQ's rubble: 7 minutes (the owner, 12 Dec 2026)
+  // clearing the rubble of a building: × its price × (1 + level) (at least min), and this long
   heavyIntc: 2,               // interceptors one try at a destructive weapon takes
   heavyFrom: Date.UTC(2026, 10, 28, 9, 50), // the counts start here: what was fired before the new prices does not count (the owner)
   heavyDay: 24 * WAR_HOUR,    // the window of the counts below (the owner, 28 Nov 2026):
@@ -79,7 +80,7 @@ export const WAR_LIVE = JSON.parse(JSON.stringify(WAR));
 /** The same rules with every wait cut short: only for local tests and the trial copy, never the live world. */
 export function fastWar(div = 30) {
   const T = Object.fromEntries(Object.entries(WAR.T).map(([k, v]) => [k, Math.round(v / div)]));
-  return { ...WAR, newPlayer: 0, T, rubble: { ...WAR.rubble, ms: WAR.rubble.ms / div }, heavyDay: WAR.heavyDay / div, caps: { ...WAR.caps, rehitWindow: WAR.caps.rehitWindow / div, awayWindow: WAR.caps.awayWindow / div }, repairPerPoint: WAR.repairPerPoint / 6 };
+  return { ...WAR, newPlayer: 0, T, rubble: { ...WAR.rubble, ms: WAR.rubble.ms / div, hqMs: WAR.rubble.hqMs / div }, heavyDay: WAR.heavyDay / div, caps: { ...WAR.caps, rehitWindow: WAR.caps.rehitWindow / div, awayWindow: WAR.caps.awayWindow / div }, repairPerPoint: WAR.repairPerPoint / 6 };
 }
 
 /** The weapons. needs: the building and level that must stand (milWorks) to own and launch it. */
@@ -100,7 +101,7 @@ export const WEAPONS = {
   // makes it keeps it). shield: the «منظومة الحصن» upgrade (FORT_UP) a town needs before its fort can even try;
   // intc: interceptors one try takes.
   flood: { name: "صاروخ «الطوفان»", kind: "missile", state: true, heavy: true, price: 3000000, dinar: 10, fee: 150000, power: 100, evade: 0.7, blast: 3.2, speed: 1, intc: 3, shield: 1, needs: ["missilepad", 2], minEra: 4, icon: "🌊", text: "أقوى من الإعصار: يمسح مساحة أكبر ويخليها ركام. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع الطوفان»." },
-  meteor: { name: "صاروخ «النيزك»", kind: "missile", state: true, heavy: true, noSell: true, price: 8000000, dinar: 25, fee: 300000, power: 100, evade: 0.55, blast: 3.7, speed: 1, intc: 4, shield: 2, stopMax: 0.01, needs: ["missilepad", 2], minEra: 4, icon: "🌠", text: "أقوى سلاح بالجوف: ينزل من السما مثل النيزك ويمسح ضعف مساحة الإعصار. ما ينباع: للدولة بس تشتريه لحروبها. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع النيزك»، وحتى معها فرصة التصدي له ١٪ بس." },
+  meteor: { name: "صاروخ «النيزك»", kind: "missile", state: true, heavy: true, noSell: true, price: 8000000, dinar: 25, fee: 300000, power: 100, evade: 0.55, blast: 3.7, speed: 1, intc: 4, shield: 2, stopMax: 0.2 /* 1% until 12 Dec 2026 (the owner: its upgrade changed nothing) */, needs: ["missilepad", 2], minEra: 4, icon: "🌠", text: "أقوى سلاح بالجوف: ينزل من السما مثل النيزك ويمسح ضعف مساحة الإعصار. ما ينباع: للدولة بس تشتريه لحروبها. ما يصدّه إلا «منظومة الحصن» مع تطوير «درع النيزك»، وحتى معها فرصة التصدي له ٢٠٪ بالكثير." },
   // the bombs of the military airport's planes (the owner, 6 Dec 2026): never sold or stored; a plane carries them out
   // on each sortie (PLANES below). kind "jet": their own flight times and never counted with the drones or missiles.
   spitb: { name: "قنبلة سبيتفاير", kind: "jet", plane: "spit", price: 0, fee: 15000, power: 40, evade: 0.75, blast: 1.3, speed: 1.3, needs: ["airbase", 0], icon: "💣", text: "ثلاث قنابل ثقيلة تنزل متفرقة على المكان وحوله." },
@@ -123,7 +124,7 @@ function HEAVY_WEAPONS() { return {
 /** «منظومة الحصن»'s upgrades against the state's destructive missiles (the owner: priced near the missiles). In order. */
 export const FORT_UP = [
   { name: "درع الطوفان", icon: "🌊", money: 2500000, dinar: 8, text: "منظومة الحصن تقدر تعترض صاروخ «الطوفان»." },
-  { name: "درع النيزك", icon: "🌠", money: 7000000, dinar: 20, text: "منظومة الحصن تقدر تعترض صاروخ «النيزك» بفرصة ١٪ بس (والطوفان بفرصتها العادية)." }
+  { name: "درع النيزك", icon: "🌠", money: 7000000, dinar: 20, text: "منظومة الحصن تقدر تعترض صاروخ «النيزك» بفرصة لين ٢٠٪ مع أقوى منظومة ورادار (والطوفان بفرصتها العادية)." }
 ];
 /**
  * «المطار العسكري» (the owner, 6 Dec 2026): the building costs 5 million riyals and 3 dinars; each plane is bought once
@@ -335,7 +336,7 @@ export const deputyBudget = (settings, era, cfg = WAR) => (settings?.set || (set
 export const repairMsOf = (wd, cfg = WAR, id = "") => (id === "milhq" && cfg.hqFix ? 0 : Math.round(wd * cfg.repairPerPoint)); // the HQ: at once
 /** Clearing the rubble a destructive weapon left (then the land is empty, to build on again). */
 export const rubbleCostOf = (id, lvl = 0, cfg = WAR, era = 0) => Math.max(cfg.rubble.min, Math.round((B[id]?.cost || 1000) * (1 + (lvl || 0)) * cfg.rubble.price * [1, 1, 1, 1, 2.5, 6.25][Math.min(5, era || 0)])); // more for a bigger town
-export const rubbleMsOf = (cfg = WAR) => cfg.rubble.ms;
+export const rubbleMsOf = (cfg = WAR, id = "") => (id === "milhq" && cfg.rubble.hqMs ? cfg.rubble.hqMs : cfg.rubble.ms);
 
 // ---------- the war's end (the owner, 28 Nov 2026): who was hurt more pays, and a ruined town drops a stage ----------
 

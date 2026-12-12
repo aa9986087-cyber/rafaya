@@ -3,9 +3,9 @@
 import { HEAVY_ON, AIRBASE_PRICE } from "./war.js";
 import { WARX } from "./ui-war.js";
 import { ACHIEVEMENTS, B, CATS, ERAS, EVENTS, FILL_COST, GOALS, GREATER_CITY_STAGE, HOURS, MAP_SIZE as N, milSlotsMax, milSlotsUsed, SUBSIDY, TECH, VAULT } from "./data.js";
-import { $, S, ar, money, openCat, scheduleLayout, setTool, sheet, sheetFor, speed, tool, world, worldMode } from "./main.js";
+import { $, S, ar, money, fine, openCat, scheduleLayout, setTool, sheet, sheetFor, speed, tool, world, worldMode } from "./main.js";
 import { sovCost } from "./jouf.js";
-import { greaterCityProjectBlocker, housePrice, houseTop, priceOf, techUnlocked, upgradeCost } from "./sim.js";
+import { baseBuildingIncome, greaterCityProjectBlocker, housePrice, houseTop, priceOf, techUnlocked, upgradeCost } from "./sim.js";
 import { PLACE_STYLE, modelKey, setLandStyle } from "./models.js";
 import { thumbnail } from "./world3d.js";
 import { sfx } from "./sound.js";
@@ -74,7 +74,7 @@ export function renderCards() {
       ${B[id].slot && !lock ? `<span class="hours">🎖️ عسكري ${ar(milSlotsUsed(S))} من ${ar(milSlotsMax(S))}</span>` : ""}
       ${crop && (!crop.region || crop.region === foodPlace(S.world?.plot)) ? `<span class="hours">${crop.icon} ${money(farm.rate * HOURS)} ${crop.name} باليوم</span>` : ""}
       ${id === "vault" ? `<span class="hours">+${money(VAULT[0].cap)} سعة · كل خزنة زيادة أغلى</span>` : ""}
-      ${!lock && (B[id].income || B[id].upkeep) ? `<span class="money-line">${B[id].income ? `<i class="plus">+${money(B[id].income)}</i>` : ""}${B[id].upkeep ? `<i class="minus">−${money(B[id].upkeep)}</i>` : ""}<small>بالساعة</small></span>` : ""}</button>`, "build", id, B[id].name, { lock });
+      ${!lock && (B[id].income || B[id].upkeep) ? `<span class="money-line">${B[id].income ? `<i class="plus">+${fine(baseBuildingIncome(S, B[id]))}</i>` : ""}${B[id].upkeep ? `<i class="minus">−${money(B[id].upkeep)}</i>` : ""}<small>بالساعة</small></span>` : ""}</button>`, "build", id, B[id].name, { lock });
   }).join("");
   box.querySelectorAll("[data-cardf]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); CARD_FILTER[openCat] = b.dataset.cardf; renderCards(); box.scrollLeft = 0; }));
   box.querySelectorAll("[data-build]").forEach((b) => b.addEventListener("click", () => {

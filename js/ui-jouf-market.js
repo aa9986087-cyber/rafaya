@@ -1,4 +1,4 @@
-import { $, A, ar, money, sheet, sheetFor, worldMode, visiting, openMarketFarms } from "./main.js";
+import { $, A, ar, fine, money, sheet, sheetFor, worldMode, visiting, openMarketFarms } from "./main.js";
 import { HOURS } from "./data.js";
 import { FOOD, FOOD_IDS, FOOD_STORE, foodDaily, foodDayGap, marketQuantityLimit, FOOD_PEOPLE_PER_UNIT } from "./jouf-market.js";
 import { helpButton, helpHeading } from "./ui-help.js";
@@ -67,7 +67,7 @@ function jmFood(food, daily, gap, request, quote) {
     </div><div class="jm-stock">${FOOD_IDS.filter(id => !FOOD[id].region || food.stock[id] || id === food.specialty).map(id => `<span>${FOOD[id].icon} ${FOOD[id].name} <b>${money(food.stock[id])}</b></span>`).join("")}</div>
     ${jmStore(food)}
     ${food.coverage < 100 ? gap ? `<p class="jm-shortage">الأكل ما كفى الأهالي الساعة اللي راحت. إذا استمر النقص، ينزل الرضا وتقل مبيعات المحلات.</p>` : '<p class="hint">أثر نقص الأكل على الرضا يخف تدريجيًا بعد ما وفّرت الأكل.</p>' : ""}
-    ${A.shopMoodLoss >= 1 ? `<p class="hint">مبيعات المحلات أقل بـ${money(A.shopMoodLoss)} ريال بالساعة بسبب الرضا.</p>` : ""}
+    ${A.shopMoodLoss >= 1 ? `<p class="hint">مبيعات المحلات أقل بـ${fine(A.shopMoodLoss)} ريال بالساعة بسبب الرضا.</p>` : ""}
     <details class="jm-food-math"><summary>كيف نحسب أكل الأهالي؟</summary><p>كل ${ar(FOOD_PEOPLE_PER_UNIT)} ساكن يحتاجون ${ar(HOURS)} باليوم داخل اللعبة. نحسب إنتاج مزارعك والأكل اللي عندك بالمخزون. اللي يبقى هو اللي تحتاج توفّره.${daily.support ? " إمداد البداية محسوب تلقائيًا." : ""}</p></details>
     <div class="jm-actions"><button type="button" class="btn" id="jmFarms">🌱 ابنِ مصدر أكل</button>
     ${quote ? `<button type="button" class="btn go" id="jmCover" data-offer="${quote.i}" data-quantity="${quote.n}">${quote.n === quote.gap ? "جهّز أكل اليوم" : "غطّ جزء من العجز"}</button>` : ""}</div></section>${ask}`;
