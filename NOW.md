@@ -15,6 +15,15 @@
 
 ## وين وقفنا (2026-12-12, Claude)
 
+**Released to main** «عقوبة الحزم والاول» (the owner, 12 Dec: «تلاعب بنتائج الحرب والتحايل على النظام»): `PENALTY` in
+`js/warserver.js` (plots 1171 الحزم, 843 الاول). Two days (48 h) from the end of «هدنة الجوف» (the last passed council
+truce after `from`; fixed in jmeta `penalty_1212` once the truce is over): they can't declare war, tribute or threats
+(`penaltyBlock`); others may declare on them and they fight back; in a war declared in the window a punished winner gets
+no prize, dinars, win stat or bounty; beating one gives dinars only above 45% harm (`judge`). Announced once in chat and
+«نشرة الجوف» at the worker's start (meta `penalty_1212_told`), release note «عقوبة على الحزم والاول». Test in
+`test/jouf.test.mjs`. Not done: no countdown in their UI (they see the reason when they try to declare).
+
+
 **Released to main** (the owner: «سو الحل حقي ونقص مده تصليح القيادة الا سبع دقايق ... وارفع بالنشره»): a struck HQ
 (`wd > 0`, not rubble) can't be torn down or moved (`demolish`/`moveBlocker` in `js/sim.js`; client-side only, the
 server does not check it); the HQ's rubble clears in 7 min (`rubble.hqMs`, `rubbleMsOf(cfg, id)` in `js/war.js`).

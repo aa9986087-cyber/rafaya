@@ -26,6 +26,13 @@ import { marketMixin } from "./jouf-market-server.js";
 import { spyMixin } from "./spy-server.js";
 
 const SALVO_MAX = 6; // targets in one «دفعة»
+/**
+ * «عقوبة الحزم والاول» (the owner, 12 Dec 2026: «تلاعب بنتائج الحرب والتحايل على النظام»): for two days from the end of
+ * «هدنة الجوف» (the last council truce that passed after `from`, in the world's time) these towns declare no war, ask no
+ * tribute and send no threat; anyone may declare on them and they fight back. A war declared in those two days: if one of
+ * them wins it takes nothing (no prize, no dinars); whoever beats one of them gets dinars only above 45% of its harm.
+ */
+export const PENALTY = { id: "penalty_1212", plots: [1171, 843], from: 1796868000000, ms: 48 * 3600e3, dinarHurt: 0.45 };
 // every damage row of a town (a 100×100 town has at most 10,000 spots). Reading only the newest 500 (the default) let the
 // older rubble of a much-hit town («هجرة شاهر», 8 Dec 2026) stand again as whole buildings, and be hit again.
 const DMG_ALL = 10000;
@@ -324,18 +331,19 @@ export class WarServer {
     } else {
       const [w, l, hw, hl] = gaveUp != null ? (gaveUp === r.a ? [r.b, r.a, hb, ha] : [r.a, r.b, ha, hb]) : ha < hb ? [r.a, r.b, ha, hb] : [r.b, r.a, hb, ha];
       const wn = w === r.a ? an : bn, ln = l === r.a ? an : bn, li = this.townInfo(l), la = this.acct(l);
-      const prize = li && r.rules >= WAR_RULES ? warPrize(this.available(li, la), this.cfg) : 0; // a war from before the new rules: no prize
+      const pen = this.penaltyWar(r), penWin = pen && PENALTY.plots.includes(w), penLow = pen && !penWin && PENALTY.plots.includes(l) && !(hl > PENALTY.dinarHurt);
+      const prize = !penWin && li && r.rules >= WAR_RULES ? warPrize(this.available(li, la), this.cfg) : 0; // a war from before the new rules: no prize
       if (prize > 0) {
         this.charge(l, la, prize, `خسارة الحرب مع «${wn}»`); this.saveAcct(l, la);
         const wa0 = this.acct(w); this.charge(w, wa0, -prize, `جائزة النصر على «${ln}»`); this.saveAcct(w, wa0);
       }
-      const wa = this.acct(w); this.stat(wa, "wins"); this.saveAcct(w, wa); this.medalCache = null;
-      let dw = null; try { dw = this.joufWin(w, l, hl, now, r); } catch { /* the dinar never stops the war */ }
+      if (!penWin) { const wa = this.acct(w); this.stat(wa, "wins"); this.saveAcct(w, wa); this.medalCache = null; } // a punished town's win counts for nothing
+      let dw = null; try { if (!penWin && !penLow) dw = this.joufWin(w, l, hl, now, r); } catch { /* the dinar never stops the war */ }
       const hrs = dw?.wait > 0 ? Math.max(1, Math.ceil(dw.wait / 3600e3)) : 0;
-      const noDinar = dw?.low ? ` 🪙 ما انحسبت لك دنانير: ضرر «${ln}» ${pct(hl)} بس، والدنانير للنصر اللي ضرر الخصم فيه فوق ١٥٪.` : hrs ? ` 🪙 ما انحسبت لك دنانير هالمرة: فزت على «${ln}» قبل أقل من ٣ أيام، والدنانير منها مرة كل ٣ أيام. تقدر تاخذها منها بعد ${nf(hrs)} ساعة.` : "";
+      const noDinar = penWin ? " ⚖️ مدينتك تحت عقوبة الإدارة: النصر ما يجيب لك جايزة ولا دنانير." : penLow ? ` 🪙 ما انحسبت لك دنانير: «${ln}» تحت عقوبة الإدارة، ودنانيرها للنصر اللي ضررها فيه فوق ٤٥٪ (ضررها ${pct(hl)}).` : dw?.low ? ` 🪙 ما انحسبت لك دنانير: ضرر «${ln}» ${pct(hl)} بس، والدنانير للنصر اللي ضرر الخصم فيه فوق ١٥٪.` : hrs ? ` 🪙 ما انحسبت لك دنانير هالمرة: فزت على «${ln}» قبل أقل من ٣ أيام، والدنانير منها مرة كل ٣ أيام. تقدر تاخذها منها بعد ${nf(hrs)} ساعة.` : "";
       out.hist = [...(r.hist || []), { at: now, by: w, kind: "victory", text: "انتصار", prize }].slice(-30);
       out.result = { winner: w, prize, hurt: { [w]: Math.round(hw * 1000) / 1000, [l]: Math.round(hl * 1000) / 1000 } };
-      try { const bn = this.bountyClaim?.({ from: w, to: l, dmg: hl }, now); if (bn) out.result.bounty = bn; } catch { /* the bounty never stops the war */ } // «صيد الرؤوس»: the winner of the war takes the head's price
+      if (!penWin) try { const bn = this.bountyClaim?.({ from: w, to: l, dmg: hl }, now); if (bn) out.result.bounty = bn; } catch { /* the bounty never stops the war */ } // «صيد الرؤوس»: the winner of the war takes the head's price
       const card = this.cardSafe(r, now, hurt, { winner: w, prize });
       this.note(w, "victory", `🏆 النصر لمدينتك! «${ln}» تضررت ${pct(hl)} ومدينتك ${pct(hw)}.${prize ? ` 💰 جائزة النصر: ${nf(prize)} ريال وصلت ميزانيتك.` : ""}${noDinar}`, { from: l, enemy: ln, amount: prize, card });
       this.note(l, "defeat", `🏳️ خسرت الحرب أمام «${wn}»: مدينتك تضررت ${pct(hl)} و«${wn}» ${pct(hw)}.${prize ? ` 💸 دفعت ${nf(prize)} ريال (${nf(this.cfg.prize * 100)}٪ من ميزانيتك).` : ""}`, { from: w, amount: prize, card });
@@ -792,6 +800,28 @@ export class WarServer {
     return now < at ? `🕊️ هدنة عامة بعد الصيانة: ما فيه حرب ولا ضربات، تنتهي بعد ${minutesText(at - now)}` : "";
   }
   /** «هدنة عامة» until the owner lifts it: no new war of any kind; the wars already running go on to their end. */
+  /** The two days of PENALTY: { start, end }, waiting: true while «هدنة الجوف» still runs (then they move with it). */
+  penaltyWindow(now = this.now()) {
+    const row = this.db.get("jmeta", PENALTY.id);
+    if (row?.start) return { start: row.start, end: row.start + PENALTY.ms };
+    const truceEnd = Math.max(PENALTY.from, ...this.db.list("cprop", {}).filter((p) => p.kind === "truce" && p.status === "passed" && p.effectEnd > PENALTY.from).map((p) => p.effectEnd));
+    if (now < truceEnd || this.councilOn?.("truce", now)) return { start: truceEnd, end: truceEnd + PENALTY.ms, waiting: true };
+    this.db.put("jmeta", PENALTY.id, { start: truceEnd }, { at: now }); // the truce is over: the two days are fixed from its end
+    return { start: truceEnd, end: truceEnd + PENALTY.ms };
+  }
+  /** A punished town, in its two days: why it may not start a war, or "". */
+  penaltyBlock(plot, now = this.now()) {
+    if (!PENALTY.plots.includes(Number(plot))) return "";
+    const w = this.penaltyWindow(now);
+    if (w.waiting || now < w.start || now >= w.end) return "";
+    return `⚖️ مدينتك تحت عقوبة الإدارة (تلاعب بنتائج الحرب): ما تقدر تعلن حرب ولا تطلب إتاوة لين ${minutesText(w.end - now)}. اللي يعلن عليك تقدر تهجم عليه.`;
+  }
+  /** Was this war declared in the two days of PENALTY with a punished town in it? */
+  penaltyWar(r) {
+    if (!r?.warStart || !(PENALTY.plots.includes(r.a) || PENALTY.plots.includes(r.b))) return false;
+    const w = this.penaltyWindow(), declared = r.warStart - this.cfg.T.warning;
+    return !w.waiting && declared >= w.start && declared < w.end;
+  }
   truceAll() {
     if (!this.world?.truceAll?.()) return "";
     const end = this.world.truceEnd?.() || 0;
@@ -1165,6 +1195,7 @@ export class WarServer {
     if (["war", "tribute", "say", "endchat", "threat", "hostile"].includes(act) && this.notOpen(now)) return { error: this.notOpen(now) };
     if (["war", "tribute", "threat", "hostile"].includes(act) && this.calm(now)) return { error: this.calm(now) };
     if (["war", "tribute", "threat", "hostile"].includes(act) && this.truceAll()) return { error: this.truceAll() };
+    if (["war", "tribute", "threat"].includes(act)) { const pb = this.penaltyBlock(me.plot, now); if (pb) return { error: pb }; }
     // a town under its shield: no war and no tribute on it until the shield is down (it ended its wars, 28 Nov 2026)
     if (["war", "tribute"].includes(act)) { const sh = this.shieldUntil(them, now); if (sh) return { error: `«${them.town}» عليها درع حماية: تقدر بعد ${minutesText(sh - now)}` }; }
     if (allowed[act]) return { error: allowed[act] };
