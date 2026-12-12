@@ -1430,13 +1430,19 @@ export async function worldMapSheet(pick) {
   const id = me();
   let plots = [], fronts = [], tags = {};
   try {
-    const d = await api("/world/map");
+    let d;
+    try { d = await api("/world/map"); } catch (e) { // a moment without net: once more by itself
+      if (e.message === "maintenance" || !stillOpen()) throw e;
+      await new Promise((ok) => setTimeout(ok, 1500));
+      if (!stillOpen()) return;
+      d = await api("/world/map");
+    }
     plots = d.plots || []; fronts = d.fronts || []; tags = d.tags || {};
   } catch (e) {
     if (stillOpen()) {
       if (e.message === "maintenance") worldClosedSheet();
       else {
-        sheet(`<h2>🌍 عالم الجوف</h2><p class="hint">ما قدرنا نحمّل الخريطة.</p><button type="button" class="btn go block" id="wmRetry">حاول مرة ثانية</button>`, "world");
+        sheet(`<h2>🌍 عالم الجوف</h2><p class="hint">ما قدرنا نحمّل الخريطة: يا النت انقطع لحظة، يا الخادم تأخر بالرد.</p><button type="button" class="btn go block" id="wmRetry">حاول مرة ثانية</button>`, "world");
         $("wmRetry").addEventListener("click", () => worldMapSheet());
       }
     }

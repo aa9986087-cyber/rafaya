@@ -14,5 +14,8 @@
   "assets": { "directory": "./dist/site", "binding": "ASSETS", "run_worker_first": ["/api/*", "/", "/index.html", "/sw.js", "/manifest.webmanifest"] },
   // One Durable Object with SQLite storage keeps the published towns and their comments.
   "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }],
+  // The Worker's log (12 Dec 2026): only the lines the code writes (a slow or failed request: its path and time),
+  // not every request with its headers (the owner's panel code travels in a header).
+  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } }
 }

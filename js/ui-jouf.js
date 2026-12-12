@@ -3,7 +3,7 @@ import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // sheet with four tabs: الدينار والأوسمة · التحالف · الدولة · مجلس دول الجوف. Everything here asks the server
 // (js/jouf-server.js); the game only shows what it answers.
 import { $, S, ar, closeSheet, money, sheet, sheetFor, store, visiting, worldMode, worldDate } from "./main.js";
-import { WARX, warApi, warPoll, warReq, warNow, fmtLeft } from "./ui-war.js";
+import { WARX, warApi, warPoll, warReq, warNow, fmtLeft, netFailSheet } from "./ui-war.js";
 import { ROOM, warRoom } from "./ui-warroom.js";
 import { me, api } from "./ui-online.js";
 import { row, toast } from "./ui-build.js";
@@ -40,7 +40,7 @@ export async function sovHub() {
   if (!worldMode) return;
   if (!WARX.st) { sheet(`<h2>👑 السيادة</h2><p class="hint">نحمّل…</p>`, "jouf-hub"); await warPoll(true); }
   const j = jSt();
-  if (!j) { sheet(`<h2>👑 السيادة</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "jouf-hub"); return; }
+  if (!j) { netFailSheet("👑 السيادة", "jouf-hub", sovHub); return; }
   const h = jHome(), a = j.ally, c = j.council || {};
   const card = (tab, icon, title, line, dot, accent = "") => helpCard(`<button type="button" class="sov-card ${accent}" data-sov="${tab}"><span class="sov-ic">${icon}</span><span class="sov-txt"><b>${title}</b><small>${line}</small></span>${dot ? '<i class="sov-dot"></i>' : ""}<span class="sov-go">‹</span></button>`, "topic", tab === "ally" ? "alliance" : tab === "council" ? "state-council" : "state", title);
   const stateLine = j.state ? `${jEsc(j.state.title)} · ${ar(Object.values(SOV).filter((d, i) => h.tiles.some((t) => t.b?.id === SOV_IDS[i])).length)} من ${ar(SOV_IDS.length)} مبنى سيادي` : (h.era || 0) >= GREATER_CITY_STAGE ? "جاهز: أعلن مدينتك دولة" : `تفتح من «${ERAS[GREATER_CITY_STAGE].name}»`;
@@ -81,7 +81,7 @@ export async function joufSheet(tab = JTAB) {
   if (!worldMode) return;
   if (!WARX.st) { sheet(`<h2>${DINAR.icon} عالم الجوف</h2><p class="hint">نحمّل…</p>`, "jouf"); await warPoll(true); }
   const j = jSt();
-  if (!j) { sheet(`<h2>${DINAR.icon} عالم الجوف</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "jouf"); return; }
+  if (!j) { netFailSheet(`${DINAR.icon} عالم الجوف`, "jouf", () => joufSheet(tab)); return; }
   let body = "";
   if (tab === "dinar") body = j_dinarTab(j);
   else if (tab === "ally") body = j_allyTab(j);

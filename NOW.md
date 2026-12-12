@@ -15,6 +15,18 @@
 
 ## وين وقفنا (2026-12-12, Claude)
 
+**Released to main, no note** (the owner: «سو الاثنين وارفعه بدون نشره»; his phone showed «ما قدرت أوصل للسيرفر» while
+the server had no error, only 3 requests cut by a phone after 26–51 s):
+- Worker log on (`observability` in `wrangler.jsonc`, invocation logs off so headers are never kept). The DO's
+  `fetch` now times `serve()` and writes `{slow: path, ms, status, err}` when a request takes over 5 s, fails or
+  answers 500+. Read it in Cloudflare ← Workers ← rafaya ← Logs (or the API) to find what hangs.
+- The phone tries once more by itself after 1.5 s when war/state (`warPoll`) or the map gets no answer; the
+  command, sovereignty, Jouf and airport sheets show why and a «حاول مرة ثانية» button (`netFailSheet`, `NET_ERR`
+  in `js/ui-war.js`).
+- Not done: the developer's town money is −43,578 on the server while his screen showed 0 (only told the owner).
+
+## (earlier) 2026-12-12, Claude
+
 **Released to main** «عقوبة الحزم والاول» (the owner, 12 Dec: «تلاعب بنتائج الحرب والتحايل على النظام»): `PENALTY` in
 `js/warserver.js` (plots 1171 الحزم, 843 الاول). Two days (48 h) from the end of «هدنة الجوف» (the last passed council
 truce after `from`; fixed in jmeta `penalty_1212` once the truce is over): they can't declare war, tribute or threats

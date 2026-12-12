@@ -1125,7 +1125,23 @@ export class Board extends DurableObject {
     }
   }
 
+  /**
+   * Every request, timed: a slow one (over 5 s), a failed one or a server error goes to the Worker's log
+   * (Cloudflare ← Workers ← rafaya ← Logs) with its path and time only, no body and no headers.
+   * Added 12 Dec 2026: a phone got «ما قدرت أوصل للسيرفر» while the server showed no error.
+   */
   async fetch(request) {
+    const t0 = Date.now();
+    let res = null, err = null;
+    try { res = await this.serve(request); return res; } catch (e) { err = e; throw e; } finally {
+      const ms = Date.now() - t0;
+      if (err || ms > 5000 || (res && res.status >= 500)) {
+        try { console.warn(JSON.stringify({ slow: new URL(request.url).pathname, ms, status: res ? res.status : 0, err: err ? String(err.message || err).slice(0, 200) : undefined })); } catch { /* the log never stops a request */ }
+      }
+    }
+  }
+
+  async serve(request) {
     const url = new URL(request.url);
     const parts = url.pathname.split("/").filter(Boolean); // ["api", ...]
     try { this.schedTick(); } catch { /* next time */ }
