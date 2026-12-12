@@ -100,11 +100,11 @@ smoke complaints name the real source and its homes (`smokeBy`), clinic-bill and
 no theft post beside the police-reach one, traffic text by road type, no tents/generators/wells advice where it does not
 fit, jobs idea by stage. Release note «طلبات الأهالي صارت أصدق». Tests and smoke pass.
 
-**On the work branch `ccr-0d55594b-h0tozc`, waiting for «ارفع»** (the owner: «اللي يعلن حرب ومايهجم … الى 5 بالميه تنتهي
+**Released to main 12 Dec** (the owner: «اللي يعلن حرب ومايهجم … الى 5 بالميه تنتهي
 الحرب تعادل … ومايحسب من حد الشخصين باليوم، تتطبق بعد 5 ساعات … واعلن بالنشره»): «حرب بلا ضرب». 5 hours into a war,
 if both sides' harm is under 5%, it ends a draw (`calmCheck` in `js/warserver.js`, due kind `calm`, `WAR.calm` in
 `js/war.js`): no winner, prize or dinars, not counted in `warsOf`; the pair's usual 24 h `warCool` stays. Only wars
 declared after the release (`calm5` flag). War guide line + release note «الحرب بلا ضرب تنتهي تعادل». Tests in
 `test/war.test.mjs` (old late-strike tests use `oldWar`; `test/jouf.test.mjs` runs with `calm: null`). 263 pass, smoke ok.
 
-**Next:** release it when the owner says «ارفع».
+**Next:** nothing queued from Claude. Ask the owner what they want.
