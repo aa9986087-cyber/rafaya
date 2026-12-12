@@ -15,6 +15,21 @@
 
 ## وين وقفنا (2026-12-12, Claude)
 
+**Released to main, no note** (the owner: «سوهم وارفعه بدون نشره»; on entering, the game looks offline for a few
+seconds, then everything comes at once; the map sits on «نحمّل الخريطة…»):
+- Found: the phone fires chat/news/online at entry, then builds the town (his has 5,239 buildings) and catches up,
+  so the answers are shown only after; and the war's state waited for two full town uploads (the socket's
+  `warPoll` → `warSyncNow` queued a second send behind the entry's). Now `warSyncNow` waits for the send already on
+  its way and sends again only if the town changed (`saveRequests` from `js/ui-online.js`).
+- `openWorld` (from the menu) asks the clock and the war's state together. Inside the town the map button already
+  asks once (`worldMapSheet`), so nothing changed there; its delay is the phone being busy.
+- Server: fast (p50 ~20 ms, the object is in Paris); the only 8 s things are alarms sending a push to a phone that
+  never answers (`AbortSignal.timeout(8000)` in `wake`), not in a player's way. `/world/*` requests still
+  `await this.flush()` (pushes) before answering: offered, not done.
+- Not tested on a real phone (the trial copy has no live socket).
+
+## (earlier today) Claude
+
 **Released to main, no note** (the owner: «سو الاثنين وارفعه بدون نشره»; his phone showed «ما قدرت أوصل للسيرفر» while
 the server had no error, only 3 requests cut by a phone after 26–51 s):
 - Worker log on (`observability` in `wrangler.jsonc`, invocation logs off so headers are never kept). The DO's

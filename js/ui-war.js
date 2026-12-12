@@ -2,7 +2,7 @@ import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // «صراع الجوف» on the game's side: the command, relations, targeting, scenes, war damage.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge, dinarWaitText } from "./ui-warroom.js";
-import { LIVE, api, me, worldSync } from "./ui-online.js";
+import { LIVE, api, me, saveRequests, worldSync } from "./ui-online.js";
 import { $, A, S, ar, arrange, closeSheet, fine, heavyTown, inspect, launchStage, leaveVisit, money, playing, setTool, sheet, sheetFor, showVisit, store, visitRedraw, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
 import { NAVY_SHOT } from "./port.js";
 import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee, PLANES } from "./war.js";
@@ -67,7 +67,12 @@ export async function warSyncNow(money = true) {
   const home = visiting ? visiting.home : S, id = me();
   if (!worldMode || arrange || id?.plot == null || home?.world?.plot !== id.plot) return;
   // the server pays from the budget it last saw: send the town again when the buildings or the money changed
-  if (WARX.syncTown === home && warTownKey(home) === WARX.syncKey && (!money || Math.round(home.money) === WARX.syncMoney)) return;
+  const sent = () => WARX.syncTown === home && warTownKey(home) === WARX.syncKey && (!money || Math.round(home.money) === WARX.syncMoney);
+  if (sent()) return;
+  // a send already on its way (entering the town sends it): wait for it, and send again only if the town changed since
+  // (12 Dec 2026: a second full send was queued behind the first at every entry, and the war's state waited for both)
+  const busy = saveRequests.get(home);
+  if (busy) { await (busy.next ?? busy.task); if (sent()) return; }
   await worldSync(true);
 }
 /** An apology in the middle of the screen: what went wrong (our mistake) and what was given back. 30 seconds, or «تمام». */
