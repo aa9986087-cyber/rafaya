@@ -58,4 +58,8 @@
 - If the owner says «رجّع» about أبو النار: restore that town's defences with
   `this.layoutOnce("abunar_def_v2_undo")` at the worker's start-up, then release.
 
-**Next:** nothing queued. Ask the owner what they want.
+**On the work branch `ccr-0d55594b-h0tozc`, waiting for «ارفع»:** the jobs complaint only when at least 1% of
+workers have no job (`js/news.js`), «أقل من ١٪» in the unemployment rows, release note «طلب الشغل صار منطقي».
+Tests and smoke pass.
+
+**Next:** release the jobs fix when the owner says «ارفع».

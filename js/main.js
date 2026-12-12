@@ -2042,7 +2042,7 @@ function popSheet() {
     <div class="rows">
       ${row("السعة (كم تسع البيوت)", money(A.cap))}
       ${row("الوظائف", `${money(A.employed)} شغالين من ${money(A.workers)} يبون شغل`, A.unemployment > 0.15 ? "minus" : "plus")}
-      ${row("البطالة", `${ar(Math.round(A.unemployment * 100))}٪`, A.unemployment > 0.15 ? "minus" : "")}
+      ${row("البطالة", A.unemployment > 0 && A.unemployment < 0.005 ? "أقل من ١٪" : `${ar(Math.round(A.unemployment * 100))}٪`, A.unemployment > 0.15 ? "minus" : "")}
       ${row("الضريبة اللي يدفعونها", `+${fine(A.tax)} بالساعة`, "plus")}
     </div>
     ${reasons.length ? `<h3>${going === "down" ? "👎 ليش يطلعون" : "🚧 وش يوقف الزيادة"}</h3><div class="rows">${reasons.map((r) => `<div class="row"><span>${r.t}</span></div><div class="pfix">🛠️ ${r.fix}</div>`).join("")}</div>` : `<div class="need ok">ما فيه شي يوقف الناس عن الجية 👏</div>`}

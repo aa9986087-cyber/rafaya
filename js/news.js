@@ -192,7 +192,8 @@ function topics(s, a, season, f) {
   const fix = supplyFix(s, n);
   if (fix.water) add("water", -1, 7, [`abukhalid:حسبتها: الماء ناقص ${num(n.waterGap)} وحدة، و«${fix.water.name}» يعطي ${nAr(fix.water.gives)}. يعني نحتاج ${fix.water.k === 1 ? "واحد" : nAr(fix.water.k)} منه زيادة.`]);
   if (fix.power) add("power", -1, 7, [`jawaher:الكهرباء ناقصة ${num(n.powerGap)}، و«${fix.power.name}» يعطي ${nAr(fix.power.gives)}. فنحتاج ${fix.power.k === 1 ? "واحد" : nAr(fix.power.k)} منه.`]);
-  if (n.jobGap >= 8) add("jobs", -1, 8, [`noura:فيه ${num(n.jobGap)} شخص يبي شغل زيادة عن الوظايف. ${n.jobIdea}`]);
+  // a big town asks only when at least one in a hundred has no job (the owner, 12 Dec 2026: 154 waiting out of 68,000 read as «البطالة ٠٪» beside a complaint)
+  if (n.jobGap >= Math.max(8, a.workers * 0.01)) add("jobs", -1, 8, [`noura:فيه ${num(n.jobGap)} شخص يبي شغل زيادة عن الوظايف. ${n.jobIdea}`]);
   // the town has it, only too far from these homes: said plainly, so it does not read as asking for what is there
   for (const sv of n.uncovered) add(sv.topic, -1, 4 + Math.min(4, sv.homes / 4), [`${sv.who}:صح عندنا ${sv.have}، بس بعيد عن ${nAr(sv.homes)} بيت ${sv.area} وما يوصلها ${sv.what}. ${sv.idea}`], sv.list, sv.svc);
   // a service is there but stands idle for want of a road: they ask for the road, not for another one

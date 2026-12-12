@@ -262,7 +262,7 @@ export function budget() {
     <div class="rows">
       ${row("السكان / السعة", `${money(S.pop)} / ${money(A.cap)}`)}
       ${row("الوظائف", `${money(A.employed)} شغالين من ${money(A.workers)}`)}
-      ${row("البطالة", `${ar(Math.round(A.unemployment * 100))}٪`, A.unemployment > 0.2 ? "minus" : "")}
+      ${row("البطالة", A.unemployment > 0 && A.unemployment < 0.005 ? "أقل من ١٪" : `${ar(Math.round(A.unemployment * 100))}٪`, A.unemployment > 0.2 ? "minus" : "")}
       ${row("الماء", `${money(A.waterSupply)} / ${money(A.waterUse)}`, A.waterRatio < 1 ? "minus" : "plus")}
       ${A.grid ? row("الكهرباء", `${money(A.powerSupply)} / ${money(A.powerUse)}`, A.powerRatio < 1 ? "minus" : "plus") : ""}
       ${A.unconnected ? `<div class="need">${ar(A.unconnected)} بيوت ما عندها طريق، فما أحد يسكنها.</div>` : ""}
