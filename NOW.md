@@ -15,6 +15,18 @@
 
 ## وين وقفنا (2026-12-12, Claude)
 
+**Released to main with a note** «الشارع الرئيسي المكهرب» (the owner: «سو الشارع الرئيسي المكهرب وارفعه بالنشره»;
+الشمال has 1,603 powered-road tiles at 110 cars each and a bad jam): new road `powerave` in `js/data.js` (cap 300 like
+the avenue, `wire`/`reach: 2` like `powerroad`, 150 riyals, upkeep 2, in `ROAD_IDS`). `roadNext` upgrades
+`powerroad → powerave` (`js/ui-tools.js`; the old wrong «الدوار والإشارة ما تتطور» for a powered road is gone). Power
+spans along any `wire` road (`js/sim.js`), drawn as the avenue with the road's poles (`js/world3d.js`), card model
+`powerave` (`js/models.js`). No «شارع سريع» (greater-city) upgrade for it. Test in `test/sim.test.mjs`; looked at it in
+the game (median, poles and wires). Waiting for the owner: the 4 citizens'-text fixes for الشمال (jobs advice that
+suggests factories to a town over its market, «قبل يومين» fixed text, «٨٠ أيام / بـالشغل», «كل البيوت مسكونة» with
+roadless homes empty), he was asked «أسويها؟» and has not answered.
+
+## (earlier today, 2) Claude
+
 **Released to main, no note** (the owner: «سوهم وارفعه بدون نشره»; on entering, the game looks offline for a few
 seconds, then everything comes at once; the map sits on «نحمّل الخريطة…»):
 - Found: the phone fires chat/news/online at entry, then builds the town (his has 5,239 buildings) and catches up,

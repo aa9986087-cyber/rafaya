@@ -924,6 +924,10 @@ const MAKERS = {
     MAKERS.medianPalm(b); b.box(0.98, 0.035, 0.12, "#d6ccb8", {}, "stone");
     b.cyl(0.006, 0.008, 0.4, "#5b6065", { x: 0.3 }, 6, "metal"); b.box(0.1, 0.01, 0.02, "#5b6065", { x: 0.3, y: 0.4 }); b.box(0.06, 0.006, 0.02, "#fff2d0", { x: 0.3, y: 0.394 }, "lights");
   },
+  powerave(b) { // the powered main street (its card): the boulevard, with a power pole on its edge
+    MAKERS.avenue(b);
+    graft(b, (base) => MAKERS.pole(base), { x: -0.38, z: -0.38, s: 0.8 });
+  },
   roundabout(b) { b.box(0.98, 0.01, 0.98, "#4d4f55"); b.cyl(ISLAND_RADIUS-.02, ISLAND_RADIUS, 0.05, C.stone); b.cyl(0.22, 0.22, 0.012, "#7fae4c", { y: 0.05 }, 20); },
   signal(b) { // the signalled junction (its card): zebra crossings, stop lines, a mast-arm signal on the corner
     b.box(0.98, 0.01, 0.98, "#55575b");

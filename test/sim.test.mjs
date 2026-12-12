@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newGame, step, build, demolish, cantBuild, analyze, catchUp, pack, unpack, idx, startResearch, houseBlocker, owns, buyPlot, plotAt, rng, seasonOf, powerNet, ROCK_CLEAR, removalRefund } from "../js/sim.js";
-import { B, MAP_SIZE as N, START_MONEY } from "../js/data.js";
+import { B, MAP_SIZE as N, START_MONEY, ROAD_IDS } from "../js/data.js";
 import { advise } from "../js/advisor.js";
 import { autoplay } from "./balance.mjs";
 
@@ -611,6 +611,22 @@ test("the electrified road carries power along it from a generator and lights wh
   for (let x = 13; x <= 40; x++) put(x, 31, "asphalt");
   a = analyze(s);
   assert.ok(!a.powered[idx(40, 32)], "a plain road carries no power");
+});
+
+test("the electrified main street (12 Dec 2026): a powered road widens into it, it still carries power, and holds 300 cars", () => {
+  const s = newGame(11);
+  const put = (x, y, id) => { const t = s.tiles[idx(x, y)]; t.t = "sand"; t.b = id ? { id, lvl: 0, res: 0, cond: 100 } : null; };
+  for (let y = 20; y <= 50; y++) for (let x = 10; x <= 60; x++) put(x, y, null);
+  put(12, 30, "generator");
+  for (let x = 13; x <= 40; x++) put(x, 31, "powerroad");
+  put(40, 32, "house");
+  s.era = 1; s.tech.asphalt = true; s.money = 1e6;
+  for (let x = 13; x <= 40; x++) { const p = plotAt(x, 31); if (p) s.owned = { ...s.owned, [p]: true }; }
+  for (let x = 13; x <= 40; x++) assert.equal(build(s, x, 31, "powerave"), "", "laid over the powered road");
+  assert.equal(s.tiles[idx(20, 31)].b.id, "powerave");
+  assert.ok(analyze(s).powered[idx(40, 32)], "the home along it still has power");
+  assert.equal(B.powerave.cap, B.avenue.cap);
+  assert.ok(ROAD_IDS.includes("powerave"));
 });
 
 test("a big decoration takes 2×2 tiles; its other tiles go with it; small ones and old saves stay one tile", () => {

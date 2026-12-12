@@ -977,7 +977,7 @@ function pvFullCity(s, lo = 14, hi = 85) {
     put(x, y, "house", 7, 300);
   }
   // a lot the streets miss (beside the old town) gets a palm or a lantern instead
-  const mine = new Set(), road = (x, y) => ["asphalt", "avenue", "road", "roundabout", "signal", "parking", "powerroad"].includes(s.tiles[idx(x, y)]?.b?.id);
+  const mine = new Set(), road = (x, y) => ["asphalt", "avenue", "road", "roundabout", "signal", "parking", "powerroad", "powerave"].includes(s.tiles[idx(x, y)]?.b?.id);
   for (let y = lo; y <= hi; y++) for (let x = lo; x <= hi; x++) {
     const b = s.tiles[idx(x, y)].b;
     if (!b || !made.has(idx(x, y)) || road(x, y) || ["windfarm", "desal"].includes(b.id)) continue;

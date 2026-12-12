@@ -44,11 +44,11 @@ export const upgradeWhy = (x, y) => { const b = S.tiles[idx(x, y)].b; return !up
 export const canDo = (x, y) => { const t = S.tiles[idx(x, y)]; if (tool.id === "roadup") return !!roadNext(t.b) && !roadUpWhy(x, y); if (tool.id === "fill") return owns(S, x, y) && t.t === "wadi" && !t.b; return tool.id === "bulldoze" ? !!(t.b || t.t === "rock") : tool.id === "upgrade" ? !upgradeWhy(x, y) : !cantBuild(S, x, y, tool.id); };
 export const whyNot = (x, y) => (tool.id === "roadup" ? roadUpWhy(x, y) : tool.id === "fill" ? (S.tiles[idx(x, y)].t !== "wadi" ? "الردم على أرض الوادي بس" : "شيل اللي عليها أول") : tool.id === "upgrade" ? upgradeWhy(x, y) : cantBuild(S, x, y, tool.id));
 /** The next road up from this one: dirt → asphalt (needs the research) → main street. */
-export const roadNext = (b) => (b?.id === "road" ? "asphalt" : b?.id === "asphalt" ? "avenue" : null);
+export const roadNext = (b) => (b?.id === "road" ? "asphalt" : b?.id === "asphalt" ? "avenue" : b?.id === "powerroad" ? "powerave" : null);
 export function roadUpWhy(x, y) {
   const b = S.tiles[idx(x, y)].b, next = roadNext(b);
   if (!b || !ROAD_IDS.includes(b.id)) return "اضغط على طريق";
-  if (!next) return b.id === "avenue" ? "هذا شارع رئيسي: أعلى مستوى" : "الدوار والإشارة ما تتطور";
+  if (!next) return b.id === "avenue" || b.id === "powerave" ? "هذا شارع رئيسي: أعلى مستوى" : "الدوار والإشارة ما تتطور";
   if (B[next].tech && !S.tech[B[next].tech]) return "تحتاج بحث «السفلتة» من المجلس أول";
   if (B[next].era > S.era) return `تحتاج البلد تصير ${ERAS[B[next].era].name}`;
   return cantBuild(S, x, y, next) || "";
