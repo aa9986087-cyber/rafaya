@@ -117,12 +117,12 @@ function topics(s, a, season, f) {
   if (s.era >= 1 && f.power === null) add("power", 0, 5, [`صرنا ${f.stage} وللحين ما عندنا كهرباء! الفلل ما تنبني بدونها، والمحلات تبي إنارة.`, `كل البلدان اللي حولنا فيها كهرباء. نحتاج مصدر كهرباء لشبكتنا.`]);
   // Jobs
   if (f.unemployment > 0.35 && f.pop > 20) add("jobs", -1, 9, [`${pct(f.unemployment)} من الشباب بلا شغل! الرافعية فيها ${num(f.jobs)} وظيفة بس لـ${num(f.workers)} يبون يشتغلون. افتحوا مزارع ومحلات.`, `saud:خلصت دراستي وقاعد بالبيت. لو فيه سوق أو ورشة كان اشتغلت بكرة.`, `الشباب بدوا يطلعون للمدن يدورون شغل. إذا ما فتحنا وظايف بتفضى البلد.`]);
-  else if (f.unemployment > 0.15) add("jobs", 0, 4, [`فيه شباب يدورون شغل، بقالة أو مزرعة خضار زيادة تمشّيهم.`]);
+  else if (f.unemployment > 0.15 && f.workers - f.jobs < Math.max(8, f.workers * 0.01)) add("jobs", 0, 4, [`فيه شباب يدورون شغل، بقالة أو مزرعة خضار زيادة تمشّيهم.`]);
   else if (f.pop > 30 && f.jobs > f.workers * 1.3) add("jobs", 0, 3, [`abufahad:عندي شغل وما لقيت عمال! الوظايف أكثر من الناس، نبي بيوت أكثر يسكنها ناس.`]);
   else if (f.pop > 30 && Math.random() < 0.3) add("jobs", 1, 1, [`saud:الحمد لله لقيت شغل بالرافعية وما احتجت أسافر.`]);
   // Housing
-  if (f.cap && f.pop >= f.cap * 0.97) add("housing", 0, 5, [`saud:ولد عمي يبي يسكن عندنا بس ما فيه ولا بيت فاضي. البلد مليانة، نبي بيوت جديدة.`, `كل البيوت مسكونة. انصبوا خيام أو ابنوا، الناس يبون يجون.`]);
-  if (f.unconnectedHomes > 0) add("roads", -1, 6, [`فيه ${nAr(f.unconnectedHomes)} بيت بلا طريق، محد يقدر يسكنها! وصلوها بطريق ترابي بس.`, `umsaad:بيت جاري واقف فاضي لأنه ما عليه طريق. حرام البناء ضايع.`]);
+  if (f.cap && f.pop >= f.cap * 0.97) add("housing", 0, 5, [`saud:ولد عمي يبي يسكن عندنا بس ما فيه ولا بيت فاضي. البلد مليانة، نبي بيوت جديدة.`, s.era >= 2 ? `كل البيوت مسكونة. طوّروا البيوت أو ابنوا عماير وأبراج، الناس يبون يجون.` : `كل البيوت مسكونة. انصبوا خيام أو ابنوا، الناس يبون يجون.`]);
+  if (f.unconnectedHomes > 0) add("roads", -1, 6, [`فيه ${nAr(f.unconnectedHomes)} بيت بلا طريق، محد يقدر يسكنها! وصلوها بطريق${s.era >= 1 ? "" : " ترابي بس"}.`, `umsaad:بيت جاري واقف فاضي لأنه ما عليه طريق. حرام البناء ضايع.`]);
   // Services by reach (a home without them nearby)
   if (f.pop >= 25 && !f.mosques) add("mosque", -1, 8, [`صار عددنا ${num(f.pop)} ولا عندنا مسجد! نصلي بالخيام. أول شي يُبنى بالبلد المسجد.`, `abunasser:يا عيالي، البلد اللي ما فيها مسجد ما فيها بركة. ابنوا مسجد قبل أي شي.`]);
   if (f.pop >= 60 && !f.schools) add("school", -1, 7, [`umsaad:عيالي يمشون ساعة للمدرسة بالقرية الثانية. ${num(f.pop)} نفس وما عندنا مدرسة؟`, `noura:التعليم أساس. مدرسة وحدة تخلي البيوت اللي حولها تتطور أسرع.`]);
@@ -144,7 +144,7 @@ function topics(s, a, season, f) {
   if (season.id === "summer") {
     // the same complaint must not argue with what is happening: Ramadan nights are busy, and a town with a café or park has its evening place
     const ramadan = s.events.some((e) => e.id === "ramadan"), hangout = (a.count.cafe || 0) + (a.count.park || 0) > 0;
-    add("season", -1, 3, [`الحر لاهب، والبيوت تبي ماء أكثر بالصيف. زيدوا الآبار قبل لا ينقص الماء.`,
+    add("season", -1, 3, [...(a.waterSupply < a.waterUse * 1.1 ? [`الحر لاهب، والبيوت تبي ماء أكثر بالصيف. ${s.era >= 1 ? "زيدوا مصادر الماء" : "زيدوا الآبار"} قبل لا ينقص الماء.`] : []),
       ...(ramadan ? [`abufahad:صيام وحر! بالنهار الشارع فاضي، والبركة بعد التراويح.${hangout ? "" : " لو فيه مقهى أو حديقة يجتمع فيها الناس بعد الفطور، تتحرك البلد أكثر."}`]
         : hangout ? []
         : [`abufahad:بالقايلة ما أحد يطلع والشارع فاضي لين المغرب، والبيع واقف. لو فيه مقهى أو مكان يجتمع فيه الناس بالليل، تتحرك البلد.`])]);
@@ -157,8 +157,8 @@ function topics(s, a, season, f) {
     if (e.id === "drought") add("water", -1, 7, [`الجفاف نشّف البئر. وفّروا الماء وادعوا بالمطر.`]);
     if (e.id === "ramadan") add("events", 1, 6, [`رمضان كريم! السوق بعد التراويح زحمة والحمد لله.`, `الفوانيس بالشوارع شي يشرح الصدر.`]);
     if (e.id === "adha") add("events", 1, 6, [`عيد الأضحى مبارك! ذبحنا الأضحية ووزعنا على الجيران.`, `abunasser:العيد ما يكمل إلا بزيارة الأرحام، الله يعيده علينا بخير.`]);
-    if (e.id === "heat") add("season", -1, 5, [`abufahad:الحر ذبحنا! بالقايلة الشوارع فاضية، والكهرباء تطفي من ضغط المكيفات. نبي مولدات تكفي.`]);
-    if (e.id === "cold") add("season", -1, 4, [`umsaad:البرد قارس والعيال مزكمين. البيوت تبي دفايات، والكهرباء تنقطع من الضغط.`]);
+    if (e.id === "heat") add("season", -1, 5, [f.power !== null && f.power < 1 ? `abufahad:الحر ذبحنا! بالقايلة الشوارع فاضية، والكهرباء تطفي من ضغط المكيفات. نبي كهرباء تكفي.` : `abufahad:الحر ذبحنا! بالقايلة الشوارع فاضية لين المغرب، والمكيفات شغالة طول اليوم.`]);
+    if (e.id === "cold") add("season", -1, 4, [`umsaad:البرد قارس والعيال مزكمين. البيوت تبي دفايات${f.power !== null && f.power < 1 ? "، والكهرباء تنقطع من الضغط" : ""}.`]);
     if (e.id === "eid") add("events", 1, 6, [`عيدكم مبارك! الألعاب النارية البارحة ما شاء الله.`, `abunasser:العيدية وزعناها على عيال الحي كلهم.`]);
     if (e.mazayen) add("camels", 1, 6, [`mubarak:مزاين الإبل جابت ناس من كل مكان! ناقتي أخذت المركز الثالث.`]);
   }
@@ -175,14 +175,19 @@ function topics(s, a, season, f) {
   if (s.lastFlood !== undefined && s.day - s.lastFlood < 48) add("flood", -1, 9, [`abukhalid:السيل أخذ مزرعتي اللي بالوادي. قلت لهم الوادي خصب بس خطير، والحين ${s.tech.dams ? "حتى السدود ما كفت" : s.era >= 1 ? "نحتاج سدود (بحث «سدود الأودية» من المجلس)" : "لا تبنون بقاع الوادي"}.`, `mubarak:الله يعوضنا. السيل جرف كل اللي بقاع الوادي. لا تبنون فيه إلا وأنتم مأمّنين.`]);
   if (a.aquifer < 40) add("aquifer", -1, 8, [`abukhalid:البئر اللي بمزرعتي صار يطلّع نص ماه. الماء الجوفي نزل لـ${nAr(Math.round(a.aquifer))}٪. ${s.era >= 1 ? "نبي سد يجمع المطر قبل لا تنشف الآبار كلها." : "خففوا المزارع اللي تشرب كثير، ولا تحفرون آبار زيادة عن الحاجة."}`, `abuabdullah:كل بئر جديد يسحب من نفس الماء. الماء الجوفي ${nAr(Math.round(a.aquifer))}٪ بس، والحل ${s.era >= 2 ? "سد على الوادي أو تحلية" : s.era >= 1 ? "سد على الوادي" : "نقلل الآبار والمزارع"}.`]);
   if ((s.lake || 0) > 40 && a.lakeTiles) add("lake", 1, 4, [`saud:كشتة على بحيرة السد البارحة، والله ما توقعت نشوف ماء بالرافعية كذا!`, `umsaad:العيال يحبون البحيرة، كل عصر نطلع لها.`]);
-  if (a.costs.theft > 1 && s.era < 1) add("dream", 0, 3, [`jawaher:انسرق من المحل البارحة، والسرقات تاخذ ${num(a.costs.theft)} ريال بالساعة. أول ما نصير بلدة نبي مركز شرطة.`]);
-  else if (a.costs.theft > 1) {
+  const theftBig = a.costs.theft > Math.max(1, s.pop * 0.0005); // a big town hears of it when it is more than pocket change (12 Dec 2026)
+  if (theftBig && s.era < 1) add("dream", 0, 3, [`jawaher:انسرق من المحل البارحة، والسرقات تاخذ ${num(a.costs.theft)} ريال بالساعة. أول ما نصير بلدة نبي مركز شرطة.`]);
+  else if (theftBig && !needs(s, a).uncovered.some((sv) => sv.svc === "safety")) {
     const unsafe = [];
     s.tiles.forEach((t, i) => { if (t.b?.id === "house" && t.b.works && !a.services[i].has("safety")) unsafe.push(i); });
     if (unsafe.length >= 4) add("safety", -1, 6, [`jawaher:انسرق من المحل البارحة. السرقات تاخذ ${num(a.costs.theft)} ريال بالساعة، و${nAr(unsafe.length)} بيت ${areaOf(s, unsafe)} ما توصلها الشرطة. نبي شرطة تغطي الحارات.`], unsafe, "safety");
   }
-  if (a.costs.health > 2) add("pollution", -1, 6, [`drYousef:المستوصف مليان أمراض صدر من الدخان. علاجهم يكلف البلدية ${num(a.costs.health)} بالساعة. بعدوا المصانع عن البيوت.`]);
-  if (a.congestion > 0.05) add("traffic", -1, 5, [`mishal:الزحمة ما تنطاق! الطرق الترابية ضيقة والناس صاروا ما يوصلون للسوق. ${s.era >= 1 ? "سفلتوها." : "سوّوا طريق ثاني يخفف عن هذا."}`]);
+  // the clinic's bill for smoke: only when it weighs on the town's size, and it says what smokes and where (the owner, 12 Dec 2026: «بعدوا المصانع» with no factory by him)
+  if (a.costs.health > Math.max(2, s.pop * 0.001)) {
+    const sm = smokeBy(s, a, 8), some = sm || smokeBy(s, a, 1); // the homes that count as «still smoky» (≥ 8) when there are any
+    if (some) add("pollution", -1, 6, [`drYousef:المستوصف مليان أمراض صدر من الدخان. علاجهم يكلف البلدية ${num(a.costs.health)} بالساعة، وأغلبهم من ${nAr(some.homes)} بيت ${some.area} جنب ${some.by}. ${some.fix}`], some.list, sm ? "smoke" : undefined);
+  }
+  if (a.congestion > 0.05) add("traffic", -1, 5, [f.roadsDirt > 0 ? `mishal:الزحمة ما تنطاق! الطرق الترابية ضيقة والناس صاروا ما يوصلون للسوق. ${s.tech.asphalt ? "سفلتوها." : s.era >= 1 ? "نبي بحث «سفلتة الطرق» من المجلس." : "سوّوا طريق ثاني يخفف عن هذا."}` : `mishal:الزحمة ما تنطاق! الناس صاروا ما يوصلون لشغلهم وللسوق. حوّلوا الطرق المزحومة لشارع رئيسي، وحطوا دوار على التقاطعات، أو افتحوا طرق ثانية بين الحارات والشغل.`]);
   if (s.events.some((e) => e.strike)) add("strike", -1, 8, [`saud:موظفين البلدية مضربين! المدرسة مقفلة والمستوصف مسكّر. أعطوهم حقهم.`]);
   if (s.events.some((e) => e.id === "locust")) add("farms", -1, 6, [`abukhalid:الجراد أكل نص الزرع! ${s.tech.pest ? "الحمد لله على المكافحة، خففت الضرر." : "لو عندنا مكافحة آفات كان سلمنا."}`]);
 
@@ -207,11 +212,36 @@ function topics(s, a, season, f) {
   for (const sv of n.uncovered) add(sv.topic, -1, 4 + Math.min(4, sv.homes / 4), [`${sv.who}:صح عندنا ${sv.have}، بس بعيد عن ${nAr(sv.homes)} بيت ${sv.area} وما يوصلها ${sv.what}. ${sv.idea}`], sv.list, sv.svc);
   // a service is there but stands idle for want of a road: they ask for the road, not for another one
   for (const sv of n.noRoad) add("svcroad", -1, 6, [`${sv.who}:${sv.name} اللي ${sv.area} واقف وما يخدم أحد لأنه ما عليه طريق، و${nAr(sv.homes)} بيت حوله محرومة منه. وصّلوه بطريق بس.`], sv.list, sv.svc);
-  if (n.polluted) add("pollution", -1, 6, [`drYousef:${nAr(n.polluted.homes)} بيت ${n.polluted.area} جنب ${n.polluted.by} وأهلها يشتكون من الدخان والإزعاج. ${n.polluted.by === "مولد كهرباء" ? "انقلوا المولد بعيد ووصّلوا الكهرب بعمدان." : "الأفضل نبعده عن البيوت أو نحط حديقة بينهم."}`], n.polluted.list, "smoke");
+  if (n.polluted && !out.some((t) => t.topic === "pollution")) add("pollution", -1, 6, [`drYousef:${nAr(n.polluted.homes)} بيت ${n.polluted.area} جنب ${n.polluted.by} وأهلها يشتكون من الدخان والإزعاج. ${n.polluted.fix}`], n.polluted.list, "smoke");
   if (n.worst && s.happy < 60) add("growth", -1, 5, [`noura:الرضا ${nAr(Math.round(s.happy))}٪. أكبر سبب حسب كلام الناس: ${n.worst}. لو انحل نرتفع كثير.`]);
   if (n.saveFor) add("money", 0, 3, [`abuabdullah:الدخل ${num(a.net)} بالساعة، يعني ${num(a.net * 24)} باليوم. ${n.saveFor}`]);
   if (a.net < 0 && s.money > 0) add("money", -1, 7, [`abuabdullah:البلدية تصرف أكثر من دخلها: ${num(-a.net)} ريال بالساعة خسارة. بعد ${nAr(Math.max(1, Math.floor(s.money / -a.net / 24)))} يوم بتصير ديون. ارفعوا الضريبة شوي أو افتحوا محلات.`]);
   return out;
+}
+
+/**
+ * The homes smoke reaches (pollution at least `min`) in the quarter with the most of them, and what smokes there
+ * the most: the building whose smoke reaches those homes hardest (12 Dec 2026: it named «مولد كهرباء» or
+ * «المصانع» from a fixed list, wherever the smoke really came from). null when no home is reached.
+ */
+function smokeBy(s, a, min) {
+  const N = s.size || Math.round(Math.sqrt(s.tiles.length)), all = [];
+  s.tiles.forEach((t, i) => { if (t.b?.id === "house" && t.b.works && a.pollution[i] >= min) all.push(i); });
+  if (!all.length) return null;
+  const by = new Map();
+  for (const i of all) { const d = districtOf(i); by.set(d, [...(by.get(d) || []), i]); }
+  const list = [...by.values()].sort((p, q) => q.length - p.length)[0], harm = new Map();
+  s.tiles.forEach((t, i) => {
+    const def = t.b && B[t.b.id];
+    if (!def?.pollute || !t.b.works) return;
+    const x = i % N, y = Math.floor(i / N);
+    let h = 0;
+    for (const k of list) if (Math.abs(k % N - x) + Math.abs(Math.floor(k / N) - y) <= def.radius) h += def.pollute * (s.tiles[k].b.res || 1);
+    if (h) harm.set(t.b.id, (harm.get(t.b.id) || 0) + h);
+  });
+  const id = [...harm.entries()].sort((p, q) => q[1] - p[1])[0]?.[0];
+  const fix = id === "generator" || id === "powerplant" ? `انقلوا ${id === "generator" ? "المولد" : "المحطة"} بعيد ووصّلوا الكهرب بعمدان.` : id === "airport" ? "المطار ما ينقل بسهولة، فحطوا حديقة أو نخل بينه وبين البيوت، أو ابنوا البيوت أبعد عنه." : "الأفضل نبعده عن البيوت أو نحط حديقة بينهم.";
+  return { homes: list.length, area: areaOf(s, list), list, by: id ? B[id].name : "المصانع", fix };
 }
 
 /** Which quarter a set of tiles is mostly in, as "بـ<name>" (the mayor may have renamed it). */
@@ -252,7 +282,7 @@ export function needs(s, a) {
   out.powerGap = a.grid ? Math.max(0, Math.ceil(a.powerUse - a.powerSupply)) : 0;
   out.generators = out.powerGap > 0 ? Math.ceil(out.powerGap / 70) : 0;
   out.jobGap = Math.max(0, a.workers - a.jobs);
-  out.jobIdea = s.era >= 1 ? `سوق شعبي يفتح ١٤ وظيفة، والورشة ١٢، ومزرعة الخضار ٦.` : `مزرعة خضار تفتح ٦ وظايف، والبقالة ٤، والمقهى ٥.`;
+  out.jobIdea = s.era >= 2 ? `المجمّع التجاري يفتح ٧٠ وظيفة، والمصنع ٦٠ بس يلوّث، فخلّه بعيد عن البيوت.` : s.era >= 1 ? `سوق شعبي يفتح ١٤ وظيفة، والورشة ١٢، ومزرعة الخضار ٦.` : `مزرعة خضار تفتح ٦ وظايف، والبقالة ٤، والمقهى ٥.`;
   // homes out of reach of a service, once the town has at least one of it
   const homes = [];
   s.tiles.forEach((t, i) => { if (t.b?.id === "house" && t.b.works) homes.push(i); });
@@ -290,10 +320,7 @@ export function needs(s, a) {
   }
   // nuisances near homes
   const smoky = homes.filter((i) => a.pollution[i] >= 8);
-  if (smoky.length >= 2) {
-    const polluters = ["generator", "workshop", "factory", "powerplant", "datefactory"].filter((k) => a.count[k]);
-    out.polluted = { homes: smoky.length, area: areaOf(s, smoky), list: smoky, by: polluters.length ? B[polluters[0]].name : "المصانع" };
-  }
+  if (smoky.length >= 2) out.polluted = smokeBy(s, a, 8);
   // what upsets people most
   const reasons = [
     [(1 - a.waterRatio) * 35, "نقص الماء"], [(1 - a.powerRatio) * 22, "انقطاع الكهرباء"], [a.unemployment * 30, "البطالة"],

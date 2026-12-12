@@ -95,4 +95,9 @@ at 75,000 (see below).
 - Jobs complaint only when at least 1% of workers have no job (`js/news.js`), «أقل من ١٪» in the unemployment
   rows; release note «طلب الشغل صار منطقي» (released 12 Dec).
 
-**Next:** nothing queued from Claude. Ask the owner what they want.
+**On the work branch `ccr-0d55594b-h0tozc`, waiting for «ارفع»:** citizens' requests made truthful (`js/news.js`):
+smoke complaints name the real source and its homes (`smokeBy`), clinic-bill and theft complaints scale with town size,
+no theft post beside the police-reach one, traffic text by road type, no tents/generators/wells advice where it does not
+fit, jobs idea by stage. Release note «طلبات الأهالي صارت أصدق». Tests and smoke pass.
+
+**Next:** release it when the owner says «ارفع».
