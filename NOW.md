@@ -114,3 +114,12 @@ the card and bulletin said «100%». Now a restart knockout says «بدأت من
 `restartKoOnce("restart_ko_717_1251_v1")` in `src/worker.js`. No release note. 264 tests pass.
 
 **Next:** release it when the owner says «ارفع».
+
+**Also on the branch, waiting for «ارفع»** (the owner: «خله وقت الهجوم عليه يعني شخص دخل ديرته وحدد صواريخه على
+الاهداف هذاك مايقدر يشيل مبانيه العسكريه»): «وقت الهجوم». While an enemy is in the town choosing targets (his game sends
+`aim` every 30 s, held 75 s, `WAR.aimHold`) or his strikes fly to it, `state().attacked` says until when
+(`underAttack` in `js/warserver.js`). The game sets `WAR_LOCK.until` (`js/sim.js`); military buildings (cat "mil")
+can't be stored, moved, removed or torn down (`warLocked` in `moveBlocker`/`demolish`, `arrMovable`/`arrRemove`, «شيل
+الكل», and ✓ in the editor refuses if one left its place). Not until the war ends, only the attack. Client-side lock
+only (the server does not check the snapshot). Release note «وقت الهجوم المباني العسكرية ثابتة», war guide line.
+266 tests pass, smoke ok. Not tested on a real phone with two players.

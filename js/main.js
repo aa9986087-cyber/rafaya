@@ -9,7 +9,7 @@ import { PORT_ERA } from "./port.js";
 import { pendingSaveMatches, rememberPendingSave, townSaveWriter } from "./save-version.js";
 import { GREATER_CITY_STAGE, greaterCityUpgrade, DEV_PLOT } from "./data.js";
 import { B, MIL, CATS, TECH, GOALS, ERAS, EVENTS, DECISIONS, ACHIEVEMENTS, MAP_SIZE as N, HOURS, SEASON_DAYS, SEASONS, PRAYERS, PLOTS, LOANS, SUBSIDY, BIZ_LEVELS, bizLevel, VAULT, DISTRICT_NAMES, ELECTION_GRANT, PROVINCE_FEES, GROUND, FILL_COST, CHAINS, MAT, ROAD_IDS, TERRAINS, SITES, REGION, WORLD, worldTerrain, worldPlace, worldXY, worldPlot, townNameKey } from "./data.js";
-import { stageAfterWar, onRoad, newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy, worldWallTime, baseBuildingIncome, constructionQuote, MEND_MS } from "./sim.js";
+import { warLocked, UNDER_ATTACK, stageAfterWar, onRoad, newGame, step, build, demolish, raze, cantBuild, analyze, houseBlocker, upgradeHouse, upgradeCost, upgradePrice, upgradeEffect, upgradeAt, upgradeBlocker, upgradable, levelName, decide, optionCost, repair, repairAll, repairCost, condFactor, seasonOf, dayOf, hourOf, owns, plotAt, plotPrice, buyPlot, startResearch, fillWadi, deputyCatchUp, DEPUTY, AWAY_CAP, doorOf, roadPath, prayerNow, districtOf, districtName, districtStats, voteShare, hoursToElection, moveCost, moveBlocker, moveBuilding, layoutBlocker, creditLimit, loanBlocker, loanPer, takeLoan, payLoan, payoffCost, catchUp, pack, unpack, idx, inMap, ROCK_CLEAR, techUnlocked, changeMoney, worldEventsAt, provinceFee, moneyCap, priceOf, houseTop, housePrice, buildHouseAt, buildCost, removalRefund, joufHours, idleWhy, worldWallTime, baseBuildingIncome, constructionQuote, MEND_MS } from "./sim.js";
 import { World, thumbnail, ZOOM_MIN } from "./world3d.js";
 import { advise, ADVISOR_FEE, ADVISOR_HOURS } from "./advisor.js";
 import { WarFX } from "./warfx.js";
@@ -27,7 +27,7 @@ import { API, LIVE, PUSH, VISIT_OK, sendCrumbs, VISIT_SHEETS, WORLD_GEN_KEY, WOR
 import { idleClamp, perf, perfHud, perfWatch, runHour } from "./ui-idle.js";
 import { focusTown, howTo, pauseMenu, reachClose, reachView } from "./ui-settings.js";
 import { canDo, canTurn, hoverAt, isMulti, paintAt, paintStarts, pointers, reachLine, roadAim, roadAimStart, roadNext, roadUpWhy, showPending, tileCost, upFits, upgradeWhy, whyNot } from "./ui-tools.js";
-import { arrBill, arrDrop, arrMovable, arrOff, arrMove, arrPush, arrRemove, arrRender, arrRestore, arrSnapshot, arrUnstroke, arrUp, clearPreview, mosqueGaps, mosqueMap, nearRoad, showMove, showReach } from "./ui-arrange.js";
+import { arrBill, arrDrop, arrMovable, arrOff, arrMove, arrPush, arrRemove, arrRender, arrRestore, arrSnapshot, arrUnstroke, arrUp, warLockSay, clearPreview, mosqueGaps, mosqueMap, nearRoad, showMove, showReach } from "./ui-arrange.js";
 import { WARX, apologyBox, cityMilestonePopup, followTown, milHtml, relSheet, startTargeting, targetTap, warBack, warDamageHtml, warKey, warNews, warPoll, warRepairAt, warRubbleHtml, warClearAt, warSeen, warSheet, warTownKey, warWatch } from "./ui-war.js";
 import { F, FIX, NAME_KEEP, face, floatAt, here, nameLandmarks, renderCards, row, toast, toolsBar } from "./ui-build.js";
 import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, showNewsCount, whenSheet, wnewsPoll } from "./ui-news.js";
@@ -504,6 +504,7 @@ $("arrRedo").addEventListener("click", () => {
 $("arrAll").addEventListener("click", () => {
   if (!arrange) return;
   if (arrange.held) arrDrop(null);
+  if (arrange.sel != null && warLockSay(S.tiles[arrange.sel]?.b)) return; // «وقت الهجوم»
   const one = arrange.sel != null && arrMovable(S.tiles[arrange.sel]?.b) ? arrange.sel : null; // one chosen: only it goes to the store
   if (one != null) { arrPush(); arrange.tray.push(arrOff(one)); arrange.sel = null; sfx.remove(); arrSync(); arrRender(); return; }
   // none chosen: the store mode, the finger sweeps buildings into the store (the owner, 4 Dec 2026)
@@ -514,7 +515,7 @@ $("arrAllNow").addEventListener("click", () => {
   if (!arrange) return;
   if (arrange.held) arrDrop(null);
   arrPush();
-  S.tiles.forEach((t, i) => { if (arrMovable(t.b)) arrange.tray.push(arrOff(i)); });
+  S.tiles.forEach((t, i) => { if (arrMovable(t.b)) arrange.tray.push(arrOff(i)); else warLockSay(t.b); }); // «وقت الهجوم»: the military ones stay
   arrange.sel = null; arrange.store = false; sfx.remove(); arrSync(); arrRender();
 });
 $("arrUndo").addEventListener("click", () => {
@@ -528,6 +529,8 @@ $("arrSave").addEventListener("click", () => {
   if (!arrange) return;
   const left = arrange.tray.length + (arrange.held ? 1 : 0);
   if (left) { toast(`حط كل المباني أول: باقي ${ar(left)} بالمخزن`, "bad"); sfx.deny(); return; }
+  // «وقت الهجوم»: an attack that began while the editor was open: the military buildings go back where they were first
+  if (arrange.start.b.some((b, i) => b && warLocked(b) && S.tiles[i].b !== b)) { toast(`${UNDER_ATTACK}. رجّعها مكانها (↶ أو ✕)`, "bad"); sfx.deny(); return; }
   const bill = arrBill();
   if (bill.rocks > S.money + bill.back) { toast(`إزالة الصخور تبي ${money(bill.rocks)} ريال وما يكفي المال`, "bad"); sfx.deny(); return; }
   leaveArrange(true);

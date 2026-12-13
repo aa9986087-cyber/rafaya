@@ -1,7 +1,7 @@
 // The layout editor «✏️ تعديل» and moving buildings.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { $, S, ar, arrSync, arrange, closeSheet, drag, money, pending, setTool, sheet, tool, world } from "./main.js";
-import { ROCK_CLEAR, dropParts, idx, inMap, layoutBlocker, placeParts, levelName, moveBlocker, moveCost, upgradeEffect } from "./sim.js";
+import { ROCK_CLEAR, dropParts, idx, inMap, layoutBlocker, placeParts, levelName, moveBlocker, moveCost, upgradeEffect, warLocked } from "./sim.js";
 import { B, MAP_SIZE as N, ROAD_IDS } from "./data.js";
 import { sfx } from "./sound.js";
 import { canTurn, roadAim, roadAimStart } from "./ui-tools.js";
@@ -14,7 +14,14 @@ import { helpButton } from "./ui-help.js";
 // A tap selects one (↻ turns it). «شيل الكل» lifts every building into the tray at the bottom (with one chosen, only it: «شيله للمخزن»); a tap
 // on the tray picks one up, a tap on the land puts it down. ↶ undoes, ✕ puts everything back as it was,
 // ✓ keeps it (once the tray is empty). The town waits while you arrange; roads stay where they are.
-export const arrMovable = (b) => !!b && !(b.build > 0) && !(b.wd > 0) && b.id !== "decopart"; // big ones (the state's) move too, with all their tiles (the owner, 8 Dec 2026)
+export const arrMovable = (b) => !!b && !(b.build > 0) && !(b.wd > 0) && b.id !== "decopart" && !warLocked(b); // big ones (the state's) move too, with all their tiles (the owner, 8 Dec 2026)
+/** «وقت الهجوم»: a military building stays put while the town is attacked (said once in a while, not at every touch). */
+let lockSaid = 0;
+export function warLockSay(b) {
+  const why = warLocked(b);
+  if (why && Date.now() - lockSaid > 4000) { lockSaid = Date.now(); toast(why, "bad"); }
+  return why;
+}
 /** Set b on tile i, with the other tiles of a big one. */
 export const arrPut = (i, b) => { S.tiles[i].b = b; if (b?.span) placeParts(S, i); };
 /** Take what stands on tile i off the land (a big one: all its tiles). */
@@ -96,6 +103,7 @@ export function arrRemove(i) {
   let b = t.b;
   if (!b) { if (t.t !== "rock") return false; arrange.rocks.push(i); t.t = "sand"; return true; }
   if (b.id === "decopart") { i = b.of; b = S.tiles[i]?.b; if (!b) { t.b = null; return true; } }
+  if (warLockSay(b)) return false;
   if (b.span) S.tiles.forEach((tt) => { if (tt.b?.id === "decopart" && tt.b.of === i) tt.b = null; });
   arrange.gone.push({ b, i });
   S.tiles[i].b = null;
@@ -219,7 +227,7 @@ export function arrRender() {
     : arrange.tray.length ? `باقي ${ar(arrange.tray.length)} ${arrange.tray.length >= 3 && arrange.tray.length <= 10 ? "مباني" : "مبنى"} بالمخزن: اضغط واحد ثم اضغط مكانه، أو اسحبه من المخزن للأرض`
     : arrange.erase ? "اسحب إصبعك على الطرق وتنشال للمخزن. بعدها اختر الطريق من المخزن وارسمه بإصبعك."
     : arrange.del ? "🗑️ وضع الإزالة: اضغط أو اسحب إصبعك على اللي تبي تشيله (مباني، طرق، صخور). تقدر ترجعه بـ↶، وما ينحسب إلا إذا ضغطت ✓."
-    : sel != null ? (arrMovable(S.tiles[sel].b) ? `«${levelName(S.tiles[sel].b)}»: اسحبه لمكان ثاني، أو ↻ تلفه، أو 📦 تحطه بالمخزن وترجعه بعدين، أو 🗑️ تشيله نهائي` : `«${levelName(S.tiles[sel].b)}»: ما ينقل${S.tiles[sel].b.build > 0 ? " (تحت الإنشاء)" : S.tiles[sel].b.wd > 0 ? " (فيه ضرر عسكري)" : ""}، بس تقدر 🗑️ تشيله`)
+    : sel != null ? (arrMovable(S.tiles[sel].b) ? `«${levelName(S.tiles[sel].b)}»: اسحبه لمكان ثاني، أو ↻ تلفه، أو 📦 تحطه بالمخزن وترجعه بعدين، أو 🗑️ تشيله نهائي` : `«${levelName(S.tiles[sel].b)}»: ما ينقل${S.tiles[sel].b.build > 0 ? " (تحت الإنشاء)" : S.tiles[sel].b.wd > 0 ? " (فيه ضرر عسكري)" : warLocked(S.tiles[sel].b) ? " (مدينتك تحت الهجوم)" : ""}${warLocked(S.tiles[sel].b) ? "" : "، بس تقدر 🗑️ تشيله"}`)
     : "اضغط على مبنى عشان تختاره، بعدها اسحبه بإصبعك لمكانه أو شيله بـ🗑️. حطه على مبنى ثاني ويتبادلون مكانهم.";
   const one = sel != null && arrMovable(S.tiles[sel]?.b); // «شيل الكل» becomes «للمخزن» for the chosen one
   $("arrAll").innerHTML = one ? "📦<small>شيله للمخزن</small>" : "📦<small>شيل للمخزن</small>";

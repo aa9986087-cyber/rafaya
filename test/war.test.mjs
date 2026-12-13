@@ -1,7 +1,7 @@
 // «صراع الجوف»: the server decides everything. These tests drive js/warserver.js with two towns.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newGame, pack, unpack, idx, analyze, cantBuild, build, condFactor, step, riseStage } from "../js/sim.js";
+import { newGame, pack, unpack, idx, analyze, cantBuild, build, condFactor, step, riseStage, demolish, moveBlocker, warLocked, WAR_LOCK, UNDER_ATTACK } from "../js/sim.js";
 import { WAR, WEAPONS, HEAVY_ON, interceptChance, milProfile, warFactor, relNow, weaponBlocker, worthOf, ruinOf, warPrize, repairCostOf, deputyBudget, weaponPrice, weaponFee } from "../js/war.js";
 import { B } from "../js/data.js";
 import { WarServer, memWarDb, sqlWarDb } from "../js/warserver.js";
@@ -1262,4 +1262,41 @@ test("«حرب بلا ضرب»: a war with real harm (5% or more) goes on past 5
   assert.ok(hurt >= WAR.calm.below, `the strike hurt ${hurt}`);
   W.tick(WAR.calm.after); W.war.settle();
   assert.equal(relNow(W.war.rel(10, 11), W.now()).state, "war");
+});
+
+test("«وقت الهجوم»: an enemy aiming, or his strike on its way, holds the town's military buildings; peace or silence frees them", () => {
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: [[20, 20, "milhq", 2], [24, 20, "missilepad", 2]] });
+  const b = W.addTown(11, "صفان", { mil: [[20, 20, "milhq"], [30, 30, "factory"]] });
+  const c = W.addTown(12, "طبرجل", { mil: [[20, 20, "milhq"]] });
+  assert.equal(W.war.handle("aim", { to: 11 }, a).ok, false); // no war: nothing held
+  assert.equal(W.war.handle("state", {}, b).attacked, 0);
+  atWar(W, a, b);
+  assert.equal(W.war.handle("aim", { to: 11 }, a).ok, true);
+  const st = W.war.handle("state", {}, b);
+  assert.ok(st.attacked > st.now, "held while he aims");
+  assert.equal(W.war.handle("state", {}, c).attacked, 0, "another town is not");
+  assert.equal(W.war.handle("state", {}, a).attacked, 0, "nor the one aiming");
+  W.tick(WAR.aimHold + 1000);
+  assert.equal(W.war.handle("state", {}, b).attacked, 0, "he stopped aiming: free again");
+  W.war.handle("buy", { req: "m", kind: "missile", n: 1 }, a);
+  const r1 = W.war.handle("launch", { op: "h1", to: 11, x: 30, y: 30, load: { missile: 1 } }, a);
+  assert.equal(r1.ok, true, r1.error);
+  assert.equal(W.war.handle("state", {}, b).attacked, r1.op.arriveAt, "held while the strike flies");
+  W.tick(r1.op.arriveAt - W.now() + 1000); W.war.settle();
+  assert.equal(W.war.handle("state", {}, b).attacked, 0);
+});
+
+test("«وقت الهجوم» in the game: military buildings can't be moved or torn down while held", () => {
+  const s = newGame(5, { site: "world", name: "x" });
+  s.owned = new Proxy({}, { get: () => true }); // all the land is his
+  s.tiles[idx(20, 20)].b = { id: "milhq", lvl: 0, res: 0, cond: 100 };
+  s.tiles[idx(22, 20)].b = { id: "radar", lvl: 0, res: 0, cond: 100 };
+  WAR_LOCK.until = Date.now() + 60000;
+  try {
+    assert.equal(demolish(s, 22, 20), UNDER_ATTACK);
+    assert.equal(moveBlocker(s, 20, 20, 30, 30), UNDER_ATTACK);
+    assert.equal(warLocked({ id: "house" }), "");
+  } finally { WAR_LOCK.until = 0; }
+  assert.equal(warLocked(s.tiles[idx(20, 20)].b), "");
 });

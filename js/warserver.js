@@ -912,6 +912,7 @@ export class WarServer {
       case "opwatch": return this.opWatch(String(body.op || ""));
       case "enemy": return { view: this.enemyView(me, Math.round(Number(body.plot))) };
       case "watch": return this.watch(Math.round(Number(body.plot)), me);
+      case "aim": return this.aim(Math.round(Number(body.to)), me);
       default: return { error: "not found" };
     }
   }
@@ -1048,6 +1049,28 @@ export class WarServer {
     const last = this.acct(plot).dwin?.[other] || 0, again = JOUF.winAgainMs || 0;
     return last && again ? Math.max(0, last + again - now) : 0;
   }
+  /**
+   * «وقت الهجوم» (the owner, 13 Dec 2026): while an enemy is in my town choosing targets, or his strikes fly to it,
+   * my military buildings can't be stored, moved or torn down. His game says so every 30 s while it targets.
+   */
+  aim(to, me) {
+    if (!Number.isFinite(to) || to === me.plot) return { error: "bad" };
+    const now = this.now(), r = this.db.get("rel", pairId(me.plot, to));
+    if (!r || relNow(r, now, this.cfg).state !== "war") return { ok: false };
+    this.db.put("aim", `${to}:${me.plot}`, { to, by: me.plot, until: now + (this.cfg.aimHold || 75000) }, { k1: String(to), at: now });
+    this.world?.ping?.(to); // his game learns at once, and keeps the lock while the aiming goes on
+    return { ok: true };
+  }
+  /** Until when this town is under attack (0: it is not): someone aiming at it, or strikes on their way. */
+  underAttack(plot, now) {
+    let until = 0;
+    for (const a of this.db.list("aim", { k1: String(plot) })) {
+      if (a.until > now) until = Math.max(until, a.until);
+      else this.db.del("aim", `${a.to}:${a.by}`);
+    }
+    for (const o of this.db.list("op", { k2: String(plot), since: now - 6 * 3600e3, limit: 200 })) if ((o.status === "flying" || o.status === "queued") && o.arriveAt > now) until = Math.max(until, o.arriveAt);
+    return until;
+  }
   state(body, me) {
     // what this town's game has applied (the bills and gifts up to this number): the owner's panel shows a gift as arrived
     { const a0 = this.acct(me.plot), seen = Math.round(Number(body.seq) || 0); if (seen > (a0.seenSeq || 0)) { a0.seenSeq = seen; this.saveAcct(me.plot, a0); } }
@@ -1077,7 +1100,7 @@ export class WarServer {
       layout: (({ key, steps } = {}) => key ? { key, steps } : null)(this.db.get("lay", String(me.plot)) || {}),
       size: info?.snap.n || 0, // the map the server's copy of the town is on: the game places damage only when it is the same
       demote: a.demote || null, ruin: info ? Math.round(this.ruinNow(me.plot).share * 1000) / 1000 : 0, ruinAt: this.cfg.ruin, prizeShare: this.cfg.prize,
-      besieged: this.besieged(me.plot, now),
+      besieged: this.besieged(me.plot, now), attacked: this.underAttack(me.plot, now),
       intercept: (() => { const plus = this.allyRadarBonus(me.plot) + this.intelBonus(me.plot) + (this.besieged(me.plot, now) ? this.cfg.besieged.intc : 0); return Object.fromEntries(WEAPON_IDS.map((w) => [w, interceptChance(p, w) ? Math.min(stopMax(w, 0.97), interceptChance(p, w) + plus) : 0])); })(),
       jouf: this.joufState(me, now), air: this.airState(me), port: this.portState(me), spy: this.spyState(me, now)
     };

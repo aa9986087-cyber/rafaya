@@ -48,6 +48,7 @@ export const WAR = {
   // «حرب بلا ضرب» (the owner, 12 Dec 2026): 5 hours into a war, if neither side is hurt 5%, it ends a draw: no winner, no
   // prize, no dinars, and it no longer holds a place among each side's two wars (a war declared to sit as a shield)
   calm: { after: 5 * WAR_HOUR, below: 0.05 },
+  aimHold: 75 * 1000, // «وقت الهجوم»: an enemy aiming at a town keeps its military buildings in place this long after his last sign (he signs every 30 s)
   maxWars: 2,                 // a town is at war with two towns at most at once (three until the owner, 7 Dec 2026)
   // «صامد» (the owner, 7 Dec 2026): a town two towns declared war on at once stands its ground: its air defence stops
   // more (+15 points) and their strikes do less damage (× 0.75); the destructive weapons still flatten what they reach

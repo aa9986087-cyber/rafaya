@@ -776,9 +776,18 @@ export const hoursToElection = (s) => YEAR_HOURS - ((s.day - 1) % YEAR_HOURS);
 /** Movers' fee: a tenth of the building's price. Level, residents and condition move with it. */
 export const moveCost = (b) => (b ? Math.max(5, Math.round(B[b.id].cost * 0.1)) : 0);
 /** Why this building cannot move to (tx, ty), or "". */
+/**
+ * «وقت الهجوم» (the owner, 13 Dec 2026): while an enemy is in the town choosing targets, or his strikes fly to it, its
+ * military buildings stay where they are (the war server says until when; js/ui-war.js sets it).
+ */
+export const WAR_LOCK = { until: 0 };
+export const UNDER_ATTACK = "مدينتك تحت الهجوم: المباني العسكرية ما تنشال ولا تنقل الحين";
+/** The reason this building can't be moved, stored or torn down now ("" when it can). */
+export const warLocked = (b) => (b && B[b.id]?.cat === "mil" && Date.now() < WAR_LOCK.until ? UNDER_ATTACK : "");
 export function moveBlocker(s, fx, fy, tx, ty) {
   const from = inMap(fx, fy) && s.tiles[idx(fx, fy)].b;
   if (!from) return "ما فيه مبنى هنا";
+  if (warLocked(from)) return UNDER_ATTACK;
   if (from.id === "milhq" && from.wd > 0 && !from.flat) return "القيادة مضروبة: صلّحها أول، ما تنقل وهي مضروبة";
   if (ROAD_IDS.includes(from.id)) return "الطرق ما تنقل: أزلها وارسمها من جديد";
   if (from.span || from.id === "decopart") return "الزينة الكبيرة ما تنقل: أزلها وابنها من جديد";
@@ -838,6 +847,7 @@ export function demolish(s, x, y) {
   if (t.b?.flat) return "هذا ركام: شيله أول من «🧹 شيل الركام»";
   // a struck HQ is repaired (paid), never torn down or moved to shed its damage (the owner, 12 Dec 2026); its rubble is cleared as usual
   if (t.b?.id === "milhq" && t.b.wd > 0 && !t.b.flat) return "القيادة مضروبة: صلّحها أول، ما تنهد وهي مضروبة";
+  if (warLocked(t.b)) return UNDER_ATTACK;
   if (t.b?.span) dropParts(s, idx(x, y));
   if (t.b) {
     changeMoney(s, removalRefund(t.b), "remove", levelName(t.b));

@@ -17,7 +17,7 @@ import { JOUF } from "./jouf.js";
 import { planeIcon } from "./ui-air.js";
 import { warCardSheet } from "./ui-warcard.js";
 import { B, DEV_PLOT, CITY_MILESTONE, ERAS, GREATER_CITY_STAGE, MAP_SIZE as N, MIL, WORLD, worldXY } from "./data.js";
-import { idx, levelName } from "./sim.js";
+import { WAR_LOCK, idx, levelName } from "./sim.js";
 
 /**
  * «الدولة تحارب الدول والحاضرة الكبرى بس» (the server's stateBlock, js/jouf-server.js), read from al-Jouf's states:
@@ -126,6 +126,7 @@ export async function warPoll(force) {
   else if (FIX.ask && !st.error) { FIX.ask = null; if (sheetFor === "namefix") closeSheet(); } // the owner took the request back
   if (st.error) return WARX.st;
   WARX.st = st;
+  WAR_LOCK.until = st.attacked > st.now ? Date.now() + (st.attacked - st.now) : 0; // «وقت الهجوم»: someone aims at this town
   for (const f of WARX.hooks || []) try { f(st); } catch (e) { console.warn(e); } // js/ui-spy.js: the drones over the town
   if (!(visiting?.home ?? S).world?.syncConflict) warApply(st);
   cycleWinners(st.cycleDone);
@@ -353,6 +354,13 @@ export function threatSheet(plot, info) {
     toast("وصل التهديد 😠", ""); relSheet(plot);
   }));
 }
+/** «وقت الهجوم»: while I choose targets in his town, the server holds his military buildings in place (every 30 s). */
+function aimBeat(plot) {
+  clearInterval(WARX.aimTick);
+  const beat = () => { if (WARX.targeting && WARX.targeting.plot !== plot) { clearInterval(WARX.aimTick); return; } warApi("aim", { to: plot }).catch(() => {}); };
+  beat();
+  WARX.aimTick = setInterval(() => { if (!WARX.targeting) { clearInterval(WARX.aimTick); return; } beat(); }, 30000);
+}
 export async function startTargeting(plot, opt = {}) {
   if (opt.navy && !NAVY_SHOT[opt.navy]) return;
   const st = WARX.st || await warPoll(true);
@@ -364,6 +372,7 @@ export async function startTargeting(plot, opt = {}) {
   if (!visiting) return;
   const list = [];
   S.tiles.forEach((t, i) => { if (t.b && !(t.b.build > 0)) list.push({ x: i % N, y: Math.floor(i / N), id: t.b.id, lvl: t.b.lvl || 0, span: t.b.span || 1 }); });
+  aimBeat(plot);
   WARX.targeting = { plot, town: visiting.info.name, owner: visiting.info.mayor, era: visiting.info.era, list, points: [], sel: -1, plane: PLANES[opt.plane] ? opt.plane : null, navy: opt.navy || null };
   document.body.classList.add("targeting");
   if (list.length) { // look at his buildings (the trial's port may have drawn the camera out to sea)
