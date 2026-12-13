@@ -324,6 +324,7 @@ async function warScoreSheet(a, b, again = false, lineAt = 0) {
   const rowOf = (ic, label, x, y) => `<div class="ws-row"><b>${ar(x)}</b><span>${ic} ${label}</span><b>${ar(y)}</b></div>`;
   const winName = r.winner === A0.plot ? A0.town : r.winner === B0.plot ? B0.town : "";
   const result = r.state !== "over" ? (lead ? `👑 متقدمة الحين: «${lead === A0.plot ? A0.town : B0.town}» (ضررها أقل)` : "⚖️ متعادلين للحين")
+    : r.how === "knockout" && r.restart ? `🔄 «${r.winner === A0.plot ? B0.town : A0.town}» بدأت من جديد وهي داخل الحرب: تنحسب ضربة قاضية، النصر لـ«${winName}»`
     : r.how === "knockout" ? `💥 ضربة قاضية: ضرر «${r.winner === A0.plot ? B0.town : A0.town}» وصل ١٠٠٪، النصر لـ«${winName}»`
     : r.how === "surrender" ? `🏳️ استسلمت «${r.gaveUp === A0.plot ? A0.town : B0.town}»: النصر لـ«${winName}»`
     : r.how === "time" ? `🏆 النصر لـ«${winName}»`

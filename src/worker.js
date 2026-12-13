@@ -318,6 +318,7 @@ export class Board extends DurableObject {
     this.friendsMsg("friends_msg_v1"); // the owner, 5 Dec 2026: a word from the heart, the game stays in the game
     this.dinarRuleOnce("dinar15_v1"); // the owner, 11 Dec 2026: a war's dinars only above 15% harm, for the wars declared from now on
     this.cancelWarOnce("cancel_war_75_985_v1", 75, 985); // the owner, 11 Dec 2026: «وينترفيل» on «حاره ابو النار» was a mistake: taken back quietly
+    this.restartKoOnce("restart_ko_717_1251_v1", 717, 1251); // «وادي نايف» started again mid-war (13 Dec 2026): its card and line said «100%»
     this.dropNewsOnce("cancel_war_75_985_news_v3", 985, ["⚔️ «وينترفيل» أعلنت الحرب على «حاره ابو النار»", "🛡️ «حاره ابو النار» صامدة قدام مدينتين"], 1796763276588); // its two lines in the bulletin, by their own time
     this.newsOnce("war_watch_v1", "🕵️ تنبيه من الإدارة: من الحين فيه نظام يراقب كل حروب الجوف ٢٤ ساعة. أي حرب وهمية أو اتفاق بين مدن عشان تحمي بعضها أو تتلاعب بالحروب ينكشف، والإدارة بتعاقب المتلاعبين. العبوا بنزاهة"); // the owner, 11 Dec 2026
     this.devTownOnce("devtown_v1"); // the owner, 9 Dec 2026: «الايطريه» becomes the developer's grand state, once
@@ -374,6 +375,25 @@ export class Board extends DurableObject {
     this.chatOnce(key + "_chat", text);
   }
   /** Once per key: a war the owner takes back (declared by mistake): peace as if never declared, and its lines out of the bulletin; nothing new announced. */
+  /** A knockout made by a restart before 13 Dec 2026 said «100%»: mark it a restart and say so in its bulletin line (once). */
+  restartKoOnce(key, loser, winner) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(vnow()));
+    try {
+      const id = `${Math.min(loser, winner)}:${Math.max(loser, winner)}`, r = this.war.db.get("rel", id);
+      if (!r?.ko || r.ko.by !== loser || r.ko.warStart !== r.warStart) return;
+      r.ko.restart = true;
+      this.war.db.put("rel", id, r, { k1: String(Math.min(loser, winner)), k2: String(Math.max(loser, winner)), at: vnow() });
+      this.war.scoreCache?.clear?.();
+      const town = (p) => this.sql.exec("SELECT town FROM plots WHERE plot = ?", p).toArray()[0]?.town || "";
+      const ln = town(loser), wn = town(winner);
+      if (!ln || !wn) return;
+      const old = `💥🏆 ضربة قاضية! «${wn}» دمّرت «${ln}»`, args = [r.ko.at - 3600000, r.ko.at + 3600000, old];
+      const n = this.sql.exec("SELECT COUNT(*) n FROM wnews WHERE at BETWEEN ? AND ? AND instr(text, ?) = 1", ...args).toArray()[0].n;
+      this.sql.exec("UPDATE wnews SET text = ? WHERE at BETWEEN ? AND ? AND instr(text, ?) = 1", `🔄🏆 «${ln}» بدأت من جديد وهي داخل الحرب مع «${wn}»: تنحسب ضربة قاضية، وانتهت الحرب بنصر «${wn}»`, ...args);
+      if (n) this.live({ t: "news" });
+    } catch { /* never stops the start */ }
+  }
   dropNewsOnce(key, plot, texts, at) { // texts: how each line starts (no LIKE: Cloudflare refuses a long LIKE pattern, 11 Dec 2026)
     if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
     this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(vnow()));

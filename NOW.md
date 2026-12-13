@@ -107,4 +107,10 @@ if both sides' harm is under 5%, it ends a draw (`calmCheck` in `js/warserver.js
 declared after the release (`calm5` flag). War guide line + release note «الحرب بلا ضرب تنتهي تعادل». Tests in
 `test/war.test.mjs` (old late-strike tests use `oldWar`; `test/jouf.test.mjs` runs with `calm: null`). 263 pass, smoke ok.
 
-**Next:** nothing queued from Claude. Ask the owner what they want.
+**On the work branch `ccr-0d55594b-h0tozc`, waiting for «ارفع»** (the owner: «شلون الضربه القاضيه وما وصل ميه الضرر»):
+«وادي نايف» (717) started again mid-war with «الشقيق» (1251) at 4.8% harm, so the 9 Dec rule made it a knockout, but
+the card and bulletin said «100%». Now a restart knockout says «بدأت من جديد وهي داخل الحرب» (`ko.restart` from
+`restartKO` → `koEnd(…, true)`, `restart` in `warScore`, line in `ui-news.js`); the old war is fixed once by
+`restartKoOnce("restart_ko_717_1251_v1")` in `src/worker.js`. No release note. 264 tests pass.
+
+**Next:** release it when the owner says «ارفع».

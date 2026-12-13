@@ -1060,6 +1060,7 @@ test("💥 a town that starts again mid-war, or sits at 100% with nothing left t
   W.war.restartKO(30);
   let s = W.war.warScore(10, 30);
   assert.equal(s.how, "knockout"); assert.equal(s.winner, 10);
+  assert.equal(s.restart, true, "the card says it started again, not «100%» (13 Dec 2026)");
   // 100% read from the bulletin's numbers, with no strike landing
   assert.equal(W.war.handle("rel", { req: "w2", other: c.plot, act: "war" }, a).ok, true);
   W.tick(WAR.T.warning + MIN);
@@ -1068,6 +1069,7 @@ test("💥 a town that starts again mid-war, or sits at 100% with nothing left t
   W.war.hurtCache?.clear?.();
   s = W.war.warScore(10, 40);
   assert.equal(s.how, "knockout"); assert.equal(s.winner, 10);
+  assert.equal(s.restart, false);
 });
 
 test("a war's result belongs to that war: a truce or a draw after it keeps no old winner; the victory keeps its prize in the log", async () => {

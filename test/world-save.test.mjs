@@ -645,3 +645,17 @@ test("the war watch is announced once in the bulletin", async (t) => {
   board.newsOnce("war_watch_t", "🕵️ تجربة مراقبة"); board.newsOnce("war_watch_t", "🕵️ تجربة مراقبة");
   assert.equal(db.prepare("SELECT COUNT(*) n FROM wnews WHERE kind = 'admin' AND text = '🕵️ تجربة مراقبة'").get().n, 1);
 });
+
+test("a knockout made by a restart is marked once, and its bulletin line says the town started again", async (t) => {
+  const { board, db } = worldFixture(t);
+  db.prepare("INSERT INTO plots (plot, owner, town, money, snapshot, ledger) VALUES (?, ?, ?, ?, ?, ?)").run(717, "x", "وادي نايف", 0, "", "[]");
+  db.prepare("INSERT INTO plots (plot, owner, town, money, snapshot, ledger) VALUES (?, ?, ?, ?, ?, ?)").run(1251, "y", "الشقيق", 0, "", "[]");
+  const at = 1797000000000;
+  board.war.db.put("rel", "717:1251", { a: 717, b: 1251, state: "hostile", warStart: at - 3600000, warEnd: at, judged: at - 3600000, ko: { by: 717, warStart: at - 3600000, at, until: at + 3600000 } }, { k1: "717", k2: "1251", at });
+  db.prepare("INSERT INTO wnews (kind, plot, text, at) VALUES (?, ?, ?, ?)").run("victory", 717, "💥🏆 ضربة قاضية! «الشقيق» دمّرت «وادي نايف» عن بكرة أبيها: ضرر «وادي نايف» وصل ١٠٠٪، وانتهت الحرب بنصر «الشقيق»", at);
+  db.prepare("DELETE FROM meta WHERE key = 'rko_t'").run();
+  board.restartKoOnce("rko_t", 717, 1251); board.restartKoOnce("rko_t", 717, 1251);
+  assert.equal(board.war.db.get("rel", "717:1251").ko.restart, true);
+  const line = db.prepare("SELECT text FROM wnews WHERE plot = 717").get().text;
+  assert.match(line, /بدأت من جديد/); assert.doesNotMatch(line, /١٠٠٪/);
+});

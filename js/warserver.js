@@ -300,7 +300,7 @@ export class WarServer {
     const last = (r.hist || []).filter((h) => h.at >= r.warStart - this.cfg.T.warning).pop()?.kind || "";
     const judged = r.judged === r.warStart, ko = r.ko?.warStart === r.warStart ? r.ko.by : null, gaveUp = r.surrender?.warStart === r.warStart ? r.surrender.by : ko;
     const how = state !== "over" ? "" : r.calm?.warStart === r.warStart ? "calm" : ko != null ? "knockout" : gaveUp != null ? "surrender" : judged && r.result ? "time" : judged ? "draw" : ["truce", "peace"].includes(last) ? last : "judging";
-    const out = { ...card, line, state, warStart: r.warStart, warEnd: r.warEnd, now, how, winner: how === "surrender" || how === "knockout" ? (gaveUp === r.a ? r.b : r.a) : how === "time" ? r.result?.winner ?? null : null, gaveUp };
+    const out = { ...card, line, state, warStart: r.warStart, warEnd: r.warEnd, now, how, restart: how === "knockout" && !!r.ko?.restart, winner: how === "surrender" || how === "knockout" ? (gaveUp === r.a ? r.b : r.a) : how === "time" ? r.result?.winner ?? null : null, gaveUp };
     this.scoreCache.set(key, { at: now, v: out });
     if (this.scoreCache.size > 200) this.scoreCache.clear();
     return out;
@@ -345,7 +345,7 @@ export class WarServer {
         `🦅 الجوف تشهد: مدينة «${wn}» تنتصر على مدينة «${ln}» بعد حرب طاحنة`,
         `🏰 سقطت دفاعات مدينة «${ln}» وانتهت الحرب بنصر مدينة «${wn}»`
       ];
-      this.news("victory", ko != null ? `💥🏆 ضربة قاضية! «${wn}» دمّرت «${ln}» عن بكرة أبيها: ضرر «${ln}» وصل ١٠٠٪، وانتهت الحرب بنصر «${wn}»` : gaveUp != null ? `🏳️ «${ln}» رفعت الراية البيضاء واستسلمت لـ«${wn}»: انتهت الحرب بنصر «${wn}»` : lines[(r.a * 7 + r.b * 13 + Math.floor(r.warStart / 1000)) % lines.length], l);
+      this.news("victory", ko != null && r.ko?.restart ? `🔄🏆 «${ln}» بدأت من جديد وهي داخل الحرب مع «${wn}»: تنحسب ضربة قاضية، وانتهت الحرب بنصر «${wn}»` : ko != null ? `💥🏆 ضربة قاضية! «${wn}» دمّرت «${ln}» عن بكرة أبيها: ضرر «${ln}» وصل ١٠٠٪، وانتهت الحرب بنصر «${wn}»` : gaveUp != null ? `🏳️ «${ln}» رفعت الراية البيضاء واستسلمت لـ«${wn}»: انتهت الحرب بنصر «${wn}»` : lines[(r.a * 7 + r.b * 13 + Math.floor(r.warStart / 1000)) % lines.length], l);
     }
     try { this.bountyHeld?.(r, out.result?.winner ?? null, hurt); } catch { /* the bounty never stops the war */ }
     // half a town or more out of action at the war's end: it drops a stage (wars declared under the new rules)
@@ -417,8 +417,9 @@ export class WarServer {
     this.koCache.delete(key);
   }
   /** The war ends at once by «💥 الضربة القاضية»: «by» is the town knocked out (its enemy wins). */
-  koEnd(stored, by, now) {
-    const ended = { ...stored, warEnd: now, ko: { by, warStart: stored.warStart, at: now, until: stored.warEnd } };
+  koEnd(stored, by, now, restart = false) {
+    // restart: the town started again from nothing mid-war, its harm short of 100% (the owner, 13 Dec 2026: the lines said «100%»)
+    const ended = { ...stored, warEnd: now, ko: { by, warStart: stored.warStart, at: now, until: stored.warEnd, ...(restart ? { restart: true } : {}) } };
     const out = { ...this.judge(ended, now), state: "hostile", since: now, warCool: now + this.cfg.T.warCool, offer: null };
     this.saveRel(stored.a, stored.b, out);
     const k2 = `${pairId(stored.a, stored.b)}:${stored.warStart}`;
@@ -442,7 +443,7 @@ export class WarServer {
     plot = Number(plot);
     for (const r of this.db.list("rel", { either: String(plot) })) {
       const v = relNow(this.lapse(r, now), now, this.cfg);
-      if (v.state === "war" && r.warStart && r.judged !== r.warStart) try { this.koEnd(r, plot, now); } catch { /* the restart never waits on a war */ }
+      if (v.state === "war" && r.warStart && r.judged !== r.warStart) try { this.koEnd(r, plot, now, true); } catch { /* the restart never waits on a war */ }
     }
   }
   /** A stored war whose time ran out since: judge it now (once). */
