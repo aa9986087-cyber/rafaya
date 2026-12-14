@@ -163,19 +163,17 @@ if both sides' harm is under 5%, it ends a draw (`calmCheck` in `js/warserver.js
 declared after the release (`calm5` flag). War guide line + release note «الحرب بلا ضرب تنتهي تعادل». Tests in
 `test/war.test.mjs` (old late-strike tests use `oldWar`; `test/jouf.test.mjs` runs with `calm: null`). 263 pass, smoke ok.
 
-**On the work branch `ccr-0d55594b-h0tozc`, waiting for «ارفع»** (the owner: «شلون الضربه القاضيه وما وصل ميه الضرر»):
-«وادي نايف» (717) started again mid-war with «الشقيق» (1251) at 4.8% harm, so the 9 Dec rule made it a knockout, but
-the card and bulletin said «100%». Now a restart knockout says «بدأت من جديد وهي داخل الحرب» (`ko.restart` from
-`restartKO` → `koEnd(…, true)`, `restart` in `warScore`, line in `ui-news.js`); the old war is fixed once by
-`restartKoOnce("restart_ko_717_1251_v1")` in `src/worker.js`. No release note. 264 tests pass.
+**Released to main 14 Dec** (the owner: «ارفع»):
+- Restart knockout wording: a town that starts again mid-war loses by knockout, and the card and bulletin now say
+  «بدأت من جديد وهي داخل الحرب», not «100%» (`ko.restart`, `restartKO` → `koEnd(…, true)`). Old wars fixed once by
+  `restartKoOnce` in `src/worker.js`: «وادي نايف» (717) vs «الشقيق» (1251), and «الطربيون» (1099, not on the map yet
+  after starting again, so its name is passed) vs «الصالحية» (294). No release note.
+- «وقت الهجوم» (the owner: «خله وقت الهجوم عليه يعني شخص دخل ديرته وحدد صواريخه على الاهداف هذاك مايقدر يشيل مبانيه
+  العسكريه»): while an enemy targets the town (his game sends `aim` every 30 s, held 75 s, `WAR.aimHold`) or his
+  strikes fly to it, `state().attacked` says until when (`underAttack` in `js/warserver.js`); the game sets
+  `WAR_LOCK.until` (`js/sim.js`) and military buildings (cat "mil") can't be stored, moved, removed or torn down
+  (`warLocked`; editor ✓ refuses if one left its place). Client-side only. Release note «وقت الهجوم المباني العسكرية
+  ثابتة», war guide line. Not tested with two real players.
+- Merged the other session's main (المدى في التعديل، الشارع الرئيسي المكهرب، عقوبة الحزم والاول). 268 tests pass.
 
-**Next:** release it when the owner says «ارفع».
-
-**Also on the branch, waiting for «ارفع»** (the owner: «خله وقت الهجوم عليه يعني شخص دخل ديرته وحدد صواريخه على
-الاهداف هذاك مايقدر يشيل مبانيه العسكريه»): «وقت الهجوم». While an enemy is in the town choosing targets (his game sends
-`aim` every 30 s, held 75 s, `WAR.aimHold`) or his strikes fly to it, `state().attacked` says until when
-(`underAttack` in `js/warserver.js`). The game sets `WAR_LOCK.until` (`js/sim.js`); military buildings (cat "mil")
-can't be stored, moved, removed or torn down (`warLocked` in `moveBlocker`/`demolish`, `arrMovable`/`arrRemove`, «شيل
-الكل», and ✓ in the editor refuses if one left its place). Not until the war ends, only the attack. Client-side lock
-only (the server does not check the snapshot). Release note «وقت الهجوم المباني العسكرية ثابتة», war guide line.
-266 tests pass, smoke ok. Not tested on a real phone with two players.
+**Next:** nothing open on the branch.

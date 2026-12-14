@@ -319,6 +319,7 @@ export class Board extends DurableObject {
     this.dinarRuleOnce("dinar15_v1"); // the owner, 11 Dec 2026: a war's dinars only above 15% harm, for the wars declared from now on
     this.cancelWarOnce("cancel_war_75_985_v1", 75, 985); // the owner, 11 Dec 2026: «وينترفيل» on «حاره ابو النار» was a mistake: taken back quietly
     this.restartKoOnce("restart_ko_717_1251_v1", 717, 1251); // «وادي نايف» started again mid-war (13 Dec 2026): its card and line said «100%»
+    this.restartKoOnce("restart_ko_1099_294_v1", 1099, 294, ["الطربيون", "الصالحية"]); // «الطربيون» started again 10 minutes into the war (14 Dec 2026)
     this.dropNewsOnce("cancel_war_75_985_news_v3", 985, ["⚔️ «وينترفيل» أعلنت الحرب على «حاره ابو النار»", "🛡️ «حاره ابو النار» صامدة قدام مدينتين"], 1796763276588); // its two lines in the bulletin, by their own time
     this.newsOnce("war_watch_v1", "🕵️ تنبيه من الإدارة: من الحين فيه نظام يراقب كل حروب الجوف ٢٤ ساعة. أي حرب وهمية أو اتفاق بين مدن عشان تحمي بعضها أو تتلاعب بالحروب ينكشف، والإدارة بتعاقب المتلاعبين. العبوا بنزاهة"); // the owner, 11 Dec 2026
     this.devTownOnce("devtown_v1"); // the owner, 9 Dec 2026: «الايطريه» becomes the developer's grand state, once
@@ -376,7 +377,7 @@ export class Board extends DurableObject {
   }
   /** Once per key: a war the owner takes back (declared by mistake): peace as if never declared, and its lines out of the bulletin; nothing new announced. */
   /** A knockout made by a restart before 13 Dec 2026 said «100%»: mark it a restart and say so in its bulletin line (once). */
-  restartKoOnce(key, loser, winner) {
+  restartKoOnce(key, loser, winner, names = []) {
     if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
     this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(vnow()));
     try {
@@ -386,7 +387,7 @@ export class Board extends DurableObject {
       this.war.db.put("rel", id, r, { k1: String(Math.min(loser, winner)), k2: String(Math.max(loser, winner)), at: vnow() });
       this.war.scoreCache?.clear?.();
       const town = (p) => this.sql.exec("SELECT town FROM plots WHERE plot = ?", p).toArray()[0]?.town || "";
-      const ln = town(loser), wn = town(winner);
+      const ln = town(loser) || names[0] || "", wn = town(winner) || names[1] || ""; // a town that started again may have no plot row yet
       if (!ln || !wn) return;
       const old = `💥🏆 ضربة قاضية! «${wn}» دمّرت «${ln}»`, args = [r.ko.at - 3600000, r.ko.at + 3600000, old];
       const n = this.sql.exec("SELECT COUNT(*) n FROM wnews WHERE at BETWEEN ? AND ? AND instr(text, ?) = 1", ...args).toArray()[0].n;
