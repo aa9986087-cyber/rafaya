@@ -331,6 +331,7 @@ export class Board extends DurableObject {
     // «التحالفات موقوفة» (the owner, 6 Dec 2026): every alliance ends once, its towns told, and the world told in the chat
     if (!FREEZE) { try { this.war.allySweep?.(true); } catch { /* the next settle ends them */ } this.chatOnce("ally_off_v1", "🤝 إيقاف التحالفات: قررنا نوقف التحالفات باللعبة بالوقت الحالي، لأنها غيّرت موازين القوى بين المدن، وكثر بسببها الكلام والمشاكل. ما فيه تحالف جديد من الحين، والتحالفات اللي ما عندها حرب انتهت. واللي حلفاؤه بحرب الحين تبقى له مميزات تحالفه لين تخلص حروبه، وبعدها ينتهي تحالفه. وإذا رجّعناها بنعلن لكم 🤍"); }
     this.outageRefund();
+    this.awayRefundOnce("refund_hazm_edit_v1", 1171, 7311126, "🙏 نعتذر منك: وانت تعدّل مدينتك وتشيل مبانيها، رجعت لك قيمتها، بس السيرفر حسبها غلط «كسب وانت برا» وخصم منك ٧٬٣١١٬١٢٦ ريال. الخطأ من عندنا وانصلح، ورجّعنا لك حقك كامل. السموحة منك."); // the owner, 14 Dec 2026: «صلح الخطا وعوضه»
     // the server was down a while (nothing synced): the towns that were playing just before kept running
     // on their phones, and must not be taken for away (or ahead) when they sync again
     const last = Number(this.sql.exec("SELECT MAX(updated) m FROM plots").toArray()[0]?.m || 0);
@@ -501,6 +502,17 @@ export class Board extends DurableObject {
       this.sql.exec("INSERT INTO awayfix (plot, owner, town, before, after, cap, taken, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", r.plot, r.owner, r.town, r.before, r.after, r.cap, -r.taken, vnow());
     }
   }
+  /** Once (by its meta key): give a town back money the away cap took by mistake, with an apology on its screen. */
+  awayRefundOnce(key, plot, amount, text) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    const r = this.sql.exec("SELECT plot, owner, town, money FROM plots WHERE plot = ? AND owner IS NOT NULL", plot).toArray()[0];
+    if (!r) return; // a brand-new world (tests), or the town is gone: nothing to give
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(vnow()));
+    this.war.fine(plot, -amount, "refund", text, "apology", { amount });
+    this.sql.exec("UPDATE plots SET money = money + ? WHERE plot = ?", amount, plot);
+    this.sql.exec("INSERT INTO awayfix (plot, owner, town, before, after, cap, taken, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", plot, r.owner, r.town, r.money, r.money + amount, 0, -amount, vnow());
+    this.live({ t: "war" }, plot);
+  }
   /**
    * Once: towns that left in debt were measured from their debt, so the shield clearing it counted as income
    * and was taken back (الصالحية: 5,000 → −2,475). Give back what was taken beyond the right amount.
@@ -531,6 +543,17 @@ export class Board extends DurableObject {
     }
     v.key = await crypto.subtle.importKey("jwk", v.jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
     return (this.vapidKeys = v);
+  }
+  /**
+   * Has this town's game been open and in front, without a break, since this time? Then the money it brings is not
+   * «away» money (the owner, 14 Dec 2026: «الحزم» tore its town down in the editor for over 10 minutes, the editor
+   * sends nothing until ✓, and the refund of its buildings was taken back as gained away).
+   */
+  inFrontSince(plot, t) {
+    try {
+      const now = vnow();
+      return (this.ctx.getWebSockets?.() || []).some((ws) => { const a = ws.deserializeAttachment?.(); return a?.plot === plot && now - (a.seen || 0) < 50000 && (a.since || now) <= t + 60000; });
+    } catch { return false; }
   }
   /** Is this town's game open and in front right now (it pinged in the last 50 s)? Then no phone notification. */
   watching(plot) {
@@ -673,7 +696,8 @@ export class Board extends DurableObject {
       const a = ws.deserializeAttachment() || {}, now = vnow();
       // time played: the gap since the last sign of life, at most 45 s (a ping comes every 30 s while in front)
       if (a.name && a.seen) { const gap = Math.min(45, Math.max(0, Math.round((now - a.seen) / 1000))); if (gap) { this.sql.exec("UPDATE players SET played = played + ? WHERE name = ? AND banned = 0", gap, a.name); this.playDay(a.name, gap); } }
-      ws.serializeAttachment({ ...a, seen: now });
+      // since: when this unbroken stretch in front began (a gap of over a minute, hidden or offline, starts a new one)
+      ws.serializeAttachment({ ...a, seen: now, since: !a.seen || now - a.seen > 60000 ? now : (a.since || now) });
       // the pong carries what every open game used to ask for each minute (a request each, against the daily limit):
       // how many towns are being played, and the release it must run. Socket messages are not counted as requests.
       try { ws.send(JSON.stringify({ t: "pong", n: this.onlineCount(now), v: REQUIRED ?? VERSION })); } catch { /* gone */ }
@@ -2202,7 +2226,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       // (a town that left in debt is measured from zero: the away shield clears debts, and that is not income)
       const base = Math.max(0, was?.money || 0);
       const inGap = !!(this.gap && vnow() < this.gap.until && was?.updated >= this.gap.from); // playing when the server stopped: not away
-      if (was && was.updated && !inGap && vnow() - was.updated > awayMs && int(body.money) > base) {
+      if (was && was.updated && !inGap && vnow() - was.updated > awayMs && int(body.money) > base && !this.inFrontSince(me.plot, was.updated)) {
         const cap = AWAY_CAP[Math.min(AWAY_CAP.length - 1, Math.max(was.era || 0, int(body.era)))] ?? AWAY_CAP[0];
         const taken = int(body.money) - base - Math.round(cap * 1.1);
         if (taken > 0) {

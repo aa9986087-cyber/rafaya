@@ -659,3 +659,14 @@ test("a knockout made by a restart is marked once, and its bulletin line says th
   const line = db.prepare("SELECT text FROM wnews WHERE plot = 717").get().text;
   assert.match(line, /بدأت من جديد/); assert.doesNotMatch(line, /١٠٠٪/);
 });
+
+test("the away cap leaves alone a game that stayed open in front since its last save (the editor sends nothing until ✓)", () => {
+  const now = Date.now(), sock = (a) => ({ deserializeAttachment: () => a });
+  const front = (list, plot, t) => Board.prototype.inFrontSince.call({ ctx: { getWebSockets: () => list.map(sock) } }, plot, t);
+  const lastSave = now - 20 * 60000;
+  assert.equal(front([{ plot: 7, seen: now - 10000, since: lastSave - 5000 }], 7, lastSave), true, "in front all along");
+  assert.equal(front([{ plot: 7, seen: now - 10000, since: now - 60000 }], 7, lastSave), false, "just came back");
+  assert.equal(front([{ plot: 7, seen: now - 120000, since: lastSave - 5000 }], 7, lastSave), false, "not in front now");
+  assert.equal(front([{ plot: 8, seen: now - 10000, since: lastSave - 5000 }], 7, lastSave), false, "another town");
+  assert.equal(front([], 7, lastSave), false);
+});
