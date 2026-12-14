@@ -176,7 +176,7 @@ declared after the release (`calm5` flag). War guide line + release note «ال�
   ثابتة», war guide line. Not tested with two real players.
 - Merged the other session's main (المدى في التعديل، الشارع الرئيسي المكهرب، عقوبة الحزم والاول). 268 tests pass.
 
-**On the work branch, waiting for «ارفع»** (the owner: «راجع مدينه الحزم يقول انه شال المباني كله وجاه 7 مليون ثم
+**Released to main 14 Dec** (the owner: «ارفع»; before: «راجع مدينه الحزم يقول انه شال المباني كله وجاه 7 مليون ثم
 اختفت منه» → «صلح الخطا وعوضه»): الحزم (1171) tore its town down in the editor for over 10 minutes; the editor sends
 nothing until ✓, so the sync looked like a return from away and the away cap took 7,311,126 (awayfix row, 12 Dec
 virtual). Fix: the live socket keeps `since` (start of an unbroken stretch in front; a gap over a minute resets it), and
@@ -184,4 +184,4 @@ the away cap is skipped when `inFrontSince(plot, was.updated)` (`src/worker.js`)
 `awayRefundOnce("refund_hazm_edit_v1", 1171, 7311126, …)` with an apology on his screen. No release note. Test in
 `test/world-save.test.mjs`; 269 pass, smoke ok.
 
-**Next:** release when the owner says «ارفع».
+**Next:** nothing open on the branch. Check الحزم got the refund (awayfix row with −7,311,126).
