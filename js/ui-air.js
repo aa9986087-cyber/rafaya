@@ -2,7 +2,7 @@
 // on its card (bought once each), and «✈️ الطيران» in «غرفة العمليات»: pick a plane, then a town at war, then tap
 // the spots on that town (js/ui-war.js startTargeting with { plane }). The server decides everything (js/airforce-server.js).
 import { $, S, ar, closeSheet, money, sheet, visiting } from "./main.js";
-import { WARX, warApi, warPoll, warReq, warNow, secLeft, startTargeting } from "./ui-war.js";
+import { WARX, warApi, warPoll, warReq, warNow, secLeft, startTargeting, netFailSheet } from "./ui-war.js";
 import { row, toast } from "./ui-build.js";
 import { sfx } from "./sound.js";
 import { PLANES, PLANE_IDS, AIRBASE_PRICE, PEARL_ON, planePearl, WEAPONS } from "./war.js";
@@ -75,7 +75,7 @@ function bindPlanes(redraw) {
 /** The airport's card: its three planes to buy. */
 export async function airbaseSheet() {
   if (!WARX.st) { sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2><p class="hint">نحمّل…</p>`, "airbase"); await warPoll(true); }
-  if (!WARX.st) { sheet(`<h2>${planeIcon("f15")} المطار العسكري</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "airbase"); return; }
+  if (!WARX.st) { netFailSheet(`${planeIcon("f15")} المطار العسكري`, "airbase", airbaseSheet); return; }
   const air = airSt();
   sheet(`${helpHeading(`${planeIcon("f15")} المطار العسكري`, "airbase", "المطار العسكري")}
     <div class="rows">${row("عندك", `${money(airHome().money)} ريال، و${ar(airDinar())} ${DINAR.icon}${planePearl(PLANES.spit, airHome().era) ? `، و${ar(Math.floor(WARX.st?.port?.pearl || 0))} 🦪` : ""}`)}${row("بالحظائر", `${ar(Object.keys(air.planes).length)} من ٣ طيارات`)}</div>

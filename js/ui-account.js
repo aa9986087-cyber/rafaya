@@ -73,13 +73,18 @@ export async function worldIsClosed() {
 export async function openWorld() {
   if (!onlineOk()) { toast("عالم الجوف يشتغل من رابط اللعبة: rafaya.vamosx.workers.dev", "bad"); return; }
   if (me()) sheet(`<h2>🌍 عالم الجوف</h2><p class="hint">نحمّل الخريطة…</p>`, "world"); // something on screen at once, while the server answers
-  if (await worldIsClosed()) { worldClosedSheet(); return; }
-  if (!me()) { worldJoinSheet(); return; }
-  try { // a name the owner asked to change comes first; a town taken off the map is forgotten on this phone
-    const id = me(), st = await api("/world/war/state", { name: id.name, secret: id.secret, since: 0, seq: 0 });
+  // the clock and the war's state asked together, not one after the other (12 Dec 2026: one wait less before the map)
+  const asked = me(), [clock, st] = await Promise.all([
+    loadClock(),
+    asked ? api("/world/war/state", { name: asked.name, secret: asked.secret, since: 0, seq: 0 }).catch(() => null) : null,
+  ]);
+  if (clock === "maintenance") { worldClosedSheet(); return; }
+  const id = me(); // a new world (the clock says so) forgets the old name on this phone
+  if (!id) { worldJoinSheet(); return; }
+  if (st && id.name === asked?.name) { // a name the owner asked to change comes first; a town taken off the map is forgotten on this phone
     if (st.noTown && id.plot != null) forgetTown();
     if (st.namefix) { namefixSheet(st.namefix); return; }
-  } catch { /* the map anyway */ }
+  }
   worldMapSheet();
 }
 export const GOOGLE_CLIENT_ID = "703859858284-pkv2ps9s9b29spi025rgqk4bs7u9f41d.apps.googleusercontent.com"; // the game's own Google client (30 Nov 2026), with /google-back listed

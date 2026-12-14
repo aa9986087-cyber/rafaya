@@ -15,6 +15,62 @@
 
 ## وين وقفنا (2026-12-12, Claude)
 
+**Released to main with a note** «المدى يطلع وانت تعدّل مدينتك» (the owner: «ياسوى تعديل المباني اللي به مدى مايطلع
+له مداه … حطه وارفع»): in «تعديل المباني» a picked building with reach (radius or `reach`, with its upgrades via
+`bizLevel`) shows its reach on the ground; while dragging it (on land or from the tray) and in the move tool the reach
+follows it (`showReachOf` in `js/ui-arrange.js`). Looked at the overlay in the game; the drag itself was not tried on a
+phone. Still waiting for the owner: the 4 citizens'-text fixes for الشمال (see below).
+
+## (earlier today, 3) Claude
+
+**Released to main with a note** «الشارع الرئيسي المكهرب» (the owner: «سو الشارع الرئيسي المكهرب وارفعه بالنشره»;
+الشمال has 1,603 powered-road tiles at 110 cars each and a bad jam): new road `powerave` in `js/data.js` (cap 300 like
+the avenue, `wire`/`reach: 2` like `powerroad`, 150 riyals, upkeep 2, in `ROAD_IDS`). `roadNext` upgrades
+`powerroad → powerave` (`js/ui-tools.js`; the old wrong «الدوار والإشارة ما تتطور» for a powered road is gone). Power
+spans along any `wire` road (`js/sim.js`), drawn as the avenue with the road's poles (`js/world3d.js`), card model
+`powerave` (`js/models.js`). No «شارع سريع» (greater-city) upgrade for it. Test in `test/sim.test.mjs`; looked at it in
+the game (median, poles and wires). Waiting for the owner: the 4 citizens'-text fixes for الشمال (jobs advice that
+suggests factories to a town over its market, «قبل يومين» fixed text, «٨٠ أيام / بـالشغل», «كل البيوت مسكونة» with
+roadless homes empty), he was asked «أسويها؟» and has not answered.
+
+## (earlier today, 2) Claude
+
+**Released to main, no note** (the owner: «سوهم وارفعه بدون نشره»; on entering, the game looks offline for a few
+seconds, then everything comes at once; the map sits on «نحمّل الخريطة…»):
+- Found: the phone fires chat/news/online at entry, then builds the town (his has 5,239 buildings) and catches up,
+  so the answers are shown only after; and the war's state waited for two full town uploads (the socket's
+  `warPoll` → `warSyncNow` queued a second send behind the entry's). Now `warSyncNow` waits for the send already on
+  its way and sends again only if the town changed (`saveRequests` from `js/ui-online.js`).
+- `openWorld` (from the menu) asks the clock and the war's state together. Inside the town the map button already
+  asks once (`worldMapSheet`), so nothing changed there; its delay is the phone being busy.
+- Server: fast (p50 ~20 ms, the object is in Paris); the only 8 s things are alarms sending a push to a phone that
+  never answers (`AbortSignal.timeout(8000)` in `wake`), not in a player's way. `/world/*` requests still
+  `await this.flush()` (pushes) before answering: offered, not done.
+- Not tested on a real phone (the trial copy has no live socket).
+
+## (earlier today) Claude
+
+**Released to main, no note** (the owner: «سو الاثنين وارفعه بدون نشره»; his phone showed «ما قدرت أوصل للسيرفر» while
+the server had no error, only 3 requests cut by a phone after 26–51 s):
+- Worker log on (`observability` in `wrangler.jsonc`, invocation logs off so headers are never kept). The DO's
+  `fetch` now times `serve()` and writes `{slow: path, ms, status, err}` when a request takes over 5 s, fails or
+  answers 500+. Read it in Cloudflare ← Workers ← rafaya ← Logs (or the API) to find what hangs.
+- The phone tries once more by itself after 1.5 s when war/state (`warPoll`) or the map gets no answer; the
+  command, sovereignty, Jouf and airport sheets show why and a «حاول مرة ثانية» button (`netFailSheet`, `NET_ERR`
+  in `js/ui-war.js`).
+- Not done: the developer's town money is −43,578 on the server while his screen showed 0 (only told the owner).
+
+## (earlier) 2026-12-12, Claude
+
+**Released to main** «عقوبة الحزم والاول» (the owner, 12 Dec: «تلاعب بنتائج الحرب والتحايل على النظام»): `PENALTY` in
+`js/warserver.js` (plots 1171 الحزم, 843 الاول). Two days (48 h) from the end of «هدنة الجوف» (the last passed council
+truce after `from`; fixed in jmeta `penalty_1212` once the truce is over): they can't declare war, tribute or threats
+(`penaltyBlock`); others may declare on them and they fight back; in a war declared in the window a punished winner gets
+no prize, dinars, win stat or bounty; beating one gives dinars only above 45% harm (`judge`). Announced once in chat and
+«نشرة الجوف» at the worker's start (meta `penalty_1212_told`), release note «عقوبة على الحزم والاول». Test in
+`test/jouf.test.mjs`. Not done: no countdown in their UI (they see the reason when they try to declare).
+
+
 **Released to main** (the owner: «سو الحل حقي ونقص مده تصليح القيادة الا سبع دقايق ... وارفع بالنشره»): a struck HQ
 (`wd > 0`, not rubble) can't be torn down or moved (`demolish`/`moveBlocker` in `js/sim.js`; client-side only, the
 server does not check it); the HQ's rubble clears in 7 min (`rubble.hqMs`, `rubbleMsOf(cfg, id)` in `js/war.js`).

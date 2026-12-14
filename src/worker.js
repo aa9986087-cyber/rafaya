@@ -599,6 +599,11 @@ export class Board extends DurableObject {
     const calm = Number(meta("calm_admin")) || 0;
     if (calm > (this.calmAt || 0)) this.calmAt = calm;
     this.maint = meta("maint_on") === "1";
+    // «عقوبة الحزم والاول» (the owner, 12 Dec 2026): told once in the chat and the news of al-Jouf (PENALTY in js/warserver.js)
+    if (!meta("penalty_1212_told") && this.sql.exec("SELECT COUNT(*) AS n FROM plots WHERE plot IN (1171, 843)").toArray()[0]?.n) { // only the live world has them
+      try { this.announceNow("⚖️ عقوبة على «الحزم» و«الاول» بسبب التلاعب بنتائج الحرب والتحايل على النظام: يومين من نهاية هدنة الجوف ما يقدرون يعلنون حرب، والكل يقدر يعلن عليهم وهم يردون. لو فازوا ما ياخذون شي، واللي يفوز عليهم ياخذ دنانير بس إذا ضررهم فوق ٤٥٪."); } catch { /* told next start */ }
+      this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('penalty_1212_told', ?)", String(Date.now()));
+    }
   }
   /** Every change the owner makes from the panel, kept (the newest 500): what, on whom, and the details. */
   adminLog(act, body) {
@@ -1140,7 +1145,23 @@ export class Board extends DurableObject {
     }
   }
 
+  /**
+   * Every request, timed: a slow one (over 5 s), a failed one or a server error goes to the Worker's log
+   * (Cloudflare ← Workers ← rafaya ← Logs) with its path and time only, no body and no headers.
+   * Added 12 Dec 2026: a phone got «ما قدرت أوصل للسيرفر» while the server showed no error.
+   */
   async fetch(request) {
+    const t0 = Date.now();
+    let res = null, err = null;
+    try { res = await this.serve(request); return res; } catch (e) { err = e; throw e; } finally {
+      const ms = Date.now() - t0;
+      if (err || ms > 5000 || (res && res.status >= 500)) {
+        try { console.warn(JSON.stringify({ slow: new URL(request.url).pathname, ms, status: res ? res.status : 0, err: err ? String(err.message || err).slice(0, 200) : undefined })); } catch { /* the log never stops a request */ }
+      }
+    }
+  }
+
+  async serve(request) {
     const url = new URL(request.url);
     const parts = url.pathname.split("/").filter(Boolean); // ["api", ...]
     try { this.schedTick(); } catch { /* next time */ }

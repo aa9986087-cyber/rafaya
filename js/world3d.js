@@ -98,8 +98,9 @@ const roadAt = (t) => t?.b && ROAD_IDS.includes(t.b.id);
 
 function roadPolePose(s, x, y) {
   const at = (dx, dy) => inMap(x + dx, y + dy) ? s.tiles[idx(x + dx, y + dy)] : null;
-  const eastWest = at(1, 0)?.b?.id === "powerroad" || at(-1, 0)?.b?.id === "powerroad"
-    || (at(0, 1)?.b?.id !== "powerroad" && at(0, -1)?.b?.id !== "powerroad" && (roadAt(at(1, 0)) || roadAt(at(-1, 0))));
+  const wired = (t) => !!B[t?.b?.id]?.wire; // a powered road or a powered main street
+  const eastWest = wired(at(1, 0)) || wired(at(-1, 0))
+    || (!wired(at(0, 1)) && !wired(at(0, -1)) && (roadAt(at(1, 0)) || roadAt(at(-1, 0))));
   const c = tileCenter(x, y);
   return { x: c.x + (eastWest ? 0 : .46), z: c.z + (eastWest ? .46 : 0), angle: eastWest ? Math.PI / 2 : 0, scale: .85 };
 }
@@ -109,7 +110,7 @@ function polePoses(s, wires) {
   for (const [a, b] of wires) for (const [i, next] of [[a, b], [b, a]]) {
     if (poses.has(i)) continue;
     const x = i % N, y = Math.floor(i / N), id = s.tiles[i].b.id;
-    if (id === "powerroad") { poses.set(i, roadPolePose(s, x, y)); continue; }
+    if (B[id]?.wire) { poses.set(i, roadPolePose(s, x, y)); continue; }
     const c = tileCenter(x, y), angle = Math.atan2(next % N - x, Math.floor(next / N) - y);
     const feeder = id !== "pole";
     const offset = feeder ? .42 : 0;
@@ -591,7 +592,7 @@ export class World {
     const pos = [], uv = [];
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const tile = s.tiles[idx(x,y)], kind = tile.b?.id, h = hash(x,y,88);
-      const dirt = kind === "road", paved = kind === "asphalt" || kind === "avenue" || kind === "powerroad";
+      const dirt = kind === "road", paved = kind === "asphalt" || kind === "avenue" || kind === "powerroad" || kind === "powerave";
       if (!owns(s,x,y) || tile.t === "rock" || tile.t === "lake" || (!dirt && !paved && tile.b)) continue;
       const limit = paved ? 0.47 : dirt ? 0.33 : tile.t === "wadi" ? 0.6 : 0.029;
       if (h > limit) continue;
@@ -722,7 +723,7 @@ export class World {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const t = s.tiles[idx(x, y)];
       if (!roadAt(t)) continue;
-      const kind = t.b.id, paved = kind !== "road";
+      const wired = !!B[t.b.id]?.wire, kind = t.b.id === "powerave" ? "avenue" : t.b.id, paved = kind !== "road"; // the powered main street is drawn as the avenue, with its poles
       const cx = x - HALF + 0.5, cz = y - HALF + 0.5;
       const link = (dx, dy) => inMap(x + dx, y + dy) && roadAt(s.tiles[idx(x + dx, y + dy)]);
       if (paved) {
@@ -742,7 +743,7 @@ export class World {
       }
       const w = paved ? 0.42 : 0.36;
       quad(cx - w, cz - w, cx + w, cz + w, 0.006, paved ? "#55575b" : "#b39b77");
-      if (kind === "powerroad") { // its power poles, one a tile on the edge (the wires are drawn by syncWires)
+      if (wired) { // its power poles, one a tile on the edge (the wires are drawn by syncWires)
         const pole = roadPolePose(s, x, y);
         epoles.push(this.place(pole.x, pole.z, pole.angle, pole.scale));
       }

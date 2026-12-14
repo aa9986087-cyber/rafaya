@@ -2,7 +2,7 @@ import { helpButton, helpCard, helpHeading } from "./ui-help.js";
 // «صراع الجوف» on the game's side: the command, relations, targeting, scenes, war damage.
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { ROOM, feedSheet, roomAfterScene, warRoom, warRoomBadge, dinarWaitText } from "./ui-warroom.js";
-import { LIVE, api, me, worldSync } from "./ui-online.js";
+import { LIVE, api, me, saveRequests, worldSync } from "./ui-online.js";
 import { $, A, S, ar, arrange, closeSheet, fine, heavyTown, inspect, launchStage, leaveVisit, money, playing, setTool, sheet, sheetFor, showVisit, store, visitRedraw, visitTown, visiting, warApply, world, worldMode, syncWorldTime, worldNow, worldDate } from "./main.js";
 import { NAVY_SHOT } from "./port.js";
 import { HEAVY_ON, reloadText, REL_ICONS, REL_NAMES, TARGETS, THREATS, WAR, WEAPONS, WEAPON_IDS, blastArea, canTarget, damageState, eraGap, flightMs, milStat, minutesText, relActions, repairCostOf, repairMsOf, targetText, warFactor, weaponBlocker, kindSum, rubbleCostOf, rubbleMsOf, isHeavy, weaponPrice, weaponFee, PLANES } from "./war.js";
@@ -45,12 +45,20 @@ export const warReq = () => `${Date.now().toString(36)}${Math.floor(Math.random(
 export const warNow = () => worldNow();
 export const fmtLeft = (ms) => minutesText(Math.max(1000, ms));
 export const secLeft = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 90 ? minutesText(s * 1000) : `${ar(s)} ث`; };
+/** What a war request answers when the phone got no answer at all (no net, or none within 20 s). */
+export const NET_ERR = "ما قدرت أوصل للسيرفر: جرّب بعد شوي";
+/** A sheet that could not load its state: says why, with a button to try again (`retry` opens the sheet again). */
+export function netFailSheet(title, key, retry) {
+  sheet(`<h2>${title}</h2><div class="need">ما قدرت أوصل للسيرفر: يا النت انقطع لحظة، يا الخادم تأخر بالرد.</div>
+    <div class="sheet-actions keep"><button class="btn go block" type="button" id="netRetry">حاول مرة ثانية</button></div>`, key);
+  $("netRetry")?.addEventListener("click", () => { sfx.tap(); retry(); });
+}
 /** A war request to the server (always as you, with your secret). Returns the answer ({ error } when refused). */
 export async function warApi(action, body = {}) {
   const id = me();
   if (!id || id.plot == null) return { error: "سجّل وأسس مدينتك بعالم الجوف أول" };
   if (action !== "state" && worldMode && (visiting?.home ?? S).world?.syncConflict) return { error: "مدينتك قيد المزامنة، جرّب بعد شوي" };
-  try { return await api(`/world/war/${action}`, { name: id.name, secret: id.secret, ...body }); } catch (e) { return { error: e.message === "maintenance" ? "عالم الجوف تحت الصيانة" : "ما قدرت أوصل للسيرفر: جرّب بعد شوي" }; }
+  try { return await api(`/world/war/${action}`, { name: id.name, secret: id.secret, ...body }); } catch (e) { return { error: e.message === "maintenance" ? "عالم الجوف تحت الصيانة" : NET_ERR }; }
 }
 /** The buildings as the server last saw them: when they (or the money) changed, send the town before any war action (the server only trusts what it has). */
 export const warTownKey = (s) => `${s.era}|${s.tiles.map(({ t, b }) => b
@@ -59,7 +67,12 @@ export async function warSyncNow(money = true) {
   const home = visiting ? visiting.home : S, id = me();
   if (!worldMode || arrange || id?.plot == null || home?.world?.plot !== id.plot) return;
   // the server pays from the budget it last saw: send the town again when the buildings or the money changed
-  if (WARX.syncTown === home && warTownKey(home) === WARX.syncKey && (!money || Math.round(home.money) === WARX.syncMoney)) return;
+  const sent = () => WARX.syncTown === home && warTownKey(home) === WARX.syncKey && (!money || Math.round(home.money) === WARX.syncMoney);
+  if (sent()) return;
+  // a send already on its way (entering the town sends it): wait for it, and send again only if the town changed since
+  // (12 Dec 2026: a second full send was queued behind the first at every entry, and the war's state waited for both)
+  const busy = saveRequests.get(home);
+  if (busy) { await (busy.next ?? busy.task); if (sent()) return; }
   await worldSync(true);
 }
 /** An apology in the middle of the screen: what went wrong (our mistake) and what was given back. 30 seconds, or «تمام». */
@@ -118,7 +131,9 @@ export async function warPoll(force) {
   if (!worldMode || WARX.busy || (!force && Date.now() - WARX.polled < (LIVE.ok ? 180000 : 25000))) return WARX.st; // live: pushed at once, this is only a safety net
   WARX.busy = true; WARX.polled = Date.now();
   if (force) await warSyncNow(false);
-  const st = await warApi("state", { since: warSeen(), seq: (visiting ? visiting.home : S).war?.seq || 0, foodStarter: playing && !visiting && !S.world?.syncConflict });
+  const ask = () => warApi("state", { since: warSeen(), seq: (visiting ? visiting.home : S).war?.seq || 0, foodStarter: playing && !visiting && !S.world?.syncConflict });
+  let st = await ask();
+  if (st.error === NET_ERR) { await new Promise((ok) => setTimeout(ok, 1500)); st = await ask(); } // a moment without net: once more by itself
   WARX.busy = false;
   syncWorldTime(st.now);
   if (st.noTown && worldMode) { townRemoved(st.namefix); return WARX.st; }
@@ -214,7 +229,7 @@ export async function warSheet(tab = "home") {
   const hasHQ = home.tiles.some((t) => t.b?.id === "milhq");
   if (!WARX.st) { sheet(`<h2>⚔️ القيادة العسكرية</h2><p class="hint">نحمّل…</p>`, "war"); await warPoll(true); }
   const st = WARX.st;
-  if (!st) { sheet(`<h2>⚔️ القيادة العسكرية</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "war"); return; }
+  if (!st) { netFailSheet("⚔️ القيادة العسكرية", "war", () => warSheet(tab)); return; }
   if (!hasHQ) {
     sheet(`<h2>⚔️ القيادة العسكرية — عالم الجوف</h2>
       <p>بعالم الجوف تقدر تبني قوة عسكرية: صواريخ ومسيّرات تضرب فيها منشآت الخصوم وقت الحرب، ورادار ودفاع جوي يحمي مدينتك.</p>

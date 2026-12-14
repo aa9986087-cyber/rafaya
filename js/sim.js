@@ -481,7 +481,7 @@ export function powerNet(s) {
       const b = idx(x + dx, y + dy);
       if (sources.has(b)) feeders.push({ a: b, b: a, distance });
       if (b > a && poles.has(b)) {
-        const road = distance === 1 && id === "powerroad" && poles.get(b) === "powerroad";
+        const road = distance === 1 && !!B[id]?.wire && !!B[poles.get(b)]?.wire; // along a powered road or main street
         spans.push({ a, b, distance, road });
       }
     }

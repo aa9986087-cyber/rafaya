@@ -2,7 +2,7 @@
 // Moved out of js/main.js as it was (nothing changed in it); main.js and the modules import each other's names.
 import { $, S, ar, arrSync, arrange, closeSheet, drag, money, pending, setTool, sheet, tool, world } from "./main.js";
 import { ROCK_CLEAR, dropParts, idx, inMap, layoutBlocker, placeParts, levelName, moveBlocker, moveCost, upgradeEffect, warLocked } from "./sim.js";
-import { B, MAP_SIZE as N, ROAD_IDS } from "./data.js";
+import { B, MAP_SIZE as N, ROAD_IDS, bizLevel } from "./data.js";
 import { sfx } from "./sound.js";
 import { canTurn, roadAim, roadAimStart } from "./ui-tools.js";
 import { lockReason, row, toast } from "./ui-build.js";
@@ -192,6 +192,7 @@ export function arrMove(e) {
       const there = S.tiles[idx(t.x, t.y)].b;
       const ok = there ? arrMovable(there) && !there.span && !arrange.held.b.span : !layoutBlocker(S, t.x, t.y, arrange.held.b), sp = arrange.held.b.span || 1;
       world.setHover(t, ok, sp); world.setGhost(t, modelKey(arrange.held.b.id, arrange.held.b.lvl), ok, S.tiles[idx(t.x, t.y)].t, canTurn(arrange.held.b.id) ? world.faceAngle(S, t.x, t.y) + (arrange.held.b.rot || 0) * Math.PI / 2 : 0, sp);
+      showReachOf(arrange.held.b, t.x, t.y); // its reach goes with it
     }
     return true;
   }
@@ -214,7 +215,7 @@ export function arrRender() {
   if (!arrange) return;
   const sel = arrange.sel, values = new Float32Array(N * N);
   if (sel != null) values[sel] = 1;
-  world.setOverlay(sel != null ? values : null, "#e0a44a");
+  if (!(sel != null && !arrange.held && showReachOf(S.tiles[sel].b, sel % N, Math.floor(sel / N)))) world.setOverlay(sel != null ? values : null, "#e0a44a");
   if (!arrange.held) { world.setGhost(null); world.setHover(null); }
   // the tray, grouped by kind and level
   const groups = new Map();
@@ -274,6 +275,7 @@ function bindTrayDrag() {
     if (!h || !inMap(t.x, t.y)) return;
     const ok = !layoutBlocker(S, t.x, t.y, h.b);
     world.setHover(t, ok); world.setGhost(t, modelKey(h.b.id, h.b.lvl), ok, S.tiles[idx(t.x, t.y)].t, canTurn(h.b.id) ? world.faceAngle(S, t.x, t.y) + (h.b.rot || 0) * Math.PI / 2 : 0);
+    showReachOf(h.b, t.x, t.y);
   }, { passive: true });
   const up = (e) => {
     if (!arrange || !trayDrag.el || e.pointerId !== trayDrag.id) return;
@@ -293,7 +295,8 @@ export function showMove() {
   world.setOverlay(from ? values : null, "#e0a44a");
   const b = from && S.tiles[idx(from.x, from.y)].b;
   const why = b && to ? moveBlocker(S, from.x, from.y, to.x, to.y) : "";
-  if (b && to) { world.setHover(to, !why); world.setGhost(to, modelKey(b.id, b.lvl), !why, S.tiles[idx(to.x, to.y)].t); }
+  if (b && to) { world.setHover(to, !why); world.setGhost(to, modelKey(b.id, b.lvl), !why, S.tiles[idx(to.x, to.y)].t); showReachOf(b, to.x, to.y); }
+  else if (b) showReachOf(b, from.x, from.y);
   else { world.setHover(null); world.setGhost(null); }
   $("toolOk").hidden = !(b && to);
   $("toolOk").textContent = "✓ انقل";
@@ -315,6 +318,19 @@ export function showReach(x, y, def) {
   for (let yy = y - r; yy <= y + r; yy++) for (let xx = x - r; xx <= x + r; xx++)
     if (inMap(xx, yy) && Math.abs(xx - x) + Math.abs(yy - y) <= r) values[idx(xx, yy)] = 1;
   world.setOverlay(values, def.reach ? (def.water > 0 ? "#3b8fd6" : "#9b5cf6") : def.pollute ? "#e0523f" : "#2cb59c");
+}
+/**
+ * A building's reach with its upgrades (0 for none; a road's cheer is only its neighbours). Moving or arranging
+ * shows it where the building is or would go (the owner, 12 Dec 2026: players could not lay out their town without it).
+ * Returns true when it was shown.
+ */
+export function showReachOf(b, x, y) {
+  const d = B[b?.id];
+  if (!d || d.cat === "road" || !inMap(x, y)) return false;
+  const radius = d.radius ? d.radius + (bizLevel(b).radius || 0) : 0;
+  if (!radius && !d.reach) return false;
+  showReach(x, y, { ...d, radius });
+  return true;
 }
 /** The homes no mosque reaches. */
 /** Buildings that serve the same need cover for each other (a mosque and a big mosque, a clinic and a hospital…). */

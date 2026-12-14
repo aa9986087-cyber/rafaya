@@ -678,3 +678,35 @@ test("the central bank upgrades from its card, and each level adds its vault roo
   assert.equal(s.tiles[idx(x, y)].b.lvl, 1);
   assert.equal(moneyCap(s) - cap0, SOV.cbank.vault[1] - SOV.cbank.vault[0]);
 });
+
+test("«عقوبة الحزم والاول»: no war of their own for two days; anyone may declare on them; their win pays nothing; beating them pays dinars only above 45%", async () => {
+  const { PENALTY } = await import("../js/warserver.js");
+  const W = makeWorld(), P = PENALTY.plots[1];
+  const bad = W.addTown(P, "الاول", { mil: BASE }), a = W.addTown(1, "أ", { mil: BASE }), c = W.addTown(3, "ج", { mil: BASE });
+  const was = PENALTY.from; PENALTY.from = W.now() - 1;
+  try {
+    assert.match(W.war.handle("rel", { req: req(), other: a.plot, act: "war" }, bad).error, /عقوبة/);
+    // a declares on the punished town and loses: the punished town takes nothing
+    assert.equal(W.war.handle("rel", { req: req(), other: P, act: "war" }, a).ok, true);
+    const money0 = W.war.acct(P).spent?.amt; void money0;
+    W.war.warHurt = (r) => ({ [r.a]: r.a === P ? 0.01 : 0.3, [r.b]: r.b === P ? 0.01 : 0.3 });
+    W.tick(WAR.T.war + MIN); W.war.settle();
+    assert.equal(W.war.dinarOf(P), 0);
+    assert.ok(W.war.db.list("note", { k1: String(P), limit: 60 }).some((n) => n.kind === "victory" && /عقوبة/.test(n.text)));
+    assert.ok(!W.war.db.list("charge", { k1: String(P), limit: 60 }).some((ch) => /جائزة النصر/.test(ch.why || ch.text || JSON.stringify(ch))));
+    // c beats it with 30% harm: no dinars; then (another war) above 45%: dinars
+    assert.equal(W.war.handle("rel", { req: req(), other: P, act: "war" }, c).ok, true);
+    W.war.warHurt = (r) => ({ [P]: 0.3, [r.a === P ? r.b : r.a]: 0.01 });
+    W.tick(WAR.T.war + MIN); W.war.settle();
+    assert.equal(W.war.dinarOf(c.plot), 0);
+    assert.ok(W.war.db.list("note", { k1: String(c.plot), limit: 60 }).some((n) => n.kind === "victory" && /٤٥٪/.test(n.text)));
+    const b = W.addTown(4, "د", { mil: BASE });
+    assert.equal(W.war.handle("rel", { req: req(), other: P, act: "war" }, b).ok, true);
+    W.war.warHurt = (r) => ({ [P]: 0.5, [r.a === P ? r.b : r.a]: 0.01 });
+    W.tick(WAR.T.war + MIN); W.war.settle();
+    assert.equal(W.war.dinarOf(b.plot), JOUF.winDinar);
+    // after the two days the punished town declares again
+    W.tick(PENALTY.ms);
+    assert.equal(W.war.penaltyBlock(P), "");
+  } finally { PENALTY.from = was; }
+});
