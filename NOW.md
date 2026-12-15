@@ -194,7 +194,7 @@ don't drive. الشمال: jam 0.27 → 0.01. Tried and dropped: capacity-honest
 jams everywhere, 3-6× slower). Trust: الشمال has 77 broken promises (−10 each) vs 24 kept (+4), mostly traffic/jobs;
 not changed. Release note «الزحمة صارت منطقية» (both). Test in `test/sim.test.mjs`; 270 pass.
 
-**On the work branch, waiting for «ارفع»** (the owner: «خوعا يشكي ان بعد ما صار عليه حرب اختفت منه منصات … يقول فل مع ان
+**Released to main 15 Dec** (the owner: «ارفع»; before: «خوعا يشكي ان بعد ما صار عليه حرب اختفت منه منصات … يقول فل مع ان
 عنده نقص 3 منصات / والحزم … يتابع لقطات حروب وفجاه يارجع لديرته تجي الصواريخ على ديرته ويتضرر … ولا تخليها تتكرر»):
 - خوعا (plot 90, 15/15 military on the server now): flattened buildings stay rubble until cleared and held a military
   place. `milSlotsUsed` (`js/data.js`) no longer counts `flat`. Cleared rubble taking the building off is by design.
@@ -205,4 +205,4 @@ not changed. Release note «الزحمة صارت منطقية» (both). Test in
 - Release note «الإعادة ما تضر مدينتك والركام ما ياخذ مكان» (world). Test in `test/sim.test.mjs`; 271 pass, smoke ok.
   Not tried on a phone with a real replay.
 
-**Next:** release when the owner says «ارفع».
+**Next:** nothing open on the branch.
