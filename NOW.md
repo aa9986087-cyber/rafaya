@@ -184,4 +184,14 @@ the away cap is skipped when `inFrontSince(plot, was.updated)` (`src/worker.js`)
 `awayRefundOnce("refund_hazm_edit_v1", 1171, 7311126, …)` with an apology on his screen. No release note. Test in
 `test/world-save.test.mjs`; 269 pass, smoke ok.
 
-**Next:** nothing open on the branch. Check الحزم got the refund (awayfix row with −7,311,126).
+الحزم's refund landed (awayfix −7,311,126, money 7,604,748).
+
+**Released to main 15 Dec** (the owner: «الشمال العميد يشكي من الزحمه ونقص ثقه المواطنين» → «حل المشكله وارفع»):
+traffic sent every home to its nearest workplace whatever its jobs (a 30-job university drew ~2,500 cars; the best road
+takes 390). Now `traffic()` in `js/sim.js`: a workplace's doors are along all its sides (big ones too), and it draws at
+most `TRAFFIC.pull` (6, `js/data.js`) times its share of the commuters by its jobs; the rest of those homes' workers
+don't drive. الشمال: jam 0.27 → 0.01. Tried and dropped: capacity-honest assignment (long cross-town commutes, worse
+jams everywhere, 3-6× slower). Trust: الشمال has 77 broken promises (−10 each) vs 24 kept (+4), mostly traffic/jobs;
+not changed. Release note «الزحمة صارت منطقية» (both). Test in `test/sim.test.mjs`; 270 pass.
+
+**Next:** nothing open on the branch.

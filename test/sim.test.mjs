@@ -843,3 +843,17 @@ test("police and civil defence grow in three levels, each reaching one square fu
     assert.deepEqual([0, 1, 2, 3].map((lvl) => B[id].radius + bizLevel({ id, lvl }).radius), [7, 8, 9, 10]);
   }
 });
+
+test("traffic: a small workplace draws cars by its jobs, not every home around it (الشمال, 15 Dec 2026)", async () => {
+  const { TRAFFIC } = await import("../js/data.js");
+  const s = newGame(7); s.owned = new Proxy({}, { get: () => true });
+  const put = (x, y, b) => { s.tiles[idx(x, y)].b = { lvl: 0, res: 0, cond: 100, ...b }; };
+  for (let x = 20; x <= 70; x++) put(x, 40, { id: "avenue" });
+  for (let x = 21; x <= 40; x++) put(x, 41, { id: "house", lvl: 4, res: 180 }); // 20 big homes
+  put(20, 41, { id: "cafe" }); // 5 jobs, the nearest to all of them
+  put(70, 41, { id: "airport" }); // 150 jobs, far away
+  const a = analyze(s), door = idx(20, 40), all = 20 * 180 * TRAFFIC.perResident;
+  // before: all 1,080 cars went to the café's door; now it draws at most its share, the rest work nearer by
+  assert.ok(a.trafficLoad[door] <= TRAFFIC.pull * all * 5 / 155 + 1, `café door carries ${a.trafficLoad[door]}`);
+  assert.ok(a.trafficLoad[door] < all / 2);
+});

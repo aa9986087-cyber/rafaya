@@ -423,7 +423,7 @@ export const MAT = { price: 20, sell: 6, cap: 400, quarry: 3, block: 8, house: [
 export const ROAD_IDS = ["road", "asphalt", "powerroad", "avenue", "powerave", "roundabout", "signal"];
 // Traffic: each resident makes this many car trips an hour at rush time; a plain crossing (three or
 // four roads meeting) carries this share of its road's capacity unless it has a roundabout or lights.
-export const TRAFFIC = { perResident: 0.3, crossing: 0.75 };
+export const TRAFFIC = { perResident: 0.3, crossing: 0.75, pull: 6 }; // pull: a workplace draws at most 6 times its share of the commuters (by its jobs)
 
 // The region around الرافعية: places where new towns can be founded, each on its own kind of land.
 // x, y are positions on the region map (0–100).

@@ -529,16 +529,21 @@ export function roadPath(s, from, to) {
 }
 
 // ---------- traffic ----------
+/** The share of the people who work (the rest are children, the old and those at home). */
+const WORKER_SHARE = 0.55;
 /**
  * Rush hour: from every home the residents drive to the nearest workplace along the roads (a
- * multi-source search from the workplaces' doors gives every road tile its way to work). Each road
- * tile then carries a load against its capacity; where the load is more than it can take, it jams.
+ * multi-source search from the workplaces' doors gives every road tile its way to work). A workplace draws cars by
+ * its jobs (the owner, 15 Dec 2026: a university with 30 jobs drew 2,500 cars, so no road could ever carry it): at
+ * most TRAFFIC.pull times its share of the town's commuters; the rest of those homes' workers find work nearer by.
+ * Each road tile then carries a load against its capacity; where the load is more than it can take, it jams.
  */
 function traffic(s, a) {
   const load = new Float32Array(N * N), cap = new Float32Array(N * N), cong = new Float32Array(N * N);
   const next = new Int32Array(N * N).fill(-1), dist = new Int32Array(N * N).fill(-1), src = new Int32Array(N * N).fill(-1);
   a.workOf = new Int32Array(N * N).fill(-1);
-  const q = [];
+  const q = [], room = new Float32Array(N * N); // room: the jobs of each workplace on a road
+  let rooms = 0;
   a.parkingNear = new Uint8Array(N * N);
   s.tiles.forEach((t, i) => {
     if (!t.b) return;
@@ -555,8 +560,13 @@ function traffic(s, a) {
     }
     // workplaces: their road doors are where the trips end
     if (def.jobs && t.b.id !== "house" && t.b.works !== false && !(t.b.build > 0)) {
-      const x = i % N, y = Math.floor(i / N);
-      for (const [dx, dy] of near4) { const k = idx(x + dx, y + dy); if (inMap(x + dx, y + dy) && isRoad(s.tiles[k]) && dist[k] < 0) { dist[k] = 0; src[k] = i; q.push(k); } }
+      const x = i % N, y = Math.floor(i / N), n = t.b.span || 1; // a big one: a door along any of its sides
+      for (let k = 0; k < n; k++) for (const [ax, ay] of [[x + k, y - 1], [x + k, y + n], [x - 1, y + k], [x + n, y + k]]) {
+        const d = idx(ax, ay);
+        if (!inMap(ax, ay) || !isRoad(s.tiles[d])) continue;
+        if (!room[i]) { room[i] = Math.round(def.jobs * (bizLevel(t.b).jobs || 1)); rooms += room[i]; }
+        if (dist[d] < 0) { dist[d] = 0; src[d] = i; q.push(d); }
+      }
     }
   });
   for (let h = 0; h < q.length; h++) {
@@ -568,15 +578,22 @@ function traffic(s, a) {
       if (dist[k] < 0 && isRoad(s.tiles[k])) { dist[k] = dist[j] + 1; next[k] = j; src[k] = src[j]; q.push(k); }
     }
   }
-  let trips = 0;
+  let trips = 0, all = 0;
+  const doorOf = new Int32Array(N * N).fill(-1), wants = new Float32Array(N * N); // wants: the cars heading to each workplace
   s.tiles.forEach((t, i) => {
     if (t.b?.id !== "house" || !t.b.res) return;
     const x = i % N, y = Math.floor(i / N);
     let door = -1;
     for (const [dx, dy] of near4) { const k = idx(x + dx, y + dy); if (inMap(x + dx, y + dy) && dist[k] >= 0 && (door < 0 || dist[k] < dist[door])) door = k; }
     if (door < 0) return;
-    a.workOf[i] = src[door];
-    const cars = t.b.res * TRAFFIC.perResident;
+    doorOf[i] = door; a.workOf[i] = src[door];
+    wants[src[door]] += t.b.res * TRAFFIC.perResident; all += t.b.res * TRAFFIC.perResident;
+  });
+  const per = rooms ? TRAFFIC.pull * all / rooms : 0; // the cars one job may draw
+  s.tiles.forEach((t, i) => {
+    const door = doorOf[i];
+    if (door < 0) return;
+    const w = src[door], cars = t.b.res * TRAFFIC.perResident * Math.min(1, room[w] * per / wants[w]);
     trips += cars;
     for (let j = door, n = 0; j >= 0 && n < 200; j = next[j], n++) load[j] += cars;
   });
@@ -1106,7 +1123,7 @@ export function analyze(s) {
   a.grid = a.powerSupply > 0;
   a.powerRatio = !a.grid ? 1 : a.powerUse ? clamp(a.powerSupply / a.powerUse, 0, 1) : 1;
   traffic(s, a);
-  a.workers = Math.round(s.pop * 0.55);
+  a.workers = Math.round(s.pop * WORKER_SHARE);
   a.employed = Math.min(a.workers, a.jobs);
   // stuck in traffic: some arrive late, and the work suffers
   a.staffing = (a.jobs ? a.employed / a.jobs : 0) * (1 - Math.min(0.25, a.jam * 0.2));
