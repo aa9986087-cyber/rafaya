@@ -801,12 +801,14 @@ export function incomingOpts(op, prof) { return salvoOpts([op], prof); }
 /** The scene of one operation or a whole salvo: every spot with its weapons, its blast and what it reached. */
 export function salvoOpts(ops, prof) {
   const live = ops.filter((op) => op.result && !op.result.blocked), first = ops[0];
+  const town = S; // the blast falls only on the town the scene began in, never on the one shown after it (the owner, 15 Dec 2026)
   return {
     x: first.x, y: first.y, dir: dirFrom(first.from, first.to), detected: ops.some((op) => op.detected),
     strikes: live.map((op) => ({
       x: op.x, y: op.y, dir: dirFrom(op.from, op.to), r: Math.max(...Object.keys(op.load).map((w) => WEAPONS[w].blast || 0.7)),
       weapons: op.result.hits.map((h) => ({ ...h, kind: WEAPONS[h.w].kind === "jet" ? "missile" : WEAPONS[h.w].kind })), area: op.result.area || [{ x: op.x, y: op.y, dmg: op.result.dmg, after: op.result.after }],
       onHit: (dmg) => {
+        if (S !== town) return;
         let changed = false;
         for (const a of op.result.area || [{ x: op.x, y: op.y, after: op.result.after }]) { const t = S.tiles[idx(a.x, a.y)]; if (t?.b && (t.b.wd || 0) < a.after) { t.b.wd = Math.min(100, a.after); changed = true; } if (t?.b && a.flat && !t.b.flat) { t.b.flat = true; changed = true; } } // the blast: now it falls
         if (changed) world.sync(S, { buildings: true });
@@ -819,6 +821,19 @@ export function salvoOpts(ops, prof) {
   };
 }
 /** The buildings a salvo hit, put back as they stood before it (the scene then shows the damage arriving). */
+/** A replay: how the struck spots stand now (damage and rubble), to put back after it whatever it showed. */
+function keepState(town, ops, keep) {
+  for (const o of ops) for (const a of o.result?.area || [{ x: o.x, y: o.y }]) { const t = town.tiles[idx(a.x, a.y)]; if (t?.b) keep.set(`${a.x}:${a.y}`, [t.b, t.b.wd, t.b.flat]); }
+}
+function putBack(town, keep) {
+  for (const [k, [b, wd, flat]] of keep) {
+    const [x, y] = k.split(":").map(Number), t = town.tiles[idx(x, y)];
+    if (t?.b !== b) continue;
+    if (wd) b.wd = wd; else delete b.wd;
+    if (flat) b.flat = flat; else delete b.flat;
+  }
+  if (S === town) world.sync(S, { buildings: true });
+}
 function salvoBefore(ops) {
   for (const op of ops) for (const a of op.result?.area || []) { const t = S.tiles[idx(a.x, a.y)]; if (t?.b) { if (a.before) t.b.wd = a.before; else delete t.b.wd; if (a.flat) delete t.b.flat; } } // standing until the blast (rubble only after it)
   world.sync(S, { buildings: true });
@@ -1094,13 +1109,15 @@ async function warReplayAll(ops) {
   const keep = new Map();
   try {
     if (visiting) leaveVisit();
-    for (const o of ops) for (const a of o.result?.area || [{ x: o.x, y: o.y }]) { const t = S.tiles[idx(a.x, a.y)]; if (t?.b) keep.set(`${a.x}:${a.y}`, t.b.wd); }
+    banner("🎬 إعادة للهجمات اللي صارت: ما يتضرر شي بمدينتك", "");
+    const town = S;
+    keepState(town, ops, keep);
     const plain = ops.filter((o) => !filmOf([o]));
     salvoBefore(plain);
-    if (plain.some((o) => o.result && !o.result.blocked)) await world.fx.playIncoming(salvoOpts(plain.filter((o) => o.result), defenceOf(S)));
-    for (const g of filmGroups(ops.filter((o) => o.result && filmOf([o])))) await filmStrike(g, "replay", { title: `🚨 «${g[0].fromTown}» يضرب مدينتك` });
-    for (const [k, wd] of keep) { const [x, y] = k.split(":").map(Number), t = S.tiles[idx(x, y)]; if (t?.b) { if (wd) t.b.wd = wd; else delete t.b.wd; } }
-    world.sync(S, { buildings: true });
+    try {
+      if (plain.some((o) => o.result && !o.result.blocked)) await world.fx.playIncoming(salvoOpts(plain.filter((o) => o.result), defenceOf(S)));
+      for (const g of filmGroups(ops.filter((o) => o.result && filmOf([o])))) await filmStrike(g, "replay", { title: `🚨 «${g[0].fromTown}» يضرب مدينتك` });
+    } finally { putBack(town, keep); }
   } finally { world.fx.clear(); sceneUi(false); WARX.scene = null; salvoReport(ops); }
 }
 /** The report of a salvo: every spot with what it reached. */
@@ -1134,12 +1151,13 @@ export async function replayOp(op, list = null) {
     if (filmOf(ops)) { await filmStrike(ops, "replay", { title: op.side === "watch" ? `🎬 «${op.fromTown}» ← «${op.toTown}»` : op.side === "in" ? `🚨 «${op.fromTown}» يضرب مدينتك` : "" }); return; } // a plane or a warship: its film
     await mapFlight(op, true);
     if (await sceneTown(op.to)) {
-      // show the buildings as they were before, then the hits arriving, then as they stand now
-      for (const o of ops) for (const a of o.result.area || [{ x: o.x, y: o.y }]) { const t = S.tiles[idx(a.x, a.y)]; if (t?.b) keep.set(`${a.x}:${a.y}`, t.b.wd); }
+      banner(`🎬 إعادة لضربة صارت قبل: ما يتضرر شي${op.to === me()?.plot ? " بمدينتك" : ""}`, "");
+      // show the buildings as they were before, then the hits arriving, then as they stand now (a replay changes nothing)
+      const town = S;
+      keepState(town, ops, keep);
       salvoBefore(ops);
-      if (ops.some((o) => !o.result.blocked)) await world.fx.playIncoming(salvoOpts(ops, defenceOf(S)));
-      for (const [k, wd] of keep) { const [x, y] = k.split(":").map(Number), t = S.tiles[idx(x, y)]; if (t?.b) { if (wd) t.b.wd = wd; else delete t.b.wd; } }
-      world.sync(S, { buildings: true });
+      try { if (ops.some((o) => !o.result.blocked)) await world.fx.playIncoming(salvoOpts(ops, defenceOf(S))); }
+      finally { putBack(town, keep); }
     }
   } finally {
     world.fx.clear(); sceneUi(false); WARX.scene = null;

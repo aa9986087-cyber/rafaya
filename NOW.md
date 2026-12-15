@@ -194,4 +194,15 @@ don't drive. الشمال: jam 0.27 → 0.01. Tried and dropped: capacity-honest
 jams everywhere, 3-6× slower). Trust: الشمال has 77 broken promises (−10 each) vs 24 kept (+4), mostly traffic/jobs;
 not changed. Release note «الزحمة صارت منطقية» (both). Test in `test/sim.test.mjs`; 270 pass.
 
-**Next:** nothing open on the branch.
+**On the work branch, waiting for «ارفع»** (the owner: «خوعا يشكي ان بعد ما صار عليه حرب اختفت منه منصات … يقول فل مع ان
+عنده نقص 3 منصات / والحزم … يتابع لقطات حروب وفجاه يارجع لديرته تجي الصواريخ على ديرته ويتضرر … ولا تخليها تتكرر»):
+- خوعا (plot 90, 15/15 military on the server now): flattened buildings stay rubble until cleared and held a military
+  place. `milSlotsUsed` (`js/data.js`) no longer counts `flat`. Cleared rubble taking the building off is by design.
+- الحزم: no strike on him in the last day; a replay of a strike on his own town (war log «🎬») takes the game home and
+  plays it there, and `replayOp`/`warReplayAll` put back only `wd`, so `flat` (rubble) stayed on his buildings until the
+  next war poll (and could be saved). Now `keepState`/`putBack` restore wd and flat on the same town object, the blast
+  (`onHit` in `salvoOpts`) only touches the town the scene began in, and a replay shows «🎬 إعادة … ما يتضرر شي».
+- Release note «الإعادة ما تضر مدينتك والركام ما ياخذ مكان» (world). Test in `test/sim.test.mjs`; 271 pass, smoke ok.
+  Not tried on a phone with a real replay.
+
+**Next:** release when the owner says «ارفع».

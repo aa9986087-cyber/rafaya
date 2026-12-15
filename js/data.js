@@ -41,7 +41,7 @@ export const ERAS = [
  * Buildings over the limit from before stay; only new ones are refused.
  */
 export const MIL_SLOTS = [0, 4, 6, 9, 12, 15]; // raised by the owner, 28 Nov 2026 (was 3, 5, 7, 9, 11), room for «منظومة الحصن»
-export const milSlotsUsed = (s) => s.tiles.filter((t) => t.b && B[t.b.id]?.slot).length;
+export const milSlotsUsed = (s) => s.tiles.filter((t) => t.b && B[t.b.id]?.slot && !t.b.flat).length; // rubble holds no place (the owner, 15 Dec 2026: «خوعا» could not build pads while three lay in rubble)
 export const milSlotsMax = (s) => MIL_SLOTS[Math.min(s.era || 0, MIL_SLOTS.length - 1)] + (s.state ? sovDefSlots(s) : 0);
 /** وزارة الدفاع of a state: more military buildings (by its level). */
 function sovDefSlots(s) { const t = s.tiles?.find((x) => x.b?.id === "defmin" && !(x.b.build > 0) && !(x.b.wd >= 85)); return t ? SOV.defmin.slots[Math.min(2, t.b.lvl || 0)] : 0; }

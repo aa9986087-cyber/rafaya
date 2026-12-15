@@ -857,3 +857,11 @@ test("traffic: a small workplace draws cars by its jobs, not every home around i
   assert.ok(a.trafficLoad[door] <= TRAFFIC.pull * all * 5 / 155 + 1, `café door carries ${a.trafficLoad[door]}`);
   assert.ok(a.trafficLoad[door] < all / 2);
 });
+
+test("military places: rubble holds none (خوعا, 15 Dec 2026)", async () => {
+  const { milSlotsUsed } = await import("../js/data.js");
+  const s = newGame(9);
+  s.tiles[idx(10, 10)].b = { id: "missilepad", lvl: 0, res: 0 };
+  s.tiles[idx(12, 10)].b = { id: "missilepad", lvl: 0, res: 0, wd: 100, flat: true };
+  assert.equal(milSlotsUsed(s), 1);
+});
