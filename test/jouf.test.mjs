@@ -710,3 +710,17 @@ test("«عقوبة الحزم والاول»: no war of their own for two days; 
     assert.equal(W.war.penaltyBlock(P), "");
   } finally { PENALTY.from = was; }
 });
+
+test("«عقوبة الجحيم وخوعا» (16 Dec 2026): starts when the server first looks; no war, no shield, an old shield protects nothing; two days", async () => {
+  const { PENALTIES } = await import("../js/warserver.js");
+  const P = PENALTIES[1], W = makeWorld();
+  const bad = W.addTown(P.plots[0], "الجحيم", { mil: BASE }), mate = W.addTown(P.plots[1], "خوعا", { mil: BASE }), a = W.addTown(1, "أ", { mil: BASE });
+  W.war.acct(mate.plot).shield = { at: W.now() - 1000, until: W.now() + 3 * 24 * 3600e3 }; // a shield raised before
+  assert.match(W.war.handle("rel", { req: req(), other: a.plot, act: "war" }, bad).error, /التحالف/);
+  assert.match(W.war.handle("shield", { req: req() }, bad).error, /درع/);
+  assert.equal(W.war.shieldUntil(W.war.townInfo(mate.plot)), 0); // its old shield does not protect it
+  assert.equal(W.war.handle("rel", { req: req(), other: mate.plot, act: "war" }, a).ok, true); // anyone declares on them
+  W.tick(P.ms + 60000);
+  assert.equal(W.war.penaltyBlock(bad.plot), "");
+  assert.equal(W.war.penaltyBlock(PENALTIES[0].plots[0]), ""); // the old penalty is long over
+});

@@ -27,12 +27,19 @@ import { spyMixin } from "./spy-server.js";
 
 const SALVO_MAX = 6; // targets in one «دفعة»
 /**
- * «عقوبة الحزم والاول» (the owner, 12 Dec 2026: «تلاعب بنتائج الحرب والتحايل على النظام»): for two days from the end of
- * «هدنة الجوف» (the last council truce that passed after `from`, in the world's time) these towns declare no war, ask no
- * tribute and send no threat; anyone may declare on them and they fight back. A war declared in those two days: if one of
- * them wins it takes nothing (no prize, no dinars); whoever beats one of them gets dinars only above 45% of its harm.
+ * Penalties of the owner on towns that cheat the war (each for two days, in the world's time). In its two days a punished
+ * town declares no war, asks no tribute and sends no threat; anyone may declare on it and it fights back. A war declared
+ * in those two days: if it wins it takes nothing (no prize, no dinars); whoever beats it gets dinars only above 45% of its
+ * harm. Its shield neither protects it nor may be raised in those days.
+ * - «عقوبة الحزم والاول» (the owner, 12 Dec 2026: «تلاعب بنتائج الحرب والتحايل على النظام»): from the end of «هدنة الجوف».
+ * - «عقوبة الجحيم وخوعا» (the owner, 16 Dec 2026: «التحالف»; خوعا held الجحيم's second war with a war of no strike while
+ *   striking its enemy): from the first moment the server sees it (from: 0), or the end of a council truce then running.
  */
-export const PENALTY = { id: "penalty_1212", plots: [1171, 843], from: 1796868000000, ms: 48 * 3600e3, dinarHurt: 0.45 };
+export const PENALTIES = [
+  { id: "penalty_1212", plots: [1171, 843], from: 1796868000000, ms: 48 * 3600e3, dinarHurt: 0.45, why: "تلاعب بنتائج الحرب" },
+  { id: "penalty_1216", plots: [133, 90], from: 0, ms: 48 * 3600e3, dinarHurt: 0.45, why: "التحالف للتحايل على نظام الحرب" }
+];
+export const PENALTY = PENALTIES[0];
 // every damage row of a town (a 100×100 town has at most 10,000 spots). Reading only the newest 500 (the default) let the
 // older rubble of a much-hit town («هجرة شاهر», 8 Dec 2026) stand again as whole buildings, and be hit again.
 const DMG_ALL = 10000;
@@ -331,7 +338,7 @@ export class WarServer {
     } else {
       const [w, l, hw, hl] = gaveUp != null ? (gaveUp === r.a ? [r.b, r.a, hb, ha] : [r.a, r.b, ha, hb]) : ha < hb ? [r.a, r.b, ha, hb] : [r.b, r.a, hb, ha];
       const wn = w === r.a ? an : bn, ln = l === r.a ? an : bn, li = this.townInfo(l), la = this.acct(l);
-      const pen = this.penaltyWar(r), penWin = pen && PENALTY.plots.includes(w), penLow = pen && !penWin && PENALTY.plots.includes(l) && !(hl > PENALTY.dinarHurt);
+      const penWin = this.penaltyWar(r, w), penLow = !penWin && this.penaltyWar(r, l) && !(hl > PENALTY.dinarHurt);
       const prize = !penWin && li && r.rules >= WAR_RULES ? warPrize(this.available(li, la), this.cfg) : 0; // a war from before the new rules: no prize
       if (prize > 0) {
         this.charge(l, la, prize, `خسارة الحرب مع «${wn}»`); this.saveAcct(l, la);
@@ -756,7 +763,8 @@ export class WarServer {
   /** The shield the mayor bought (a week of al-Jouf, once a month): nothing lands on the town. Returns the end time or 0. */
   shieldUntil(info, now = this.now()) {
     const sh = this.acct(info.plot).shield;
-    return sh && sh.until > now ? sh.until : 0;
+    if (!(sh && sh.until > now) || this.penaltyNow(info.plot, now)) return 0; // a punished town's shield protects nothing in its two days
+    return sh.until;
   }
   /** The bought shield as the town's own panel shows it. */
   shieldView(info, a, now) {
@@ -767,6 +775,7 @@ export class WarServer {
     const now = this.now(), info = this.townInfo(me.plot);
     if (!info?.snap.list.length) return { error: "زامن مدينتك أول (افتحها شوي)" };
     const a = this.acct(me.plot);
+    { const pn = this.penaltyNow(me.plot, now); if (pn) return { error: `⚖️ مدينتك تحت عقوبة الإدارة (${pn.P.why}): ما تقدر ترفع درع الحماية لين ${minutesText(pn.end - now)}، والدرع اللي عندك ما يحميك بهالفترة.` }; }
     if (a.shield && a.shield.until > now) return { error: `الدرع شغال: باقي ${minutesText(a.shield.until - now)}` };
     if (a.shield && now < a.shield.at + this.cfg.T.shieldEvery) return { error: `الدرع ينفتح لك بعد ٤ أيام من نهايته: تقدر بعد ${minutesText(a.shield.at + this.cfg.T.shieldEvery - now)}` };
     const price = shieldPrice(info.snap.era || info.era || 0, this.cfg);
@@ -801,27 +810,40 @@ export class WarServer {
     return now < at ? `🕊️ هدنة عامة بعد الصيانة: ما فيه حرب ولا ضربات، تنتهي بعد ${minutesText(at - now)}` : "";
   }
   /** «هدنة عامة» until the owner lifts it: no new war of any kind; the wars already running go on to their end. */
-  /** The two days of PENALTY: { start, end }, waiting: true while «هدنة الجوف» still runs (then they move with it). */
-  penaltyWindow(now = this.now()) {
-    const row = this.db.get("jmeta", PENALTY.id);
-    if (row?.start) return { start: row.start, end: row.start + PENALTY.ms };
-    const truceEnd = Math.max(PENALTY.from, ...this.db.list("cprop", {}).filter((p) => p.kind === "truce" && p.status === "passed" && p.effectEnd > PENALTY.from).map((p) => p.effectEnd));
-    if (now < truceEnd || this.councilOn?.("truce", now)) return { start: truceEnd, end: truceEnd + PENALTY.ms, waiting: true };
-    this.db.put("jmeta", PENALTY.id, { start: truceEnd }, { at: now }); // the truce is over: the two days are fixed from its end
-    return { start: truceEnd, end: truceEnd + PENALTY.ms };
+  /** A penalty's two days: { start, end }, waiting: true while a council truce still runs (then they move with it). */
+  penaltyWindow(now = this.now(), P = PENALTY) {
+    const row = this.db.get("jmeta", P.id);
+    if (row?.start) return { start: row.start, end: row.start + P.ms };
+    let from = P.from || row?.from;
+    if (!from) { from = now; this.db.put("jmeta", P.id, { from }, { at: now }); } // «from now»: the moment the server first looks
+    const truceEnd = Math.max(from, ...this.db.list("cprop", {}).filter((p) => p.kind === "truce" && p.status === "passed" && p.effectEnd > from).map((p) => p.effectEnd));
+    if (now < truceEnd || this.councilOn?.("truce", now)) return { start: truceEnd, end: truceEnd + P.ms, waiting: true };
+    this.db.put("jmeta", P.id, { start: truceEnd }, { at: now }); // the truce is over: the two days are fixed from its end
+    return { start: truceEnd, end: truceEnd + P.ms };
+  }
+  /** The penalty a town is serving now ({ P, end }), or null. */
+  penaltyNow(plot, now = this.now()) {
+    for (const P of PENALTIES) {
+      if (!P.plots.includes(Number(plot))) continue;
+      const w = this.penaltyWindow(now, P);
+      if (!w.waiting && now >= w.start && now < w.end) return { P, end: w.end };
+    }
+    return null;
   }
   /** A punished town, in its two days: why it may not start a war, or "". */
   penaltyBlock(plot, now = this.now()) {
-    if (!PENALTY.plots.includes(Number(plot))) return "";
-    const w = this.penaltyWindow(now);
-    if (w.waiting || now < w.start || now >= w.end) return "";
-    return `⚖️ مدينتك تحت عقوبة الإدارة (تلاعب بنتائج الحرب): ما تقدر تعلن حرب ولا تطلب إتاوة لين ${minutesText(w.end - now)}. اللي يعلن عليك تقدر تهجم عليه.`;
+    const pn = this.penaltyNow(plot, now);
+    return pn ? `⚖️ مدينتك تحت عقوبة الإدارة (${pn.P.why}): ما تقدر تعلن حرب ولا تطلب إتاوة لين ${minutesText(pn.end - now)}. اللي يعلن عليك تقدر تهجم عليه.` : "";
   }
-  /** Was this war declared in the two days of PENALTY with a punished town in it? */
-  penaltyWar(r) {
-    if (!r?.warStart || !(PENALTY.plots.includes(r.a) || PENALTY.plots.includes(r.b))) return false;
-    const w = this.penaltyWindow(), declared = r.warStart - this.cfg.T.warning;
-    return !w.waiting && declared >= w.start && declared < w.end;
+  /** Was this war declared in the two days of a penalty of this town (any punished town of the war when plot is left out)? */
+  penaltyWar(r, plot = null) {
+    if (!r?.warStart) return false;
+    const declared = r.warStart - this.cfg.T.warning;
+    return PENALTIES.some((P) => {
+      if (!(plot == null ? P.plots.includes(r.a) || P.plots.includes(r.b) : P.plots.includes(Number(plot)))) return false;
+      const w = this.penaltyWindow(this.now(), P);
+      return !w.waiting && declared >= w.start && declared < w.end;
+    });
   }
   truceAll() {
     if (!this.world?.truceAll?.()) return "";

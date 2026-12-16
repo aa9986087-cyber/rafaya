@@ -628,6 +628,12 @@ export class Board extends DurableObject {
       try { this.announceNow("⚖️ عقوبة على «الحزم» و«الاول» بسبب التلاعب بنتائج الحرب والتحايل على النظام: يومين من نهاية هدنة الجوف ما يقدرون يعلنون حرب، والكل يقدر يعلن عليهم وهم يردون. لو فازوا ما ياخذون شي، واللي يفوز عليهم ياخذ دنانير بس إذا ضررهم فوق ٤٥٪."); } catch { /* told next start */ }
       this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('penalty_1212_told', ?)", String(Date.now()));
     }
+    // «عقوبة الجحيم وخوعا» (the owner, 16 Dec 2026: «التحالف»): its two days start now (the server's first look), told once
+    if (!meta("penalty_1216_told") && this.sql.exec("SELECT COUNT(*) AS n FROM plots WHERE plot IN (133, 90)").toArray()[0]?.n === 2) {
+      try { this.war.penaltyNow(133, vnow()); } catch { /* fixed at the next look */ }
+      try { this.announceNow("⚖️ عقوبة على «الجحيم» و«خوعا» بسبب التحالف للتحايل على نظام الحرب: لمدة يومين ما يقدرون يعلنون حرب ولا يطلبون إتاوة ولا يرفعون درع حماية، ودرعهم ما يحميهم. الكل يقدر يعلن عليهم وهم يردون. لو فازوا ما ياخذون شي، واللي يفوز عليهم ياخذ دنانير بس إذا ضررهم فوق ٤٥٪."); } catch { /* told next start */ }
+      this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('penalty_1216_told', ?)", String(Date.now()));
+    }
   }
   /** Every change the owner makes from the panel, kept (the newest 500): what, on whom, and the details. */
   adminLog(act, body) {

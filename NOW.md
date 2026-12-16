@@ -15,6 +15,16 @@
 
 ## وين وقفنا (2026-12-16, Claude)
 
+**Released to main with a note** «عقوبة على الجحيم وخوعا» (the owner: «ابي قرار با ابو زيد وخوعا … مثل القرار اللي
+سويناه بالحزم والاول … التهمه هي التحالف … نفس العقوبه وارفع» + «خلهم مايقدرون يسوون حمايه بفتره العقوبه لو عندهم
+حمايه»; ابو زيد = owner of الجحيم, account «منكم وفيكم»): `PENALTIES` in `js/warserver.js` (the old `PENALTY` is
+`PENALTIES[0]`); new `penalty_1216`, plots 133 and 90, `from: 0` = starts at the server's first look (fixed in jmeta at the
+worker's start, `src/worker.js`, announced once: meta `penalty_1216_told`). Same terms as الحزم/الاول, plus: no shield
+can be raised and an old shield protects nothing in the two days (`shieldUntil`, `buyShield`). Not done: wars a shield
+ended earlier keep their pair's `warCool`. Test in `test/jouf.test.mjs`; 272 pass.
+
+## (2026-12-16, earlier 2) Claude
+
 **Looked into, nothing changed** (the owner, with حارة الضبع's result card: «راجع حرب حاره الضبع والجحيم وش صار به»):
 حارة الضبع (227) declared on الجحيم (133) and fired 2,259 (632 in the first 3 h); الجحيم fired nothing for ~6 h, then 780
 and knocked حارة الضبع out at 100% after 13.6 h (الجحيم 92.3%). Not a bug: harm is a share of each town's worth and الجحيم
