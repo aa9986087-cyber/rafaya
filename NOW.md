@@ -15,8 +15,7 @@
 
 ## وين وقفنا (2026-12-16, Claude)
 
-**On the work branch, NOT released** (the owner, with two screenshots of «ما قدرت أوصل للسيرفر» in war time: «عدله وصلحه»;
-waiting for «ارفع»):
+**Released to main 16 Dec, no note** (the owner: «ارفع بدون نشره»; before, with two screenshots of «ما قدرت أوصل للسيرفر» in war time: «عدله وصلحه»):
 - Found: the war room opened while the entry's war poll still ran got nothing back at once (`warPoll(true)` while busy
   returned the old state, null on entry) and said «ما قدرت أوصل للسيرفر». Now a forced poll waits for the one on its way
   (`WARX.running`, `warPollRun` in `js/ui-war.js`); the war room's failure shows «حاول مرة ثانية» (`netFailSheet`).
@@ -24,7 +23,7 @@ waiting for «ارفع»):
   drawing a big town or a war scene no longer cuts answers that already came.
 - Server: a request that throws is logged (`broke:` in `serve`, `src/worker.js`); before it came back as 400 with no trace.
 - Measured: war state for two 180k towns at war takes ~20 ms on the server, the public map ~0.3 s: the server is not slow.
-- 271 tests pass, smoke ok. Not tried on a real phone in a war. Release note not written yet (ask the owner).
+- 271 tests pass, smoke ok. Not tried on a real phone in a war. No release note (the owner).
 
 ## (2026-12-12) Claude
 
