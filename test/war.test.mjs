@@ -34,7 +34,7 @@ const atWar = (W, a, b) => {
   assert.equal(W.war.handle("rel", { req: "w1", other: b.plot, act: "war" }, a).ok, true);
   W.tick(WAR.T.warning + MIN);
 };
-/** A war from before «حرب بلا ضرب» (12 Dec 2026): no 5-hour look, for tests that strike only near its end. */
+/** A war from before «حرب بلا ضرب» (12 Dec 2026): no look after an hour, for tests that strike only near its end. */
 const oldWar = (W, a, b) => {
   atWar(W, a, b);
   const r = W.war.rel(a.plot, b.plot); delete r.calm5; W.war.saveRel(r.a, r.b, r);
@@ -887,7 +887,7 @@ test("wars declared before the new rules last a day from their start too (once)"
 test("an old war that ran out just before the day-long rule is a war again until a day from its start", () => {
   const W = makeWorld();
   const a = W.addTown(10, "الرافعية", { mil: BASE }), b = W.addTown(30, "الريحان", { mil: BASE });
-  atWar(W, a, b);
+  oldWar(W, a, b); // a war of the old rules had no «حرب بلا ضرب» look
   const r0 = W.db.get("rel", "10:30"); const start = r0.warStart;
   delete r0.rules; r0.warEnd = start + 2 * HOUR + 20 * MIN; W.war.saveRel(10, 30, r0); // as the old rules stored it
   W.tick(3 * HOUR); W.war.handle("state", {}, a); // ran out and judged under the old rules

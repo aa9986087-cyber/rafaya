@@ -15,6 +15,14 @@
 
 ## وين وقفنا (2026-12-16, Claude)
 
+**On the work branch, NOT released (waiting for «ارفع»)** (the owner: «تقلل 5 ساعات وتصير ساعه وحده والضرر لازم يتجاوز
+5 بالميه ولا تنتهي الحرب»): «حرب بلا ضرب» now looks at a war one hour in (`WAR.calm.after` in `js/war.js`); texts in
+`calmCheck` («مرّت ساعة»), the war guide and the result card (`js/ui-news.js`); release note «الحرب بلا ضرب تنتهي بعد ساعة»
+(world). The old-rules test in `test/war.test.mjs` uses `oldWar`. 272 pass, smoke ok. A running war whose relation is
+saved again (a strike, a talk) gets the one-hour look at once.
+
+## (2026-12-16, earlier 3) Claude
+
 **Released to main with a note** «عقوبة على الجحيم وخوعا» (the owner: «ابي قرار با ابو زيد وخوعا … مثل القرار اللي
 سويناه بالحزم والاول … التهمه هي التحالف … نفس العقوبه وارفع» + «خلهم مايقدرون يسوون حمايه بفتره العقوبه لو عندهم
 حمايه»; ابو زيد = owner of الجحيم, account «منكم وفيكم»): `PENALTIES` in `js/warserver.js` (the old `PENALTY` is

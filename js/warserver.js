@@ -715,7 +715,7 @@ export class WarServer {
     const live = ["warning", "war"].includes(r.state) && r.warEnd && r.judged !== r.warStart;
     if (live) this.db.put("due", `end:${pairId(a, b)}`, { id: `end:${pairId(a, b)}`, kind: "end", a: Math.min(a, b), b: Math.max(a, b), at: r.warEnd }, { at: r.warEnd });
     else this.db.del("due", `end:${pairId(a, b)}`);
-    // «حرب بلا ضرب»: a war declared from 12 Dec 2026 is looked at 5 hours in (calmCheck)
+    // «حرب بلا ضرب»: a war declared from 12 Dec 2026 is looked at cfg.calm.after in (an hour since 16 Dec; calmCheck)
     const calmAt = (r.warStart || 0) + (this.cfg.calm?.after || 0);
     if (live && r.calm5 && this.cfg.calm && calmAt < r.warEnd) this.db.put("due", `calm:${pairId(a, b)}`, { id: `calm:${pairId(a, b)}`, kind: "calm", a: Math.min(a, b), b: Math.max(a, b), warStart: r.warStart, at: calmAt }, { at: calmAt });
     else this.db.del("due", `calm:${pairId(a, b)}`);
@@ -728,7 +728,7 @@ export class WarServer {
     else if (d.kind === "ready" && this.warsOf(d.plot, now)) this.readyNote(d.plot, now);
   }
   /**
-   * «حرب بلا ضرب» (the owner, 12 Dec 2026): 5 hours into a war, neither side hurt 5%: it ends now, a draw. Nobody wins
+   * «حرب بلا ضرب» (the owner, 12 Dec 2026; an hour since 16 Dec): cfg.calm.after into a war, neither side hurt 5%: it ends now, a draw. Nobody wins
    * or pays, no dinars, and it leaves each side's two wars (unlike a surrender or a knockout, which keep their place).
    * The usual day before the same two may go to war again stays. Returns the ended row, or null.
    */
@@ -743,9 +743,9 @@ export class WarServer {
     out.hist = [...(stored.hist || []), { at: now, by: stored.a, kind: "draw", text: "تعادل: حرب بلا ضرب" }].slice(-30);
     this.saveRel(stored.a, stored.b, out);
     const an = this.townInfo(stored.a)?.town || "مدينة", bn = this.townInfo(stored.b)?.town || "مدينة";
-    const pct = (v) => `${nf(Math.round(v * 1000) / 10)}٪`, lim = nf(Math.round(below * 100)), hrs = nf(Math.round(this.cfg.calm.after / 3600e3));
-    for (const [p, o, mine, theirs] of [[stored.a, bn, ha, hb], [stored.b, an, hb, ha]]) this.note(p, "draw", `🤝 انتهت الحرب مع «${o}» تعادل: مرّت ${hrs} ساعات وما وصل ضرر أحد ${lim}٪ (مدينتك ${pct(mine)}، «${o}» ${pct(theirs)}). ما أحد فاز ولا دفع شي، وما تنحسب من حروبك.`, { from: p === stored.a ? stored.b : stored.a });
-    this.news("draw", `🤝 انتهت الحرب بين «${an}» و«${bn}» تعادل: ${hrs} ساعات بدون ضرر يذكر`, stored.b);
+    const pct = (v) => `${nf(Math.round(v * 1000) / 10)}٪`, lim = nf(Math.round(below * 100)), hrs0 = Math.round(this.cfg.calm.after / 3600e3), hrs = hrs0 === 1 ? "ساعة" : `${nf(hrs0)} ساعات`;
+    for (const [p, o, mine, theirs] of [[stored.a, bn, ha, hb], [stored.b, an, hb, ha]]) this.note(p, "draw", `🤝 انتهت الحرب مع «${o}» تعادل: مرّت ${hrs} وما وصل ضرر أحد ${lim}٪ (مدينتك ${pct(mine)}، «${o}» ${pct(theirs)}). ما أحد فاز ولا دفع شي، وما تنحسب من حروبك.`, { from: p === stored.a ? stored.b : stored.a });
+    this.news("draw", `🤝 انتهت الحرب بين «${an}» و«${bn}» تعادل: ${hrs} بدون ضرر يذكر`, stored.b);
     const k2 = `${pairId(stored.a, stored.b)}:${stored.warStart}`;
     this.hurtCache?.delete(k2); this.scoreCache?.delete(k2); this.koCache?.delete(k2);
     return out;
