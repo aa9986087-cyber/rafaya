@@ -15,6 +15,18 @@
 
 ## وين وقفنا (2026-12-16, Claude)
 
+**Looked into, nothing changed** (the owner, with حارة الضبع's result card: «راجع حرب حاره الضبع والجحيم وش صار به»):
+حارة الضبع (227) declared on الجحيم (133) and fired 2,259 (632 in the first 3 h); الجحيم fired nothing for ~6 h, then 780
+and knocked حارة الضبع out at 100% after 13.6 h (الجحيم 92.3%). Not a bug: harm is a share of each town's worth and الجحيم
+is worth ~3× (harm done 131M vs 41M riyals); 38% of حارة الضبع's counted harm was re-hits on repaired buildings
+(`waraudit` againPct 72.1 of harmPct 188.5). Side note told to the owner: خوعا (90) declared on الجحيم without a strike
+(calm draw at 5 h, it held الجحيم's second war slot) and 22 min later struck حارة الضبع (162 shots, peace after 54 min);
+no alliance found. **Offered, waiting for the owner:** «📈 مجرى الحرب» after a war is drawn with the towns' worth *now*
+(`hurtLine` in `js/warserver.js`), so it shows الجحيم at 100% while the result is 92.3%; fix = for a judged war scale the
+line so its end equals the final harm.
+
+## (2026-12-16, earlier) Claude
+
 **Released to main 16 Dec, no note** (the owner: «ارفع بدون نشره»; before, with two screenshots of «ما قدرت أوصل للسيرفر» in war time: «عدله وصلحه»):
 - Found: the war room opened while the entry's war poll still ran got nothing back at once (`warPoll(true)` while busy
   returned the old state, null on entry) and said «ما قدرت أوصل للسيرفر». Now a forced poll waits for the one on its way
