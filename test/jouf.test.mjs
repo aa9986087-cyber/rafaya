@@ -724,3 +724,14 @@ test("«عقوبة الجحيم وخوعا» (16 Dec 2026): starts when the serv
   assert.equal(W.war.penaltyBlock(bad.plot), "");
   assert.equal(W.war.penaltyBlock(PENALTIES[0].plots[0]), ""); // the old penalty is long over
 });
+
+test("«عقوبة الرافعيه٢» (16 Dec 2026): its own two days, the same terms", async () => {
+  const { PENALTIES } = await import("../js/warserver.js");
+  const P = PENALTIES.find((p) => p.id === "penalty_1216b"), W = makeWorld();
+  const bad = W.addTown(72, "الرافعيه٢", { mil: BASE }), a = W.addTown(1, "أ", { mil: BASE });
+  assert.match(W.war.handle("rel", { req: req(), other: a.plot, act: "war" }, bad).error, /التحالف/);
+  assert.match(W.war.handle("shield", { req: req() }, bad).error, /درع/);
+  assert.equal(W.war.handle("rel", { req: req(), other: bad.plot, act: "war" }, a).ok, true);
+  W.tick(P.ms + 60000);
+  assert.equal(W.war.penaltyBlock(bad.plot), "");
+});

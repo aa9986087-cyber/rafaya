@@ -20,6 +20,9 @@
 `calmCheck` («مرّت ساعة»), the war guide and the result card (`js/ui-news.js`); release note «الحرب بلا ضرب تنتهي بعد ساعة»
 (world). The old-rules test in `test/war.test.mjs` uses `oldWar`. 272 pass, smoke ok. A running war whose relation is
 saved again (a strike, a talk) gets the one-hour look at once.
+Also on the branch, not released: «عقوبة على الرافعيه٢» (the owner: «وليد الرافعيه2 تعاقبه نفس الجحيم ونفس خوعا بسبب
+التحالف»; plot 72, owner وليد طايس): `penalty_1216b` in `PENALTIES`, its own two days from its release, announced once
+(meta `penalty_1216b_told`), release note. Test in `test/jouf.test.mjs`; 273 pass, smoke ok.
 
 ## (2026-12-16, earlier 3) Claude
 

@@ -37,7 +37,9 @@ const SALVO_MAX = 6; // targets in one «دفعة»
  */
 export const PENALTIES = [
   { id: "penalty_1212", plots: [1171, 843], from: 1796868000000, ms: 48 * 3600e3, dinarHurt: 0.45, why: "تلاعب بنتائج الحرب" },
-  { id: "penalty_1216", plots: [133, 90], from: 0, ms: 48 * 3600e3, dinarHurt: 0.45, why: "التحالف للتحايل على نظام الحرب" }
+  { id: "penalty_1216", plots: [133, 90], from: 0, ms: 48 * 3600e3, dinarHurt: 0.45, why: "التحالف للتحايل على نظام الحرب" },
+  // «عقوبة الرافعيه٢» (the owner, 16 Dec 2026: «وليد الرافعيه2 تعاقبه نفس الجحيم ونفس خوعا بسبب التحالف»): its own two days from its release
+  { id: "penalty_1216b", plots: [72], from: 0, ms: 48 * 3600e3, dinarHurt: 0.45, why: "التحالف للتحايل على نظام الحرب" }
 ];
 export const PENALTY = PENALTIES[0];
 // every damage row of a town (a 100×100 town has at most 10,000 spots). Reading only the newest 500 (the default) let the
