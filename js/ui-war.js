@@ -127,14 +127,20 @@ export function cityMilestonePopup(st) {
 }
 /** Ask the server how things stand, and bring the town up to date (money, damage, notes, attacks). */
 export async function warPoll(force) {
-  if (force && WARX.busy) { WARX.again = true; return WARX.st; } // a hint while a poll runs: ask again right after (a gift or a strike is never left waiting)
-  if (!worldMode || WARX.busy || (!force && Date.now() - WARX.polled < (LIVE.ok ? 180000 : 25000))) return WARX.st; // live: pushed at once, this is only a safety net
+  // a hint while a poll runs: ask again right after (a gift or a strike is never left waiting), and whoever asked waits for
+  // the answer on its way (16 Dec 2026: the war room opened while the entry's poll ran got nothing and said «ما قدرت أوصل للسيرفر»)
+  if (force && WARX.busy) { WARX.again = true; return WARX.running ?? WARX.st; }
+  if (!worldMode || (!force && Date.now() - WARX.polled < (LIVE.ok ? 180000 : 25000))) return WARX.st; // live: pushed at once, this is only a safety net
+  if (WARX.busy) return WARX.running ?? WARX.st;
   WARX.busy = true; WARX.polled = Date.now();
-  if (force) await warSyncNow(false);
+  const run = WARX.running = warPollRun(force).finally(() => { WARX.busy = false; if (WARX.running === run) WARX.running = null; });
+  return run;
+}
+async function warPollRun(force) {
+  if (force) await warSyncNow(false).catch(() => {});
   const ask = () => warApi("state", { since: warSeen(), seq: (visiting ? visiting.home : S).war?.seq || 0, foodStarter: playing && !visiting && !S.world?.syncConflict });
   let st = await ask();
   if (st.error === NET_ERR) { await new Promise((ok) => setTimeout(ok, 1500)); st = await ask(); } // a moment without net: once more by itself
-  WARX.busy = false;
   syncWorldTime(st.now);
   if (st.noTown && worldMode) { townRemoved(st.namefix); return WARX.st; }
   if (st.namefix) namefixSheet(st.namefix);

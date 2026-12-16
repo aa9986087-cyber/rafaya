@@ -26,7 +26,11 @@ export async function api(path, body, { readError = false } = {}) {
   if (body && typeof body === "object" && path.startsWith("/world/")) body = { ...body, device: deviceId() }; // so a ban from the owner keeps this phone out
   const options = body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {};
   const stop = typeof AbortController === "function" ? new AbortController() : null;
-  const timer = stop && setTimeout(() => stop.abort(), 20000);
+  // 20 s of the phone's own free time, not of the clock (16 Dec 2026): a phone busy drawing a big town (or a war scene)
+  // ran its timer late and cut answers that had already come, and said «ما قدرت أوصل للسيرفر». A second that comes
+  // late counts as one, so a long stall never ends the wait by itself.
+  let ticks = 0;
+  const timer = stop && setInterval(() => { if (++ticks >= 20) stop.abort(); }, 1000);
   try {
     const r = await fetch(API + path, { ...options, signal: stop?.signal });
     if (r.status === 403) {
@@ -36,7 +40,7 @@ export async function api(path, body, { readError = false } = {}) {
     } else if (r.ok || readError) return await r.json();
     throw new Error(r.status === 503 ? "maintenance" : String(r.status));
   } finally {
-    clearTimeout(timer);
+    clearInterval(timer);
   }
 }
 /**

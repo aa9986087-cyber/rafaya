@@ -4,7 +4,7 @@ import { helpButton, helpHeading } from "./ui-help.js";
 // several targets at once, defence and refilling, the enemies, negotiation, and the log with the damage to
 // repair. Alerts never throw the mayor out of it; a scene they choose to watch brings them back after.
 import { $, S, ar, closeSheet, money, sheet, sheetAt, sheetFor, visiting, world, worldMode, worldDate } from "./main.js";
-import { WARX, sceneMode, setSceneMode, weaponIcon, warApi, warNow, warPoll, warReq, warSyncNow, secLeft, fmtLeft, relTimer, weaponsText, replayOp, replayFeed, warDefenseScene, warSalvoScene, salvoOf, followTown, launcherTimes, warRepairAt, warSheet, startTargeting, stateTag, warTownKey, stateGapText } from "./ui-war.js";
+import { WARX, sceneMode, setSceneMode, weaponIcon, warApi, warNow, warPoll, warReq, warSyncNow, secLeft, fmtLeft, relTimer, weaponsText, replayOp, replayFeed, warDefenseScene, warSalvoScene, salvoOf, followTown, launcherTimes, warRepairAt, warSheet, startTargeting, stateTag, warTownKey, stateGapText, netFailSheet } from "./ui-war.js";
 import { LIVE, api, me } from "./ui-online.js";
 import { ZERO } from "./ui-zero.js";
 import { row, toast } from "./ui-build.js";
@@ -493,7 +493,7 @@ export async function warRoom(tab = ROOM.tab) {
   else if ((WARX.syncTown !== home || WARX.syncKey !== warTownKey(home)) && ROOM.synced !== warTownKey(home)) { ROOM.synced = warTownKey(home); await warSyncNow(false); await warPoll(true); } // a military building just built: the server sees it now (no reopening; tried once per change)
   if (!stillOpen()) return;
   const st = WARX.st;
-  if (!st) { sheet(`<h2>⚔️ غرفة العمليات</h2><div class="need">ما قدرت أوصل للسيرفر.</div>`, "warroom"); return; }
+  if (!st) { netFailSheet("⚔️ غرفة العمليات", "warroom", () => warRoom(tab)); return; } // with «حاول مرة ثانية», never a dead end
   const body = tab === "attack" ? await attackTab(st) : tab === "air" ? airTab(st) : tab === "navy" ? navyTab(st) : tab === "def" ? defTab(st) : tab === "world" ? (ROOM.worldView === "rank" ? subTabs("world", "rank", WORLD_VIEWS) + rankHtml(await worldMap(), "room") : subTabs("world", "map", WORLD_VIEWS) + await worldTab(st))
     : ROOM.logView === "feed" ? subTabs("log", "feed", LOG_VIEWS) + feedHtml(await warFeed()) : subTabs("log", "mine", LOG_VIEWS) + logTab(st);
   if (!stillOpen()) return;

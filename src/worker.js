@@ -1210,6 +1210,8 @@ export class Board extends DurableObject {
       if (parts[1] === "world") { const res = await this.world(request, parts.slice(2)); await this.flush(); if (request.method === "POST") await this.armWar(); return res; }
       return json({ error: "not found" }, 404);
     } catch (e) {
+      // logged (16 Dec 2026): a request that broke here reached the phone as «ما قدرت أوصل للسيرفر» and left no trace
+      try { console.warn(JSON.stringify({ broke: url.pathname, err: String(e?.stack || e?.message || e).slice(0, 600) })); } catch { /* the log never stops a request */ }
       return json({ error: "bad request" }, 400);
     }
   }
