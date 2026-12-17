@@ -13,7 +13,16 @@
 
 ---
 
-## وين وقفنا (2026-12-16, Claude)
+## وين وقفنا (2026-12-17, Claude)
+
+**Released to main, no note** (the owner: «صلح رسم مجرى الحرب وارفعه بدون نشره»): «📈 مجرى الحرب» ends on the war's own
+number; the whole line is scaled to it (`hurtPeak` in `js/warserver.js`). Test in `test/war.test.mjs`; 273 pass, smoke ok.
+**Looked into, waiting for the owner** (his video: a battery that is rubble fires interceptors, السريحة on مملكة النخيل 206):
+the server stops missiles only with working batteries (206 has 3: one whole, one 51%, one 98%); the film draws every
+interceptor from the battery nearest the strike, broken or rubble (`playIncoming` in `js/warfx.js`, `airdefs` from
+`prof.airdefs` in `js/ui-war.js`). Fix offered: the film fires only from working batteries (wd < 85). Not done.
+
+## (2026-12-16, Claude)
 
 **Released to main 17 Dec with notes (the owner: «ارفع كلهم»)** (the owner: «تقلل 5 ساعات وتصير ساعه وحده والضرر لازم يتجاوز
 5 بالميه ولا تنتهي الحرب»): «حرب بلا ضرب» now looks at a war one hour in (`WAR.calm.after` in `js/war.js`); texts in
