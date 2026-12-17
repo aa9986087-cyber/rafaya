@@ -15,6 +15,14 @@
 
 ## وين وقفنا (2026-12-17, Claude)
 
+**Released to main, no note** (the owner: «اللي عليهم العقوبات … الخاسر مايقدر ينسحب ابد بما ان عليه عقاب الا فوق نسبه
+الدنانير اللي هي 45»): a punished town can't surrender until its harm is over 45% (`surrender` in `js/warserver.js`,
+`P.dinarHurt`). Released alone from main (the war-explanation box below stays on the branch). Test in
+`test/jouf.test.mjs`; 274 pass, smoke ok live ×3. Looked into الجحيم (133) money: no bug (534 malls over the shops'
+customer cap; prayer hours cut shop income 40%: hours swing +5k / −18k).
+
+## (2026-12-17, earlier 2) Claude
+
 **On the work branch, not on main yet (waiting for «ارفع»)** (the owner: «ياجاء شخص يعلن حرب … يجيه توضيح بسيط ان الحرب
 مايحسب بعدد الصواريخ … وبعده يجيه خيار اعلن الحرب» → «سوه وبدون نشره»): the «قبل لا تعلن الحرب» form (`ROOM.form === "war"`
 in `js/ui-warroom.js`) has a gold box «📊 الحرب ما تنحسب بعدد الصواريخ» (`.dp-how` in `css/style.css`) above the rules.
