@@ -1693,7 +1693,6 @@ export class WarServer {
     this.db.put("op", op.id, op, { k1: String(op.from), k2: String(op.to), at: op.launchAt }); this.feedChanged(op.from, op.to);
     if (op.anon && op.id === `${op.salvo}-0`) { // «B-52» landed: every open game gets «🎬 شوف ضربة الشبح» (the town that sent it stays secret)
       try { this.world?.ghostHit?.({ id: op.salvo, op: op.id, to: op.to, toTown: op.toTown, blocked: res.blocked || "" }); } catch { /* live hints never stop the war */ }
-      this.news("ghost", res.blocked ? `🌑 الشبح B-52 ما أصاب «${op.toTown}»` : `💥 الشبح B-52 ضرب «${op.toTown}»! محد يدري مين أرسله`, op.to);
     }
     // notifications for both sides
     const intercepted = res.hits.filter((h) => h.intercepted).length, total = res.hits.length;

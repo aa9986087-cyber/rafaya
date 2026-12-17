@@ -15,21 +15,21 @@
 
 ## وين وقفنا (2026-12-17, Claude)
 
-**On the work branch, not on main yet (waiting for «ارفع»)** (the owner: «اذا اطلقت الشبح تجي انذارات كل الناس اللي باللعبه
-وتجلس تدور بالخريطه مده 3 دقايق … عشوائي»; he chose «اللي فاتحين + النشرة» and «يضرب بعد الـ٣ دقايق»): a B-52 launch roams
-3 min (`GHOST_ROAM` in `js/airforce-server.js`, `roam` rows, `ghosts()`), lands after it, sends `{t:"ghost"}` on the live
-socket (`ghost` hook in `src/worker.js`) and a line in نشرة الجوف. `/world/map` returns `ghosts`. Client (`js/ui-air.js`):
-red banner + siren (`ghostLive`), the plane wanders on random paths from its seed on both maps (`ghostSvg`, `ghostRun`).
-Then (the owner: «ابي الاشخاص فيه زر يقدر يشوف ضربه الشبح وارسلي تجربه»): when it lands every open game but the town hit and
-the sender (`WARX.myGhost`) gets «💥 الشبح ضرب «X»» with «🎬 شوف ضربة الشبح» (`ghostHit` hook from `resolve` in
-`js/warserver.js`, live `{t:"ghostHit"}`, `ghostHitLive` → `replayFeed` in `js/ui-air.js`), plus a news line. Trial
-(sent, artifact 7y9Qcq…): scenarios `jb52see` (a stranger launches, you watch) and `jb52`; the trial roams 45 s
-(`cfg.ghostRoam`). Then (the owner: «خل الشبح زي شكله وتمشي … بطه شوي» + «خله الانفجار على مدينه كبيره»): the map plane
-is the flying wing (`ghostWing`), bigger, and slower (under one loop per 3 min, same pace in the trial); `jb52see` aims at the
-town's thickest spot. Then (the owner: «خل له مدى ثنين … الاول … ركام … الثاني يكون الضرر مرتفع ويقل كل ما ابعد»):
-`b52b` has `core: 2.2` (rubble) and `blast: 4.2` with `fall` (outside the core: power × 1 → 0.4 by distance, in the
-`core` branch of `resolve`). Then (the owner: «ماصارت ركام … الشبح ماتصد نسبه التصدي صفر»): `b52b` has `stopMax: 0` (never intercepted), `core: 3`, `blast: 5.5`, power 85, and the fall branch measures from a building's nearest tile (`near()` with `span`). Trial: 21 buildings hit, 5 rubble, interception chance 0. Then (the owner: «ابي مدينه مزحومه»): `jb52see` packs the land around the target (7 tiles each way) with blocks and towers first (`pvDense`, trial only): 97 hit, 24 rubble. No release note asked yet. 275 pass, smoke ok; tried the whole trial flow in a headless phone.
-Also still on the branch: the war-explanation box (below).
+**Released to main, no note** (the owner: «ابي تشيل سالفه ان اللي يجيب الشبح تصير بالنشره وابيك تحط لي بلوحه التحكم عن الشبح
+اللي قصف واللي جابها وارفع»). The whole B-52 package:
+- A launch roams 3 min over the map (`GHOST_ROAM` in `js/airforce-server.js`, `roam` rows, `ghosts()`), then lands. Every open
+  game gets a red banner + siren (live `{t:"ghost"}`, `ghostLive` in `js/ui-air.js`), and the flying wing wanders on both maps
+  (`ghostSvg`, `ghostWing`). When it lands, every open game but the town hit and the sender gets «💥 الشبح ضرب «X»» with
+  «🎬 شوف ضربة الشبح» (`ghostHit` from `resolve` in `js/warserver.js`, `ghostHitLive` → `replayFeed`).
+- **No lines in نشرة الجوف any more** for the launch or the strike (the owner's ask; both `news("ghost", …)` removed).
+- The bomb `b52b` (`js/war.js`): `stopMax: 0` (never intercepted), `core: 3` (rubble, measured from a building's nearest tile),
+  `blast: 5.5` with `fall` (power 85 → 40% at the edge), in the `core` branch of `resolve`.
+- Control panel «🌑 الشبح» (group «الحروب والدول»): `GET /api/admin/ghosts` in `src/worker.js` lists the last 30 days' sorties
+  by salvo: sender town + owner (`realTown`), target town + owner, buildings hit, rubble, bombs. Helper key reads it too.
+  Test in `test/admin-panel.test.mjs`.
+- Trial (artifact 7y9Qcq…): `jb52see` packs the target's land (`pvDense`) and strikes it; `jb52`. Trial roams 45 s.
+- Also released with it: the war-explanation box (below, «earlier 2»).
+- 275 pass, smoke ok. Not tried with two real phones.
 
 ## (2026-12-17, earlier 4) Claude
 

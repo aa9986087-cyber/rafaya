@@ -108,7 +108,6 @@ export const airMixin = {
       const g = { id, at: now, until: now + roam, seed: Math.floor(this.rand() * 1e9) };
       this.db.put("roam", id, g, { at: g.until });
       try { this.world?.ghost?.(g); } catch { /* live hints never stop the war */ }
-      this.news("ghost", "🌑 الشبح B-52 يحوم فوق الجوف! محد يدري منين طار ولا وين بيضرب", null);
     }
     if (detected) {
       const da = this.acct(to); if (da.settings.refill) this.deputy(them, da, now, true);

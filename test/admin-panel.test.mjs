@@ -42,6 +42,17 @@ test("the owner's panel: player file, counts, trend, action log, truce, maintena
   assert.equal(file.chat[0].text, "hello");
   assert.deepEqual(file.same.map((x) => x.name), ["Twin"]);
 
+  // «🌑 الشبح»: the owner sees who sent it and on whom
+  const gop = (i) => JSON.stringify({ id: `g7-${i}`, salvo: "g7", plane: "b52", anon: true, from: 21, to: 20, fromTown: "؟", realTown: "Twin Town", toTown: "Town A", launchAt: now, arriveAt: now, status: "done", load: { b52b: 1 }, result: { hits: [{ w: "b52b" }], area: [[1, 1, 100, 1], [2, 2, 40]], flat: 1 } });
+  for (const i of [0, 1]) sql("INSERT INTO war (tbl, id, k1, k2, at, data) VALUES ('op', ?, '21', '20', ?, ?)", `g7-${i}`, now, gop(i));
+  const gh = await ask("ghosts");
+  assert.equal(gh.list.length, 1);
+  assert.equal(gh.list[0].fromTown, "Twin Town");
+  assert.equal(gh.list[0].toTown, "Town A");
+  assert.equal(gh.list[0].toOwner, "Mayor");
+  assert.equal(gh.list[0].flat, 2);
+  assert.equal(gh.list[0].bombs, 2);
+
   const waiting = await ask("pending");
   assert.equal(waiting.reports, 1);
   assert.equal((await ask("trend")).days.length, 30);
@@ -79,7 +90,7 @@ test("the owner's panel: player file, counts, trend, action log, truce, maintena
   // the helper's key reads everything the panel shows, and changes nothing
   sql("INSERT OR REPLACE INTO meta (key, value) VALUES ('helper_token', ?)", hash("helper-key"));
   const helper = (route, body) => board.fetch(new Request(`https://x.test/api/admin/${route}`, { method: body ? "POST" : "GET", headers: { authorization: "Bearer helper-key" }, body: body && JSON.stringify(body) })).then(async (r) => ({ status: r.status, data: await r.json() }));
-  for (const route of ["wars", "waraudit?q=Town", "profile?name=Mayor", "pending", "trend", "adminlog", "control", "suspectwars", "jouf"]) assert.equal((await helper(route)).status, 200, route);
+  for (const route of ["wars", "ghosts", "waraudit?q=Town", "profile?name=Mayor", "pending", "trend", "adminlog", "control", "suspectwars", "jouf"]) assert.equal((await helper(route)).status, 200, route);
   assert.equal((await helper("maint", { on: true })).status, 403);
   assert.equal((await helper("reports?clear=1")).status, 403);
   assert.equal((await ask("control")).maint, false);
