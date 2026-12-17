@@ -874,6 +874,10 @@ body.targeting #pvScenarios, body.war-scene #pvScenarios { display: none; } /* k
 .dp-bet > div { border-radius: 12px; padding: 8px; display: grid; justify-items: center; gap: 2px; background: rgba(0,0,0,.22); border: 1px solid var(--wr-line); }
 .dp-bet .win b { color: #7fd99a; font-size: 22px; } .dp-bet .lose b { color: #ff8a7a; font-size: 22px; }
 .dp-bet small { font-size: 11px; }
+.dp-how { border: 1px solid rgba(217,180,106,.45); background: rgba(217,180,106,.08); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+.dp-form .dp-how b { color: #e0bd72; font-size: 14px; }
+.dp-how ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 13px; line-height: 1.6; color: var(--wr-ink); }
+.dp-how small { font-size: 12px; color: var(--wr-dim); line-height: 1.6; }
 .dp-rules { margin: 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 13px; line-height: 1.6; }
 .dp-score { display: grid; gap: 6px; border: 1px solid var(--wr-line); border-radius: 12px; padding: 8px 10px; background: rgba(0,0,0,.18); font-size: 13px; }
 .dp-score .bars { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; align-items: center; }

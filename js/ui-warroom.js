@@ -351,6 +351,8 @@ function diploPanel(st, map, t) {
     const k = ROOM.stakes && ROOM.stakes.other === t.plot ? ROOM.stakes : null;
     form = `<div class="dp-form dp-stakes"><b>⚔️ قبل لا تعلن الحرب على «${t.town}»</b>
       ${k ? `<div class="dp-bet"><div class="win"><small>لو فزت تاخذ</small><b>+${money(k.win)}</b><small>ريال</small></div><div class="lose"><small>لو خسرت تدفع</small><b>−${money(k.lose)}</b><small>ريال</small></div></div>` : `<p class="hint">نحسب…</p>`}
+      <div class="dp-how"><b>📊 الحرب ما تنحسب بعدد الصواريخ</b><ul><li>تنحسب بقيمة اللي ينكسر من مدينتك، كنسبة من قيمة مدينتك كلها.</li><li>المباني الغالية (الأبراج العالية والفنادق والمولات) تكسر نسبة أكبر لو انضربت.</li><li>المبنى اللي تصلّحه وينضرب مرة ثانية، ينحسب ضرره من جديد.</li></ul>
+        <small>مثال: مدينة قيمتها ١٠٠ مليون وانكسر منها ٥٠ مليون = ٥٠٪. ممكن تطلق صواريخ أكثر من خصمك وتخسر، لو مبانيك أغلى.</small></div>
       <ul class="dp-rules"><li>الحرب تبدأ على طول وتطول ${fmtLeft(WAR.T.war)}.</li><li>بنهايتها: اللي تضررت مدينته أكثر (بالنسبة لحجمها) يخسر ويدفع ${ar(Math.round(WAR.prize * 100))}٪ من فلوسه.</li><li>واللي نص مدينته أو أكثر خراب بنهايتها تنزل درجة.</li></ul>
       <p class="hint">المبالغ تقريبية حسب فلوسكم الحين، وتنحسب بنهاية الحرب.</p>
       ${k?.dinarWait > 0 ? `<div class="need dinar-wait">${dinarWaitText(t.town, k.dinarWait)}</div>` : ""}

@@ -15,6 +15,14 @@
 
 ## وين وقفنا (2026-12-17, Claude)
 
+**On the work branch, not on main yet (waiting for «ارفع»)** (the owner: «ياجاء شخص يعلن حرب … يجيه توضيح بسيط ان الحرب
+مايحسب بعدد الصواريخ … وبعده يجيه خيار اعلن الحرب» → «سوه وبدون نشره»): the «قبل لا تعلن الحرب» form (`ROOM.form === "war"`
+in `js/ui-warroom.js`) has a gold box «📊 الحرب ما تنحسب بعدد الصواريخ» (`.dp-how` in `css/style.css`) above the rules.
+No release note. Smoke ok. Asked after a war review: السريحة (1200) ⚔️ مملكة النخيل (206), no bug (السريحة worth 105M
+vs 34M, 55% in level-7 houses; re-hits 46% of its harm).
+
+## (2026-12-17, earlier) Claude
+
 **Released to main, no note** (the owner: «صلح رسم مجرى الحرب وارفعه بدون نشره»): «📈 مجرى الحرب» ends on the war's own
 number; the whole line is scaled to it (`hurtPeak` in `js/warserver.js`). Test in `test/war.test.mjs`; 273 pass, smoke ok.
 **Looked into, waiting for the owner** (his video: a battery that is rubble fires interceptors, السريحة on مملكة النخيل 206):
