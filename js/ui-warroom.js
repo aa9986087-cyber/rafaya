@@ -253,7 +253,7 @@ async function attackTab(st) {
     <h3>📦 الذخيرة</h3><div class="wr-stocks">${stock || "—"}</div>${spy}`;
 }
 /** al-Jouf's towns and fronts (the public map), kept a short while. */
-async function worldMap(force) {
+export async function worldMap(force) {
   if (!force && ROOM.map && Date.now() - ROOM.map.at < (ROOM.map.flights?.length ? 8000 : 20000)) return ROOM.map;
   try { const d = await api("/world/map"); ROOM.map = { at: Date.now(), plots: d.plots || [], fronts: d.fronts || [], flights: d.flights || [] }; WNEWS.wanted = d.wanted || WNEWS.wanted || []; } catch { /* the last one, or none */ }
   return ROOM.map;

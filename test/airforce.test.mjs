@@ -136,3 +136,28 @@ test("no plane is bought before the airport's 3 dinars are paid", () => {
   W.war.addDinar(a.plot, 40, "test");
   assert.match(W.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, a).error, /ادفع رسوم/);
 });
+
+test("B-52 (17 Dec 2026): any town with no war, never one at war now, once every 24 hours, and the name stays hidden", () => {
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: [...BASE, [50, 50, "airbase"]] }), b = W.addTown(11, "هجرة الشعيب", { mil: BASE }), c = W.addTown(12, "الجعيدية", { mil: BASE }), d = W.addTown(13, "النخيل", { mil: BASE });
+  W.war.addDinar(a.plot, 60, "test");
+  { const x = W.war.acct(a.plot); x.pearl = 100; W.war.saveAcct(a.plot, x); }
+  assert.equal(W.war.handle("air", { req: req(), kind: "buy", plane: "b52" }, a).ok, true);
+  // c and d fight each other: nobody steps in between
+  assert.equal(W.war.handle("rel", { req: req(), other: d.plot, act: "war" }, c).ok, true);
+  W.tick(WAR.T.warning + MIN);
+  assert.match(W.war.handle("air", { op: "g0", kind: "sortie", plane: "b52", to: c.plot, targets: [{ x: 34, y: 34 }] }, a).error, /في حرب/);
+  // b: no war with anyone, it is hit, and never learns by whom
+  const s = W.war.handle("air", { op: "g1", kind: "sortie", plane: "b52", to: b.plot, targets: [{ x: 34, y: 34 }] }, a);
+  assert.equal(s.ok, true, s.error);
+  W.tick(30 * MIN);
+  const theirs = W.war.handle("state", {}, b).ops.find((o) => o.salvo === "g1");
+  assert.ok(theirs.result && !theirs.result.blocked && theirs.result.dmg > 0, JSON.stringify(theirs.result?.blocked));
+  assert.equal(theirs.fromTown, ANON_TOWN);
+  assert.equal(W.war.rel(a.plot, b.plot)?.state ?? "peace", "peace"); // no war came of it
+  // once a day from its launch
+  W.tick(22 * HOUR);
+  assert.match(W.war.handle("air", { op: "g2", kind: "sortie", plane: "b52", to: b.plot, targets: [{ x: 36, y: 34 }] }, a).error, /ترتاح/);
+  W.tick(2 * HOUR);
+  assert.equal(W.war.handle("air", { op: "g3", kind: "sortie", plane: "b52", to: b.plot, targets: [{ x: 36, y: 34 }] }, a).ok, true);
+});

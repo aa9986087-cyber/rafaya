@@ -70,11 +70,11 @@ export const airMixin = {
       const key = `${Math.round(Number(t.x))}:${Math.round(Number(t.y))}`;
       if (seen.has(key)) return { error: "نفس الهدف مكرر" };
       seen.add(key);
-      const pl = this.plan({ to: body.to, x: t.x, y: t.y, load: { [P.bomb]: P.per } }, me, { batch: true, jet: true });
+      const pl = this.plan({ to: body.to, x: t.x, y: t.y, load: { [P.bomb]: P.per } }, me, { batch: true, jet: true, ghost: !!P.anon });
       if (pl.error) return { error: pl.error };
       plans.push(pl);
     }
-    const { to, p, mine, them, pass } = plans[0];
+    const { to, p, mine, them, pass, ghost } = plans[0];
     if (!p.airbase) return { error: "ابنِ «المطار العسكري» أول" };
     if (!air.permit) return { error: "ادفع رسوم «المطار العسكري» أول (٣ دنانير)" };
     if (p.airbase.wd >= 85) return { error: "المطار العسكري متعطل: أصلحه أول" };
@@ -84,7 +84,7 @@ export const airMixin = {
     const fee = plans.reduce((n, pl) => n + pl.fee, 0);
     if (this.available(mine, a) < fee) return { error: `ما يكفي المال لتشغيل الطلعة (${airNf(fee)} ريال)` };
     const flight = Math.max(...plans.map((pl) => pl.flight));
-    air.ready[plane] = now + flight * 2 + P.rest * AIR_HOUR; // there, back, and its rest
+    air.ready[plane] = now + (P.every ? P.every * AIR_HOUR : flight * 2 + P.rest * AIR_HOUR); // there, back, and its rest («B-52»: once a day from its launch)
     this.breakShield(me.plot, a, now);
     if (pass) this.revengeUse(a, to, mine, them); // «هجمة وحدة»: the sortie is the one strike it gives
     const ch = this.charge(me.plot, a, fee, `طلعة ${P.name} على «${P.anon ? "هدف سري" : them.town}»`);
@@ -94,7 +94,7 @@ export const airMixin = {
       const op = {
         id: `${id}-${i}`, salvo: id, plane, anon: !!P.anon, from: me.plot, to, fromTown: P.anon ? ANON_TOWN : mine.town, realTown: mine.town, toTown: them.town,
         x: pl.x, y: pl.y, bid: pl.target.id, blvl: pl.target.lvl, bname: pl.target.name, load: pl.load, launchAt: now, arriveAt: now + pl.flight,
-        status: "flying", fee: pl.fee, value: 0, detected, pads: [], bases: [], base: [p.airbase.x, p.airbase.y], ...(pass ? { revenge: true } : {})
+        status: "flying", fee: pl.fee, value: 0, detected, pads: [], bases: [], base: [p.airbase.x, p.airbase.y], ...(pass ? { revenge: true } : {}), ...(ghost ? { ghost: true } : {})
       };
       this.db.put("op", op.id, op, { k1: String(me.plot), k2: String(to), at: now });
       this.db.put("fly", op.id, { id: op.id, at: op.arriveAt }, { at: op.arriveAt });

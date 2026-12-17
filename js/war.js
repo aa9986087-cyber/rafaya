@@ -139,7 +139,7 @@ export const AIRBASE_PRICE = { money: 5000000, dinar: 3 };
 export const PLANES = {
   spit: { name: "سبيتفاير", bomb: "spitb", per: 3, targets: 1, money: 6000000, dinar: 5, pearl: 5, rest: 2, text: "مقاتلة من أيام الحرب العالمية: تنقض على الهدف وترمي ٣ قنابل ثقيلة متفرقة." },
   f15: { name: "\u2068F-15\u2069", bomb: "f15m", per: 1, targets: 3, money: 8000000, dinar: 10, pearl: 10, rest: 3, text: "سريعة ومهيبة: تقفل على لين ٣ أهداف وتضربهم بصواريخ موجّهة بضربة وحدة." },
-  b52: { name: "\u2068B-52\u2069", bomb: "b52b", per: 2, targets: 1, money: 10000000, dinar: 15, pearl: 20, rest: 6, anon: true, text: "الشبح: الرادار ما يشوفها، واسمك ما يطلع لاللي تضربه. قنبلتين خارقة تهز الأرض." }
+  b52: { name: "\u2068B-52\u2069", bomb: "b52b", per: 2, targets: 1, money: 10000000, dinar: 15, pearl: 20, rest: 24, every: 24, anon: true, text: "الشبح: تضرب أي مدينة بدون حرب (إلا اللي في حرب)، الرادار ما يشوفها، واسمك ما يطلع لأحد. قنبلتين خارقة تهز الأرض، وتطير مرة كل ٢٤ ساعة." }
 };
 export const PLANE_IDS = Object.keys(PLANES);
 /** What the defender and everyone else see instead of the town that sent «B-52». */

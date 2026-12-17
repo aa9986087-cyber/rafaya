@@ -1380,8 +1380,15 @@ export class WarServer {
     if (block) return { error: block };
     if (this.notOpen(now)) return { error: this.notOpen(now) };
     if (this.calm(now)) return { error: this.calm(now) };
-    if (!pass && r.state === "warning") return { error: `الحرب تبدأ بعد ${minutesText(r.warStart - now)}` };
-    if (!pass && r.state !== "war") return { error: r.state === "truce" ? "فيه هدنة: ما يصير تضرب" : "ما فيه حرب مع هالمدينة" };
+    // «B-52» (the owner, 17 Dec 2026): it may hit any town, no war needed, but never one in a war now (nobody steps
+    // between two at war) nor an ally; with a war between them it is an ordinary strike of that war
+    const ghost = !!opt.ghost && !pass && r.state !== "war";
+    if (ghost) {
+      if (this.db.list("rel", { either: String(to) }).some((x) => ["warning", "war"].includes(relNow(this.lapse(x, now), now, this.cfg).state))) return { error: `«${them.town}» في حرب الحين: ما تقدر تضربها لين تخلص حربها` };
+      try { if (this.allyOf?.(to)?.members?.includes(me.plot)) return { error: "هذا حليفك" }; } catch { /* no alliances here */ }
+    }
+    if (!pass && !ghost && r.state === "warning") return { error: `الحرب تبدأ بعد ${minutesText(r.warStart - now)}` };
+    if (!pass && !ghost && r.state !== "war") return { error: r.state === "truce" ? "فيه هدنة: ما يصير تضرب" : "ما فيه حرب مع هالمدينة" };
     // the sea (js/port-navy-server.js): his port, or one of his fishing ships out at sea
     const sea = body.sea == null || body.sea === "" ? null : body.sea === "port" ? "port" : Math.round(Number(body.sea));
     let target;
@@ -1439,7 +1446,7 @@ export class WarServer {
     const readyPads = p.pads.filter((b) => b.wd < 85 && (a.reload[`p${b.x}:${b.y}`] || 0) <= now);
     // مركز الاستخبارات of the target: the attack is seen far out, so it takes longer to arrive (an earlier warning)
     const intelL = this.sovLevel(to, "intel"), slowest = Math.round(Object.keys(load).reduce((n, w) => Math.max(n, flightMs(me.plot, to, w, this.cfg)), 0) * (intelL ? 1 + SOV.intel.warn[intelL - 1] : 1));
-    if (opt.batch) return { now, to, x: target.x, y: target.y, target, load, pass, sea, a, p, mine, them, readyBases, readyPads, drones, missiles, flight: slowest, fee: Math.round(Object.entries(load).reduce((n, [w, k]) => n + weaponFee(w, p.era) * k, 0) * (this.councilOn("sanction", now, me.plot) ? 1.3 : 1)), value: Object.entries(load).reduce((n, [w, k]) => n + weaponPrice(w, p.era) * k, 0) };
+    if (opt.batch) return { now, to, x: target.x, y: target.y, target, load, pass, ghost, sea, a, p, mine, them, readyBases, readyPads, drones, missiles, flight: slowest, fee: Math.round(Object.entries(load).reduce((n, [w, k]) => n + weaponFee(w, p.era) * k, 0) * (this.councilOn("sanction", now, me.plot) ? 1.3 : 1)), value: Object.entries(load).reduce((n, [w, k]) => n + weaponPrice(w, p.era) * k, 0) };
     if (drones) {
       if (!readyBases.length) return { error: `قواعد المسيّرات تتجهز: باقي ${minutesText(Math.min(...p.bases.map((b) => a.reload[`b${b.x}:${b.y}`] || now)) - now)}` };
       const salvo = Math.max(...readyBases.map((b) => milStat("dronebase", b.lvl).salvo));
@@ -1607,7 +1614,7 @@ export class WarServer {
     if (!them) res.blocked = "gone";
     else if (this.shieldUntil(them, now)) res.blocked = "shield";
     else if (this.awayBlock(them, now)) res.blocked = "away";
-    else if (!op.revenge && relNow(this.db.get("rel", pairId(op.from, op.to)), now, this.cfg).state !== "war") res.blocked = "truce";
+    else if (!op.revenge && !op.ghost && relNow(this.db.get("rel", pairId(op.from, op.to)), now, this.cfg).state !== "war") res.blocked = "truce";
     const p = them ? this.profileOf(them, now) : null, half = this.strikeFactor(op.from, op.to), stand = them ? this.besieged(op.to, now) : false, intcPlus = them ? this.allyRadarBonus(op.to) + this.intelBonus(op.to) + (stand ? this.cfg.besieged.intc : 0) : 0;
     // every weapon that gets through bursts on the spot: the buildings in its radius take a share of its damage
     const dmgMap = this.damage(op.to, now), area = new Map(), list = them ? them.snap.list.filter((b) => !(b.build > 0)) : [];
