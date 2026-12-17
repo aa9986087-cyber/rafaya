@@ -1629,11 +1629,15 @@ export class WarServer {
         }
         if (!h.intercepted && WEAPONS[w].core && half === 1) { // «الكاسر»: the middle falls, the rest of its wide reach is damaged
           const base = Math.round(hitDamage(w, this.rand()) * (op.boost || 1));
-          for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast)) {
+          const W0 = WEAPONS[w];
+          // «B-52» (fall): a building counts by its nearest tile, so a big tower beside the spot is in the middle too
+          const near = (b) => { const s = B[b.id]?.span || 1, dx = Math.max(b.x - op.x, 0, op.x - (b.x + s - 1)), dy = Math.max(b.y - op.y, 0, op.y - (b.y + s - 1)); return { ...b, d: Math.hypot(dx, dy) }; };
+          const reach = W0.fall ? blastArea(list, op.x, op.y, W0.blast + 3).map(near).filter((b) => b.d <= W0.blast + 0.01) : blastArea(list, op.x, op.y, W0.blast);
+          for (const b of reach) {
             const a = wdOf(b); if (a.guarded || a.flat || a.wasFlat) continue;
-            if (b.d <= WEAPONS[w].core && B[b.id]?.cat !== "road") { a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; continue; }
+            if (b.d <= W0.core && B[b.id]?.cat !== "road") { a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; continue; }
             // «B-52» (fall): high just outside the middle, less the farther out (the owner, 17 Dec 2026); «الكاسر»: 60% or more
-            const W0 = WEAPONS[w], f = W0.fall ? 1 - 0.6 * Math.min(1, Math.max(0, (b.d - W0.core) / Math.max(0.1, W0.blast - W0.core))) : Math.max(0.6, b.f);
+            const f = W0.fall ? 1 - 0.6 * Math.min(1, Math.max(0, (b.d - W0.core) / Math.max(0.1, W0.blast - W0.core))) : Math.max(0.6, b.f);
             const add = Math.max(0, Math.min(this.cfg.caps.building - a.before - a.dmg, Math.round(base * f))); a.dmg += add; if (add) h.reach++;
           }
           h.dmg = base; h.heavy = true;

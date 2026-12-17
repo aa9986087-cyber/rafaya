@@ -110,7 +110,7 @@ export const WEAPONS = {
   // on each sortie (PLANES below). kind "jet": their own flight times and never counted with the drones or missiles.
   spitb: { name: "قنبلة سبيتفاير", kind: "jet", plane: "spit", price: 0, fee: 15000, power: 40, evade: 0.75, blast: 1.3, speed: 1.3, needs: ["airbase", 0], icon: "💣", text: "ثلاث قنابل ثقيلة تنزل متفرقة على المكان وحوله." },
   f15m: { name: "صاروخ F-15", kind: "jet", plane: "f15", price: 0, fee: 30000, power: 58, evade: 0.5, blast: 1.2, speed: 0.6, needs: ["airbase", 0], icon: "🎯", text: "صاروخ موجّه: تقفل الطيارة على لين ٣ أهداف وتضربهم مرة وحدة." },
-  b52b: { name: "قنبلة B-52 الخارقة", kind: "jet", plane: "b52", price: 0, fee: 100000, power: 78, evade: 0.35, blast: 4.2, core: 2.2, fall: true, speed: 1, stealth: true, needs: ["airbase", 0], icon: "🌑", text: "تخترق السقف والأرض ثم تنفجر: اللي بنص الانفجار يطيح ركام، واللي حوله ضرره عالي ويقل كل ما بعد. الرادار ما يشوف الطيارة، واسم المهاجم ما يطلع." },
+  b52b: { name: "قنبلة B-52 الخارقة", kind: "jet", plane: "b52", price: 0, fee: 100000, power: 85, evade: 0.35, blast: 5.5, core: 3, fall: true, stopMax: 0, speed: 1, stealth: true, needs: ["airbase", 0], icon: "🌑", text: "تخترق السقف والأرض ثم تنفجر: اللي بنص الانفجار يطيح ركام، واللي حوله ضرره عالي ويقل كل ما بعد. الرادار ما يشوف الطيارة، ولا تنصد، واسم المهاجم ما يطلع." },
   // «الميناء الحربي»'s missiles (the owner, 6 Dec 2026; docs/PORT_PLAN.md): never sold or stored; the battleship and the
   // submarine fire them from «القيادة» (js/port-navy-server.js), one at a time, each with its own reload and its price in
   // pearls and riyals. intc: [least, most] chance the enemy's defence stops it (by its strength), never above stopMax.

@@ -653,7 +653,7 @@ const PV_SCENARIOS = [
   }],
 ];
 /** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
-const PV_NEW = { key: "b52-3", ids: ["jb52see", "jb52"], first: "jb52see" };
+const PV_NEW = { key: "b52-4", ids: ["jb52see", "jb52"], first: "jb52see" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
   const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>
