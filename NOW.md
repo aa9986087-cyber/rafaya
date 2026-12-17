@@ -20,7 +20,11 @@ number; the whole line is scaled to it (`hurtPeak` in `js/warserver.js`). Test i
 **Looked into, waiting for the owner** (his video: a battery that is rubble fires interceptors, السريحة on مملكة النخيل 206):
 the server stops missiles only with working batteries (206 has 3: one whole, one 51%, one 98%); the film draws every
 interceptor from the battery nearest the strike, broken or rubble (`playIncoming` in `js/warfx.js`, `airdefs` from
-`prof.airdefs` in `js/ui-war.js`). Fix offered: the film fires only from working batteries (wd < 85). Not done.
+`prof.airdefs` in `js/ui-war.js`). **Fixed and released, no note** (the owner: «سوه وارفعه بدون نشره»): the film fires
+only from working batteries (wd < 85, not rubble; `defenceOf` and `salvoOpts` in `js/ui-war.js`).
+**Released with a note** «عقوبة على الساطي» (the owner: «عقوبه على الساطي بسبب الفتنه والتلاعب … 4 ايام … خل كلامك صارم»;
+plot 27, owner صدام): `penalty_1217` in `PENALTIES`, `ms` 96 h, same terms; strict chat announcement once (meta
+`penalty_1217_told`, `src/worker.js`). Test in `test/jouf.test.mjs`; 274 pass.
 
 ## (2026-12-16, Claude)
 

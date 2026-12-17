@@ -822,7 +822,7 @@ export function salvoOpts(ops, prof) {
       }
     })),
     noAmmo: live.some((op) => op.result.airdef > 0 && !op.result.hits.some((h) => h.tried)),
-    airdefs: (prof?.airdefs || []).map((a) => ({ x: a.x, y: a.y })), radars: (prof?.radars || []).map((a) => ({ x: a.x, y: a.y })),
+    airdefs: (prof?.airdefs || []).filter((a) => !((a.wd || 0) >= 85)).map((a) => ({ x: a.x, y: a.y })), radars: (prof?.radars || []).map((a) => ({ x: a.x, y: a.y })),
     banner, sfx: fxSfx()
   };
 }
@@ -858,7 +858,9 @@ export const salvoOf = (op) => (op.salvo ? (WARX.st?.ops || []).filter((o) => o.
 /** Townsfolk' view of the defending town's defence, for the scene (radars and batteries are on the map). */
 export function defenceOf(s) {
   const out = { airdefs: [], radars: [] };
-  s.tiles.forEach((t, i) => { if (t.b?.id === "airdef" && !(t.b.build > 0)) out.airdefs.push({ x: i % N, y: Math.floor(i / N) }); if (t.b?.id === "radar" && !(t.b.build > 0)) out.radars.push({ x: i % N, y: Math.floor(i / N) }); });
+  // only a working battery fires in the scene (17 Dec 2026: interceptors rose from a battery that was rubble; the server
+  // stops weapons with working ones only, wd < 85)
+  s.tiles.forEach((t, i) => { if (t.b?.id === "airdef" && !(t.b.build > 0) && !t.b.flat && (t.b.wd || 0) < 85) out.airdefs.push({ x: i % N, y: Math.floor(i / N) }); if (t.b?.id === "radar" && !(t.b.build > 0)) out.radars.push({ x: i % N, y: Math.floor(i / N) }); });
   return out;
 }
 /** Our own operation: the launch at home, the flight on the map, then the result at the target. */

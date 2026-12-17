@@ -735,3 +735,16 @@ test("«عقوبة الرافعيه٢» (16 Dec 2026): its own two days, the sam
   W.tick(P.ms + 60000);
   assert.equal(W.war.penaltyBlock(bad.plot), "");
 });
+test("«عقوبة الساطي» (17 Dec 2026): four days, the same terms", async () => {
+  const { PENALTIES } = await import("../js/warserver.js");
+  const P = PENALTIES.find((p) => p.id === "penalty_1217"), W = makeWorld();
+  assert.equal(P.ms, 96 * 3600e3);
+  const bad = W.addTown(27, "الساطي", { mil: BASE }), a = W.addTown(1, "أ", { mil: BASE });
+  assert.match(W.war.handle("rel", { req: req(), other: a.plot, act: "war" }, bad).error, /الفتنة/);
+  assert.match(W.war.handle("shield", { req: req() }, bad).error, /درع/);
+  assert.equal(W.war.handle("rel", { req: req(), other: bad.plot, act: "war" }, a).ok, true);
+  W.tick(72 * 3600e3);
+  assert.match(W.war.penaltyBlock(bad.plot), /الفتنة/);
+  W.tick(24 * 3600e3 + 60000);
+  assert.equal(W.war.penaltyBlock(bad.plot), "");
+});
