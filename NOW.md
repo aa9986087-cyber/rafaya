@@ -36,8 +36,12 @@ Then (the owner: «ابيك تحط الشغل هذا على تجربه من ال
   «صيد الرؤوس» said «undefined» for the wanted town.
 - Seen, not changed (told the owner): the operation report says «متعطل مؤقتًا» for a building that became rubble
   (`res.state` in js/warserver.js, live text); alliances are off, so «عرض تحالف» stops with that message.
-- Left: the report page with the pictures (artifact), the owner's review; frame rate on real phones (collapse
-  stand-ins: at most 10 at once, 3 on low); merging into `جرافيكس`/`main` only when the owner says so.
+- Report with the pictures: private artifact «اختبار الجرافيكس على تجربة اللعبة» (slug 994b7495…, version
+  1797538561-e13a): per scenario its result, what it showed and its scenes (phone screen, picture density 2).
+  Made with a scratch harness (not kept in the repo): enter the game, tap each scenario, land the strikes at once
+  (`pvLandAll`), step the scene (`world.fx.step`), photograph, read page errors and console warnings.
+- Left: the owner's review; frame rate on real phones (collapse stand-ins: at most 10 at once, 3 on low); merging
+  into `جرافيكس`/`main` only when the owner says so; «ركام» in the operation report if the owner wants it.
 
 ## (2026-12-17, main: B-52) Claude
 
