@@ -993,6 +993,18 @@ function pvSample() {
   state.world = { plot, owner: name, start: state.day };
   pvState.players[name] = { name, plot, secret, created: Date.now() };
   pvState.plots[plot] = { plot, owner: name, town, terrain: state.terrain, pop: state.pop, happy: state.happy, money: state.money, era: state.era, updated: Date.now(), snapshot: pack(state) };
+  // Graphics preview only. Seed the isolated sample through the same in-memory
+  // account as the port scenarios, before its first poll. Never reset a voyage.
+  if (globalThis.RAFAYA_CINEMA && !pvState.cinemaFleet) {
+    const a = pvWar.acct(plot), port = pvWar.portOf(a);
+    port.built = true; port.lvl = 4; delete port.building;
+    port.ships = { 2: { up: 2, state: "dock" }, 4: { up: 2, state: "dock" }, 5: { up: 3, state: "dock" } };
+    port.navy = { base: { state: "done", up: 0 }, bs: { state: "done", up: 1, ready: 0 }, sub: { state: "done", up: 1, ready: 0 } };
+    Object.assign(port.wh, { sardine: 500, salmon: 500, tuna: 400, flat: 270, safi: 270, clown: 300, hamour: 380, whale: 20 });
+    a.pearl = Math.max(a.pearl || 0, 45);
+    pvWar.saveAcct(plot, a);
+    pvState.cinemaFleet = true;
+  }
   pvSave();
   return { id: { name, secret, plot }, town: state };
 }

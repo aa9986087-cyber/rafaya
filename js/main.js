@@ -1359,18 +1359,18 @@ let wmView = null, wmSeen = false;
  * Two fingers zoom the map in and out, one finger drags it, and a short tap picks a plot.
  * The view is the SVG viewBox, kept inside the map.
  */
-function mapZoom(svg, W, H, onPick, focus = null) {
+function mapZoom(svg, W, H, onPick, focus = null, atlas = null) {
   if (!svg) return;
-  // the box is taller than the map (the owner, 28 Nov 2026: a bigger map): the view keeps the box's shape, so at its
-  // widest it shows the map's full height and part of its width, and a finger drags it sideways
   // zoomed all the way out the whole map shows (the owner: «خلني أشوف كل الخريطة»), centred with room above and below
-  const box = svg.getBoundingClientRect(), ratio = box.width > 0 && box.height > 0 ? box.height / box.width : H / W, maxW = W, fitW = Math.min(W, H / ratio);
-  let v = wmView || (focus ? { x: focus[0] - fitW / 2, y: 0, w: fitW, h: fitW * ratio } : { x: 0, y: 0, w: fitW, h: fitW * ratio });
+  let box = svg.getBoundingClientRect(), ratio = box.width > 0 && box.height > 0 ? box.height / box.width : H / W, maxW = Math.max(W, H / ratio), fitW = Math.min(W, H / ratio);
+  const startW = Math.min(fitW, Math.max(55, Math.min(107, box.width / 6)));
+  let v = wmView || { x: (focus?.[0] ?? W/2) - startW/2, y: (focus?.[1] ?? H/2) - startW*ratio/2, w: startW, h:startW*ratio };
   const apply = () => {
     v.w = Math.min(maxW, Math.max(W / 6, v.w)); v.h = v.w * ratio;
     v.x = v.w >= W ? (W - v.w) / 2 : Math.min(W - v.w, Math.max(0, v.x)); v.y = v.h >= H ? (H - v.h) / 2 : Math.min(H - v.h, Math.max(0, v.y));
     svg.setAttribute("viewBox", `${v.x} ${v.y} ${v.w} ${v.h}`);
     wmView = { ...v };
+    atlas?.(v,box);
   };
   // zoom by k around a point given in screen pixels
   const zoomAt = (k, cx, cy) => {
@@ -1381,6 +1381,28 @@ function mapZoom(svg, W, H, onPick, focus = null) {
     apply();
   };
   apply();
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(() => {
+      if (!svg.isConnected) { observer.disconnect(); return; }
+      const next = svg.getBoundingClientRect();
+      if (!next.width || !next.height || (next.width === box.width && next.height === box.height)) return;
+      box = next;
+      const all = v.w >= maxW;
+      ratio = box.height / box.width;
+      maxW = Math.max(W, H / ratio);
+      if (all) v.w = maxW;
+      v.y += (v.h - v.w * ratio) / 2;
+      apply();
+    });
+    observer.observe(svg);
+  }
+  $("wmAll")?.addEventListener("click", () => {
+    sfx.tap();
+    v.w = maxW;
+    v.x = 0;
+    v.y = (H - v.w * ratio)/2;
+    apply();
+  });
   const pts = new Map();
   let start = null, moved = false, pinch = null;
   svg.style.touchAction = "none";
@@ -1424,6 +1446,161 @@ function mapZoom(svg, W, H, onPick, focus = null) {
   $("wmIn")?.addEventListener("click", () => { sfx.tap(); mid(1.6); });
   $("wmOut")?.addEventListener("click", () => { sfx.tap(); mid(1 / 1.6); });
 }
+// The atlas uses exactly the same worldPlot / worldTerrain as a claim. Paint its
+// relief once per session, then pan the cached layer with the interactive grid.
+let wmRelief;
+function wmTerrainCanvas() {
+  if (wmRelief) return wmRelief;
+  const {cols, rows} = WORLD, unit = 32, canvas = document.createElement("canvas");
+  canvas.width = cols * unit; canvas.height = rows * unit;
+  const ctx = canvas.getContext("2d", {alpha: false});
+  if (!ctx) return null;
+  let seed = 317;
+  const random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+  const colors = {plain:[238,212,162], mountain:[186,150,115], dunes:[234,176,102], wadi:[183,189,119], bigwadi:[133,179,128], meadow:[157,189,111]};
+  const terrain = Array.from({length:cols*rows}, (_,i) => worldTerrain(worldPlot(i%cols, Math.floor(i/cols))));
+  const at = (x,y) => colors[terrain[Math.min(rows-1,Math.max(0,y))*cols+Math.min(cols-1,Math.max(0,x))]];
+  const raster = ctx.createImageData(canvas.width,canvas.height);
+  let n = 0;
+  for (let j=0;j<canvas.height;j++) {
+    const v = j/unit-.5, delta = .13*Math.sin(v*3)+.08*Math.sin(v*7);
+    for (let i=0;i<canvas.width;i++) {
+      const u = i/unit-.5, x = u+delta, y = v+.16*Math.sin(2*u+v)+.07*Math.sin(5*u-v);
+      const a = Math.floor(x), b = Math.floor(y), dx = x-a, dy = y-b;
+      const tl=at(a,b), tr=at(a+1,b), bl=at(a,b+1), br=at(a+1,b+1);
+      const light = (random()-.5)*11 + 4*Math.sin(x*3+y) + 5*Math.sin(y*7-x*2+Math.sin(u*3));
+      for (let c=0;c<3;c++) raster.data[n++] = light + (tl[c]*(1-dx)+tr[c]*dx)*(1-dy)+(bl[c]*(1-dx)+br[c]*dx)*dy;
+      raster.data[n++] = 255;
+    }
+  }
+  ctx.putImageData(raster,0,0);
+  const path = (color, points) => {
+    ctx.beginPath(); ctx.moveTo(points[0],points[1]);
+    for(let i=2;i<points.length;i+=2) ctx.lineTo(points[i],points[i+1]);
+    ctx.closePath(); ctx.fillStyle=color; ctx.fill();
+  };
+  const dot = (color,x,y,w,h) => {
+    ctx.beginPath(); ctx.ellipse(x,y,w,h,0,0,2*Math.PI); ctx.fillStyle=color; ctx.fill();
+  };
+  for (let k=0;k<terrain.length;k++) {
+    const kind=terrain[k], ox=(k%cols)*unit, oy=Math.floor(k/cols)*unit;
+    for(let i=0;i<6;i++) dot("#734a2529",ox+random()*unit,oy+random()*unit,random()*1.7+.35,.8);
+    ctx.save();
+    ctx.translate(ox+random()*unit,oy+random()*unit);
+    if(kind==="mountain") {
+      const s=.35+random()*.77;
+      ctx.scale(s,s);
+      path("#753e2d4d",[-17,5,18,-3,30,4,3,10]);
+      path("#f3d190",[-21,6,-7,-7,-4,-6,2,-14,19,4,4,6]);
+      path("#996447",[2,-14,8,-9,10,-6,13,-5,19,4,10,2,4,6,-1,3,4,-6]);
+      path("#bd8563",[-7,-7,-6,-2,-10,1,-7,0,-16,5,-3,2,-1,3,-4,-6]);
+      path("#ffe7b6",[2,-14,-4,-6,-2,-6,-4,-1,3,-9]);
+    } else if(kind==="dunes" || kind==="plain") {
+      const s=.42+random()*1.35;
+      ctx.rotate(-.4+random()*.25); ctx.scale(s,s);
+      ctx.globalAlpha=kind==="dunes" ? .95 : .38;
+      for(let i=0;i<2;i++){
+        ctx.beginPath(); ctx.moveTo(-17,1); ctx.quadraticCurveTo(-4,-7,15,1); ctx.quadraticCurveTo(3,-1,-5,4);
+        ctx.fillStyle="#b7693159"; ctx.fill(); ctx.beginPath(); ctx.moveTo(-17,1); ctx.quadraticCurveTo(-4,-7,15,1);
+        ctx.strokeStyle="#ffedbba6"; ctx.lineWidth=1.3; ctx.stroke(); ctx.translate(-4,7); ctx.scale(.68,.72);
+      }
+    } else {
+      if(kind==="bigwadi" && random()>.73) {
+        dot("#eadba0",4,3,12,6); dot("#5dada2",4,2,11,5); dot("#a5d9bc",7,3,6,1);
+      }
+      const count=1+Math.floor(random()*4);
+      for(let i=0;i<count;i++) {
+        const x=random()*13-6, y=random()*13-5;
+        dot("#36533252",x+3,y+2,7,2);
+        path("#845433",[x-1,y+3,x-1,y-6,x+1,y+3]);
+        for(let j=0;j<6;j++){
+          const a=(j+.4)*Math.PI/3;
+          path(j<3?"#3b7752":"#608f48",[x,y-4,x+5*Math.cos(a-.4),y-5+3*Math.sin(a-.4),x+7*Math.cos(a),y-3+4*Math.sin(a)]);
+        }
+        dot("#bec768",x-1,y-5,1.5,1);
+      }
+    }
+    ctx.restore();
+  }
+  canvas.className="wm-relief";
+  canvas.setAttribute("aria-hidden","true");
+  wmRelief=canvas;
+  return canvas;
+}
+
+// Silhouettes from a courtyard to the high-rise capital, reused via SVG <use>.
+function wmSkylineDefs() {
+  const blocks = [
+    [[-9,5,10,7],[2,7,11,9]],
+    [[-10,5,7,14],[7,5,7,14],[-3,8,11,9]],
+    [[-11,5,6,13],[6,4,7,20],[-4,9,11,12]],
+    [[-12,6,8,17],[0,4,9,25],[-4,10,10,13]],
+    [[-13,5,7,17],[-3,5,9,32],[7,6,7,20],[-7,11,11,12]],
+    [[-14,5,7,19],[-5,4,9,36],[6,5,7,27],[-8,11,8,17],[1,10,9,13]],
+    [[-14,5,8,23],[-4,4,9,32],[6,6,8,22],[-7,11,8,19],[2,10,9,13]]
+  ];
+  return '<defs>'+blocks.map((parts,level)=>`<g id="wmCity${level}" transform="scale(.094)">
+    <ellipse cx="1" cy="8" rx="16" ry="5" fill="#122f30" opacity=".5"/>
+    ${parts.map(([x,y,w,h])=>`<g transform="translate(${x} ${y})">
+      <path d="M0 0v-${h}h${w}v${h}Z" fill="${level<3?"#ffe8b8":"#fffbde"}"/>
+      <path d="M${w} 0l3 -3v-${h}l-3 3Z" fill="${level<3?"#b87846":"#7fa7ad"}"/>
+      <path d="M0 -${h}l3 -3h${w}l-3 3Z" fill="#fffde5"/>
+      ${level<3?`<path d="M2 0v-4h3v4Z" fill="#7c4826"/>`:`<path d="M1 -2V-${h-2}h${w-3}V-2Z" fill="#34677c"/><path d="M1 -4h${w-3}M1 -9h${w-3}M1 -14h${w-3}" stroke="#98d3d9" stroke-width="2"/>`}
+    </g>`).join("")}
+    ${level===6?'<path d="M0 -28V-45" stroke="#493420" stroke-width="2"/><path d="M1 -45h16l-4 5 4 5H1Z" fill="#f9c247" stroke="#885722"/>':""}
+  </g>`).join("")+'</defs>';
+}
+
+// Label nodes stay outside the SVG so text remains readable at all zoom levels.
+// Reserve each city's footprint first. Try a nearby position for a region name
+// before hiding it, without ever moving the actual city or its tap target.
+function wmAtlasLayer(svg, towns, mine, selected, unit, W, H) {
+  if (!svg) return null;
+  const wrapper=svg.parentElement, canvas=wmTerrainCanvas();
+  if (canvas) wrapper.insertBefore(canvas,svg);
+  const locations=towns.map(t=>{
+    const [x,y]=worldXY(t.plot);
+    return {x,y,caption:t.town,priority:t.plot===selected?3:t.plot===mine?2:0,mine:t.plot===mine,pop:t.pop||0};
+  });
+  const entries=[...locations,...WORLD.places.map(p=>({...p,caption:p.name,priority:1}))].sort((a,b)=>b.priority-a.priority||b.pop-a.pop);
+  const captions=document.createElement("div");
+  captions.className="wm-captions";
+  for(const p of entries) {
+    const el=document.createElement("span");
+    el.className=p.priority===1?"region":p.mine?"home":p.priority?"chosen":"town";
+    el.textContent=p.caption;
+    captions.appendChild(el);
+    p.el=el;
+  }
+  wrapper.appendChild(captions);
+  for(const p of entries) p.width=p.el.offsetWidth+5;
+  return (v,box)=>{
+    const scale=box.width/v.w, size=unit*scale;
+    if(canvas) canvas.style.transform=`translate(${-v.x*scale}px,${-v.y*scale}px) scale(${W*scale/canvas.width},${H*scale/canvas.height})`;
+    const point=p=>[((p.x+.5)*unit-v.x)*scale,((p.y+.5)*unit-v.y)*scale];
+    const r=size*.46;
+    const reserved=[[0,box.height-136,52,box.height],[box.width-51,0,box.width,54]];
+    for(const p of locations) {
+      const [x,y]=point(p);
+      if(x>-size && x<box.width+size && y>-size && y<box.height+size) reserved.push([x-r,y-r*1.35,x+r,y+r]);
+    }
+    for(const p of entries) {
+      const [x,y]=point(p), w=p.width/2, h=11, region=p.priority===1;
+      let placed=false;
+      if(x>=0 && x<=box.width && y>=0 && y<=box.height && (p.priority || size>23)){
+        const candidates=region?[0,-size,size]:[r+h,-r*1.35-h];
+        for(const offset of candidates) {
+          const top=y+offset-h, left=x-w, bottom=top+2*h, right=x+w;
+          if(left<2 || right>box.width-2 || top<2 || bottom>box.height-2 || reserved.some(b=>b[0]<right && b[2]>left && b[1]<bottom-.01 && b[3]>top+.01)) continue;
+          p.el.style.transform=`translate(${Math.round(left+2.5)}px,${Math.round(top)}px)`;
+          reserved.push([left,top,right,bottom]); placed=true; break;
+        }
+      }
+      if (p.el.hidden===placed) p.el.hidden=!placed;
+    }
+  };
+}
+
 export async function worldMapSheet(pick) {
   const request = ++mapRequest;
   worldPick = pick ?? worldPick;
@@ -1454,30 +1631,36 @@ export async function worldMapSheet(pick) {
   if (!stillOpen()) return;
   const byPlot = new Map(plots.map((p) => [p.plot, p]));
   const { cols, rows } = WORLD, cell = 5;
-  const colors = { mountain: "#b9a58a", plain: "#e6cf9c", bigwadi: "#c9b878", wadi: "#d8c38e", dunes: "#efc98a", meadow: "#b8c27a" };
-  let cells = "";
+  let cells = "", cities = "", relations = "", allies = "", badges = "";
   for (let k = 0; k < cols * rows; k++) {
     const i = worldPlot(k % cols, Math.floor(k / cols));
     const x = (k % cols) * cell, y = Math.floor(k / cols) * cell, t = byPlot.get(i), mine = id?.plot === i;
-    cells += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${colors[worldTerrain(i)]}" class="wm-cell ${worldPick === i ? "on" : ""}" data-plot="${i}"/>`;
-    if (t) cells += `<circle cx="${x + cell / 2}" cy="${y + cell / 2}" r="${1.2 + Math.min(1.6, Math.log10((t.pop || 1) + 1) * 0.6)}" class="wm-town ${mine ? "mine" : ""}" data-plot="${i}"/>`;
+    cells += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="transparent" class="wm-cell ${worldPick === i ? "on" : ""}" data-plot="${i}"/>`;
+    if (t) {
+      const level = tags[i]?.flag ? 6 : Math.min(5,Math.max(0, t.era|0));
+      const radius = 1.65 + Math.min(.5, Math.log10((t.pop || 1)+1)*.11);
+      cities += `<g transform="translate(${x+cell/2} ${y+cell/2})">
+        <circle cy=".27" r="${radius+.12}" fill="#684328" opacity=".42" pointer-events="none"/>
+        <circle r="${radius}" class="wm-town ${mine?"mine":""}" data-plot="${i}"/>
+        <use href="#wmCity${level}" transform="scale(${radius/2.15})" pointer-events="none"/>
+      </g>`;
+    }
     const rel = t && !mine && WARX.st?.rels.find((r) => r.other === i);
-    if (rel && rel.state !== "peace") cells += `<circle cx="${x + cell - 0.9}" cy="${y + 0.9}" r="1.25" class="wm-rel-bg ${rel.state}"/><svg x="${x + cell - 1.8}" y="${y}" width="1.8" height="1.8" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="wm-rel">${ICON_PATHS[REL_ICONS[rel.state].replace(/\uFE0F/g, "")] || ""}</svg>`;
+    if (rel && rel.state !== "peace") relations += `<circle cx="${x + cell - 0.9}" cy="${y + 0.9}" r="1.25" class="wm-rel-bg ${rel.state}"/><svg x="${x + cell - 1.8}" y="${y}" width="1.8" height="1.8" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="wm-rel">${ICON_PATHS[REL_ICONS[rel.state].replace(/\uFE0F/g, "")] || ""}</svg>`;
   }
-  const labels = WORLD.places.map((p) => `<text x="${p.x * cell + cell / 2}" y="${p.y * cell + cell / 2}" class="wm-place">${p.name}</text>`).join("");
   let devMark = ""; // the developer's town: a gold crown over everything (drawn last)
   if (byPlot.has(DEV_PLOT)) { const [dx, dy] = worldXY(DEV_PLOT); devMark = devMapMark(dx * cell + cell / 2, dy * cell + cell / 2, 0.85, "ديرة المطوّر"); }
   // the fronts of al-Jouf, for everyone: a red line between every two towns at war (a pale one in a truce)
   const fxy = (p) => { const [x, y] = worldXY(p); return [x * cell + cell / 2, y * cell + cell / 2]; };
-  cells += fronts.map((f) => { const [ax, ay] = fxy(f.a), [bx, by] = fxy(f.b), d = Math.hypot(bx - ax, by - ay) || 1, lift = Math.min(6, d * 0.12), cx = (ax + bx) / 2 + (by - ay) / d * lift, cy = (ay + by) / 2 - (bx - ax) / d * lift, ours = f.a === id?.plot || f.b === id?.plot;
+  const frontsSvg = fronts.map((f) => { const [ax, ay] = fxy(f.a), [bx, by] = fxy(f.b), d = Math.hypot(bx - ax, by - ay) || 1, lift = Math.min(6, d * 0.12), cx = (ax + bx) / 2 + (by - ay) / d * lift, cy = (ay + by) / 2 - (bx - ax) / d * lift, ours = f.a === id?.plot || f.b === id?.plot;
     return `<path d="M${ax},${ay} Q${cx},${cy} ${bx},${by}" class="wm-war ${f.state} ${ours ? "ours" : ""}"/>`; }).join(""); // a gentle arc each; mine stand out
   // the alliances (a line in their colour) and the states (a golden frame in their flag's colour)
   { const done = new Set();
     for (const [p0, tg] of Object.entries(tags)) {
       const p = Number(p0);
-      if (tg.flag) { const [x, y] = fxy(p); cells += `<circle cx="${x}" cy="${y}" r="2.6" class="wm-state" style="stroke:${tg.flag.c1}"/>`; }
-      if (tg.wanted > 0) { const [x, y] = fxy(p); cells += `<circle cx="${x}" cy="${y}" r="3.4" class="wm-wanted"/><circle cx="${x}" cy="${y}" r="3.4" class="wm-wanted-pulse"/>`; } // «صيد الرؤوس»: a price on its head, in red for all
-      for (const w of tg.ally ? tg.ally.withAll || [tg.ally.with] : []) if (!done.has([p, w].sort().join())) { done.add([p, w].sort().join()); const [ax, ay] = fxy(p), [bx, by] = fxy(w); cells += `<path d="M${ax},${ay} L${bx},${by}" class="wm-ally" style="stroke:${tg.ally.color}"/>`; }
+      if (tg.flag) { const [x, y] = fxy(p); badges += `<circle cx="${x}" cy="${y}" r="2.28" class="wm-state" style="stroke:${tg.flag.c1}"/>`; }
+      if (tg.wanted > 0) { const [x, y] = fxy(p); badges += `<circle cx="${x}" cy="${y}" r="2.7" class="wm-wanted"/><circle cx="${x}" cy="${y}" r="3.4" class="wm-wanted-pulse"/>`; } // «صيد الرؤوس»: a price on its head, in red for all
+      for (const w of tg.ally ? tg.ally.withAll || [tg.ally.with] : []) if (!done.has([p, w].sort().join())) { done.add([p, w].sort().join()); const [ax, ay] = fxy(p), [bx, by] = fxy(w); allies += `<path d="M${ax},${ay} L${bx},${by}" class="wm-ally" style="stroke:${tg.ally.color}"/>`; }
     } }
   const sel = worldPick, t = sel != null ? byPlot.get(sel) : null;
   const warsOf = (p) => fronts.filter((f) => f.a === p || f.b === p).map((f) => { const o = f.a === p ? f.b : f.a, mine = f.a === p ? f.hitsA : f.hitsB, theirs = f.a === p ? f.hitsB : f.hitsA;
@@ -1504,17 +1687,18 @@ export async function worldMapSheet(pick) {
     }
   }
   sheet(`${helpHeading("🌍 عالم الجوف", "world", "خريطة الجوف")}<p>${id ? `أهلًا <b>${id.name}</b> · ` : ""}${ar(plots.length)} مدينة بالعالم${fronts.filter((f) => f.state === "war").length ? ` · <b class="minus">🔥 ${ar(fronts.filter((f) => f.state === "war").length)} حروب</b>` : ""}</p>
-    <div class="wm-wrap"><svg class="wm-map" id="wmMap" viewBox="0 0 ${cols * cell} ${rows * cell}" role="img" aria-label="خريطة الجوف">${cells}${labels}${devMark}</svg>
-      <div class="wm-zoom"><button type="button" id="wmIn" aria-label="قرّب">＋</button><button type="button" id="wmOut" aria-label="بعّد">－</button></div></div>
+    <div class="wm-wrap wm-atlas"><svg class="wm-map" id="wmMap" viewBox="0 0 ${cols * cell} ${rows * cell}" role="img" aria-label="خريطة الجوف">${wmSkylineDefs()}${cells}${allies}${frontsSvg}${cities}${badges}${relations}${devMark}</svg>
+      <svg class="wm-north" width="43" height="49" viewBox="0 0 44 50" aria-hidden="true"><circle cx="22" cy="27" r="17" fill="#162f34" stroke="#ffe8af"/><path d="M22 14L26 28L22 25L18 28Z" fill="#ffbc54"/><path d="M22 40L18 26L22 29L26 26Z" fill="#fff2d1"/><path d="M9 27h6m14 0h6" stroke="#ffdea0"/><text x="22" y="8" font-size="10" font-weight="900" fill="#403026" text-anchor="middle">ش</text></svg>
+      <div class="wm-zoom"><button type="button" id="wmAll" aria-label="اعرض كامل الخريطة"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V3H7 M13 3H17V7 M17 13V17H13 M7 17H3V13"/></svg></button><button type="button" id="wmIn" aria-label="قرّب">＋</button><button type="button" id="wmOut" aria-label="بعّد">－</button></div></div>
     ${detail}
     ${id?.plot != null && sel !== id.plot ? `<button class="btn block" id="wmMine" type="button">📍 وريني مدينتي</button>` : ""}
     <button class="btn block" id="wmRank" type="button">🏆 الترتيب ومين يحارب مين</button>
     <button class="btn block" id="wmFeed" type="button">📡 سجل حروب الجوف: مين ضرب مين</button>`, "world");
   // first time open: close in on your own town (or the middle), the whole of al-Jouf is a pinch away
-  if (!wmView && !wmSeen) { const [mx, my] = id?.plot != null ? worldXY(id.plot) : [WORLD.cols / 2, WORLD.rows / 2]; const w = cols * cell / 2, h = rows * cell / 2; wmView = { x: mx * cell - w / 2, y: my * cell - h / 2, w, h }; }
+  if (!wmSeen) wmView = null;
   wmSeen = true;
-  { const home = me()?.plot ?? sel; const f = home != null ? [(worldXY(home)[0] + 0.5) * cell, (worldXY(home)[1] + 0.5) * cell] : null;
-    mapZoom($("wmMap"), cols * cell, rows * cell, (plot) => { sfx.tap(); worldMapSheet(plot); }, f); }
+  { const home = sel ?? me()?.plot; const f = home != null ? [(worldXY(home)[0] + 0.5) * cell, (worldXY(home)[1] + 0.5) * cell] : null;
+    mapZoom($("wmMap"), cols * cell, rows * cell, (plot) => { sfx.tap(); worldMapSheet(plot); }, f, wmAtlasLayer($("wmMap"), plots, id?.plot, sel, cell, cols*cell, rows*cell)); }
   $("wmMine")?.addEventListener("click", () => { wmView = null; wmSeen = false; worldMapSheet(id.plot); });
   $("wmRank")?.addEventListener("click", () => { sfx.tap(); rankSheet(); });
   $("wmFeed")?.addEventListener("click", () => { sfx.tap(); feedSheet(); });

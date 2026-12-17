@@ -30,18 +30,40 @@ function fxTexture(kind) {
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
     for (let i = 0; i < 14; i++) { g.fillStyle = "rgba(15,12,10,0.35)"; g.beginPath(); g.arc(64 + (Math.random() - 0.5) * 80, 64 + (Math.random() - 0.5) * 80, 4 + Math.random() * 9, 0, Math.PI * 2); g.fill(); }
   } else if (kind === "smoke" || kind === "fire") {
-    // a soft puff with a cloudy edge: a few layers of value noise, cut by a round falloff
+    // Bake turbulent detail and a relief map once. The edge breaks up into
+    // small curls, with a sunlit rim on the upper side of the cloud.
     const img = g.createImageData(128, 128), d = img.data;
-    const rnd = (x, y, s) => { const n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return n - Math.floor(n); };
-    const noise = (x, y, s) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-      return fxLerp(fxLerp(rnd(xi, yi, s), rnd(xi + 1, yi, s), u), fxLerp(rnd(xi, yi + 1, s), rnd(xi + 1, yi + 1, s), u), v); };
-    for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
-      let f = 0, amp = 0.55, fr = 4 / 128;
-      for (let o = 0; o < 4; o++) { f += noise(x * fr, y * fr, o) * amp; amp *= 0.5; fr *= 2; }
-      const r = Math.hypot(x - 64, y - 64) / 64, fall = Math.max(0, 1 - r * r * (1.1 + (f - 0.5) * 0.9));
-      const a = Math.max(0, Math.min(1, fall * (0.55 + f * 0.8)));
-      const i = (y * 128 + x) * 4, shade = kind === "fire" ? 255 : Math.round(170 + f * 85);
-      d[i] = shade; d[i + 1] = shade; d[i + 2] = shade; d[i + 3] = Math.round(a * 255);
+    const field = new Float32Array(128 * 128), grid = new Float32Array(128 * 128);
+    let seed = 10019;
+    for (let i = 0; i < grid.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      grid[i] = seed / 4294967296;
+    }
+    const noise = (x, y) => {
+      const i = Math.floor(x) + Math.floor(y) * 128;
+      let u = x % 1, v = y % 1;
+      u *= u * (3 - 2 * u); v *= v * (3 - 2 * v);
+      return fxLerp(fxLerp(grid[i], grid[i + 1], u), fxLerp(grid[i + 128], grid[i + 129], u), v);
+    };
+    for (let y = 1; y < 127; y++) for (let x = 1; x < 127; x++) {
+      const u = x/128, v = y/128;
+      const dx = noise(u*3, v*3), dy = noise(v*3+2, u*3+7);
+      let f = 0;
+      for (let o = 0, freq = 5, amp = 0.54; o < 5; o++, freq *= 2, amp *= 0.52) {
+        f += noise(u * freq + dx, v * freq + dy) * amp;
+      }
+      field[y*128 + x] = f;
+    }
+    for (let y = 1; y < 127; y++) for (let x = 1; x < 127; x++) {
+      const i = y*128 + x, j = i*4, f = field[i];
+      const rr = ((x-64)**2 + (y-64)**2) / 4096;
+      const a = Math.min(1, Math.max(0, (1 - rr) * 2.8 + (f - 0.65) * 3.8)) * Math.max(0, 1 - rr);
+      const light = (field[i+128] - field[i-128]) + (field[i+1] - field[i-1]) * 0.5;
+      const tint = Math.min(255, Math.max(90, 157 + f*105 + light*190));
+      d[j] = kind === "fire" ? 255 : tint;
+      d[j+1] = kind === "fire" ? 118 + f * 180 : tint;
+      d[j+2] = kind === "fire" ? 30 + f * 200 : tint;
+      d[j+3] = a * 255;
     }
     g.putImageData(img, 0, 0);
   } else if (kind === "flare") {
@@ -70,6 +92,100 @@ function fxTexture(kind) {
   return (FX_TEX[kind] = t);
 }
 
+// One draw for the whole plume, sparks and flame, including the marks of
+// old damage. Each instance is a billboard or a streak projected along its
+// world-space axis. A hot pixel adds light without hiding the smoke behind it.
+// Sorting the billboards lets the smoke in FRONT of a spark swallow its light.
+let atlas;
+function plumeBatch(capacity) {
+  if (!atlas) {
+    const c = document.createElement("canvas"); c.width = c.height = 256;
+    const ctx = c.getContext("2d");
+    ["smoke", "fire", "soft", "flare"].forEach((key, i) =>
+      ctx.drawImage(fxTexture(key).image, (i % 2) * 128, i < 2 ? 128 : 0));
+    atlas = new THREE.CanvasTexture(c);
+    atlas.colorSpace = THREE.SRGBColorSpace;
+    atlas.generateMipmaps = false; // adjacent atlas cells mustn't bleed at a distance
+    atlas.minFilter = THREE.LinearFilter;
+  }
+  const quad = new THREE.PlaneGeometry();
+  const geom = new THREE.InstancedBufferGeometry();
+  geom.setIndex(quad.index);
+  geom.setAttribute("position", quad.attributes.position);
+  geom.setAttribute("uv", quad.attributes.uv);
+  const attr = (name) => {
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+    a.setUsage(THREE.DynamicDrawUsage); geom.setAttribute(name, a); return a;
+  };
+  const center = attr("iCenter"), axis = attr("iAxis"), tint = attr("iTint"), opts = attr("iOptions");
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, premultipliedAlpha: true,
+    uniforms: { atlas: { value: atlas } },
+    vertexShader: `
+      attribute vec4 iCenter, iAxis, iTint, iOptions;
+      varying vec2 vUv;
+      varying vec4 vTint;
+      varying float vSolid;
+      void main() {
+        vec4 center = modelViewMatrix * vec4(iCenter.xyz,1.);
+        vec2 axis = (modelViewMatrix * vec4(iAxis.xyz, 0.)).xy;
+        float span = length(axis);
+        vec2 x = span > .0001 ? axis / span : vec2(cos(iAxis.w), sin(iAxis.w));
+        center.xy += position.x * x * (span + iCenter.w)
+                   + position.y * vec2(-x.y, x.x) * iCenter.w;
+        gl_Position = projectionMatrix * center;
+        vUv = (uv * 0.992 + 0.004 + iOptions.xy) * .5;
+        vTint = iTint;
+        vSolid = iOptions.z;
+      }`,
+    fragmentShader: `
+      uniform sampler2D atlas;
+      varying vec2 vUv;
+      varying vec4 vTint;
+      varying float vSolid;
+      void main() {
+        vec4 tex = texture2D(atlas, vUv);
+        float a = tex.a * vTint.a;
+        gl_FragColor = vec4(tex.rgb * vTint.rgb, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor = vec4(gl_FragColor.rgb * a, a * vSolid);
+      }`
+  });
+  geom.instanceCount = 0;
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = 5;
+  function draw(parts, cam) {
+    mesh.visible = parts.length > 0;
+    geom.instanceCount = parts.length;
+    if (!mesh.visible) return;
+    const m = cam.matrixWorldInverse.elements;
+    for (const q of parts) q.depth = q.p.x*m[2] + q.p.y*m[6] + q.p.z*m[10] + (q.jet ? 0.5 : 0);
+    parts.sort((a,b) => a.depth - b.depth);
+    let i = 0;
+    for (const q of parts) {
+      const dir = q.axis || q.v, scale = q.axis ? 1 : q.kind === "spark" ? 0.048 : 0;
+      center.setXYZW(i, q.p.x, q.p.y, q.p.z, q.scale);
+      axis.setXYZW(i, dir.x * scale, dir.y * scale, dir.z * scale, q.angle);
+      tint.setXYZW(i, q.color.r, q.color.g, q.color.b, q.opacity);
+      opts.setXYZW(i++, q.cell & 1, q.cell >> 1, q.kind === "fire" ? 0.8 : q.hot ? 0 : 1, 0);
+    }
+    center.needsUpdate = axis.needsUpdate = tint.needsUpdate = opts.needsUpdate = true;
+  }
+  return { mesh, draw };
+}
+
+const PLUMES = {
+  // texture cell, colour, diameter, lifetime, expansion, opacity, intensity
+  smoke: [0, "#5a554f", 0.5, 2.6, 1.6, 0.85, 0],
+  dust:  [0, "#d8c39a", 0.4, 1.4, 1.2, 0.9, 0],
+  trail: [0, "#d9d6cf", 0.22, 1.4, 1.4, 0.6, 0],
+  fire:  [1, "#ff8a2a", 0.35, 0.6, 0.6, 1, 1],
+  flash: [3, "#fff3c4", 1.6, 0.35, 0.8, 1, 4.3],
+  spark: [2, "#ffd27a", 0.068, 0.9, -0.55, 1, 4.5],
+  flame: [2, "#ffb347", 0.28, 0.12, -0.5, 1, 4.5]
+};
+
 /** The state missiles (js/jouf.js FACTORY): each its own model, flame, flight and blast. */
 const STATE_FX = {
   hyper: { mesh: "wHyper", flame: "#8fd8ff", core: "#e8f7ff", trail: "#bfe6ff", nose: null, dur: 0.45 },  // a blue plasma streak, there before you see it
@@ -97,13 +213,14 @@ export class WarFX {
     this.alertT = 0;
     this.reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.maxParts = world.quality === "low" ? 110 : world.quality === "medium" ? 280 : 460;
+    this.cap = Math.ceil(this.maxParts * 1.4) + 16;
     this.repairs = new Map(); // "x:y" → { start, end } (from the server)
     this.clearing = new Map(); // "x:y" → { start, end }: rubble being cleared (from the server)
     // one light for blasts and rocket flames (always in the scene, so nothing recompiles when it shines)
     this.light = new THREE.PointLight("#ffa04a", 0, 7, 1.6); this.light.position.set(0, -50, 0); world.scene.add(this.light);
     this.lightT = 0;
     // debris thrown by a hit, and the blast's ring on the ground
-    this.debris = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.035, 0.04), new THREE.MeshStandardMaterial({ color: "#3b352e", roughness: 0.9 }), 60);
+    this.debris = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.035, 0.04), new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.87 }), 60);
     this.debris.count = 0; this.debris.frustumCulled = false; this.debris.castShadow = world.quality !== "low"; world.scene.add(this.debris);
     this.chunks = [];
     this.rings = [];
@@ -406,54 +523,94 @@ export class WarFX {
     requestAnimationFrame(step);
   }
 
-  // ---------- particles (sprites, so they keep their size in the flat camera) ----------
+  // ---------- lamps and radar pulses; everything in flight uses plumeBatch ----------
   sprite(kind, color, blending = THREE.NormalBlending) {
     let sp = this.pool.pop();
     if (!sp) { sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTexture("soft"), transparent: true, depthWrite: false, fog: false })); sp.renderOrder = 5; } // no haze on them: black smoke stays black
-    const tex = { smoke: "smoke", dust: "smoke", trail: "smoke", fire: "fire", flame: "fire", flash: "flare" }[kind] || "soft";
-    sp.material.map = fxTexture(tex);
-    const hot = blending === THREE.AdditiveBlending && kind !== "fire"; // fire stays orange (tone mapped); flames, flashes and sparks bloom
-    sp.material.toneMapped = !hot;
-    sp.material.color.set(color);
-    if (hot) sp.material.color.multiplyScalar(kind === "flash" ? 3.4 : kind === "flame" ? 3.6 : kind === "spark" ? 3.4 : 1); // bright enough to bloom
+    sp.material.map = fxTexture(kind === "flash" ? "flare" : "soft");
+    sp.material.toneMapped = blending !== THREE.AdditiveBlending;
+    sp.material.color.set(color).multiplyScalar(blending === THREE.AdditiveBlending ? 3.4 : 1);
     sp.material.rotation = Math.random() * Math.PI * 2;
     sp.material.blending = blending; sp.material.opacity = 1; sp.visible = true;
     this.flyers.add(sp);
     return sp;
   }
   emit(kind, p, o = {}) {
-    if (this.parts3.length >= this.maxParts * (o.keep ? 1.4 : 1) && kind !== "flash") return; // the smoke column (keep) still rises when the sky is full
-    const fire = kind === "fire" || kind === "flash" || kind === "spark" || kind === "flame";
-    const color = o.color || { smoke: "#5a554f", dust: "#d8c39a", fire: "#ff8a2a", flash: "#fff3c4", spark: "#ffd27a", flame: "#ffb347", trail: "#d9d6cf" }[kind];
-    const sp = this.sprite(kind, color, fire ? THREE.AdditiveBlending : THREE.NormalBlending);
-    sp.position.copy(p);
-    const size = o.size ?? { smoke: 0.5, dust: 0.4, fire: 0.35, flash: 1.6, spark: 0.09, flame: 0.28, trail: 0.22 }[kind];
-    sp.scale.set(size, size, 1);
-    this.parts3.push({
-      sp, kind, life: 0, max: o.life ?? { smoke: 2.6, dust: 1.4, fire: 0.6, flash: 0.35, spark: 0.9, flame: 0.12, trail: 1.4 }[kind],
+    if (this.parts3.length >= (kind === "flash" || o.jet ? this.cap : o.keep ? this.cap - 16 : this.maxParts)) return;
+    if (!this.batch) {
+      this.batch = plumeBatch(this.cap);
+      this.w.scene.add(this.batch.mesh);
+    }
+    const [cell, tint, size, life, grow, alpha, hot] = PLUMES[kind];
+    const color = new THREE.Color(o.color ?? tint).multiplyScalar(hot || 1);
+    const rec = {
+      kind, cell, color, hot, p: p.clone(), life: -1, max: o.life ?? life,
+      size: o.size ?? size, alpha: o.alpha ?? alpha, grow: o.grow ?? grow,
+      axis: o.axis, jet: o.jet, angle: Math.random() * 2 * Math.PI,
       v: o.v || new THREE.Vector3((Math.random() - 0.5) * 0.3, kind === "smoke" ? 0.5 : kind === "spark" ? 2 : 0.2, (Math.random() - 0.5) * 0.3),
-      grow: o.grow ?? { smoke: 1.6, dust: 1.2, fire: 0.6, flash: 0.8, spark: 0, flame: -0.5, trail: 1.4 }[kind], size, alpha: o.alpha ?? (kind === "smoke" ? 0.85 : kind === "trail" ? 0.6 : 1), gravity: kind === "spark" ? -4 : 0,
-      spin: (Math.random() - 0.5) * (kind === "smoke" || kind === "trail" ? 0.8 : 2), hot: kind === "fire", amb: !!o.amb
-    });
-    const rec = this.parts3[this.parts3.length - 1];
-    if (o.gravity != null) rec.gravity = o.gravity;
-    if (o.drag != null) rec.drag = o.drag;   // how much of its speed is left after a second (a cloud pushed out slows down)
-    if (o.to) { rec.c0 = new THREE.Color(color); rec.c1 = new THREE.Color(o.to); rec.toK = o.toK ?? 0.4; } // lit by the fire at first, then its own grey
+      gravity: o.gravity ?? (kind === "spark" ? -4 : 0), drag: o.drag,
+      spin: (Math.random() - 0.5) * (kind === "smoke" || kind === "trail" ? 0.8 : 2), amb: !!o.amb
+    };
+    if (o.to) { rec.c0 = color.clone(); rec.c1 = new THREE.Color(o.to); rec.toK = o.toK ?? 0.4; }
+    this.parts3.push(rec);
     if (!o.amb) this.activeParts = (this.activeParts || 0) + 1;
   }
-  explode(p, big = 1, air = false) {
+
+  // The flame attaches to the nozzle for one frame. Behind it, connect successive
+  // samples in space, not by frame count: even a fast interceptor on a phone
+  // draws a continuous wake. Let it expand and drift in the town's breeze.
+  exhaust(track, p, aft, sc, spec, launch = false) {
+    const faint = !!spec?.faint, heat = faint ? 0.16 : 1;
+    const len = sc * (faint ? 0.19 : launch ? 0.72 : 0.48) * (0.95 + Math.random() * 0.1);
+    const jet = (distance, length, width, color, brightness) => {
+      this.emit("flame", p.clone().addScaledVector(aft, distance * len), {
+        jet: true, axis: aft.clone().multiplyScalar(length * len),
+        size: width * sc, color, alpha: brightness * heat
+      });
+    };
+    jet(0.53, 1.35, 0.21, spec?.flame || "#ff812a", 0.58);
+    jet(0.24, 0.66, 0.085, spec?.core || "#fff2b6", 1);
+    if (!faint) jet(0.28, 0.2, 0.8, spec?.flame || "#ffab47", 0.14);
+    const low = launch && p.y < 1.4;
+    if (!track.prev) track.prev = p.clone();
+    const axis = track.prev.clone().sub(p);
+    if (axis.lengthSq() < (launch ? 0.015 : 0.008) * sc * sc) return;
+    const mid = p.clone().lerp(track.prev, 0.5);
+    track.prev.copy(p);
+    this.emit("trail", mid, {
+      axis: axis.multiplyScalar(1.55), keep: launch, color: low ? "#ffdaac" : spec?.trail || "#efe8dd",
+      to: spec?.trail || "#ddd8cf", toK: 0.19, size: (low ? 0.34 : 0.23) * sc,
+      life: faint ? 0.85 : launch ? 4.2 : spec?.low ? 1.4 : 2.35,
+      grow: launch ? 2.6 : 1.65, alpha: faint ? 0.17 : 0.78,
+      v: new THREE.Vector3(0.14 + Math.random()*0.05, 0.08, 0.04)
+    });
+  }
+  explode(p, big = 1, air = false, primary = false) {
     const n = this.w.quality === "low" ? 0.5 : 1;
     // light on everything around, the ring on the ground, the debris
-    this.light.position.copy(p).setY(Math.max(0.5, p.y + 0.3)); this.light.intensity = 4 * big; this.lightT = 0.5;
-    if (!air) {
+    if (this.light.intensity < 4 * big) {
+      this.light.position.copy(p).setY(Math.max(0.5, p.y + 0.3)); this.light.intensity = 4 * big; this.lightT = 0.5;
+    }
+    if (!air && !primary && this.rings.length < 16) {
       const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: fxTexture("shock"), color: new THREE.Color(1.6, 1.25, 0.9), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
       ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, 0.06, p.z); ring.renderOrder = 4;
       this.flyers.add(ring); this.rings.push({ m: ring, t: 0, size: 3.2 * big });
+    }
+    if (!air) {
       for (let i = 0; i < Math.round(22 * big * n) && this.chunks.length < 60; i++) {
         const a = Math.random() * Math.PI * 2, sp = 0.8 + Math.random() * 2.2;
-        this.chunks.push({ p: p.clone().setY(Math.max(0.2, p.y)), v: new THREE.Vector3(Math.cos(a) * sp, 2 + Math.random() * 3, Math.sin(a) * sp), r: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), w: (Math.random() - 0.5) * 12, s: 0.5 + Math.random() * 1.1, life: 0 });
+        const hot = primary && i % 5 === 0;
+        this.chunks.push({
+          p: p.clone().setY(Math.max(0.2, p.y)),
+          v: new THREE.Vector3(Math.cos(a) * sp, 2 + Math.random() * 3, Math.sin(a) * sp),
+          r: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), w: (Math.random() - 0.5) * 12,
+          s: 0.5 + Math.random() * 1.1, aspect: 0.65 + Math.random() * 1.5,
+          char: new THREE.Color(i % 3 === 0 ? "#756457" : i % 3 === 1 ? "#352c26" : "#49433d"),
+          ember: hot ? p.clone() : null, life: 0
+        });
       }
     }
+    if (primary) return; // blast() supplies its own pressure front, dust and fireball
     for (let i = 0; i < Math.round(5 * big * n); i++) this.emit("fire", p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.25, 0.1 + Math.random() * 0.25, (Math.random() - 0.5) * 0.25)), { size: (0.5 + Math.random() * 0.4) * big, life: 0.9 + Math.random() * 0.5, grow: 1.2, v: new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.9 + Math.random() * 0.6, (Math.random() - 0.5) * 0.5) });
     this.emit("flash", p, { size: 0.9 * big, life: 0.22, alpha: 0.85 });
     for (let i = 0; i < Math.round(6 * big * n); i++) this.emit("fire", p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.4, Math.random() * 0.3, (Math.random() - 0.5) * 0.4)), { size: (0.4 + Math.random() * 0.5) * big, life: 0.5 + Math.random() * 0.4, v: new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.6 + Math.random(), (Math.random() - 0.5) * 1.2) });
@@ -533,12 +690,13 @@ export class WarFX {
       // 2. the erector rises: two warning lamps blink, the hydraulics breathe out vapour
       const lamps = [[0.32, 0.3], [-0.32, -0.3]].map(([dx, dz]) => { const l = this.sprite("flash", "#ff3b30", THREE.AdditiveBlending); l.position.set(c.x + dx, 0.38, c.z + dz); l.scale.set(0.3, 0.3, 1); return l; });
       const y0 = v.yaw;
+      let nextVent = 0;
       await this.tween(2.9, (k) => {
         const t = k * 2.9;
         if (pivot) pivot.rotation.x = -1.2 * fxEase(Math.min(1, t / 2));
         lamps.forEach((l, i) => { l.material.opacity = Math.sin(t * 9 + i * Math.PI) > 0 ? 1 : 0.15; });
         v.yaw = y0 - 0.25 * k; v.yawTarget = v.yaw; v.zoom = 2.6 + 0.25 * k; this.w.updateCamera(); // a slow push in
-        if (Math.random() < (t > 2 ? 0.7 : 0.25) * q) { const a = Math.random() * Math.PI * 2; this.emit("smoke", new THREE.Vector3(c.x + Math.cos(a) * 0.3, 0.12, c.z + Math.sin(a) * 0.3), { color: "#f4f1ec", size: 0.22, life: 1.6, alpha: 0.55, grow: 2.2, v: new THREE.Vector3(Math.cos(a) * 0.5, 0.35, Math.sin(a) * 0.5), drag: 0.4 }); }
+        if (t >= nextVent) { nextVent = t + (t > 2 ? 0.065 : 0.15) / q; const a = Math.random() * Math.PI * 2; this.emit("smoke", new THREE.Vector3(c.x + Math.cos(a) * 0.3, 0.12, c.z + Math.sin(a) * 0.3), { color: "#f4f1ec", size: 0.22, life: 1.6, alpha: 0.55, grow: 2.2, v: new THREE.Vector3(Math.cos(a) * 0.5, 0.35, Math.sin(a) * 0.5), drag: 0.4 }); }
       });
       for (const l of lamps) { this.flyers.remove(l); this.pool.push(l); }
       // the tubes it fires from: loaded ones first, then any (the store may already count them as gone)
@@ -565,9 +723,11 @@ export class WarFX {
       const up = new THREE.Vector3(o.dir?.x * 0.22 || 0, 1, o.dir?.z * 0.22 || 0).normalize();
       const speed = o.wid === "hyper" ? 2.2 : o.wid === "cruise" ? 0.75 : heavy ? 0.8 : 1;
       const FLY = heavy ? 4.4 : 3.8;
+      let lastT = 0;
       this.light.distance = 9; this.shake(0.05 * big, 0.5);
       await this.tween(FLY, (k) => {
-        const t = k * FLY;
+        const t = k * FLY, dT = t - lastT;
+        lastT = t;
         for (const f of flying) {
           const tt = Math.max(0, t - f.delay);
           if (tt <= 0) continue;
@@ -575,8 +735,8 @@ export class WarFX {
             f.lit = true;
             const base = f.start.clone().addScaledVector(f.dirUp, -f.half);
             this.emit("flash", base, { size: 1.7 * big, life: 0.3, color: SX?.core || "#fff1c8" });
-            const n = Math.round((faint ? 10 : 34) * big * q);
-            for (let j = 0; j < n; j++) { const a = (j / n) * Math.PI * 2 + Math.random() * 0.3, sp = (1.4 + Math.random() * 1.6) * big; this.emit("smoke", new THREE.Vector3(c.x + Math.cos(a) * 0.25, 0.22 + Math.random() * 0.12, c.z + Math.sin(a) * 0.25), { keep: true, color: "#ffcf96", to: "#ddd6ca", toK: 0.25, size: (0.32 + Math.random() * 0.25) * big, life: 3.5 + Math.random() * 2, alpha: faint ? 0.3 : 0.62, grow: 2.6, v: new THREE.Vector3(Math.cos(a) * sp, 0.12 + Math.random() * 0.3, Math.sin(a) * sp), drag: 0.28 }); }
+            const n = Math.round((faint ? 10 : 25) * big * q);
+            for (let j = 0; j < n; j++) { const a = (j / n) * Math.PI * 2 + Math.random() * 0.3, sp = (1.4 + Math.random() * 1.6) * big; this.emit("smoke", new THREE.Vector3(c.x + Math.cos(a) * 0.25, 0.22 + Math.random() * 0.12, c.z + Math.sin(a) * 0.25), { keep: true, color: "#ffcf96", to: "#ddd6ca", toK: 0.25, size: (0.32 + Math.random() * 0.25) * big, life: 3.5 + Math.random() * 2, alpha: faint ? 0.2 : 0.52, grow: 2.6, v: new THREE.Vector3(Math.cos(a) * sp, 0.12 + Math.random() * 0.3, Math.sin(a) * sp), drag: 0.28 }); }
             for (let j = 0; j < Math.round(18 * q); j++) { const a = Math.random() * Math.PI * 2, sp = 1.5 + Math.random() * 2.5; this.emit("spark", base, { color: "#ffd27a", v: new THREE.Vector3(Math.cos(a) * sp, 0.8 + Math.random() * 2, Math.sin(a) * sp) }); }
             this.shake(0.09 * big, 1.6);
           }
@@ -587,28 +747,24 @@ export class WarFX {
           f.fly.lookAt(f.fly.position.clone().add(dir));
           f.fly.rotateZ(tt * 0.6); // a slow roll as it climbs
           const back = f.fly.position.clone().addScaledVector(dir, -f.half - 0.02), aft = dir.clone().negate();
-          // the plume: a white-hot core, a long flame and the bright knots in it
-          const fa = faint ? 0.45 : 1;
-          this.emit("flame", back, { v: aft.clone().multiplyScalar(1.6), size: 0.42 * big * fa, color: SX?.flame });
-          this.emit("flame", back.clone().addScaledVector(aft, 0.06), { v: aft.clone().multiplyScalar(2.8), size: 0.26 * big * fa, life: 0.09, color: SX?.core });
-          this.emit("flame", back.clone().addScaledVector(aft, 0.3 * big), { v: aft.clone().multiplyScalar(2), size: 0.32 * big * fa, life: 0.14, color: SX?.flame || "#ff9a3a" });
-          if (!faint) { // the long tongue of fire and the glow round it
-            for (let j = 1; j <= 3; j++) this.emit("flame", back.clone().addScaledVector(aft, (0.3 + j * 0.22) * big), { v: aft.clone().multiplyScalar(2.4), size: (0.36 - j * 0.07) * big, life: 0.1, color: SX?.flame || "#ff8a2a" });
-            this.emit("flash", back.clone().addScaledVector(aft, 0.25 * big), { size: 1.3 * big, life: 0.06, color: SX?.flame || "#ffb347", alpha: 0.45 });
-          }
-          if (!faint) { for (let j = 1; j <= 3; j++) this.emit("flash", back.clone().addScaledVector(aft, j * 0.13 * big), { size: 0.17 * big * (1 - j * 0.18), life: 0.035, color: SX?.core || "#fff4d6", alpha: 0.9 }); }
+          this.exhaust(f, back, aft, big, SX, true);
           if (o.wid === "hyper" && tt > 0.5 && Math.random() < 0.3) this.emit("flash", back, { size: 1.1, life: 0.1, color: "#9fe0ff", alpha: 0.8 }); // the plasma bursts
           if (f === flying[0] && !faint) { this.light.position.copy(back); this.light.intensity = (3.5 + Math.random() * 2.5) * big * Math.max(0.35, 1 - tt * 0.18); this.lightT = 0.15; }
           // the column of smoke it leaves: thick and slow, it stays in the sky
           const low = f.fly.position.y < 1.4;
-          if (Math.random() < (faint ? 0.3 : 0.95) * q) this.emit("trail", back.clone().addScaledVector(aft, 0.15), { keep: true, v: new THREE.Vector3((Math.random() - 0.5) * 0.18, 0.04, (Math.random() - 0.5) * 0.18), color: low ? "#ffe0b8" : SX?.trail || "#e9e5dd", to: SX?.trail || "#dcd7ce", toK: 0.2, size: (low ? 0.34 : 0.28) * big, life: faint ? 1 : 4.2, grow: low ? 2.4 : 2.2, alpha: faint ? 0.25 : 0.75 });
           // while it is low, its fire beats on the ground: the cloud keeps rolling out
-          if (low && !faint && Math.random() < 0.8 * q) { const a = Math.random() * Math.PI * 2, sp = (1 + Math.random() * 1.4) * big; this.emit("smoke", new THREE.Vector3(c.x, 0.24, c.z), { keep: true, color: "#ffd9a8", to: "#d8d1c4", toK: 0.3, size: 0.36 * big, life: 3.8, alpha: 0.5, grow: 2.4, v: new THREE.Vector3(Math.cos(a) * sp, 0.15, Math.sin(a) * sp), drag: 0.3 }); }
+          if (low && !faint && tt >= (f.nextPuff || 0)) { f.nextPuff = tt + 0.06 / q; const a = Math.random() * Math.PI * 2, sp = (1 + Math.random() * 1.4) * big; this.emit("smoke", new THREE.Vector3(c.x, 0.24, c.z), { keep: true, color: "#ffd9a8", to: "#d8d1c4", toK: 0.3, size: 0.36 * big, life: 3.8, alpha: 0.5, grow: 2.4, v: new THREE.Vector3(Math.cos(a) * sp, 0.15, Math.sin(a) * sp), drag: 0.3 }); }
         }
         // the camera keeps the first missile in the shot, rising with it and drawing back to show the column
         const lead = flying[0], lt = Math.max(0, t - lead.delay);
-        if (lt > 0.5) { const p = lead.fly.position; v.y += (Math.min(p.y * 0.8, 3.2) - (v.y || 0)) * 0.06; v.x += (Math.min(p.x, c.x + 1.2) - v.x) * 0.02; }
-        v.zoom = 2.85 + (Math.max(1.05, 2.85 - lt * 0.55) - 2.85) * Math.min(1, lt / 2.6); v.yaw -= 0.0006; v.yawTarget = v.yaw;
+        if (lt > 0.5) {
+          const p = lead.fly.position;
+          v.y = fxLerp(v.y || 0, Math.min(p.y * 0.8, 3.2), 1 - Math.exp(-2.2*dT));
+          const ease = 1 - Math.exp(-0.8*dT);
+          v.x = fxLerp(v.x, THREE.MathUtils.clamp(p.x, c.x-1.2, c.x+1.2), ease);
+          v.z = fxLerp(v.z, THREE.MathUtils.clamp(p.z, c.z-1.2, c.z+1.2), ease);
+        }
+        v.zoom = 2.85 + (Math.max(1.05, 2.85 - lt * 0.55) - 2.85) * Math.min(1, lt / 2.6); v.yaw -= 0.018 * dT; v.yawTarget = v.yaw;
         this.w.updateCamera();
       });
       for (const f of flying) this.flyers.remove(f.fly);
@@ -713,25 +869,23 @@ export class WarFX {
       // the battery: the nearest one to this spot that fired least (so several batteries share the work)
       const ad = h.tried ? ads.slice().sort((p, q) => (p.used - q.used) * 3 + p.p.distanceTo(st.c) - q.p.distanceTo(st.c))[0] : null;
       if (ad) ad.used++;
-      const meet = 0.78, fireAt = 0.28 + (ad ? (ad.used - 1) * 0.05 : 0);
+      const meet = 0.78, fireAt = Math.min(meet - 0.18, 0.28 + (ad ? (ad.used - 1) * 0.05 : 0));
       let inter = null, gone = false;
       o.sfx?.whoosh(h.w);
       await this.tween(dur, (kk) => {
         if (gone) return;
-        const p = at(kk), next = at(Math.min(1, kk + 0.01));
+        const phase = h.intercepted ? Math.min(meet, kk) : kk;
+        const p = at(phase), next = at(Math.min(1, phase + 0.01));
         fly.position.copy(p);
         fly.scale.setScalar(Math.max(0.85, Math.min(1.5, 1.1 / Math.max(0.5, this.w.view.zoom))) * (HEAVY_FX.has(h.w) ? 1.45 : 1)); // a little bigger when seen from far, never huge (a destructive one: bigger)
         if (missile) fly.lookAt(next); else { fly.lookAt(new THREE.Vector3(next.x, p.y, next.z)); rotor.rotation.y += 0.9; }
         if (missile) {
-          const aft = p.clone().sub(next).normalize(), sc = fly.scale.x, back = p.clone().addScaledVector(aft, 0.3 * sc);
-          const fa = SX?.faint ? 0.45 : 1;
-          this.emit("flame", back, { size: 0.42 * sc * fa, color: SX?.flame }); this.emit("flame", back.clone().addScaledVector(aft, 0.12 * sc), { size: 0.26 * sc * fa, life: 0.08, color: SX?.core });
-          if (!SX?.faint) this.emit("flash", back, { size: 0.5 * sc * (h.w === "hyper" ? 1.6 : 1), life: 0.05, color: h.w === "hyper" ? "#bfeaff" : "#ffd9a0", alpha: 0.9 }); // the motor's glare
+          const aft = p.clone().sub(next).normalize(), sc = fly.scale.x;
+          const half = LAUNCH_RIG[h.w] ? LAUNCH_RIG[h.w].L * 0.5 : h.w === "missile2" || HEAVY_FX.has(h.w) ? 0.31 : 0.25;
+          const back = p.clone().addScaledVector(aft, (half+0.02)*sc);
+          this.exhaust(fly.userData, back, aft, sc, SX);
           const nose = SX ? SX.nose : "#ff2a1a";
           if (nose && (kk * dur * 3) % 1 < 0.15) this.emit("flash", p.clone().addScaledVector(aft, -0.25 * sc), { size: 0.22 * sc, life: 0.07, color: nose }); // the light at its nose (the ghost has none)
-          if (h.w === "hyper") for (let j = 0; j < 3; j++) this.emit("trail", back.clone().addScaledVector(aft, j * 0.15), { size: 0.16 * sc, life: 0.9, color: "#cfefff", alpha: 0.9, v: new THREE.Vector3() }); // a straight white-blue streak
-          else if (SX?.faint) { if (Math.random() < 0.5) this.emit("trail", back, { size: 0.22 * sc, life: 0.8, color: SX.trail, alpha: 0.2 }); if (Math.random() < 0.15) this.emit("flash", p, { size: 0.35 * sc, life: 0.12, color: "#7d8fa3", alpha: 0.35 }); } // a shimmer
-          else if (Math.random() < 0.9) this.emit("trail", back, { size: 0.3 * sc, life: SX?.low ? 1.4 : 2.6, color: SX?.trail || "#e9e5dd", alpha: 0.8 });
           if (h.w === "meteor") { this.emit("fire", back, { size: 0.7 * sc, life: 0.5, grow: 1.2, v: aft.clone().multiplyScalar(0.6) }); if (Math.random() < 0.6) this.emit("smoke", back.clone(), { size: 0.5 * sc, life: 2.2, color: "#3a2a22", alpha: 0.7 }); } // a burning trail
           if (h.w === "flood" && Math.random() < 0.5) this.emit("trail", back.clone().addScaledVector(aft, 0.2), { size: 0.45 * sc, life: 1.8, color: "#bfe9f2", alpha: 0.55 }); // a wide white wake
           if (SX?.low && Math.random() < 0.35) this.emit("dust", p.clone().setY(0.15), { size: 0.35, life: 0.9, color: "#cdb68c" }); // it kicks up the sand under it
@@ -760,9 +914,9 @@ export class WarFX {
             const ip = inter.src.clone().lerp(inter.aim, fxEase(q)); ip.y += Math.sin(q * Math.PI) * 1.0;
             inter.m.lookAt(ip.clone().add(ip.clone().sub(inter.last)));
             inter.m.position.copy(ip); inter.m.scale.setScalar(Math.max(1.1, Math.min(1.6, 1.4 / Math.max(0.5, this.w.view.zoom))));
-            const back = ip.clone().add(inter.last.clone().sub(ip).normalize().multiplyScalar(0.3));
-            this.emit("flame", back, { size: 0.3 });
-            this.emit("trail", back, { size: 0.24, color: "#f4f1ea", alpha: 0.8, life: 2.2 });
+            const aft = inter.last.clone().sub(ip).normalize();
+            const back = ip.clone().addScaledVector(aft, 0.18 * inter.m.scale.x);
+            this.exhaust(inter, back, aft, 0.76, STATE_FX.hyper);
             inter.last.copy(ip);
             if (q >= 1) {
               inter.done = true; this.flyers.remove(inter.m); live.delete(inter.m);
@@ -779,6 +933,14 @@ export class WarFX {
         }
       });
       if (gone) return;
+      // A replay may reference a battery that no longer stands.
+      // The recorded intercept still happened, so don't show a false impact.
+      if (h.intercepted) {
+        this.flyers.remove(fly); live.delete(fly); st.left--; if (!st.left) rings();
+        this.airBurst(at(meet), missile ? 1.15 : 0.8);
+        o.sfx?.airBurst(); o.banner?.("✅ تم اعتراض هدف", "ok");
+        return;
+      }
       this.flyers.remove(fly); live.delete(fly); st.left--; if (!st.left) rings();
       this.blast(st, missile, h);
       o.sfx?.boom(h.w);
@@ -809,18 +971,43 @@ export class WarFX {
    */
   blast(st, missile, h) {
     const heavy = HEAVY_FX.has(h?.w), r = Math.max(0.7, st.r || 0.7), big = (missile ? 0.9 + r * 0.35 : 0.7 + r * 0.3) * (heavy ? 1.7 : 1);
+    // A second hit still needs room for its flash and fireball on small
+    // devices. Reclaim the oldest dissipating clouds first during a salvo.
+    if (this.parts3.length > this.maxParts * 0.72) {
+      let excess = this.parts3.length - Math.floor(this.maxParts * 0.72);
+      this.parts3.sort((a, b) => b.life - a.life);
+      this.parts3 = this.parts3.filter((p) => {
+        if (excess > 0 && !p.amb && !p.hot && p.life > 0.55) { excess--; return false; }
+        return true;
+      });
+    }
     const c = st.c, q = this.w.quality === "low" ? 0.5 : 1, S = heavy ? 1.7 : missile ? 1.15 : 0.8;
-    if (heavy) { this.shake(0.24, 1.8); this.onFlash?.(1); } // a destructive weapon: the ground shakes, the screen goes white
-    this.onFlash?.(missile ? Math.min(1, 0.45 + r * 0.25) : 0.35);
+    if (!this.reduced) this.onFlash?.(heavy ? 1 : missile ? Math.min(1, 0.45 + r * 0.25) : 0.35);
     // 1. the flash and the light on everything around
     this.emit("flash", c.clone().setY(0.5 * S), { size: (1.5 + r * 0.4) * S, life: 0.26 });
     this.light.position.copy(c).setY(1.1 * S); this.light.distance = 7 + r * 3; this.light.intensity = 6 * S; this.lightT = 1.1;
     // 2. the pressure wave: a dome of hot air swelling out of the ground and gone, and the bright ring under it
     {
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.25, 0.95), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }));
+      // Only the compressed rim catches light. A solid transparent hemisphere
+      // would read like a force field and bleach the blocks behind it.
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.ShaderMaterial({
+        uniforms: { gain: { value: 0 } }, transparent: true, depthWrite: false,
+        blending: THREE.AdditiveBlending, toneMapped: false,
+        vertexShader: `
+          varying float edge;
+          void main(){
+            float angle = abs(normalize(normalMatrix * normal).z);
+            edge = pow(1. - angle, 3.);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+          }`,
+        fragmentShader: `
+          varying float edge;
+          uniform float gain;
+          void main(){gl_FragColor = vec4(1.,.88,.66,edge * gain);}`
+      }));
       dome.position.set(c.x, 0.02, c.z); this.flyers.add(dome);
       const R = (r * 1.35 + 0.7) * (heavy ? 1.3 : 1);
-      this.tween(heavy ? 0.75 : 0.5, (k) => { const e = 1 - Math.pow(1 - k, 3), sc = 0.15 + R * e; dome.scale.set(sc, sc * 0.75, sc); dome.material.opacity = 0.3 * (1 - k) * (1 - k); if (k >= 1) { this.flyers.remove(dome); dome.geometry.dispose(); dome.material.dispose(); } });
+      this.tween(heavy ? 0.75 : 0.5, (k) => { const e = 1 - Math.pow(1 - k, 3), sc = 0.15 + R * e; dome.scale.set(sc, sc * 0.75, sc); dome.material.uniforms.gain.value = 0.7 * (1 - k) * (1 - k); if (k >= 1) { this.flyers.remove(dome); dome.geometry.dispose(); dome.material.dispose(); } });
       for (const [t0, size, col] of heavy ? [[0, 2.4, [1.8, 1.2, 0.8]], [-0.25, 3.6, [1.4, 1.2, 1]]] : [[0, 1.15, [1.8, 1.1, 0.7]]]) {
         const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: fxTexture("shock"), color: new THREE.Color(...col), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
         ring.rotation.x = -Math.PI / 2; ring.position.set(c.x, 0.07, c.z); ring.renderOrder = 4; this.flyers.add(ring); this.rings.push({ m: ring, t: t0, size: (r * 2 + 1) * size / (heavy ? 1.7 : 1) });
@@ -852,15 +1039,14 @@ export class WarFX {
     if (h?.w === "meteor") { this.emit("flash", st.c.clone().setY(1), { size: 4, life: 0.3, color: "#fff1c8" }); for (let i = 0; i < 40; i++) this.emit("spark", st.c.clone().setY(0.5), { color: i % 2 ? "#ffb347" : "#ff5a1a", size: 0.12, v: new THREE.Vector3((Math.random() - 0.5) * 8, 3 + Math.random() * 4, (Math.random() - 0.5) * 8) }); } // «النيزك»: a blinding flash and burning stones
     if (h?.w === "thunder") for (let i = 0; i < 36; i++) { const an = (i / 36) * Math.PI * 2; this.emit("fire", st.c.clone().setY(0.2), { size: 0.7, life: 1.2, grow: 1.4, v: new THREE.Vector3(Math.cos(an) * (2.6 + r), 0.25, Math.sin(an) * (2.6 + r)) }); } // «الرعد»: a ring of fire rolling out
     if (h?.w === "hyper") { this.emit("flash", st.c.clone().setY(0.6), { size: 4, life: 0.25, color: "#cfefff" }); for (let i = 0; i < 20; i++) this.emit("spark", st.c.clone().setY(0.4), { color: "#9fe0ff", v: new THREE.Vector3((Math.random() - 0.5) * 6, 2 + Math.random() * 3, (Math.random() - 0.5) * 6) }); } // «البرق»: a blue-white flash and sparks
-    this.explode(st.top.clone().setY(0.35), big, false);
+    this.explode(st.top.clone().setY(0.35), big, false, true);
     for (const a of st.area || []) {
       if (a.x === st.x && a.y === st.y) continue;
       const p = tileCenter(a.x, a.y).setY(0.3), delay = 0.08 + Math.hypot(a.x - st.x, a.y - st.y) * 0.09;
       this.wait(delay).then(() => { this.explode(p, 0.35 + Math.min(0.5, (a.dmg || 10) / 80), false); for (let j = 0; j < 4; j++) this.emit("dust", p.clone().setY(0.05), { size: 0.4, v: new THREE.Vector3((Math.random() - 0.5) * 1.4, 0.2, (Math.random() - 0.5) * 1.4) }); });
     }
     this.w.puff?.(st.c, 14 + Math.round(r * 6));
-    this.shake(missile ? 0.12 + r * 0.05 : 0.08, 0.7);
-    void h;
+    this.shake(heavy ? 0.19 : missile ? 0.12 + r * 0.04 : 0.08, heavy ? 1.1 : 0.7);
   }
 
   // ---------- every frame ----------
@@ -912,7 +1098,16 @@ export class WarFX {
     }
     // the blast light fades; rings spread; debris falls and bounces
     if (this.lightT > 0) { this.lightT -= dt; if (this.lightT <= 0) this.light.intensity = 0; else this.light.intensity *= Math.pow(0.02, dt); }
-    if (this.rings.length) this.rings = this.rings.filter((r) => { r.t += dt; const k = r.t / 0.55; if (k >= 1) { this.flyers.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); return false; } const sc = 0.3 + r.size * Math.pow(k, 0.6); r.m.scale.set(sc, sc, 1); r.m.material.opacity = 1 - k; return true; });
+    if (this.rings.length) this.rings = this.rings.filter((r) => {
+      r.t += dt;
+      r.m.visible = r.t >= 0;
+      if (!r.m.visible) return true;
+      const k = r.t / 0.55;
+      if (k >= 1) { this.flyers.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); return false; }
+      const sc = 0.3 + r.size * Math.pow(k, 0.6);
+      r.m.scale.set(sc, sc, 1); r.m.material.opacity = (1 - k)**2;
+      return true;
+    });
     if (this.chunks.length) {
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
       this.chunks = this.chunks.filter((c) => (c.life += dt) < 3.5);
@@ -921,40 +1116,61 @@ export class WarFX {
         if (c.p.y < 0.03) { c.p.y = 0.03; c.v.y *= -0.3; c.v.x *= 0.6; c.v.z *= 0.6; c.w *= 0.6; }
         c.r.x += c.w * dt; c.r.y += c.w * 0.7 * dt;
         const fade = c.life > 2.8 ? 1 - (c.life - 2.8) / 0.7 : 1;
-        this.debris.setMatrixAt(i, m4.compose(c.p, q.setFromEuler(c.r), sc.setScalar(c.s * fade)));
-        if (c.life < 0.6 && Math.random() < 0.3) this.emit("trail", c.p.clone(), { size: 0.1, color: "#4a443d", life: 0.8, alpha: 0.5 });
+        const s = c.s * fade;
+        this.debris.setMatrixAt(i, m4.compose(c.p, q.setFromEuler(c.r), sc.set(s*c.aspect, s/c.aspect, s)));
+        this.debris.setColorAt(i, c.char);
+        if (c.ember && c.life < 0.95 && c.p.distanceToSquared(c.ember) > 0.04) {
+          const axis = c.p.clone().sub(c.ember);
+          this.emit("trail", c.ember.lerp(c.p, 0.5), {
+            axis: axis.multiplyScalar(1.35), size: 0.095, color: "#ffa771", to: "#41372e",
+            toK: 0.26, life: 0.85, alpha: 0.8, grow: 1.5, v: new THREE.Vector3(0.08, 0.09, 0.02)
+          });
+          c.ember.copy(c.p);
+        }
       });
       this.debris.count = this.chunks.length; this.debris.instanceMatrix.needsUpdate = true;
+      if (this.debris.instanceColor) this.debris.instanceColor.needsUpdate = true;
     } else if (this.debris.count) this.debris.count = 0;
-    // particles
+    // Particle cooling, rolling smoke and drifting exhaust. The initial
+    // sample is always visible, even on a device slower than a flash's life.
     if (this.parts3.length) {
-      const keep = [];
-      let active = 0;
+      let count = 0, active = 0;
+      const damping = Math.pow(0.6, dt);
       for (const q of this.parts3) {
-        q.life += dt;
+        const fresh = q.life < 0;
+        q.life = fresh ? 0 : q.life + dt;
         const k = q.life / q.max;
-        if (k >= 1) { this.flyers.remove(q.sp); this.pool.push(q.sp); continue; }
+        if (k >= 1 || (!fresh && q.jet)) continue;
+        if (!fresh) {
+          q.v.y += q.gravity * dt;
+          q.p.addScaledVector(q.v, dt);
+          if (q.drag != null) q.v.multiplyScalar(Math.pow(q.drag, dt));
+          else if (q.kind === "smoke" || q.kind === "trail") q.v.multiplyScalar(damping);
+        }
+        if (q.kind === "spark" && q.p.y < 0) continue;
+        if (q.c1) q.color.copy(q.c0).lerp(q.c1, Math.min(1, k / q.toK));
+        q.scale = Math.max(0.01, q.size * (1 + q.grow * k));
+        const rise = q.hot || q.axis ? 1 : Math.min(1, q.life / 0.16);
+        q.opacity = q.alpha * rise * (1 - k * k);
+        q.angle += q.spin * dt;
+        if (q.kind === "flash") q.opacity *= 1 - k;
+        if (q.kind === "fire") {
+          // A white-yellow filament becomes a copper edge, then a dark ember.
+          q.color.setRGB(3.25 * (1-k)**1.4 + 0.2, 1.45*(1-k)**4 + 0.055, 0.42*(1-k)**7);
+          q.opacity *= 0.84 - k * 0.42;
+        }
         if (!q.amb) active++;
-        q.v.y += q.gravity * dt;
-        q.sp.position.addScaledVector(q.v, dt);
-        if (q.drag != null) q.v.multiplyScalar(Math.pow(q.drag, dt));
-        else if (q.kind === "smoke" || q.kind === "trail") q.v.multiplyScalar(0.985);
-        if (q.c1) q.sp.material.color.copy(q.c0).lerp(q.c1, Math.min(1, k / q.toK));
-        const s = Math.max(0.01, q.size * (1 + q.grow * k));
-        q.sp.scale.set(s, s, 1);
-        q.sp.material.opacity = q.alpha * (q.kind === "flash" ? 1 - k : k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85);
-        q.sp.material.rotation += q.spin * dt;
-        if (q.kind === "fire") { q.sp.material.color.setHSL(0.09 - k * 0.07, 1, 0.6 - k * 0.35).multiplyScalar(1.1 * (1 - k) + 0.25); }
-        keep.push(q);
+        this.parts3[count++] = q;
       }
-      this.parts3 = keep;
+      this.parts3.length = count;
       this.activeParts = active;
+      this.batch.draw(this.parts3, cam);
     } else this.activeParts = 0;
     // the camera shakes after a blast
     if (this.shakeT) {
       const s = this.shakeT; s.t += dt;
       const a = s.amount * Math.max(0, 1 - s.t / s.dur);
-      this.w.shakeOff = { x: (Math.random() - 0.5) * a, z: (Math.random() - 0.5) * a };
+      this.w.shakeOff = { x: Math.sin(s.t * 49) * a * 0.45, z: Math.sin(s.t * 36) * a * 0.5 };
       if (s.t >= s.dur) { this.shakeT = null; this.w.shakeOff = null; }
       this.w.updateCamera();
     }
@@ -966,8 +1182,15 @@ export class WarFX {
   clear() {
     this.speed = 1; this.inScene = false;
     this.skip(); this.skipping = false;
-    for (const q of this.parts3) { this.flyers.remove(q.sp); this.pool.push(q.sp); }
-    this.parts3 = [];
+    this.parts3.length = 0;
+    this.activeParts = 0;
+    if (this.batch) this.batch.mesh.visible = false;
+    this.light.intensity = this.lightT = this.debris.count = 0;
+    this.chunks.length = 0;
+    for (const { m } of this.rings) {
+      this.flyers.remove(m); m.geometry.dispose(); m.material.dispose();
+    }
+    this.rings.length = 0;
     for (const m of [...this.flyers.children]) if (!m.isSprite) this.flyers.remove(m);
     this.w.shakeOff = null; this.shakeT = null;
     this.w.view.y = 0; this.w.updateCamera();

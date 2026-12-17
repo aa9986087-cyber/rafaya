@@ -36,7 +36,7 @@
     const m = makeCruise(); scene.add(m); m.position.copy(C).setY(C.y - 0.3);
     const P1 = C.clone().setY(C.y + 4.2), P3 = C.clone().add(dir.clone().multiplyScalar(9)).setY(C.y + 3.6), P2 = C.clone().add(dir.clone().multiplyScalar(2.5)).setY(C.y + 6.4);
     const bez = (a, b, c, t) => a.clone().multiplyScalar((1 - t) * (1 - t)).add(b.clone().multiplyScalar(2 * t * (1 - t))).add(c.clone().multiplyScalar(t * t));
-    shot(C.clone().setY(1.6), 11, 0.9, 0.32); snap(); say("١. ينفتح غطا الخلية، ودفعة غاز ترمي الصاروخ برا"); sfx.pop();
+    shot(C.clone().setY(1.4), cam.aspect < .75 ? 9 : 7.8, 1.2, 0.16); snap(); say("١. ينفتح غطا الخلية، ودفعة غاز ترمي الصاروخ برا"); sfx.pop();
     let last = m.position.clone(), t = 0, sm = 0, lit = false, sep = null, st = 1;
     for (let i = 0; i < 12; i++) puff(C.clone().add(V((Math.random() - 0.5) * 0.3, 0.05, (Math.random() - 0.5) * 0.3)), { size: 0.45, life: 1.6, alpha: 0.9, grow: 2, v: V((Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 1.2) });
     rec = anim(60, (k, dt) => {
@@ -45,8 +45,8 @@
       else if (t < 1.5) {
         if (!lit) { lit = true; fx.emit("flash", m.position.clone(), { size: 2.2, life: 0.3 }); fx.flashLight(m.position, 25); fx.shake(0.08, 0.5); sfx.ignite(); say("٢. يشتعل المحرك الأول بعد ما يطلع، ويصعد عمودي في سحابة بيضا");
           for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; puff(C.clone().setY(C.y + 0.15), { size: 0.55, life: 3.4, alpha: 0.95, grow: 2.6, drag: 0.35, v: V(Math.cos(a) * 2.4, 0.25, Math.sin(a) * 2.4) }); } }
-        const e = (t - 0.32) / 1.18, H = P1.y - C.y - 0.65; m.position.copy(C).setY(C.y + 0.65 + H * (e * e * 0.6 + e * 0.4)); aim(m, UP); follow(m.position.clone().setY(m.position.y * 0.6), 0.04);
-      } else if (t < 3.0) { if (st === 1) { st = 2; say("٣. ينعطف باتجاه مدينة الخصم"); } const e = (t - 1.5) / 1.5; m.position.copy(bez(P1, P2, P3, e)); aim(m, m.position.clone().sub(last)); follow(m.position, 0.04); }
+        const e = (t - 0.32) / 1.18, H = P1.y - C.y - 0.65; m.position.copy(C).setY(C.y + 0.65 + H * (e * e * 0.6 + e * 0.4)); aim(m, UP); want.t.copy(m.position).setY(.75*m.position.y+.41); want.pitch=.16-.19*e;
+      } else if (t < 3.0) { if (st === 1) { st = 2; say("٣. ينعطف باتجاه مدينة الخصم"); } const e = (t - 1.5) / 1.5; m.position.copy(bez(P1, P2, P3, e)); aim(m, m.position.clone().sub(last)); want.t.copy(m.position).addScaledVector(dir,.8+e); want.yaw=1.2-.85*e; want.pitch=-.03+.21*e; }
       else {
         if (!sep) { sep = m.userData.booster; const wp = sep.getWorldPosition(V(0, 0, 0)); m.remove(sep); scene.add(sep); sep.position.copy(wp); sep.quaternion.copy(m.quaternion); sep.userData.v = dir.clone().multiplyScalar(1.2).setY(0.6); fx.emit("flash", wp, { size: 0.5, life: 0.15 }); say("٤. يطيح المحرك الأول بالبحر، وتنفتح الأجنحة والزعانف"); sfx.whoosh(); shot(m.position, 12, null, 0.36); }
         const w = Math.min(1, (t - 3.0) / 0.35); m.userData.wings.scale.x = 0.02 + 0.98 * w; m.userData.fins.scale.setScalar(0.02 + 0.98 * w);
@@ -57,7 +57,8 @@
         let v; if (!jumped) { v = dir.clone().multiplyScalar(sp); v.y = (1.3 - m.position.y) * 2; }
         else if (hd > 2.2) { const alt = hd > 5.5 ? 0.72 : 0.72 + (5.5 - hd) / 3.3 * 1.7, fw = to.clone().setY(0).normalize(); v = fw.clone().multiplyScalar(sp); if (hd > 5.5) v.addScaledVector(V(-fw.z, 0, fw.x), Math.cos((t - jt) * 6.5) * sp * 0.6); v.y = (alt - m.position.y) * 2.5; if (hd < 5.5 && st === 2) { st = 4; say("٦. قرب الهدف يرتفع ثم ينقض عليه"); } }
         else v = to.clone().normalize().multiplyScalar(sp * 1.15);
-        m.position.addScaledVector(v, dt); aim(m, m.position.clone().sub(last)); if (!boom) { if (ic?.o.parent) { follow(m.position.clone().lerp(ic.o.position, 0.5), 0.12); want.dist += (15 - want.dist) * 0.05; want.pitch += (0.4 - want.pitch) * 0.05; } else follow(jumped ? m.position.clone().lerp(T, 0.35) : m.position, 0.08); }
+        m.position.addScaledVector(v, dt); aim(m, m.position.clone().sub(last)); if (!boom) { if (ic?.o.parent) { follow(m.position.clone().lerp(ic.o.position, 0.5), 0.12); want.dist += (15 - want.dist) * 0.05; want.pitch += (0.4 - want.pitch) * 0.05; } else if (jumped) follow(m.position.clone().lerp(T, .35), .08);
+          else { want.t.copy(m.position).addScaledVector(dir, sp*.32); want.pitch=.12; want.dist=6.8; } }
         if (jumped && jt >= 0 && !boom && (to.length() < 0.35 || (hd < 1 && m.position.y < T.y + 0.3))) { boom = true; m.visible = false; fx.explode(T.clone().setY(T.y + (ship ? 0.1 : 0.4)), 2.7, !!ship); fx.flashLight(T, 120); fx.shake(0.3, 1.1); shot(T.clone().setY(0.8), 13, null, 0.6); sfx.boom(1.4); sfx.thump(1);
           if (ship) { burnShip(ship); say(`💥 توماهوك ضرب «${ship.userData.name}»: ضرر شديد، احترق نص صيدها`); } else { crumble(T, BLAST); scorch(T, BLAST * 0.75); say(`💥 توماهوك مسح اللي داخل الدائرة في مدينة «${FOE}»`); } rec.t = rec.dur - 0.01; }
       }
@@ -91,7 +92,7 @@
   function kasirLaunch(ship) { return new Promise((done) => {
     const isShip = !(ship instanceof THREE.Vector3), nm = isShip ? `«${ship.userData.name}»` : "الهدف";
     const y0 = sub.position.y, H = sub.position.clone().addScaledVector(FROM, 0.3).setY(SEA), lean = FROM.clone();
-    shot(H.clone().setY(1.2), 11, -2.25, 0.3); snap(); say("١. الغواصة تغوص تحت الماي");
+    shot(H.clone().setY(.78), cam.aspect < .75 ? 10 : 8.4, -2.1, .29); snap(); say("١. الغواصة تغوص تحت الماي");
     let split = false, kic = null; const caught = globalThis.__catch ?? Math.random() < RATE.sub[DEF]; let t = 0, bub = 0, m = null, st = 0, sm = 0, jumped = false, hitDone = false, rv = null, t2 = 0, S2 = null, T = null, sp = 0, ang = 0, e0 = 0;
     const last = V(0, 0, 0);
     /** the missile opens over the target and lets go of its bomblets: they spread over the whole circle and go off one after another */
@@ -146,7 +147,10 @@
             for (let i = 0; i < 30; i++) { const a = i / 30 * 6.28; puff(H.clone().setY(SEA + 0.25), { size: 0.6, life: 4, alpha: 0.95, grow: 2.8, drag: 0.35, v: V(Math.cos(a) * 2.6, 0.3, Math.sin(a) * 2.6) }); } }
           sp += dt * 9; ang = Math.min(0.42, (e - 0.5) * 0.13); const d = UP.clone().multiplyScalar(Math.cos(ang)).addScaledVector(lean, Math.sin(ang));
           m.position.addScaledVector(d, sp * dt); aim(m, d);
-          want.t.copy(H.clone().lerp(m.position, 0.62)); want.dist = 11 + (m.position.y - SEA) * 0.55; want.pitch = 0.22;
+          // Lead the ascending missile as it accelerates, keeping the launch cloud below in frame.
+          const h = m.position.y - SEA, lead = Math.min(1, h / 18);
+          want.t.copy(H).lerp(m.position, .75 + .19 * lead).addScaledVector(d, Math.min(3.8, sp*.18));
+          want.dist = 8.2 + h*.33; want.pitch = .2 - .47*lead; want.yaw = -2.1 + .65*lead;
           if ((sm -= dt) <= 0) { sm = 0.016; const tail = m.position.clone().addScaledVector(d, -0.62);
             fx.emit("flame", tail, { size: 0.75 }); fx.emit("fire", tail, { size: 0.4, life: 0.25 }); puff(tail, { size: 0.55, life: 5.5, alpha: 0.9, grow: 3, drag: 0.5, v: V((Math.random() - 0.5) * 0.4, 0, (Math.random() - 0.5) * 0.4) }); }
           if (e > 4.2 && AUTO) { rec.t = rec.dur; return; } // in the game: out of sight, the next film brings it down on his real town
@@ -252,7 +256,9 @@
         const st = p.clone().addScaledVector(fwd, -len).setY(SEA + 0.06), bow = p.clone().addScaledVector(fwd, len * 0.95).setY(SEA + 0.08), sx = V(-fwd.z, 0, fwd.x);
         fx.emit("dust", st.clone().addScaledVector(sx, (Math.random() - 0.5) * 0.4), { size: 0.3 + Math.random() * 0.25, life: 2.2, alpha: 0.8 * fast, grow: 1.8, v: fwd.clone().multiplyScalar(-0.4).setY(0.05) });
         for (const sg of [1, -1]) fx.emit("dust", bow.clone().addScaledVector(sx, sg * 0.25), { size: 0.16 + Math.random() * 0.12, life: 0.9, alpha: 0.85 * fast, gravity: -4, v: sx.clone().multiplyScalar(sg * 0.9).setY(0.6 + Math.random() * 0.5) }); }
-      follow(p.clone().addScaledVector(fwd, 1.5), 0.05);
+      want.t.copy(p).addScaledVector(fwd, .64).setY(.54);
+      want.yaw = side*(1.15 + .88*e); want.pitch=.32-.19*e;
+      want.dist = (cam.aspect < .77 ? 15 : 13) - e*(cam.aspect < .77 ? 3.5 : 5.4);
     }, () => { ship.rotation.x = 0; say(isBs ? "البارجة وصلت البحر المفتوح، وتجهز للإطلاق" : "الغواصة وصلت المكان، وتجهز للغوص"); wait(0.8).then(done); });
   }); }
   const dock = () => { for (const [o, h] of HOME) { o.position.copy(h.p); o.rotation.set(0, h.r, 0); } };
@@ -307,7 +313,8 @@
     const real = Math.min(0.05, (now - prev) / 1000), dt = real * speed; prev = now; TT += dt;
     for (let i = anims.length - 1; i >= 0; i--) { const a = anims[i]; a.t += dt; const k = Math.min(1, a.t / a.dur); a.fn(k, dt); if (k >= 1) { anims.splice(i, 1); a.end?.(); } }
     fx.step(dt);
-    for (let i = 0; i < seaP.count; i++) { const x = seaP.getX(i), z = seaP.getZ(i); seaP.setY(i, Math.sin(x * 0.35 + TT * 1.1) * 0.03 + Math.cos(z * 0.42 - TT * 0.9) * 0.03); } seaP.needsUpdate = true;
+    atmosphere.time.value = TT;
+    bsFoam.value.copy(bs.position); subFoam.value.copy(sub.position);
     if (!busy) { bs.position.y = 0.02 + Math.sin(TT * 1.1) * 0.025; bs.rotation.x = Math.sin(TT * 0.9) * 0.012; sub.position.y = 0.06 + Math.sin(TT * 1.3 + 1) * 0.02; for (const [i, g] of foeShips.entries()) g.position.y = 0.02 + Math.sin(TT * 1.6 + i) * 0.03; }
     bs.userData.radar.rotation.y = TT * 2; bs.userData.flag.rotation.y = Math.sin(TT * 2.6) * 0.3; base.userData.radar.rotation.y = TT * 1.2; sub.userData.prop.rotation.x += dt * 0.6;
     if (mark.visible) mark.material.opacity = 0.65 + Math.sin(TT * 6) * 0.25;
