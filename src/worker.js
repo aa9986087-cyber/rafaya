@@ -1874,6 +1874,19 @@ export class Board extends DurableObject {
         .map((o) => { const t = one("SELECT town, owner FROM plots WHERE plot = ?", o.plot) || {}; return { ...o, town: t.town || "", owner: t.owner || "", last: list.find((g) => g.from === o.plot)?.at || 0 }; });
       return json({ list, owners, now: vnow() });
     }
+    // «⚓ البارجة والغواصة» (the owner, 17 Dec 2026: «ابي اشوف من عنده بارجه وغواصه بالتحكم»): every town whose war port
+    // has a battleship or a submarine, built or in the yard, its upgrade and when it can fire again
+    if (!post && p[0] === "navy") {
+      const now = vnow(), list = this.sql.exec(`SELECT id, data FROM war WHERE tbl = 'acct' AND data LIKE '%"navy":%'`).toArray().map((r) => {
+        try {
+          const nv = JSON.parse(r.data).port?.navy || {}, ship = (k) => nv[k] ? { state: nv[k].state === "yard" && !(nv[k].end <= now) ? "yard" : "done", end: Number(nv[k].end) || 0, up: Number(nv[k].up) || 0, ready: Number(nv[k].ready) || 0 } : null;
+          const o = { plot: Number(r.id), bs: ship("bs"), sub: ship("sub") };
+          return o.bs || o.sub ? o : null;
+        } catch { return null; }
+      }).filter(Boolean).map((o) => { const t = one("SELECT town, owner FROM plots WHERE plot = ?", o.plot) || {}; return { ...o, town: t.town || "", owner: t.owner || "" }; });
+      list.sort((a, b) => (!!b.sub + !!b.bs) - (!!a.sub + !!a.bs) || (a.town || "").localeCompare(b.town || ""));
+      return json({ list, now });
+    }
     // «🔬 تفاصيل الحرب»: every operation of a town's wars, read only (warAudit)
     if (!post && p[0] === "waraudit") {
       const q = clean(new URL(request.url).searchParams.get("q"), 30);
@@ -2485,7 +2498,7 @@ async function googleBack(request) {
 }
 
 // what the owner's helper may read (GET only, never a change): everything the panel shows
-const HELPER_READ = new Set(["jouf", "arms", "wars", "ghosts", "waraudit", "profile", "pending", "trend", "adminlog", "control", "health", "suspectwars", "samedevice", "playtime", "allychat", "name-rules", "feedbackimg", "citizen", "away"]);
+const HELPER_READ = new Set(["jouf", "arms", "wars", "ghosts", "navy", "waraudit", "profile", "pending", "trend", "adminlog", "control", "health", "suspectwars", "samedevice", "playtime", "allychat", "name-rules", "feedbackimg", "citizen", "away"]);
 let MAINT = { at: 0, on: false }; // the owner's «صيانة» switch, asked at most every 15 s
 
 export default {

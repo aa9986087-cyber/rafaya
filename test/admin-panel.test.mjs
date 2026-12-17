@@ -57,6 +57,12 @@ test("the owner's panel: player file, counts, trend, action log, truce, maintena
   assert.equal(gh.list[0].flat, 2);
   assert.equal(gh.list[0].bombs, 2);
 
+  // «⚓ البارجة والغواصة»: who has a battleship or a submarine
+  sql("INSERT INTO war (tbl, id, k1, k2, at, data) VALUES ('acct', '22', '22', '', ?, ?)", now, JSON.stringify({ plot: 22, port: { navy: { base: { state: "done" }, bs: { state: "done", up: 2, ready: 0 }, sub: { state: "yard", end: now + 3600000, up: 0 } } } }));
+  sql("INSERT INTO war (tbl, id, k1, k2, at, data) VALUES ('acct', '23', '23', '', ?, ?)", now, JSON.stringify({ plot: 23, port: { navy: { base: { state: "done" } } } }));
+  const nvy = await ask("navy");
+  assert.deepEqual(nvy.list.map((o) => [o.plot, o.bs?.state, o.sub?.state, o.bs?.up]), [[22, "done", "yard", 2]]);
+
   const waiting = await ask("pending");
   assert.equal(waiting.reports, 1);
   assert.equal((await ask("trend")).days.length, 30);
@@ -94,7 +100,7 @@ test("the owner's panel: player file, counts, trend, action log, truce, maintena
   // the helper's key reads everything the panel shows, and changes nothing
   sql("INSERT OR REPLACE INTO meta (key, value) VALUES ('helper_token', ?)", hash("helper-key"));
   const helper = (route, body) => board.fetch(new Request(`https://x.test/api/admin/${route}`, { method: body ? "POST" : "GET", headers: { authorization: "Bearer helper-key" }, body: body && JSON.stringify(body) })).then(async (r) => ({ status: r.status, data: await r.json() }));
-  for (const route of ["wars", "ghosts", "waraudit?q=Town", "profile?name=Mayor", "pending", "trend", "adminlog", "control", "suspectwars", "jouf"]) assert.equal((await helper(route)).status, 200, route);
+  for (const route of ["wars", "ghosts", "navy", "waraudit?q=Town", "profile?name=Mayor", "pending", "trend", "adminlog", "control", "suspectwars", "jouf"]) assert.equal((await helper(route)).status, 200, route);
   assert.equal((await helper("maint", { on: true })).status, 403);
   assert.equal((await helper("reports?clear=1")).status, 403);
   assert.equal((await ask("control")).maint, false);

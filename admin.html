@@ -192,11 +192,11 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["samedevice", "📱 نفس الجوال"], ["suspectwars", "🕵️ حروب مشكوك فيها"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["citizen", "💰 حساب المواطن"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"], ["profile", "👤 ملف اللاعب"], ["adminlog", "🗂️ سجل الإجراءات"], ["controls", "⚙️ التحكم والصيانة"], ["wars", "⚔️ الحروب"], ["ghosts", "🌑 الشبح"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["samedevice", "📱 نفس الجوال"], ["suspectwars", "🕵️ حروب مشكوك فيها"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["citizen", "💰 حساب المواطن"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"], ["profile", "👤 ملف اللاعب"], ["adminlog", "🗂️ سجل الإجراءات"], ["controls", "⚙️ التحكم والصيانة"], ["wars", "⚔️ الحروب"], ["ghosts", "🌑 الشبح"], ["navy", "⚓ البارجة والغواصة"]];
 // five groups instead of one long strip (11 Dec 2026); each remembers the section last opened in it
 const GROUPS = [["watch", "📡", "المتابعة", ["home", "clientlog", "play", "adminlog", "controls"]], ["people", "💬", "المجتمع", ["reports", "chat", "allychat", "feedback", "announce"]],
   ["players", "👥", "اللاعبين", ["players", "profile", "names", "samedevice", "review"]], ["money", "💰", "الاقتصاد", ["comp", "gifts", "citizen", "away"]],
-  ["war", "⚔️", "الحروب والدول", ["wars", "ghosts", "suspectwars", "jouf"]]];
+  ["war", "⚔️", "الحروب والدول", ["wars", "ghosts", "navy", "suspectwars", "jouf"]]];
 const LABEL = Object.fromEntries(TABS), groupOf = (k) => GROUPS.find((g) => g[3].includes(k)) || GROUPS[0];
 const lastIn = (() => { try { return JSON.parse(localStorage.getItem("rafaya-admin-last") || "{}"); } catch { return {}; } })();
 const dots = {}; // waiting for the owner: { reports: 3 }
@@ -223,7 +223,7 @@ async function show() {
   frame(`<div class="loading">نحمّل…</div>`);
   try { await pending(); } catch { return; }
   if (["feedback", "clientlog", "suspectwars"].includes(tab) && dots[tab]) { dots[tab] = 0; api("seen", { what: tab }).catch(() => {}); }
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, samedevice, suspectwars, play, names, gifts, citizen, jouf, allychat, announce, away, profile, adminlog, controls, wars, ghosts })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, samedevice, suspectwars, play, names, gifts, citizen, jouf, allychat, announce, away, profile, adminlog, controls, wars, ghosts, navy })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
@@ -386,6 +386,17 @@ async function ghosts() {
       ${owners.length ? owners.map((o) => `<div class="row"><span><b>«${esc(o.town || "؟")}»</b>${who(o.owner)}${o.n > 1 ? ` <small>×${n(o.n)}</small>` : ""}</span><small>${o.ready > now ? "⏳ يطير بعد " + n(Math.ceil((o.ready - now) / 3600000)) + " ساعة" : "✅ جاهز يطير"}${o.last ? " · آخر طلعة " + ago(o.last) : " · ما أطلقه للحين"}</small></div>`).join("") : `<p class="muted">ما أحد شرى الشبح للحين.</p>`}</div>
     ${list.length ? list.map((g) => `<div class="card"><div class="row"><span>🛫 <b>«${esc(g.fromTown || "؟")}»</b>${who(g.fromOwner)} ← 🎯 <b>«${esc(g.toTown || "؟")}»</b>${who(g.toOwner)}</span><small>${ago(g.at)}</small></div>
       <small class="muted">${st(g)} · ${n(g.bombs)} قنابل</small></div>`).join("") : `<div class="card"><p class="muted">ما أحد أرسل الشبح بآخر ٣٠ يوم.</p></div>`}`);
+}
+async function navy() {
+  const { list, now, error } = await api("navy");
+  if (tab !== "navy") return;
+  if (error) throw new Error(error);
+  const hrs = (t) => n(Math.max(1, Math.ceil((t - now) / 3600000))) + " ساعة";
+  const ship = (v, name) => !v ? `<span class="muted">ما عنده ${name}</span>` : v.state === "yard" ? `🏗️ ${name} تنبني (تخلص بعد ${hrs(v.end)})` : `✅ ${name}${v.up ? ` · تطوير ${n(v.up)}/3` : ""}${v.ready > now ? ` · تضرب بعد ${hrs(v.ready)}` : " · جاهزة تضرب"}`;
+  const bs = list.filter((o) => o.bs).length, sub = list.filter((o) => o.sub).length;
+  frame(`<div class="card"><b>⚓ اللي عندهم بارجة أو غواصة</b><p class="muted">كل مدينة بميناءها الحربي بارجة أو غواصة، خلصت أو للحين تنبني، وتطويرها ومتى تقدر تضرب.</p><small>🚢 ${n(bs)} بارجة · 🛥️ ${n(sub)} غواصة · ${n(list.length)} مدينة</small></div>
+    ${list.length ? list.map((o) => `<div class="card"><div class="row"><span><b>«${esc(o.town || "؟")}»</b>${o.owner ? ` <small class="who" data-who="${esc(o.owner)}">${esc(o.owner)}</small>` : ""}</span></div>
+      <div><small>🚢 ${ship(o.bs, "البارجة")}</small></div><div><small>🛥️ ${ship(o.sub, "الغواصة")}</small></div></div>`).join("") : `<div class="card"><p class="muted">ما أحد عنده بارجة ولا غواصة.</p></div>`}`);
 }
 async function suspectwars() {
   const { list } = await api("suspectwars");

@@ -30,6 +30,9 @@
 - **Released (the owner: «ارفع»)** (the owner: «بلوحه التحكم بعد ابي اشوف من عنده الشبح»): the same tab lists every town
   that owns a B-52 (`owners` in `/api/admin/ghosts`, from `acct` rows with `air.planes.b52 > 0`): town, owner, ready or hours
   left, last sortie. Test in `test/admin-panel.test.mjs`. Live: answers, 0 owners and 0 sorties on release.
+- **On the branch, waiting for «ارفع»** (the owner: «ابيك تحط خيار لي اشوف من عنده بارجه وغواصه بالتحكم»): control panel tab
+  «⚓ البارجة والغواصة» (`GET /api/admin/navy`, `acct.port.navy.bs/sub`): town, owner, built or in the yard (hours left),
+  upgrade, ready to fire or hours left. Test in `test/admin-panel.test.mjs`.
 - Trial (artifact 7y9Qcq…): `jb52see` packs the target's land (`pvDense`) and strikes it; `jb52`. Trial roams 45 s.
 - Also released with it: the war-explanation box (below, «earlier 2»).
 - 275 pass, smoke ok; live b034cc417d, smoke ok live ×3 (one more run caught mid-deploy, healed); `/api/admin/ghosts` answers live. Not tried with two real phones.
