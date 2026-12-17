@@ -29,7 +29,7 @@
   Test in `test/admin-panel.test.mjs`.
 - Trial (artifact 7y9Qcq…): `jb52see` packs the target's land (`pvDense`) and strikes it; `jb52`. Trial roams 45 s.
 - Also released with it: the war-explanation box (below, «earlier 2»).
-- 275 pass, smoke ok. Not tried with two real phones.
+- 275 pass, smoke ok; live b034cc417d, smoke ok live ×3 (one more run caught mid-deploy, healed); `/api/admin/ghosts` answers live. Not tried with two real phones.
 
 ## (2026-12-17, earlier 4) Claude
 
