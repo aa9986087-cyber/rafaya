@@ -1124,8 +1124,13 @@ test("the harm never goes down in a war: building more during it does not lower 
   assert.equal(after, first);
   const line = {}; W.war.warHurt(r(), line);
   assert.ok(line[30].every((v, i, l) => i === 0 || v >= l[i - 1]));
+  assert.equal(line[30].at(-1), Math.round(first * 1000) / 10);
   W.tick(WAR.T.war + MIN); W.war.settle();
   assert.equal(W.war.warHurt(r())[30], first);
+  // «📈 مجرى الحرب» of a judged war ends on its result, not on the town's worth now (17 Dec 2026)
+  const end = {}; W.war.warHurt(r(), end);
+  assert.equal(end[30].at(-1), Math.round(first * 1000) / 10);
+  assert.ok(end[30].every((v, i, l) => i === 0 || v >= l[i - 1]));
 });
 
 test("«🕵️ حروب مشكوك فيها»: a war with no strikes that fills the target's two wars shows its signs; a real war shows none", () => {

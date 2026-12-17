@@ -197,7 +197,14 @@ export class WarServer {
       const was = pk[me] || 0, now = out[me] || 0;
       if (now > was && r.judged !== r.warStart) { pk[me] = now; up = true; }
       else if (was > now || (r.judged === r.warStart && pk[me] != null)) out[me] = was;
-      if (line?.[me]) { let m = 0; line[me] = line[me].map((v) => (m = Math.max(m, v))); const top = Math.round((out[me] || 0) * 1000) / 10; if (line[me].length) line[me][line[me].length - 1] = Math.max(line[me][line[me].length - 1], top); }
+      // the line ends on the war's own number (17 Dec 2026, «الجحيم ⚔️ حارة الضبع»: a judged war's line was drawn over
+      // the town's worth now and showed 100% while the result was 92.3%): the whole line is scaled to it
+      if (line?.[me]) {
+        let m = 0; line[me] = line[me].map((v) => (m = Math.max(m, v)));
+        const top = Math.round((out[me] || 0) * 1000) / 10, L = line[me], end = L[L.length - 1];
+        if (L.length && end > 0 && end !== top) line[me] = L.map((v, i) => (i === L.length - 1 ? top : Math.round(v * top / end * 10) / 10));
+        else if (L.length) L[L.length - 1] = top;
+      }
     }
     if (up) this.db.put("hpeak", id, pk, { k1: String(r.a), k2: String(r.b), at: this.now() });
     return out;
