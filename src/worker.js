@@ -1869,7 +1869,10 @@ export class Board extends DurableObject {
         by.set(k, g);
       }
       const list = [...by.values()].sort((a, b) => (b.at || 0) - (a.at || 0)).map((g) => ({ ...g, fromOwner: owner(g.from), toOwner: owner(g.to) }));
-      return json({ list, now: vnow() });
+      // who owns one (the owner: «ابي اشوف من عنده الشبح»), and when each can fly again
+      const owners = this.sql.exec(`SELECT id, data FROM war WHERE tbl = 'acct' AND data LIKE '%"b52":%'`).toArray().map((r) => { try { const a = JSON.parse(r.data); return a.air?.planes?.b52 > 0 ? { plot: Number(r.id), n: a.air.planes.b52, ready: Number(a.air.ready?.b52) || 0 } : null; } catch { return null; } }).filter(Boolean)
+        .map((o) => { const t = one("SELECT town, owner FROM plots WHERE plot = ?", o.plot) || {}; return { ...o, town: t.town || "", owner: t.owner || "", last: list.find((g) => g.from === o.plot)?.at || 0 }; });
+      return json({ list, owners, now: vnow() });
     }
     // «🔬 تفاصيل الحرب»: every operation of a town's wars, read only (warAudit)
     if (!post && p[0] === "waraudit") {

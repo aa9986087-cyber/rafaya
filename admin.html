@@ -376,12 +376,14 @@ async function wars(q = warsQ) {
   }));
 }
 async function ghosts() {
-  const { list, error } = await api("ghosts");
+  const { list, owners = [], now, error } = await api("ghosts");
   if (tab !== "ghosts") return;
   if (error) throw new Error(error);
   const who = (o) => o ? ` <small class="who" data-who="${esc(o)}">${esc(o)}</small>` : "";
   const st = (g) => g.status === "flying" ? "✈️ بالجو الحين" : g.blocked ? `🛡️ ما أصاب (${esc(g.blocked)})` : `💥 أصاب ${n(g.hit)} مبنى · صار ركام ${n(g.flat)}${g.stopped ? ` · انصد ${n(g.stopped)}` : ""}`;
   frame(`<div class="card"><b>🌑 طلعات الشبح B-52 (آخر ٣٠ يوم)</b><p class="muted">مين أرسل الشبح وعلى مين ووش سوى. هذي لك بس: اللاعبين ما يشوفون اسم اللي أرسله.</p><small>${n(list.length)} طلعة</small></div>
+    <div class="card"><b>✈️ اللي عندهم الشبح (${n(owners.length)})</b>
+      ${owners.length ? owners.map((o) => `<div class="row"><span><b>«${esc(o.town || "؟")}»</b>${who(o.owner)}${o.n > 1 ? ` <small>×${n(o.n)}</small>` : ""}</span><small>${o.ready > now ? "⏳ يطير بعد " + n(Math.ceil((o.ready - now) / 3600000)) + " ساعة" : "✅ جاهز يطير"}${o.last ? " · آخر طلعة " + ago(o.last) : " · ما أطلقه للحين"}</small></div>`).join("") : `<p class="muted">ما أحد شرى الشبح للحين.</p>`}</div>
     ${list.length ? list.map((g) => `<div class="card"><div class="row"><span>🛫 <b>«${esc(g.fromTown || "؟")}»</b>${who(g.fromOwner)} ← 🎯 <b>«${esc(g.toTown || "؟")}»</b>${who(g.toOwner)}</span><small>${ago(g.at)}</small></div>
       <small class="muted">${st(g)} · ${n(g.bombs)} قنابل</small></div>`).join("") : `<div class="card"><p class="muted">ما أحد أرسل الشبح بآخر ٣٠ يوم.</p></div>`}`);
 }

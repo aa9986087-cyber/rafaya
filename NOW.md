@@ -27,6 +27,9 @@
 - Control panel «🌑 الشبح» (group «الحروب والدول»): `GET /api/admin/ghosts` in `src/worker.js` lists the last 30 days' sorties
   by salvo: sender town + owner (`realTown`), target town + owner, buildings hit, rubble, bombs. Helper key reads it too.
   Test in `test/admin-panel.test.mjs`.
+- **On the branch, waiting for «ارفع»** (the owner: «بلوحه التحكم بعد ابي اشوف من عنده الشبح»): the same tab lists every town
+  that owns a B-52 (`owners` in `/api/admin/ghosts`, from `acct` rows with `air.planes.b52 > 0`): town, owner, ready or hours
+  left, last sortie. Test in `test/admin-panel.test.mjs`.
 - Trial (artifact 7y9Qcq…): `jb52see` packs the target's land (`pvDense`) and strikes it; `jb52`. Trial roams 45 s.
 - Also released with it: the war-explanation box (below, «earlier 2»).
 - 275 pass, smoke ok; live b034cc417d, smoke ok live ×3 (one more run caught mid-deploy, healed); `/api/admin/ghosts` answers live. Not tried with two real phones.

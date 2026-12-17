@@ -45,7 +45,11 @@ test("the owner's panel: player file, counts, trend, action log, truce, maintena
   // «🌑 الشبح»: the owner sees who sent it and on whom
   const gop = (i) => JSON.stringify({ id: `g7-${i}`, salvo: "g7", plane: "b52", anon: true, from: 21, to: 20, fromTown: "؟", realTown: "Twin Town", toTown: "Town A", launchAt: now, arriveAt: now, status: "done", load: { b52b: 1 }, result: { hits: [{ w: "b52b" }], area: [[1, 1, 100, 1], [2, 2, 40]], flat: 1 } });
   for (const i of [0, 1]) sql("INSERT INTO war (tbl, id, k1, k2, at, data) VALUES ('op', ?, '21', '20', ?, ?)", `g7-${i}`, now, gop(i));
+  sql("INSERT INTO war (tbl, id, k1, k2, at, data) VALUES ('acct', '21', '21', '', ?, ?)", now, JSON.stringify({ plot: 21, air: { planes: { b52: 1 }, ready: { b52: now + 3600000 } } }));
+  sql("INSERT INTO war (tbl, id, k1, k2, at, data) VALUES ('acct', '20', '20', '', ?, ?)", now, JSON.stringify({ plot: 20, air: { planes: { b52: 0, f15: 1 }, ready: {} } }));
   const gh = await ask("ghosts");
+  assert.deepEqual(gh.owners.map((o) => [o.plot, o.n]), [[21, 1]]);
+  assert.ok(gh.owners[0].last > 0 && gh.owners[0].ready > now);
   assert.equal(gh.list.length, 1);
   assert.equal(gh.list[0].fromTown, "Twin Town");
   assert.equal(gh.list[0].toTown, "Town A");
