@@ -15,7 +15,7 @@
 
 ## وين وقفنا (2026-12-17, Claude)
 
-**Private visual review only, nothing on `main`.** Work branch `claude/ecstatic-davinci-kg0veq`, based on branch `جرافيكس` (93c3a14). Owner reviewed the trial and asked: «الصواريخ احيانا تطلق اكثر من صاروخ بالمنصه 3 صواريخ والصواريخ مو وحده اشكال مختلفه / وبطاريات الدفاع اشكالهم مختلفه / بعض المباني فيها اعلى شي انعكاس يخرب او يتحرك بشكل غلط واشكال المباني الدفاعيه غيره ... خله على حسب التطويرات / وابيك تضبط الركام ... ابي يا صار انفجار وركام يصير فخم».
+**Private visual review only, nothing on `main`.** Work branch `claude/ecstatic-davinci-kg0veq`: branch `جرافيكس` (93c3a14) plus this work, **with main (efd571e) merged in** (conflicts kept both sides: the world-map atlas now draws the roaming B-52 too; both css blocks; this file keeps main's sections below). Owner reviewed the trial and asked: «الصواريخ احيانا تطلق اكثر من صاروخ بالمنصه 3 صواريخ والصواريخ مو وحده اشكال مختلفه / وبطاريات الدفاع اشكالهم مختلفه / بعض المباني فيها اعلى شي انعكاس يخرب او يتحرك بشكل غلط واشكال المباني الدفاعيه غيره ... خله على حسب التطويرات / وابيك تضبط الركام ... ابي يا صار انفجار وركام يصير فخم».
 
 Done (looks only, no change to saves, combat numbers, prices or progression):
 - Rooftop flicker: z-fighting in `crownLantern`, `glassWall` and `tent0` seams (js/models.js).
@@ -27,4 +27,303 @@ Done (looks only, no change to saves, combat numbers, prices or progression):
 
 Tests: `npm test`, `node scripts/smoke-load.cjs`, and the headless tour (buttons, war-state poll keeps the rubble, restore). The private trial artifact «الرافعية • جولة في الجوف» is updated (version 1797535357-1d0f).
 
-Left: the owner's review; frame rate on real phones (collapse stand-ins: at most 10 at once, 3 on low); merging into `جرافيكس`/`main` only when the owner says so. If you merge `جرافيكس` into main, keep main's NOW.md history (`جرافيكس` dropped it).
+Next (the owner: «ابيك تحط الشغل هذا على تجربه من اللعبه وتختبر هل فيه اخطا او لا وورني مع السناريوهات»): a trial copy of the game with this work and the scenarios button, every war scenario run headless for errors, a report with pictures. Left: the owner's review; frame rate on real phones (collapse stand-ins: at most 10 at once, 3 on low); merging into `جرافيكس`/`main` only when the owner says so.
+
+## (2026-12-17, main: B-52) Claude
+
+**Released to main, no note** (the owner: «ابي تشيل سالفه ان اللي يجيب الشبح تصير بالنشره وابيك تحط لي بلوحه التحكم عن الشبح
+اللي قصف واللي جابها وارفع»). The whole B-52 package:
+- A launch roams 3 min over the map (`GHOST_ROAM` in `js/airforce-server.js`, `roam` rows, `ghosts()`), then lands. Every open
+  game gets a red banner + siren (live `{t:"ghost"}`, `ghostLive` in `js/ui-air.js`), and the flying wing wanders on both maps
+  (`ghostSvg`, `ghostWing`). When it lands, every open game but the town hit and the sender gets «💥 الشبح ضرب «X»» with
+  «🎬 شوف ضربة الشبح» (`ghostHit` from `resolve` in `js/warserver.js`, `ghostHitLive` → `replayFeed`).
+- **No lines in نشرة الجوف any more** for the launch or the strike (the owner's ask; both `news("ghost", …)` removed).
+- The bomb `b52b` (`js/war.js`): `stopMax: 0` (never intercepted), `core: 3` (rubble, measured from a building's nearest tile),
+  `blast: 5.5` with `fall` (power 85 → 40% at the edge), in the `core` branch of `resolve`.
+- Control panel «🌑 الشبح» (group «الحروب والدول»): `GET /api/admin/ghosts` in `src/worker.js` lists the last 30 days' sorties
+  by salvo: sender town + owner (`realTown`), target town + owner, buildings hit, rubble, bombs. Helper key reads it too.
+  Test in `test/admin-panel.test.mjs`.
+- **Released (the owner: «ارفع»)** (the owner: «بلوحه التحكم بعد ابي اشوف من عنده الشبح»): the same tab lists every town
+  that owns a B-52 (`owners` in `/api/admin/ghosts`, from `acct` rows with `air.planes.b52 > 0`): town, owner, ready or hours
+  left, last sortie. Test in `test/admin-panel.test.mjs`. Live: answers, 0 owners and 0 sorties on release.
+- Trial (artifact 7y9Qcq…): `jb52see` packs the target's land (`pvDense`) and strikes it; `jb52`. Trial roams 45 s.
+- Also released with it: the war-explanation box (below, «earlier 2»).
+- 275 pass, smoke ok; live b034cc417d, smoke ok live ×3 (one more run caught mid-deploy, healed); `/api/admin/ghosts` answers live. Not tried with two real phones.
+
+## (2026-12-17, earlier 4) Claude
+
+**Released to main, no note** (the owner: «اللي عنده طياره الشبح … مايدرى من ضربه … ومو لازم حرب بينهم» + «سوه والدرع يحمي»
++ «كل 24 ساعه يقدر يطلق»): «B-52» hits any town with no war (`opt.ghost` in `plan`, `op.ghost` passes `resolve`'s war
+check), never a town in a war or warning now, never an ally; shields, away, calm, era gap, new player and the developer's
+town still protect. Its damage outside a war counts in no war. Once every 24 h from launch (`PLANES.b52.every`,
+`airSortie`). Client: `ghostPick` in `js/ui-air.js` lists every town (wars first), `startTargeting` lets it in.
+Released alone from main (the war-explanation box stays on the branch). Test in `test/airforce.test.mjs`; 275 pass,
+smoke ok live ×3. Not tried by hand on a phone.
+
+## (2026-12-17, earlier 3) Claude
+
+**Released to main, no note** (the owner: «اللي عليهم العقوبات … الخاسر مايقدر ينسحب ابد بما ان عليه عقاب الا فوق نسبه
+الدنانير اللي هي 45»): a punished town can't surrender until its harm is over 45% (`surrender` in `js/warserver.js`,
+`P.dinarHurt`). Released alone from main (the war-explanation box below stays on the branch). Test in
+`test/jouf.test.mjs`; 274 pass, smoke ok live ×3. Looked into الجحيم (133) money: no bug (534 malls over the shops'
+customer cap; prayer hours cut shop income 40%: hours swing +5k / −18k).
+
+## (2026-12-17, earlier 2) Claude
+
+**On the work branch, not on main yet (waiting for «ارفع»)** (the owner: «ياجاء شخص يعلن حرب … يجيه توضيح بسيط ان الحرب
+مايحسب بعدد الصواريخ … وبعده يجيه خيار اعلن الحرب» → «سوه وبدون نشره»): the «قبل لا تعلن الحرب» form (`ROOM.form === "war"`
+in `js/ui-warroom.js`) has a gold box «📊 الحرب ما تنحسب بعدد الصواريخ» (`.dp-how` in `css/style.css`) above the rules.
+No release note. Smoke ok. Asked after a war review: السريحة (1200) ⚔️ مملكة النخيل (206), no bug (السريحة worth 105M
+vs 34M, 55% in level-7 houses; re-hits 46% of its harm).
+
+## (2026-12-17, earlier) Claude
+
+**Released to main, no note** (the owner: «صلح رسم مجرى الحرب وارفعه بدون نشره»): «📈 مجرى الحرب» ends on the war's own
+number; the whole line is scaled to it (`hurtPeak` in `js/warserver.js`). Test in `test/war.test.mjs`; 273 pass, smoke ok.
+**Looked into, waiting for the owner** (his video: a battery that is rubble fires interceptors, السريحة on مملكة النخيل 206):
+the server stops missiles only with working batteries (206 has 3: one whole, one 51%, one 98%); the film draws every
+interceptor from the battery nearest the strike, broken or rubble (`playIncoming` in `js/warfx.js`, `airdefs` from
+`prof.airdefs` in `js/ui-war.js`). **Fixed and released, no note** (the owner: «سوه وارفعه بدون نشره»): the film fires
+only from working batteries (wd < 85, not rubble; `defenceOf` and `salvoOpts` in `js/ui-war.js`).
+**Released with a note** «عقوبة على الساطي» (the owner: «عقوبه على الساطي بسبب الفتنه والتلاعب … 4 ايام … خل كلامك صارم»;
+plot 27, owner صدام): `penalty_1217` in `PENALTIES`, `ms` 96 h, same terms; strict chat announcement once (meta
+`penalty_1217_told`, `src/worker.js`). Test in `test/jouf.test.mjs`; 274 pass.
+
+## (2026-12-16, Claude)
+
+**Released to main 17 Dec with notes (the owner: «ارفع كلهم»)** (the owner: «تقلل 5 ساعات وتصير ساعه وحده والضرر لازم يتجاوز
+5 بالميه ولا تنتهي الحرب»): «حرب بلا ضرب» now looks at a war one hour in (`WAR.calm.after` in `js/war.js`); texts in
+`calmCheck` («مرّت ساعة»), the war guide and the result card (`js/ui-news.js`); release note «الحرب بلا ضرب تنتهي بعد ساعة»
+(world). The old-rules test in `test/war.test.mjs` uses `oldWar`. 272 pass, smoke ok. A running war whose relation is
+saved again (a strike, a talk) gets the one-hour look at once.
+Also released: «عقوبة على الرافعيه٢» (announced in the chat, live) (the owner: «وليد الرافعيه2 تعاقبه نفس الجحيم ونفس خوعا بسبب
+التحالف»; plot 72, owner وليد طايس): `penalty_1216b` in `PENALTIES`, its own two days from its release, announced once
+(meta `penalty_1216b_told`), release note. Test in `test/jouf.test.mjs`; 273 pass, smoke ok.
+
+## (2026-12-16, earlier 3) Claude
+
+**Released to main with a note** «عقوبة على الجحيم وخوعا» (the owner: «ابي قرار با ابو زيد وخوعا … مثل القرار اللي
+سويناه بالحزم والاول … التهمه هي التحالف … نفس العقوبه وارفع» + «خلهم مايقدرون يسوون حمايه بفتره العقوبه لو عندهم
+حمايه»; ابو زيد = owner of الجحيم, account «منكم وفيكم»): `PENALTIES` in `js/warserver.js` (the old `PENALTY` is
+`PENALTIES[0]`); new `penalty_1216`, plots 133 and 90, `from: 0` = starts at the server's first look (fixed in jmeta at the
+worker's start, `src/worker.js`, announced once: meta `penalty_1216_told`). Same terms as الحزم/الاول, plus: no shield
+can be raised and an old shield protects nothing in the two days (`shieldUntil`, `buyShield`). Not done: wars a shield
+ended earlier keep their pair's `warCool`. Test in `test/jouf.test.mjs`; 272 pass.
+
+## (2026-12-16, earlier 2) Claude
+
+**Looked into, nothing changed** (the owner, with حارة الضبع's result card: «راجع حرب حاره الضبع والجحيم وش صار به»):
+حارة الضبع (227) declared on الجحيم (133) and fired 2,259 (632 in the first 3 h); الجحيم fired nothing for ~6 h, then 780
+and knocked حارة الضبع out at 100% after 13.6 h (الجحيم 92.3%). Not a bug: harm is a share of each town's worth and الجحيم
+is worth ~3× (harm done 131M vs 41M riyals); 38% of حارة الضبع's counted harm was re-hits on repaired buildings
+(`waraudit` againPct 72.1 of harmPct 188.5). Side note told to the owner: خوعا (90) declared on الجحيم without a strike
+(calm draw at 5 h, it held الجحيم's second war slot) and 22 min later struck حارة الضبع (162 shots, peace after 54 min);
+no alliance found. **Offered, waiting for the owner:** «📈 مجرى الحرب» after a war is drawn with the towns' worth *now*
+(`hurtLine` in `js/warserver.js`), so it shows الجحيم at 100% while the result is 92.3%; fix = for a judged war scale the
+line so its end equals the final harm.
+
+## (2026-12-16, earlier) Claude
+
+**Released to main 16 Dec, no note** (the owner: «ارفع بدون نشره»; before, with two screenshots of «ما قدرت أوصل للسيرفر» in war time: «عدله وصلحه»):
+- Found: the war room opened while the entry's war poll still ran got nothing back at once (`warPoll(true)` while busy
+  returned the old state, null on entry) and said «ما قدرت أوصل للسيرفر». Now a forced poll waits for the one on its way
+  (`WARX.running`, `warPollRun` in `js/ui-war.js`); the war room's failure shows «حاول مرة ثانية» (`netFailSheet`).
+- The 20 s request timer counts the phone's free seconds (`setInterval` ticks in `api`, `js/ui-online.js`): a phone busy
+  drawing a big town or a war scene no longer cuts answers that already came.
+- Server: a request that throws is logged (`broke:` in `serve`, `src/worker.js`); before it came back as 400 with no trace.
+- Measured: war state for two 180k towns at war takes ~20 ms on the server, the public map ~0.3 s: the server is not slow.
+- 271 tests pass, smoke ok. Not tried on a real phone in a war. No release note (the owner).
+
+## (2026-12-12) Claude
+
+**Released to main with a note** «المدى يطلع وانت تعدّل مدينتك» (the owner: «ياسوى تعديل المباني اللي به مدى مايطلع
+له مداه … حطه وارفع»): in «تعديل المباني» a picked building with reach (radius or `reach`, with its upgrades via
+`bizLevel`) shows its reach on the ground; while dragging it (on land or from the tray) and in the move tool the reach
+follows it (`showReachOf` in `js/ui-arrange.js`). Looked at the overlay in the game; the drag itself was not tried on a
+phone. Still waiting for the owner: the 4 citizens'-text fixes for الشمال (see below).
+
+## (earlier today, 3) Claude
+
+**Released to main with a note** «الشارع الرئيسي المكهرب» (the owner: «سو الشارع الرئيسي المكهرب وارفعه بالنشره»;
+الشمال has 1,603 powered-road tiles at 110 cars each and a bad jam): new road `powerave` in `js/data.js` (cap 300 like
+the avenue, `wire`/`reach: 2` like `powerroad`, 150 riyals, upkeep 2, in `ROAD_IDS`). `roadNext` upgrades
+`powerroad → powerave` (`js/ui-tools.js`; the old wrong «الدوار والإشارة ما تتطور» for a powered road is gone). Power
+spans along any `wire` road (`js/sim.js`), drawn as the avenue with the road's poles (`js/world3d.js`), card model
+`powerave` (`js/models.js`). No «شارع سريع» (greater-city) upgrade for it. Test in `test/sim.test.mjs`; looked at it in
+the game (median, poles and wires). Waiting for the owner: the 4 citizens'-text fixes for الشمال (jobs advice that
+suggests factories to a town over its market, «قبل يومين» fixed text, «٨٠ أيام / بـالشغل», «كل البيوت مسكونة» with
+roadless homes empty), he was asked «أسويها؟» and has not answered.
+
+## (earlier today, 2) Claude
+
+**Released to main, no note** (the owner: «سوهم وارفعه بدون نشره»; on entering, the game looks offline for a few
+seconds, then everything comes at once; the map sits on «نحمّل الخريطة…»):
+- Found: the phone fires chat/news/online at entry, then builds the town (his has 5,239 buildings) and catches up,
+  so the answers are shown only after; and the war's state waited for two full town uploads (the socket's
+  `warPoll` → `warSyncNow` queued a second send behind the entry's). Now `warSyncNow` waits for the send already on
+  its way and sends again only if the town changed (`saveRequests` from `js/ui-online.js`).
+- `openWorld` (from the menu) asks the clock and the war's state together. Inside the town the map button already
+  asks once (`worldMapSheet`), so nothing changed there; its delay is the phone being busy.
+- Server: fast (p50 ~20 ms, the object is in Paris); the only 8 s things are alarms sending a push to a phone that
+  never answers (`AbortSignal.timeout(8000)` in `wake`), not in a player's way. `/world/*` requests still
+  `await this.flush()` (pushes) before answering: offered, not done.
+- Not tested on a real phone (the trial copy has no live socket).
+
+## (earlier today) Claude
+
+**Released to main, no note** (the owner: «سو الاثنين وارفعه بدون نشره»; his phone showed «ما قدرت أوصل للسيرفر» while
+the server had no error, only 3 requests cut by a phone after 26–51 s):
+- Worker log on (`observability` in `wrangler.jsonc`, invocation logs off so headers are never kept). The DO's
+  `fetch` now times `serve()` and writes `{slow: path, ms, status, err}` when a request takes over 5 s, fails or
+  answers 500+. Read it in Cloudflare ← Workers ← rafaya ← Logs (or the API) to find what hangs.
+- The phone tries once more by itself after 1.5 s when war/state (`warPoll`) or the map gets no answer; the
+  command, sovereignty, Jouf and airport sheets show why and a «حاول مرة ثانية» button (`netFailSheet`, `NET_ERR`
+  in `js/ui-war.js`).
+- Not done: the developer's town money is −43,578 on the server while his screen showed 0 (only told the owner).
+
+## (earlier) 2026-12-12, Claude
+
+**Released to main** «عقوبة الحزم والاول» (the owner, 12 Dec: «تلاعب بنتائج الحرب والتحايل على النظام»): `PENALTY` in
+`js/warserver.js` (plots 1171 الحزم, 843 الاول). Two days (48 h) from the end of «هدنة الجوف» (the last passed council
+truce after `from`; fixed in jmeta `penalty_1212` once the truce is over): they can't declare war, tribute or threats
+(`penaltyBlock`); others may declare on them and they fight back; in a war declared in the window a punished winner gets
+no prize, dinars, win stat or bounty; beating one gives dinars only above 45% harm (`judge`). Announced once in chat and
+«نشرة الجوف» at the worker's start (meta `penalty_1212_told`), release note «عقوبة على الحزم والاول». Test in
+`test/jouf.test.mjs`. Not done: no countdown in their UI (they see the reason when they try to declare).
+
+
+**Released to main** (the owner: «سو الحل حقي ونقص مده تصليح القيادة الا سبع دقايق ... وارفع بالنشره»): a struck HQ
+(`wd > 0`, not rubble) can't be torn down or moved (`demolish`/`moveBlocker` in `js/sim.js`; client-side only, the
+server does not check it); the HQ's rubble clears in 7 min (`rubble.hqMs`, `rubbleMsOf(cfg, id)` in `js/war.js`).
+Release note «القيادة المضروبة تتصلح، ما تنهد». Still open on purpose: rubble path (clear + rebuild) stays cheaper
+than the paid HQ repair. Also found, waiting for the owner: people eat wheat first, so wheat stock stays 0
+(`FOOD_IDS` order in the pantry loop, `js/jouf-market-server.js`); the owner was offered «eat from each kind by its
+share» and has not answered.
+
+
+**Released to main** (the owner: «سوه مع الدفاع المدني وارفعه بالنشره»): police and civil defence have 3 upgrades
+(`BIZ_LEVELS` in `js/data.js`, the usual `BIZ_UP`): reach 7 → 8 → 9 → 10, prices 1,680 / 3,360 / 6,240 (the same
+formula as every building), level 3 needs بلدة and level 4 محافظة, both need power. Release note «تطوير الشرطة
+والدفاع المدني». Earlier today, no notes: meteor stop up to 20%, fort upgrade button on the fort's card, greater city
+at 75,000 (see below).
+
+## (before) 2026-12-11, Codex
+
+**Release to main** on top of `1ec4620` — «ارفع ووضح بالنشره الاصلاحات».
+- Preserve saved building condition and state upgrades. Align displayed income, tax and lost sales with the simulation. Correct service coverage, power advice, construction previews and small-screen spacing. No price or payout changes.
+- New entries in «النشرة ← التحديثات» for both modes. Added nine regression tests. Verified the world bulletin and 15 panels in WebKit. Reloads preserve the levels still in a save, but cannot recover levels already lost.
+- All 259 tests and phone startup passed. Release key `3208b7559e`. Verify the live key, notes and three phone loads after deployment.
+
+## Previous status
+### 2026-12-11, Claude
+
+**Branch:** nothing open; everything is released. The helper key now reads everything (`HELPER_READ`), and
+«🔬 تفاصيل الضربات» (`warAudit`, `waraudit?q=`) is live.
+
+**Done and released today:**
+- «النيزك» can be stopped up to 20% (was 1%; `stopMax` in `js/war.js`) by a fort with «درع النيزك» (the owner: the
+  upgrade changed nothing). Almost any fort reaches the 20% cap (level 1 with no radar: 15%). No release note.
+- «منظومة الحصن»'s own card (tap the building in your town) has the button «🛡️ تطوير منظومة الحصن ضد الطوفان
+  والنيزك» (`data-armsfort` in `js/main.js`, opens `fortSheet`); the war room's button stays. No release note.
+- «الحاضرة الكبرى» opens at 75,000 people (was 23,000; `ERAS` in `js/data.js`), no release note. The owner: towns
+  already in it keep it; but a town that loses a war and has fewer than 75,000 drops back (`stageAfterWar`, his
+  choice). On release 7 towns were in it under 75,000 (هجرة الشايم, طبرجل, السريحة, مملكة النخيل, هجرة شاهر,
+  حارة الفارس, الارنبية).
+- War harm fix «الارنبية ⚔️ اصفان» (the owner chose option 1, no release note): a building raised again on
+  cleared rubble counts like a repaired one when struck, and the flattened old building is not counted in the
+  town's worth on top of the new one (`warHurt` in `js/warserver.js`, `WHOLE_DAMAGE_AT`). Applies to running wars
+  too (the peak never goes down). Test in `test/war.test.mjs`. Live result: الارنبية 100%, اصفان 52%; the war
+  ended by knockout, اصفان won.
+- The developer's town «الايطريه» (plot 714) never loses people or contentment and does not wear
+  (`s.dev` in `js/sim.js step()`); no release note (the owner).
+- War log «سجل حروب الجوف», «الترتيب ومين يحارب مين» and «تابع» update at once: the server sends a `feed`
+  hint on the live socket when a war, launch or landing happens (`feedChanged` in `js/warserver.js`,
+  `feedHint` in `src/worker.js`, `feedLive` in `js/ui-war.js`). The world map stays at most every 30 s on
+  purpose (it jumped under the finger). No release note.
+- Light colours only (`color-scheme: only light`): Galaxy browsers in dark mode no longer repaint the game.
+  No release note.
+- The spy drone's hook in `js/ui-spy.js` waits for `ui-war.js` (it threw «Cannot access WARX» on some phones). No release note.
+- The air-and-sea trailer «صراع الجو والبحر» (v4) is in the game: once per player on entering their own town,
+  no skip, before the truce trailer; 1080p60 in two halves (`media/air-sea-1.mp4`, `-2.mp4`, each under the
+  25 MB file limit) played back to back (`playIntro`'s `next` in `js/ui-zero.js`). No release note (the owner).
+  Its making tools are on the branch `film/air-sea-handoff`.
+
+- The control panel (`admin.html`) redesigned: dark gold theme, five groups (bottom dock on phones, side list on
+  wide screens), a red count on what waits (reports). Every action works as before.
+- The release stamp is now a hash of the game's own files (`gameStamp` in `scripts/copy-site.mjs`): a release of
+  only `admin.html`, docs or tools keeps the stamp, so players are not asked to update.
+
+- Control panel batch (the owner: «سو كل شي قلته وارفع»): the player's file (click any name), search at the top,
+  red counts (`pending`/`seen`), 30-day charts (`trend`), the admin action log (`adminlog` table; every successful
+  POST is logged in the admin wrapper), grouped errors, owner alerts on his phone (`ownerAlert`: new report, an error
+  on 3+ players in 6 h), maintenance switch (`maint`, the front serves `maintenance.html` for "/"), general truce
+  (`calm`), scheduled notices (`sched` table, `schedTick`), server health (`health`, needs the Worker secret
+  `CF_API_TOKEN` that the owner adds himself). Test: `test/admin-panel.test.mjs`. No release note.
+- «⚔️ الحروب» in the control panel: `GET /api/admin/wars?q=` (owner only, `warScore`), the `wars` tab.
+- Citizens' requests (the owner: «الاكل لا تغير شي به الباقي عدله وارفعه»): civil defence counts as safety,
+  stadium and theme park count as a place for families, «homes out of reach» says the town has one but it is far,
+  water and power gaps name the biggest source the stage can build (`supplyFix` in `js/news.js`, also the advisor).
+  The food request is unchanged on purpose. Release note «طلبات الأهالي صارت أوضح».
+
+**Waiting for the owner (do nothing until they answer):**
+- If the owner says «رجّع» about أبو النار: restore that town's defences with
+  `this.layoutOnce("abunar_def_v2_undo")` at the worker's start-up, then release.
+
+- Jobs complaint only when at least 1% of workers have no job (`js/news.js`), «أقل من ١٪» in the unemployment
+  rows; release note «طلب الشغل صار منطقي» (released 12 Dec).
+
+**Released to main 12 Dec:** citizens' requests made truthful (`js/news.js`):
+smoke complaints name the real source and its homes (`smokeBy`), clinic-bill and theft complaints scale with town size,
+no theft post beside the police-reach one, traffic text by road type, no tents/generators/wells advice where it does not
+fit, jobs idea by stage. Release note «طلبات الأهالي صارت أصدق». Tests and smoke pass.
+
+**Released to main 12 Dec** (the owner: «اللي يعلن حرب ومايهجم … الى 5 بالميه تنتهي
+الحرب تعادل … ومايحسب من حد الشخصين باليوم، تتطبق بعد 5 ساعات … واعلن بالنشره»): «حرب بلا ضرب». 5 hours into a war,
+if both sides' harm is under 5%, it ends a draw (`calmCheck` in `js/warserver.js`, due kind `calm`, `WAR.calm` in
+`js/war.js`): no winner, prize or dinars, not counted in `warsOf`; the pair's usual 24 h `warCool` stays. Only wars
+declared after the release (`calm5` flag). War guide line + release note «الحرب بلا ضرب تنتهي تعادل». Tests in
+`test/war.test.mjs` (old late-strike tests use `oldWar`; `test/jouf.test.mjs` runs with `calm: null`). 263 pass, smoke ok.
+
+**Released to main 14 Dec** (the owner: «ارفع»):
+- Restart knockout wording: a town that starts again mid-war loses by knockout, and the card and bulletin now say
+  «بدأت من جديد وهي داخل الحرب», not «100%» (`ko.restart`, `restartKO` → `koEnd(…, true)`). Old wars fixed once by
+  `restartKoOnce` in `src/worker.js`: «وادي نايف» (717) vs «الشقيق» (1251), and «الطربيون» (1099, not on the map yet
+  after starting again, so its name is passed) vs «الصالحية» (294). No release note.
+- «وقت الهجوم» (the owner: «خله وقت الهجوم عليه يعني شخص دخل ديرته وحدد صواريخه على الاهداف هذاك مايقدر يشيل مبانيه
+  العسكريه»): while an enemy targets the town (his game sends `aim` every 30 s, held 75 s, `WAR.aimHold`) or his
+  strikes fly to it, `state().attacked` says until when (`underAttack` in `js/warserver.js`); the game sets
+  `WAR_LOCK.until` (`js/sim.js`) and military buildings (cat "mil") can't be stored, moved, removed or torn down
+  (`warLocked`; editor ✓ refuses if one left its place). Client-side only. Release note «وقت الهجوم المباني العسكرية
+  ثابتة», war guide line. Not tested with two real players.
+- Merged the other session's main (المدى في التعديل، الشارع الرئيسي المكهرب، عقوبة الحزم والاول). 268 tests pass.
+
+**Released to main 14 Dec** (the owner: «ارفع»; before: «راجع مدينه الحزم يقول انه شال المباني كله وجاه 7 مليون ثم
+اختفت منه» → «صلح الخطا وعوضه»): الحزم (1171) tore its town down in the editor for over 10 minutes; the editor sends
+nothing until ✓, so the sync looked like a return from away and the away cap took 7,311,126 (awayfix row, 12 Dec
+virtual). Fix: the live socket keeps `since` (start of an unbroken stretch in front; a gap over a minute resets it), and
+the away cap is skipped when `inFrontSince(plot, was.updated)` (`src/worker.js`). Refund once:
+`awayRefundOnce("refund_hazm_edit_v1", 1171, 7311126, …)` with an apology on his screen. No release note. Test in
+`test/world-save.test.mjs`; 269 pass, smoke ok.
+
+الحزم's refund landed (awayfix −7,311,126, money 7,604,748).
+
+**Released to main 15 Dec** (the owner: «الشمال العميد يشكي من الزحمه ونقص ثقه المواطنين» → «حل المشكله وارفع»):
+traffic sent every home to its nearest workplace whatever its jobs (a 30-job university drew ~2,500 cars; the best road
+takes 390). Now `traffic()` in `js/sim.js`: a workplace's doors are along all its sides (big ones too), and it draws at
+most `TRAFFIC.pull` (6, `js/data.js`) times its share of the commuters by its jobs; the rest of those homes' workers
+don't drive. الشمال: jam 0.27 → 0.01. Tried and dropped: capacity-honest assignment (long cross-town commutes, worse
+jams everywhere, 3-6× slower). Trust: الشمال has 77 broken promises (−10 each) vs 24 kept (+4), mostly traffic/jobs;
+not changed. Release note «الزحمة صارت منطقية» (both). Test in `test/sim.test.mjs`; 270 pass.
+
+**Released to main 15 Dec** (the owner: «ارفع»; before: «خوعا يشكي ان بعد ما صار عليه حرب اختفت منه منصات … يقول فل مع ان
+عنده نقص 3 منصات / والحزم … يتابع لقطات حروب وفجاه يارجع لديرته تجي الصواريخ على ديرته ويتضرر … ولا تخليها تتكرر»):
+- خوعا (plot 90, 15/15 military on the server now): flattened buildings stay rubble until cleared and held a military
+  place. `milSlotsUsed` (`js/data.js`) no longer counts `flat`. Cleared rubble taking the building off is by design.
+- الحزم: no strike on him in the last day; a replay of a strike on his own town (war log «🎬») takes the game home and
+  plays it there, and `replayOp`/`warReplayAll` put back only `wd`, so `flat` (rubble) stayed on his buildings until the
+  next war poll (and could be saved). Now `keepState`/`putBack` restore wd and flat on the same town object, the blast
+  (`onHit` in `salvoOpts`) only touches the town the scene began in, and a replay shows «🎬 إعادة … ما يتضرر شي».
+- Release note «الإعادة ما تضر مدينتك والركام ما ياخذ مكان» (world). Test in `test/sim.test.mjs`; 271 pass, smoke ok.
+  Not tried on a phone with a real replay.
+
+**Next:** nothing open on the branch.

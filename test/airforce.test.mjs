@@ -136,3 +136,40 @@ test("no plane is bought before the airport's 3 dinars are paid", () => {
   W.war.addDinar(a.plot, 40, "test");
   assert.match(W.war.handle("air", { req: req(), kind: "buy", plane: "f15" }, a).error, /ادفع رسوم/);
 });
+
+test("B-52 (17 Dec 2026): any town with no war, never one at war now, once every 24 hours, and the name stays hidden", () => {
+  const W = makeWorld();
+  const a = W.addTown(10, "الرافعية", { mil: [...BASE, [50, 50, "airbase"]] }), b = W.addTown(11, "هجرة الشعيب", { mil: BASE }), c = W.addTown(12, "الجعيدية", { mil: BASE }), d = W.addTown(13, "النخيل", { mil: BASE });
+  W.war.addDinar(a.plot, 60, "test");
+  { const x = W.war.acct(a.plot); x.pearl = 100; W.war.saveAcct(a.plot, x); }
+  assert.equal(W.war.handle("air", { req: req(), kind: "buy", plane: "b52" }, a).ok, true);
+  // c and d fight each other: nobody steps in between
+  assert.equal(W.war.handle("rel", { req: req(), other: d.plot, act: "war" }, c).ok, true);
+  W.tick(WAR.T.warning + MIN);
+  assert.match(W.war.handle("air", { op: "g0", kind: "sortie", plane: "b52", to: c.plot, targets: [{ x: 34, y: 34 }] }, a).error, /في حرب/);
+  // b: no war with anyone, it is hit, and never learns by whom
+  const s = W.war.handle("air", { op: "g1", kind: "sortie", plane: "b52", to: b.plot, targets: [{ x: 34, y: 34 }] }, a);
+  assert.equal(s.ok, true, s.error);
+  // everyone sees it roam 3 minutes: no town and no target in what the map gets; it strikes after
+  const gs = W.war.ghosts();
+  assert.equal(gs.length, 1); assert.deepEqual(Object.keys(gs[0]).sort(), ["at", "id", "seed", "until"]);
+  assert.equal(gs[0].until - gs[0].at, 3 * MIN);
+  assert.ok(s.ops[0].arriveAt - s.ops[0].launchAt >= 3 * MIN);
+  const hits = []; W.war.world.ghostHit = (h) => hits.push(h);
+  W.tick(30 * MIN);
+  const theirs = W.war.handle("state", {}, b).ops.find((o) => o.salvo === "g1");
+  // everyone open gets «🎬 شوف ضربة الشبح»: the strike and the town hit, never who sent it
+  assert.equal(hits.length, 1); assert.equal(hits[0].op, "g1-0"); assert.equal(hits[0].toTown, "هجرة الشعيب"); assert.ok(!JSON.stringify(hits[0]).includes("الرافعية"));
+  assert.ok(theirs.result && !theirs.result.blocked && theirs.result.dmg > 0, JSON.stringify(theirs.result?.blocked));
+  assert.equal(theirs.fromTown, ANON_TOWN);
+  // two reaches (the owner): the middle falls to rubble, around it high damage that drops the farther out
+  const dist = (x) => Math.hypot(x.x - 34, x.y - 34), ar = theirs.result.area, mid = ar.filter((x) => dist(x) <= WEAPONS.b52b.core), out = ar.filter((x) => dist(x) > WEAPONS.b52b.core);
+  assert.ok(mid.length && mid.every((x) => x.flat), JSON.stringify(mid));
+  if (out.length > 1) { const near = out.reduce((m, x) => (dist(x) < dist(m) ? x : m)), far = out.reduce((m, x) => (dist(x) > dist(m) ? x : m)); assert.ok(near.dmg >= far.dmg, JSON.stringify(out)); }
+  assert.equal(W.war.rel(a.plot, b.plot)?.state ?? "peace", "peace"); // no war came of it
+  // once a day from its launch
+  W.tick(22 * HOUR);
+  assert.match(W.war.handle("air", { op: "g2", kind: "sortie", plane: "b52", to: b.plot, targets: [{ x: 36, y: 34 }] }, a).error, /ترتاح/);
+  W.tick(2 * HOUR);
+  assert.equal(W.war.handle("air", { op: "g3", kind: "sortie", plane: "b52", to: b.plot, targets: [{ x: 36, y: 34 }] }, a).ok, true);
+});

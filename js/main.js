@@ -35,7 +35,7 @@ import { googleResume, deputyReport, deputySheet, forgetTown, googleOffer, googl
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
 import { plansSheet } from "./ui-plans.js";
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
-import { airPermit, airbaseSheet } from "./ui-air.js";
+import { airPermit, airbaseSheet, ghostSvg, ghostsSeen } from "./ui-air.js";
 import { spyRefresh } from "./ui-spy.js";
 import { SOV, joufMult, JOUF, sovCost } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
@@ -1618,6 +1618,7 @@ export async function worldMapSheet(pick) {
       d = await api("/world/map");
     }
     plots = d.plots || []; fronts = d.fronts || []; tags = d.tags || {};
+    ghostsSeen(d.ghosts);
   } catch (e) {
     if (stillOpen()) {
       if (e.message === "maintenance") worldClosedSheet();
@@ -1687,7 +1688,7 @@ export async function worldMapSheet(pick) {
     }
   }
   sheet(`${helpHeading("🌍 عالم الجوف", "world", "خريطة الجوف")}<p>${id ? `أهلًا <b>${id.name}</b> · ` : ""}${ar(plots.length)} مدينة بالعالم${fronts.filter((f) => f.state === "war").length ? ` · <b class="minus">🔥 ${ar(fronts.filter((f) => f.state === "war").length)} حروب</b>` : ""}</p>
-    <div class="wm-wrap wm-atlas"><svg class="wm-map" id="wmMap" viewBox="0 0 ${cols * cell} ${rows * cell}" role="img" aria-label="خريطة الجوف">${wmSkylineDefs()}${cells}${allies}${frontsSvg}${cities}${badges}${relations}${devMark}</svg>
+    <div class="wm-wrap wm-atlas"><svg class="wm-map" id="wmMap" viewBox="0 0 ${cols * cell} ${rows * cell}" role="img" aria-label="خريطة الجوف">${wmSkylineDefs()}${cells}${allies}${frontsSvg}${cities}${badges}${relations}${devMark}${ghostSvg([0, 0, cols * cell, rows * cell], 6)}</svg>
       <svg class="wm-north" width="43" height="49" viewBox="0 0 44 50" aria-hidden="true"><circle cx="22" cy="27" r="17" fill="#162f34" stroke="#ffe8af"/><path d="M22 14L26 28L22 25L18 28Z" fill="#ffbc54"/><path d="M22 40L18 26L22 29L26 26Z" fill="#fff2d1"/><path d="M9 27h6m14 0h6" stroke="#ffdea0"/><text x="22" y="8" font-size="10" font-weight="900" fill="#403026" text-anchor="middle">ش</text></svg>
       <div class="wm-zoom"><button type="button" id="wmAll" aria-label="اعرض كامل الخريطة"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V3H7 M13 3H17V7 M17 13V17H13 M7 17H3V13"/></svg></button><button type="button" id="wmIn" aria-label="قرّب">＋</button><button type="button" id="wmOut" aria-label="بعّد">－</button></div></div>
     ${detail}

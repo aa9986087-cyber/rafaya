@@ -387,7 +387,8 @@ export async function startTargeting(plot, opt = {}) {
   const st = WARX.st || await warPoll(true);
   const r = st?.rels.find((x) => x.other === plot);
   const once = (st?.port?.raids?.revenge || []).some((x) => x.to === plot && x.until > warNow()); // «هجمة وحدة» after a caught robbery: no war needed
-  if (!once && (!r || r.state !== "war")) { toast(r?.state === "warning" ? `الحرب تبدأ بعد ${fmtLeft(r.warStart - warNow())}` : "لازم تكون بينكم حرب", "bad"); return; }
+  const ghost = !!PLANES[opt.plane]?.anon; // «B-52»: any town, no war needed (the server says no to a town at war)
+  if (!once && !ghost && (!r || r.state !== "war")) { toast(r?.state === "warning" ? `الحرب تبدأ بعد ${fmtLeft(r.warStart - warNow())}` : "لازم تكون بينكم حرب", "bad"); return; }
   if (!(visiting ? visiting.home : S).tiles.some((t) => t.b?.id === "milhq")) { toast("تحتاج مركز القيادة العسكرية", "bad"); return; }
   await visitTown(plot, { target: true });
   if (!visiting) return;
@@ -455,13 +456,13 @@ const W_POWER = { flood: "أقوى من الإعصار", meteor: "الأقوى �
 /** The air strike panel: the plane, its spots on the town, and one button (its fee, when it lands, and its rest after). */
 function planeBar(tg, bar) {
   const P = PLANES[tg.plane], W = WEAPONS[P.bomb], fee = weaponFee(P.bomb, (visiting ? visiting.home : S).era) * P.per * Math.max(1, tg.points.length);
-  const eta = flightMs(me().plot, tg.plot, P.bomb), hit = strikeView();
+  const eta = P.anon ? Math.max(flightMs(me().plot, tg.plot, P.bomb), (WAR.ghostRoam ?? 180000) + 5000) : flightMs(me().plot, tg.plot, P.bomb), hit = strikeView(); // «B-52» roams the map first
   bar.innerHTML = `<div class="tb-strike tb-air">
     <div class="tb-head"><b>${planeIcon(tg.plane)} طلعة ${P.name} على «${tg.town}»</b><button type="button" class="tb-close" id="tbX" aria-label="إلغاء الهجوم">✕</button></div>
     <small class="tb-hint">${P.anon ? "🌑 الرادار ما يشوفها، واسمك ما يطلع لهم. " : ""}${P.targets > 1 ? `اضغط على المدينة لين ${ar(P.targets)} أهداف: كل هدف ${W.name}.` : `اضغط على المدينة مكان الهدف: ${ar(P.per)} × ${W.name} تنزل عليه وعلى اللي حوله.`}</small>
     ${tg.points.length ? `<div class="tb-list">${tg.points.map((p, i) => `<div class="tb-row"><span class="tb-num">${ar(i + 1)}</span><span class="tb-what"><b>${(() => { const near = blastArea(tg.list, p.x, p.y, W.blast); return near[0] && near[0].d < 0.5 ? B[near[0].id].name : "أرض"; })()}</b><small>${ar(p.n)} × ${W.name}</small></span><button type="button" class="tb-bin" data-del="${i}" aria-label="شيل الهدف">✕</button></div>`).join("")}</div>` : ""}
     <button class="tb-fire" type="button" id="tbGo" ${tg.points.length ? "" : "disabled"}><b>${tg.points.length ? `✈️ أرسل ${P.name}` : "اضغط على المدينة مكان الهدف"}</b>
-      ${tg.points.length ? `<small>الطلعة ${money(fee)} ريال · توصل خلال ${secLeft(eta)} · ${ar(hit?.size || 0)} مبنى بالمدى · ترتاح ${ar(P.rest)} ساعات بعدها</small>` : ""}</button></div>`;
+      ${tg.points.length ? `<small>الطلعة ${money(fee)} ريال · توصل خلال ${secLeft(eta)} · ${ar(hit?.size || 0)} مبنى بالمدى · ترتاح ${ar(P.rest)} ${P.rest > 10 ? "ساعة" : "ساعات"} بعدها</small>` : ""}</button></div>`;
   bar.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => { tg.points.splice(Number(b.dataset.del), 1); sfx.tap(); targetBar(); }));
   $("tbGo")?.addEventListener("click", () => fireStrike());
   $("tbX").addEventListener("click", () => { sfx.tap(); stopTargeting(); });
@@ -569,6 +570,7 @@ async function fireStrike() {
     return;
   }
   const plane = tg.plane, navy = tg.navy, layout = plane || navy ? filmTown(tg) : null;
+  if (PLANES[plane]?.anon && r.ops?.[0]?.salvo) (WARX.myGhost ||= new Set()).add(r.ops[0].salvo); // our own B-52: our film tells it, not the banner
   if (layout) try { layout.snap = world.filmSnapshot(); } catch (e) { console.warn("film town", e); } // his town as drawn now (still visiting)
   stopTargeting(!plane && !navy && !WARX.scene); // a salvo keeps the target in hand: its scene shows it again without reading it anew
   // the owner, 7 Dec 2026: a plane or a warship has only its film. The plane takes off (the stick is his if he wants it),

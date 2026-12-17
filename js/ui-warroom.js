@@ -18,7 +18,7 @@ import { withFlags, joufSheet, allyOfferSheet } from "./ui-jouf.js";
 import { bountySheet, onMeHtml, bindBounty } from "./ui-bounty.js";
 import { WNEWS } from "./ui-news.js";
 import { JOUF } from "./jouf.js";
-import { airTab, bindAirTab, navyTab, bindNavyTab } from "./ui-air.js";
+import { airTab, bindAirTab, navyTab, bindNavyTab, ghostSvg, ghostsSeen } from "./ui-air.js";
 import { spyCard, bindSpy } from "./ui-spy.js";
 const JOUF_ALLY_OFF = JOUF.allyOff; // alliances are off (the owner, 6 Dec 2026)
 
@@ -253,9 +253,9 @@ async function attackTab(st) {
     <h3>📦 الذخيرة</h3><div class="wr-stocks">${stock || "—"}</div>${spy}`;
 }
 /** al-Jouf's towns and fronts (the public map), kept a short while. */
-async function worldMap(force) {
+export async function worldMap(force) {
   if (!force && ROOM.map && Date.now() - ROOM.map.at < (ROOM.map.flights?.length ? 8000 : 20000)) return ROOM.map;
-  try { const d = await api("/world/map"); ROOM.map = { at: Date.now(), plots: d.plots || [], fronts: d.fronts || [], flights: d.flights || [] }; WNEWS.wanted = d.wanted || WNEWS.wanted || []; } catch { /* the last one, or none */ }
+  try { const d = await api("/world/map"); ROOM.map = { at: Date.now(), plots: d.plots || [], fronts: d.fronts || [], flights: d.flights || [] }; ghostsSeen(d.ghosts); WNEWS.wanted = d.wanted || WNEWS.wanted || []; } catch { /* the last one, or none */ }
   return ROOM.map;
 }
 /** Why a relation action is closed for this town (the same rules the server checks). */
@@ -298,7 +298,7 @@ function worldSvg(map, st, legend = "") {
   const Z = (ROOM.wz ||= {}); Z.full = [x0, y0, x1 - x0, y1 - y0];
   const v = Z.mv && Z.mvFull === Z.full.join() ? Z.mv : Z.full;
   Z.mvFull = Z.full.join();
-  return `<div class="wr-world-box"><svg class="wr-world" id="wrWorld" viewBox="${v.join(" ")}" role="img" aria-label="خريطة الجوف">${places}${fronts}${towns}${flights}</svg>
+  return `<div class="wr-world-box"><svg class="wr-world" id="wrWorld" data-gbox="${Z.full.join(",")}" viewBox="${v.join(" ")}" role="img" aria-label="خريطة الجوف">${places}${fronts}${towns}${flights}${ghostSvg(Z.full, 8)}</svg>
     <div class="wr-zoom" data-for="wrWorld"><button type="button" data-wrzoom="1.6" aria-label="قرّب">＋</button><button type="button" data-wrzoom="0.625" aria-label="بعّد">－</button><button type="button" data-wrzoom="0" aria-label="كل الخريطة">⤢</button></div>
     <button type="button" class="wr-allfronts ${ROOM.allFronts ? "on" : ""}" data-wrall>${ROOM.allFronts ? "🔥 أخفِ حروب غيرك" : `🔥 شوف كل حروب الجوف (${ar(map.fronts.filter((f) => !ours(f)).length)})`}</button>
     ${legend}</div>`;
@@ -351,6 +351,8 @@ function diploPanel(st, map, t) {
     const k = ROOM.stakes && ROOM.stakes.other === t.plot ? ROOM.stakes : null;
     form = `<div class="dp-form dp-stakes"><b>⚔️ قبل لا تعلن الحرب على «${t.town}»</b>
       ${k ? `<div class="dp-bet"><div class="win"><small>لو فزت تاخذ</small><b>+${money(k.win)}</b><small>ريال</small></div><div class="lose"><small>لو خسرت تدفع</small><b>−${money(k.lose)}</b><small>ريال</small></div></div>` : `<p class="hint">نحسب…</p>`}
+      <div class="dp-how"><b>📊 الحرب ما تنحسب بعدد الصواريخ</b><ul><li>تنحسب بقيمة اللي ينكسر من مدينتك، كنسبة من قيمة مدينتك كلها.</li><li>المباني الغالية (الأبراج العالية والفنادق والمولات) تكسر نسبة أكبر لو انضربت.</li><li>المبنى اللي تصلّحه وينضرب مرة ثانية، ينحسب ضرره من جديد.</li></ul>
+        <small>مثال: مدينة قيمتها ١٠٠ مليون وانكسر منها ٥٠ مليون = ٥٠٪. ممكن تطلق صواريخ أكثر من خصمك وتخسر، لو مبانيك أغلى.</small></div>
       <ul class="dp-rules"><li>الحرب تبدأ على طول وتطول ${fmtLeft(WAR.T.war)}.</li><li>بنهايتها: اللي تضررت مدينته أكثر (بالنسبة لحجمها) يخسر ويدفع ${ar(Math.round(WAR.prize * 100))}٪ من فلوسه.</li><li>واللي نص مدينته أو أكثر خراب بنهايتها تنزل درجة.</li></ul>
       <p class="hint">المبالغ تقريبية حسب فلوسكم الحين، وتنحسب بنهاية الحرب.</p>
       ${k?.dinarWait > 0 ? `<div class="need dinar-wait">${dinarWaitText(t.town, k.dinarWait)}</div>` : ""}
