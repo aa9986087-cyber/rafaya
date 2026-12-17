@@ -15,6 +15,16 @@
 
 ## وين وقفنا (2026-12-17, Claude)
 
+**Released to main, no note** (the owner: «اللي عنده طياره الشبح … مايدرى من ضربه … ومو لازم حرب بينهم» + «سوه والدرع يحمي»
++ «كل 24 ساعه يقدر يطلق»): «B-52» hits any town with no war (`opt.ghost` in `plan`, `op.ghost` passes `resolve`'s war
+check), never a town in a war or warning now, never an ally; shields, away, calm, era gap, new player and the developer's
+town still protect. Its damage outside a war counts in no war. Once every 24 h from launch (`PLANES.b52.every`,
+`airSortie`). Client: `ghostPick` in `js/ui-air.js` lists every town (wars first), `startTargeting` lets it in.
+Released alone from main (the war-explanation box stays on the branch). Test in `test/airforce.test.mjs`; 275 pass,
+smoke ok live ×3. Not tried by hand on a phone.
+
+## (2026-12-17, earlier 3) Claude
+
 **Released to main, no note** (the owner: «اللي عليهم العقوبات … الخاسر مايقدر ينسحب ابد بما ان عليه عقاب الا فوق نسبه
 الدنانير اللي هي 45»): a punished town can't surrender until its harm is over 45% (`surrender` in `js/warserver.js`,
 `P.dinarHurt`). Released alone from main (the war-explanation box below stays on the branch). Test in
