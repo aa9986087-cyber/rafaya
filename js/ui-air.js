@@ -9,6 +9,8 @@ import { PLANES, PLANE_IDS, AIRBASE_PRICE, PEARL_ON, planePearl, WEAPONS } from 
 import { NAVY_ERA } from "./port.js";
 import { DINAR } from "./jouf.js";
 import { helpButton, helpHeading } from "./ui-help.js";
+import { worldMap } from "./ui-warroom.js";
+import { me } from "./ui-online.js";
 
 /** Each plane drawn from above (inline SVG, coloured by what it sits in). */
 const PLANE_SVG = {
@@ -49,7 +51,7 @@ function planesHtml(attack) {
     const P = PLANES[id], W = WEAPONS[P.bomb], own = air.planes[id], wait = Math.max(0, (air.ready[id] || 0) - now);
     const can = home.money >= P.money && d >= P.dinar && (WARX.st?.port?.pearl || 0) >= planePearl(P, home.era);
     return `<div class="air-plane ch-corner ${own ? "own" : ""}">${planeIcon(id)}<span><b><bdi>${P.name}</bdi>${P.anon ? " · 🌑 الشبح" : ""}</b><small>${P.text}</small>
-      <small>${P.targets > 1 ? `لين ${ar(P.targets)} أهداف` : "هدف واحد"}، ${ar(P.per)} × ${W.name}، وترتاح ${ar(P.rest)} ساعات بعد كل طلعة</small></span>
+      <small>${P.targets > 1 ? `لين ${ar(P.targets)} أهداف` : "هدف واحد"}، ${ar(P.per)} × ${W.name}، ${P.every ? `وتطير مرة كل ${ar(P.every)} ساعة` : `وترتاح ${ar(P.rest)} ساعات بعد كل طلعة`}${P.anon ? "، على أي مدينة بدون حرب" : ""}</small></span>
       ${own ? (wait ? `<b class="air-wait" data-airwait="${id}">⏳ ${secLeft(wait)}</b>` : attack ? `<button class="btn go" type="button" data-airgo="${id}">✈️ هجوم</button>` : `<b class="plus">✓ جاهزة</b>`)
         : `<button class="btn ${can ? "go" : ""}" type="button" data-airbuy="${id}" ${can && air.base ? "" : "disabled"}>اشترِ<small>${priceText(P)}</small></button>`}</div>`;
   }).join("")}</div>`;
@@ -91,7 +93,7 @@ export function airTab(st) {
   if (!air.base && !Object.keys(air.planes).length) return `<div class="air-empty">${planeIcon("b52")}<b>ما عندك مطار عسكري</b>
     <p>ابنِه من «البناء ← الدفاع والعسكرية» (${money(AIRBASE_PRICE.money)} ريال و${ar(AIRBASE_PRICE.dinar)} ${DINAR.name})، وبعدها اشترِ طياراتك من المطار نفسه.</p></div>`;
   const wars = (st.rels || []).filter((r) => r.state === "war").length;
-  return `<div style="float:left;margin:0 0 4px 6px">${helpButton("topic", "airbase", "المطار العسكري")}</div><p class="hint">اختر طيارة جاهزة واضغط «✈️ هجوم»، ثم المدينة، ثم مكان الضربة. ${wars ? "" : "ما بينك وبين أحد حرب الحين: الطلعات وقت الحرب بس."}</p>${planesHtml(true)}`;
+  return `<div style="float:left;margin:0 0 4px 6px">${helpButton("topic", "airbase", "المطار العسكري")}</div><p class="hint">اختر طيارة جاهزة واضغط «✈️ هجوم»، ثم المدينة، ثم مكان الضربة. ${wars ? "" : air.planes.b52 ? "ما بينك وبين أحد حرب الحين: «B-52» بس تقدر تطير، على أي مدينة." : "ما بينك وبين أحد حرب الحين: الطلعات وقت الحرب بس."}</p>${planesHtml(true)}`;
 }
 export function bindAirTab(redraw) { bindPlanes(redraw); }
 
@@ -126,9 +128,21 @@ export function bindNavyTab(redraw) {
   }, 1000);
 }
 
+/** «B-52» (the owner, 17 Dec 2026): any town of al-Jouf, no war needed; the towns at war with us first. */
+async function ghostPick(id, wars) {
+  const mine = me()?.plot, atWar = new Set(wars.map((r) => r.other));
+  const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const towns = ((await worldMap())?.plots || []).filter((t) => t.plot !== mine && t.town).sort((a, b) => (atWar.has(b.plot) - atWar.has(a.plot)) || a.town.localeCompare(b.town, "ar"));
+  if (!towns.length) { toast("ما قدرت أجيب مدن الجوف: حاول مرة ثانية", "bad"); return; }
+  sheet(`<h2>${planeIcon(id)} وين ترسل <bdi>${PLANES[id].name}</bdi>؟</h2><p class="hint">🌑 أي مدينة بدون حرب، واسمك ما يطلع لأحد. ما تقدر تضرب مدينة في حرب الحين (إلا اللي أنت تحاربها)، ولا اللي عليها درع.</p>
+    <div class="rows"><select id="ghostTo" aria-label="المدينة" style="width:100%;padding:10px;border-radius:10px;font:inherit">${towns.map((t) => `<option value="${t.plot}">${atWar.has(t.plot) ? "🔥 " : ""}${esc(t.town)}</option>`).join("")}</select></div>
+    <div class="sheet-actions keep"><button class="btn go block" type="button" id="ghostGo">✈️ افتح المدينة واختر الهدف</button></div>`, "air-pick");
+  $("ghostGo").addEventListener("click", () => { sfx.tap(); const to = Number($("ghostTo").value); closeSheet(); startTargeting(to, { plane: id }); });
+}
 /** A plane (or a warship's missile) is ready: the towns at war with us, then the town itself for the spots. */
 function pickTown(id, navy) {
   const P = navy ? { name: WEAPONS[navy].name } : PLANES[id], wars = (WARX.st?.rels || []).filter((r) => r.state === "war"), opt = navy ? { navy } : { plane: id };
+  if (!navy && P.anon) { ghostPick(id, wars); return; }
   if (!wars.length) { toast("ما بينك وبين أحد حرب: الهجوم وقت الحرب بس", "bad"); sfx.deny(); return; }
   if (wars.length === 1) { closeSheet(); startTargeting(wars[0].other, opt); return; }
   sheet(`<h2>${navy ? "🚀" : planeIcon(id)} وين ترسل <bdi>${P.name}</bdi>؟</h2><div class="rows">${wars.map((r) => `<button class="row link" type="button" data-airto="${r.other}"><span><b>🔥 «${r.town}»</b><small>العمدة ${r.owner}</small></span><b>✈️</b></button>`).join("")}</div>`, "air-pick");
