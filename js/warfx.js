@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { MAP_SIZE } from "./data.js";
 import { idx } from "./sim.js";
-import { model, SETS, MIL_LAYOUT, WIND_TOWERS, LAUNCH_RIG } from "./models.js";
+import { model, SETS, MIL_LAYOUT, WIND_TOWERS, LAUNCH_RIG, modelKey, baseKey } from "./models.js";
 import { iconImage } from "./icons.js";
 import { tileCenter, warSquash, warTilt } from "./world3d.js";
 
@@ -228,6 +228,73 @@ function padVariantGeometry(geo, wid) {
   padVariants.set(geo,copy);
   return copy;
 }
+/** A flattened building's own colours and height, read once from its model: its rubble is made of it (the owner, 17 Dec
+ *  2026: «ابي يا صار انفجار وركام يصير فخم»; a white villa leaves white rubble, a sandstone house sandy rubble). */
+const HEAP_LOOK = new Map();
+function heapLook(id, lvl) {
+  let key = "";
+  try { key = baseKey(modelKey(id, lvl || 0)); } catch { key = ""; }
+  if (HEAP_LOOK.has(key)) return HEAP_LOOK.get(key);
+  const look = { top: 0.3, colors: [] }, tally = new Map(), c = new THREE.Color();
+  const geo = key ? model(key) : null;
+  if (geo) for (const set of SETS) {
+    const g = geo[set];
+    if (!g || set === "lights" || set === "glow") continue;
+    if (!g.boundingBox) g.computeBoundingBox();
+    look.top = Math.max(look.top, g.boundingBox.max.y);
+    if (!["plaster", "stone", "paint", "wood"].includes(set) || !g.attributes.color) continue;
+    const pos = g.attributes.position, col = g.attributes.color, ix = g.index, n = ix ? ix.count : pos.count;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();
+    for (let t = 0; t + 2 < n; t += 3) {
+      const i0 = ix ? ix.getX(t) : t, i1 = ix ? ix.getX(t + 1) : t + 1, i2 = ix ? ix.getX(t + 2) : t + 2;
+      a.fromBufferAttribute(pos, i1).sub(d.fromBufferAttribute(pos, i0));
+      b.fromBufferAttribute(pos, i2).sub(d);
+      const area = a.cross(b).length();
+      c.setRGB(col.getX(i0), col.getY(i0), col.getZ(i0));
+      if (c.r + c.g + c.b < 0.36 || (c.g > c.r * 1.12 && c.g > c.b * 1.2)) continue; // not the dark trim, not the plants
+      const k = `${Math.round(c.r * 10)}${Math.round(c.g * 10)}${Math.round(c.b * 10)}`, e = tally.get(k) || { area: 0, r: 0, g: 0, b: 0 };
+      e.area += area; e.r += c.r * area; e.g += c.g * area; e.b += c.b * area; tally.set(k, e);
+    }
+  }
+  look.colors = [...tally.values()].sort((p, q) => q.area - p.area).slice(0, 3).map((e) => "#" + c.setRGB(e.r / e.area, e.g / e.area, e.b / e.area).getHexString());
+  look.top = Math.min(1.6, look.top);
+  HEAP_LOOK.set(key, look);
+  return look;
+}
+/** Broken concrete: a box with its corners knocked about (the same corner always moves the same way, so it stays closed). */
+let CHUNK_GEO = null;
+function chunkGeometry() {
+  if (CHUNK_GEO) return CHUNK_GEO;
+  const g = new THREE.BoxGeometry(0.075, 0.05, 0.062).toNonIndexed(), p = g.attributes.position;
+  const j = (x, y, z, k) => { const h = Math.sin(x * 917.1 + y * 473.3 + z * 131.7 + k * 77.7) * 43758.5453; return h - Math.floor(h) - 0.5; };
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); p.setXYZ(i, x * (1 + j(x, y, z, 1) * 0.7), y * (1 + j(x, y, z, 2) * 0.8), z * (1 + j(x, y, z, 3) * 0.7)); }
+  g.deleteAttribute("uv"); g.computeVertexNormals();
+  return (CHUNK_GEO = g);
+}
+/** What is left standing of a flattened building: a corner of two broken walls with a jagged top and an empty window. */
+let RUIN_GEO = null;
+function ruinGeometry() {
+  if (RUIN_GEO) return RUIN_GEO;
+  const wall = (len, hgt, top, win) => {
+    const s = new THREE.Shape();
+    s.moveTo(0, 0); s.lineTo(len, 0);
+    for (const [u, v] of top) s.lineTo(u * len, v * hgt);
+    s.lineTo(0, 0);
+    if (win) { const [u0, u1, v0, v1] = win, h = new THREE.Path(); h.moveTo(u0 * len, v0 * hgt); h.lineTo(u0 * len, v1 * hgt); h.lineTo(u1 * len, v1 * hgt); h.lineTo(u1 * len, v0 * hgt); h.lineTo(u0 * len, v0 * hgt); s.holes.push(h); }
+    return new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: false, curveSegments: 1 }).toNonIndexed();
+  };
+  // the long wall along x from the corner, the short one along z; both start at the corner (0,0,0)
+  const a = wall(0.56, 1, [[1, 0.22], [0.86, 0.4], [0.74, 0.33], [0.62, 0.71], [0.47, 0.62], [0.36, 0.94], [0.2, 0.86], [0.08, 1], [0, 0.97]], [0.14, 0.3, 0.3, 0.6]);
+  const b = wall(0.4, 0.82, [[1, 0.3], [0.78, 0.52], [0.6, 0.45], [0.42, 0.88], [0.18, 0.8], [0, 1]], [0.5, 0.72, 0.22, 0.42]);
+  b.rotateY(-Math.PI / 2);
+  const parts = [a, b], n = parts.reduce((k, g) => k + g.attributes.position.count, 0);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+  let o = 0;
+  for (const g of parts) { g.computeVertexNormals(); pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; g.dispose(); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  return (RUIN_GEO = g);
+}
 export class WarFX {
   constructor(world, now = Date.now) {
     this.w = world;
@@ -378,20 +445,23 @@ export class WarFX {
   buildRubble() {
     const list = this.rubble;
     if (!list.length) return;
-    const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.05, 0), new THREE.MeshStandardMaterial({ roughness: 0.95, color: "#ffffff" }), Math.max(1, list.filter((r) => !r.bar && !r.slab).length));
+    // the geometries are shared by every heap (made once); dropMark disposes a mark's own geometry, so each mesh gets a light clone
+    const rocks = new THREE.InstancedMesh(chunkGeometry().clone(), new THREE.MeshStandardMaterial({ roughness: 0.95, color: "#ffffff", flatShading: true }), Math.max(1, list.filter((r) => !r.bar && !r.slab && !r.ruin).length));
     const bars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.008, 0.16, 0.008), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.4, color: "#5b3a26" }), Math.max(1, list.filter((r) => r.bar).length));
     const slabs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.022, 0.08), new THREE.MeshStandardMaterial({ roughness: 0.92, color: "#ffffff" }), Math.max(1, list.filter((r) => r.slab).length));
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
-    let ri = 0, bi = 0, si = 0;
+    const ruins = new THREE.InstancedMesh(ruinGeometry().clone(), new THREE.MeshStandardMaterial({ roughness: 0.93, color: "#ffffff", side: THREE.DoubleSide }), Math.max(1, list.filter((r) => r.ruin).length));
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), v = new THREE.Vector3();
+    let ri = 0, bi = 0, si = 0, wi = 0;
     for (const r of list) {
       q.setFromEuler(e.set(r.rx, r.ry, r.rz));
-      m4.compose(r.p, q, new THREE.Vector3(r.s, r.s * (r.bar ? 1 : 0.7), r.s));
-      if (r.slab) { m4.compose(r.p, q, new THREE.Vector3(r.s, r.s, r.s)); slabs.setMatrixAt(si, m4); slabs.setColorAt(si++, c.set(r.c)); }
+      m4.compose(r.p, q, v.set(r.s, r.s * (r.bar ? 1 : 0.7), r.s));
+      if (r.ruin) { m4.compose(r.p, q, v.set(r.s, r.h, r.s)); ruins.setMatrixAt(wi, m4); ruins.setColorAt(wi++, c.set(r.c)); }
+      else if (r.slab) { m4.compose(r.p, q, v.set(r.s * (r.w || 1), r.s, r.s * (r.d || 1))); slabs.setMatrixAt(si, m4); slabs.setColorAt(si++, c.set(r.c)); }
       else if (r.bar) bars.setMatrixAt(bi++, m4);
       else { rocks.setMatrixAt(ri, m4); rocks.setColorAt(ri++, c.set(r.c)); }
     }
-    bars.count = bi; slabs.count = si; rocks.count = ri;
-    for (const m of [rocks, bars, slabs]) { m.castShadow = this.w.quality !== "low"; m.receiveShadow = true; m.userData.rubble = true; m.frustumCulled = false; this.marks.add(m); }
+    bars.count = bi; slabs.count = si; rocks.count = ri; ruins.count = wi;
+    for (const m of [rocks, bars, slabs, ruins]) { if (!m.count) { m.geometry.dispose(); m.material.dispose(); m.dispose(); continue; } m.castShadow = this.w.quality !== "low"; m.receiveShadow = true; m.userData.rubble = true; m.frustumCulled = false; this.marks.add(m); }
   }
 
   addDamage(x, y, wd, b) {
@@ -414,32 +484,48 @@ export class WarFX {
     this.scorch.push({ x: c.x, z: c.z, s: 1.15, op: Math.min(0.95, 0.35 + wd / 120) });
     this.burning.push({ p: c, wd, t: Math.random(), top });
   }
-  /** A building flattened by a destructive weapon: a heap of broken concrete, slabs and bent steel, scorched, a thin smoke. */
+  /** A building flattened by a destructive weapon: what stood there, broken. Its floors lie one on another, tilted, a
+   *  corner of two walls still stands with an empty window, broken concrete in its own colours spills round it and
+   *  out onto the ground, bent steel sticks out, scorched, a thin smoke (the owner, 17 Dec 2026: «ابيك تضبط الركام»).
+   *  About as many pieces as before (8 Dec 2026: «هجرة شاهر» had 1727 heaps; his iPhone gave up at 140 pieces a heap). */
   addFlat(x, y, b) {
     const span = b.span || 1, c = tileCenter(x, y);
     if (span > 1) { c.x += (span - 1) / 2; c.z += (span - 1) / 2; }
     let seed = (x * 73856093) ^ (y * 19349663) ^ 991;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     const R = 0.44 * span, mud = ["house", "tent"].includes(b.id) && (b.lvl || 0) < 2;
-    const greys = mud ? ["#c4a47a", "#b08f66", "#d2b48c", "#9c7d58", "#dcc39e"] : ["#b9b1a3", "#cbc3b4", "#a39b8d", "#d8d0c0", "#8d857a", "#6d665d"];
-    const heap = 0.16 * span; // a low mound (the building is gone: its model is not drawn, so its height is not known here)
-    // fewer, bigger pieces (the owner, 8 Dec 2026: «هجرة شاهر» had 1727 heaps of 140 pieces, 240 000 in all, and his iPhone
-    // gave up in his own town): about 34 a heap now, the same low mound
-    for (let k = 0, n = Math.round(22 * span); k < n; k++) { // a low mound: higher in the middle
+    const look = heapLook(b.id, b.lvl), tall = Math.min(1, look.top / 1.1);
+    const concrete = mud ? ["#c4a47a", "#b08f66", "#d2b48c", "#9c7d58", "#dcc39e"] : ["#b9b1a3", "#cbc3b4", "#a39b8d", "#d8d0c0", "#8d857a", "#6d665d"];
+    const own = look.colors.length ? look.colors : concrete.slice(0, 3);
+    const pick = (k) => (k < 0.58 ? own[Math.floor(rnd() * own.length)] : concrete[Math.floor(rnd() * concrete.length)]);
+    const floors = mud ? 1 : Math.max(1, Math.min(4, Math.round(look.top / 0.2)));
+    const heap = (0.1 + 0.1 * tall) * span; // a taller building leaves a higher heap
+    const burnt = ["#2e2a26", "#3f3933", "#4a443d"];
+    // the floors: big slabs pancaked on the heap, each a little smaller and more tilted than the one under it
+    for (let f = 0; f < floors + (span > 1 ? 2 : 0); f++) {
+      const a = rnd() * Math.PI * 2, d = rnd() * R * 0.35, k = f / Math.max(1, floors);
+      this.rubble.push({ slab: true, p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.03 + heap * (0.25 + 0.55 * k) , c.z + Math.sin(a) * d), rx: (rnd() - 0.5) * (0.25 + k * 0.5), ry: rnd() * 3, rz: (rnd() - 0.5) * (0.25 + k * 0.5), s: (2.4 - k * 0.7) * span * (0.85 + rnd() * 0.3), w: 1.25, d: 1.35, c: rnd() < 0.3 ? burnt[Math.floor(rnd() * 3)] : pick(0.7) });
+    }
+    // the corner left standing: as high as a floor or two of what stood (a tent leaves none)
+    if (b.id !== "tent" && !(mud && rnd() < 0.4)) {
+      const a = Math.floor(rnd() * 4) * Math.PI / 2 + (rnd() - 0.5) * 0.3, cx = -0.3 * span, cz = -0.3 * span;
+      this.rubble.push({ ruin: true, p: new THREE.Vector3(c.x + cx * Math.cos(a) + cz * Math.sin(a), 0.01, c.z - cx * Math.sin(a) + cz * Math.cos(a)), rx: (rnd() - 0.5) * 0.08, ry: a, rz: (rnd() - 0.5) * 0.08, s: span * (0.85 + rnd() * 0.3), h: Math.min(0.5, 0.14 + look.top * 0.32) * (mud ? 0.7 : 1) * (0.8 + rnd() * 0.4) * Math.sqrt(span), c: own[0] });
+    }
+    for (let k = 0, n = Math.round(18 * span); k < n; k++) { // broken concrete in a mound, higher in the middle
       const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * R, h = heap * (1 - d / R) * (0.55 + rnd() * 0.45);
-      this.rubble.push({ p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.02 + h, c.z + Math.sin(a) * d), rx: rnd() * 3, ry: rnd() * 3, rz: rnd() * 3, s: 0.9 + rnd() * 1.6, c: greys[Math.floor(rnd() * greys.length)] });
+      this.rubble.push({ p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.02 + h, c.z + Math.sin(a) * d), rx: rnd() * 3, ry: rnd() * 3, rz: rnd() * 3, s: 0.9 + rnd() * 1.7, c: pick(rnd()) });
     }
-    for (let k = 0, n = Math.round(6 * span); k < n; k++) { // big broken slabs leaning on the heap
-      const a = rnd() * Math.PI * 2, d = rnd() * R * 0.8;
-      this.rubble.push({ slab: true, p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.03 + heap * (1 - d / R) * 0.75, c.z + Math.sin(a) * d), rx: (rnd() - 0.5) * 1.3, ry: rnd() * 3, rz: (rnd() - 0.5) * 1.3, s: 0.8 + rnd() * 0.9, c: greys[Math.floor(rnd() * 4)] });
+    for (let k = 0, n = Math.round(6 * span); k < n; k++) { // and spilled out round it, smaller, onto the street
+      const a = rnd() * Math.PI * 2, d = R * (0.95 + rnd() * 0.45);
+      this.rubble.push({ p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.018, c.z + Math.sin(a) * d), rx: rnd() * 3, ry: rnd() * 3, rz: rnd() * 3, s: 0.45 + rnd() * 0.5, c: pick(rnd()) });
     }
-    for (let k = 0, n = Math.round(2 * span); k < n; k++) { // pieces of wall still half standing at the edge of the heap
-      const a = rnd() * Math.PI * 2, d = R * (0.55 + rnd() * 0.35);
-      this.rubble.push({ slab: true, p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.06 + rnd() * 0.03, c.z + Math.sin(a) * d), rx: 1.25 + rnd() * 0.3, ry: -a + (rnd() - 0.5) * 0.5, rz: (rnd() - 0.5) * 0.4, s: 1.3 + rnd() * 0.9, c: greys[Math.floor(rnd() * 3)] });
+    for (let k = 0, n = Math.round(3 * span); k < n; k++) { // broken slabs leaning on the heap
+      const a = rnd() * Math.PI * 2, d = R * (0.45 + rnd() * 0.4);
+      this.rubble.push({ slab: true, p: new THREE.Vector3(c.x + Math.cos(a) * d, 0.04 + heap * 0.35, c.z + Math.sin(a) * d), rx: 0.5 + rnd() * 0.7, ry: -a + (rnd() - 0.5) * 0.8, rz: (rnd() - 0.5) * 0.5, s: 0.9 + rnd() * 0.8, c: pick(rnd()) });
     }
-    if (!mud) for (let k = 0, n = Math.round(4 * span); k < n; k++) // bent steel bars sticking out
-      this.rubble.push({ bar: true, p: new THREE.Vector3(c.x + (rnd() - 0.5) * R * 1.4, heap * 0.6 + 0.04, c.z + (rnd() - 0.5) * R * 1.4), rx: (rnd() - 0.5) * 1.8, ry: rnd() * 3, rz: (rnd() - 0.5) * 1.8, s: 0.8 + rnd() * 0.9 });
-    this.scorch.push({ x: c.x, z: c.z, s: 1.35 * span, op: 0.95 });
+    if (!mud) for (let k = 0, n = Math.round(5 * span); k < n; k++) // bent steel sticking out of the floors
+      this.rubble.push({ bar: true, p: new THREE.Vector3(c.x + (rnd() - 0.5) * R * 1.3, heap * (0.5 + rnd() * 0.5) + 0.05, c.z + (rnd() - 0.5) * R * 1.3), rx: (rnd() - 0.5) * 1.8, ry: rnd() * 3, rz: (rnd() - 0.5) * 1.8, s: 0.8 + rnd() * 1 });
+    this.scorch.push({ x: c.x, z: c.z, s: 1.45 * span, op: 0.95 });
     if ((x + y) % 2 === 0) this.burning.push({ p: c, wd: 8, t: Math.random(), top: heap }); // a thin smoke from some of the heaps
     if (this.clearing?.get(`${x}:${y}`)) this.addRepairSign(x, y);
   }
@@ -917,7 +1003,7 @@ export class WarFX {
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for (const st of strikes) { x0 = Math.min(x0, st.c.x - st.r); x1 = Math.max(x1, st.c.x + st.r); z0 = Math.min(z0, st.c.z - st.r); z1 = Math.max(z1, st.c.z + st.r); }
       const span = Math.max(x1 - x0, z1 - z0, 3);
-      this.camTo({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, zoom: Math.max(0.55, Math.min(1.1, 11 / span)), y: 0.3, pitch: Math.min(this.w.view.pitch, 0.5) }, 1.0); // there, close enough to see the blast, a little lower
+      this.camTo({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, zoom: Math.max(0.55, Math.min(1.1, 11 / span)), y: 0.3, pitch: o.pitch ?? Math.min(this.w.view.pitch, 0.5) }, 1.0); // there, close enough to see the blast, a little lower (o.pitch: a scene's own angle)
     }
     // where it falls, from the start to the hit: a red ring of the blast over every spot (it goes when that spot is hit)
     const rings = () => this.showStrike(strikes.filter((st) => st.left > 0).map((st) => ({ x: st.x, y: st.y, r: st.r, on: true })), []);
@@ -1045,6 +1131,7 @@ export class WarFX {
     const runs = [];
     for (const st of strikes) for (const h of st.weapons) { const kk = k++; runs.push(this.wait(kk * (strikes.length > 1 ? 0.9 : 0.6)).then(() => one(h, kk, st))); }
     await Promise.all(runs);
+    if (this.fallen?.length) { const fallen = this.fallen; this.fallen = []; await Promise.all(fallen); } // the buildings it flattened finish coming down
     this.inScene = false;
     if (Math.abs(this.w.view.pitch - pitch0) > 0.01) this.camTo({ pitch: pitch0 }, 1.6); // back to the town's own angle while the smoke clears
     this.showStrike(null);
@@ -1052,6 +1139,56 @@ export class WarFX {
     this.skipping = false;
   }
 
+  /**
+   * A building the blast flattens comes down where it stood (looks only: the server already decided it). Its model
+   * stands in for it the moment the town is redrawn without it, shudders, then drops into its own dust, leaning, its
+   * top breaking off in pieces of its own colour; the rubble the redraw left is already under it.
+   */
+  collapse(x, y, delay = 0) {
+    const i = idx(x, y), w = this.w.where?.get(i), inst = w && this.w.instances?.get(w.k), geo = inst && model(inst.key, inst.ground);
+    if (!geo || (this.falling || 0) >= (this.w.quality === "low" ? 3 : 10)) return;
+    const g = new THREE.Group(), p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), s0 = new THREE.Vector3();
+    for (const set of SETS) if (geo[set] && set !== "lights" && set !== "glow") { const m = new THREE.Mesh(geo[set], this.w.mats[set]); m.castShadow = this.w.quality !== "low"; m.receiveShadow = true; g.add(m); }
+    w.m.decompose(p0, q0, s0);
+    g.position.copy(p0); g.quaternion.copy(q0); g.scale.copy(s0);
+    this.flyers.add(g); this.falling = (this.falling || 0) + 1;
+    const b = this.state?.tiles[i]?.b, look = b ? heapLook(b.id, b.lvl) : { top: 0.4, colors: [] };
+    const H = Math.max(0.18, look.top) * s0.y, foot = 0.42 * Math.max(s0.x, s0.z);
+    const tones = [...look.colors, "#8f877b", "#6f685e"].map((h) => new THREE.Color(h));
+    const dust = (look.colors[0] ? new THREE.Color(look.colors[0]).lerp(new THREE.Color("#cdb894"), 0.55) : new THREE.Color("#cdb894")).getHex();
+    const a = Math.random() * Math.PI * 2, axis = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), lean = (0.12 + Math.random() * 0.16) * (H > 0.6 ? 1.3 : 1), tilt = new THREE.Quaternion();
+    const q = this.w.quality === "low" ? 0.5 : 1, FALL = 1.25 + Math.min(0.5, H * 0.35), total = delay + 0.24 + FALL;
+    let started = false, last = 0, gone = false;
+    const end = () => { if (gone) return; gone = true; this.flyers.remove(g); this.falling--; };
+    (this.fallen ||= []).push(this.tween(total, (k) => {
+      if (gone) return;
+      const t = k * total - delay;
+      if (k >= 1) { end(); return; }
+      if (t < 0) return;
+      if (!started) {
+        started = true;
+        if (this.w.where?.has(i)) { end(); return; } // the town was not redrawn without it (a replay elsewhere): it stays as it is
+        // the first crack: a ring of dust bursting out of its foot
+        for (let j = 0, n = Math.round(14 * q); j < n; j++) { const an = (j / n) * Math.PI * 2 + Math.random() * 0.3, sp = 0.5 + Math.random() * 0.5; this.emit("dust", p0.clone().add(new THREE.Vector3(Math.cos(an) * foot, 0.08, Math.sin(an) * foot)), { keep: true, color: dust, size: 0.38 + Math.random() * 0.2, life: 1.6, grow: 1.6, drag: 0.35, alpha: 0.8, v: new THREE.Vector3(Math.cos(an) * sp, 0.25, Math.sin(an) * sp) }); }
+      }
+      if (t < 0.24) { g.position.set(p0.x + Math.sin(t * 95) * 0.012, p0.y, p0.z + Math.cos(t * 83) * 0.012); return; } // it shudders
+      const f = Math.min(1, (t - 0.24) / FALL), e = f * f * (1.6 - 0.6 * f); // it gives way slowly, then all at once
+      g.position.set(p0.x, p0.y - H * 1.04 * e, p0.z);
+      g.quaternion.copy(tilt.setFromAxisAngle(axis, lean * Math.min(1, f * 1.5))).multiply(q0);
+      g.scale.set(s0.x * (1 + 0.07 * f), s0.y * (1 - 0.32 * e), s0.z * (1 + 0.07 * f));
+      if (t - last < 0.07) return;
+      last = t;
+      // the dust it pushes out along the ground, the cloud boiling up its sides, pieces of its top falling
+      const lip = Math.max(0.12, H * (1 - e) * 0.85);
+      for (let j = 0; j < Math.round(3 * q); j++) { const an = Math.random() * Math.PI * 2, sp = 0.7 + Math.random() * 0.9; this.emit("dust", p0.clone().add(new THREE.Vector3(Math.cos(an) * foot, 0.1, Math.sin(an) * foot)), { keep: true, color: dust, size: 0.5 + Math.random() * 0.35 + H * 0.2, life: 3.2 + Math.random() * 1.4, grow: 2.4, drag: 0.3, alpha: 0.88, v: new THREE.Vector3(Math.cos(an) * sp, 0.18 + Math.random() * 0.2, Math.sin(an) * sp) }); }
+      if (Math.random() < 0.8 * q) { const an = Math.random() * Math.PI * 2; this.emit("dust", p0.clone().add(new THREE.Vector3(Math.cos(an) * foot * 0.8, Math.min(lip, 0.15 + Math.random() * lip), Math.sin(an) * foot * 0.8)), { keep: true, color: dust, size: 0.42 + H * 0.25, life: 2.8, grow: 2, drag: 0.4, alpha: 0.75, v: new THREE.Vector3(Math.cos(an) * 0.3, 0.45 + Math.random() * 0.3, Math.sin(an) * 0.3) }); }
+      for (let j = 0; j < 2 && this.chunks.length < 60 && f < 0.85; j++) {
+        const an = Math.random() * Math.PI * 2, sp = 0.4 + Math.random() * 0.9;
+        this.chunks.push({ p: p0.clone().add(new THREE.Vector3(Math.cos(an) * foot * 0.7, H * (1 - e) + 0.02, Math.sin(an) * foot * 0.7)), v: new THREE.Vector3(Math.cos(an) * sp, 0.4 + Math.random() * 0.8, Math.sin(an) * sp), r: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), w: (Math.random() - 0.5) * 10, s: 0.6 + Math.random() * 0.9, aspect: 0.7 + Math.random() * 1.1, char: tones[Math.floor(Math.random() * tones.length)], ember: null, life: 0 });
+      }
+      if (f > 0.55 && !g.userData.thud) { g.userData.thud = true; this.shake(0.06, 0.45); this.w.puff?.(p0, 10); } // the floors land
+    }));
+  }
   /** An interceptor meets its target in the air: a white puff, a ring of fragments, the wreck falling. */
   airBurst(p, big = 1) {
     this.explode(p, big, true); this.shake(0.05, 0.4);
@@ -1113,16 +1250,18 @@ export class WarFX {
       this.emit("fire", c.clone().add(new THREE.Vector3(Math.cos(a) * 0.15 * r, 0.2 + Math.random() * 0.3, Math.sin(a) * 0.15 * r)), { size: (0.45 + Math.random() * 0.45) * S, life: 0.8 + Math.random() * 0.7, grow: 2.2, drag: 0.15, v: new THREE.Vector3(Math.cos(a) * out, (1 + Math.random() * 1.6) * S, Math.sin(a) * out) });
     }
     // 4. the smoke born from that fire: orange at first (lit from inside), then black, climbing and spreading
+    // (17 Dec 2026: a heavy one's black column hung low and wide for seconds and hid what it did to the town: it climbs
+    // faster now and spreads up high, the low puffs thinner, so the buildings coming down are seen under it)
     const H = (heavy ? 2.6 : missile ? 1.5 : 0.9) + r * 0.35;
     for (let i = 0; i < Math.round(20 * S * q); i++) {
       const t = i / (20 * S * q);
-      this.wait(0.08 + t * 0.9).then(() => this.emit("smoke", c.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.35 + t * H * 0.6, (Math.random() - 0.5) * 0.5)), { keep: true, color: "#d9783a", to: i % 3 ? "#221d19" : "#3d352e", toK: 0.13, size: (0.5 + t * 0.7) * S, life: 5.5 + Math.random() * 2.5, alpha: 0.92, grow: 2.3, drag: 0.5, v: new THREE.Vector3((Math.random() - 0.5) * 0.4 + 0.12, (0.9 + t * 0.6) * S * 0.8, (Math.random() - 0.5) * 0.4) }));
+      this.wait(0.08 + t * 0.9).then(() => this.emit("smoke", c.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.35 + t * H * 0.6, (Math.random() - 0.5) * 0.5)), { keep: true, color: "#d9783a", to: i % 3 ? "#2a231e" : "#453b33", toK: 0.13, size: (0.45 + t * 0.7) * S, life: 4.6 + Math.random() * 2, alpha: 0.62 + t * 0.26, grow: 1.5 + t * 0.8, drag: 0.62, v: new THREE.Vector3((Math.random() - 0.5) * 0.4 + 0.12, (1.25 + t * 0.7) * S * 0.8, (Math.random() - 0.5) * 0.4) }));
     }
     // 5. a heavy one: a stem of fire and smoke and a cap rolling out on top (the mushroom)
     if (heavy || (missile && r > 1.2)) {
       for (let i = 0; i < Math.round(12 * q); i++) this.emit("fire", c.clone().setY(0.3 + i * 0.1), { size: (0.5 + Math.random() * 0.3) * S * 0.8, life: 1 + Math.random() * 0.5, grow: 1.4, v: new THREE.Vector3((Math.random() - 0.5) * 0.3, 1.8 + i * 0.12, (Math.random() - 0.5) * 0.3), drag: 0.35 });
       const n = Math.round(22 * q);
-      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; this.wait(0.45 + Math.random() * 0.2).then(() => this.emit("smoke", c.clone().add(new THREE.Vector3(Math.cos(a) * 0.4, H, Math.sin(a) * 0.4)), { keep: true, color: "#d97a3a", to: i % 2 ? "#2a241f" : "#4a4038", toK: 0.15, size: 0.9 * S, life: 7, alpha: 0.9, grow: 2.2, drag: 0.45, v: new THREE.Vector3(Math.cos(a) * 1.3 * S, 0.35 + Math.random() * 0.3, Math.sin(a) * 1.3 * S) })); }
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; this.wait(0.45 + Math.random() * 0.2).then(() => this.emit("smoke", c.clone().add(new THREE.Vector3(Math.cos(a) * 0.4, H, Math.sin(a) * 0.4)), { keep: true, color: "#d97a3a", to: i % 2 ? "#2a241f" : "#4a4038", toK: 0.15, size: 0.9 * S, life: 6, alpha: 0.82, grow: 2, drag: 0.45, v: new THREE.Vector3(Math.cos(a) * 1.3 * S, 0.35 + Math.random() * 0.3, Math.sin(a) * 1.3 * S) })); }
     }
     // 6. the dust wave rushing out along the ground and hanging there
     const nd = Math.round((heavy ? 44 : 28) * q);
@@ -1134,6 +1273,8 @@ export class WarFX {
     if (h?.w === "thunder") for (let i = 0; i < 36; i++) { const an = (i / 36) * Math.PI * 2; this.emit("fire", st.c.clone().setY(0.2), { size: 0.7, life: 1.2, grow: 1.4, v: new THREE.Vector3(Math.cos(an) * (2.6 + r), 0.25, Math.sin(an) * (2.6 + r)) }); } // «الرعد»: a ring of fire rolling out
     if (h?.w === "hyper") { this.emit("flash", st.c.clone().setY(0.6), { size: 4, life: 0.25, color: "#cfefff" }); for (let i = 0; i < 20; i++) this.emit("spark", st.c.clone().setY(0.4), { color: "#9fe0ff", v: new THREE.Vector3((Math.random() - 0.5) * 6, 2 + Math.random() * 3, (Math.random() - 0.5) * 6) }); } // «البرق»: a blue-white flash and sparks
     this.explode(st.top.clone().setY(0.35), big, false, true);
+    // what it flattens stands a moment in the fire, then comes down (once the fireball has climbed off it, so it is seen)
+    for (const a of st.area || []) if (a.flat) this.collapse(a.x, a.y, 0.8 + Math.hypot(a.x - st.x, a.y - st.y) * 0.12 + Math.random() * 0.2);
     for (const a of st.area || []) {
       if (a.x === st.x && a.y === st.y) continue;
       const p = tileCenter(a.x, a.y).setY(0.3), delay = 0.08 + Math.hypot(a.x - st.x, a.y - st.y) * 0.09;
@@ -1281,7 +1422,7 @@ export class WarFX {
     this.activeParts = 0;
     if (this.batch) this.batch.mesh.visible = false;
     this.light.intensity = this.lightT = this.debris.count = 0;
-    this.chunks.length = 0;
+    this.chunks.length = 0; this.fallen = [];
     for (const { m } of this.rings) {
       this.flyers.remove(m); m.geometry.dispose(); m.material.dispose();
     }

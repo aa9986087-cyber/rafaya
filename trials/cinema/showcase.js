@@ -43,6 +43,9 @@ function cinemaLots(s){
    put(x,6,x%2?"olive":"palms");put(x,8,x%2?"palms":"olive");
    put(x,11,x===35?"park":"house",x===35?0:3+(x%3));
  }
+ // The defences by upgrade, beside the base: each row one kind, its three levels side by side (the owner, 17 Dec
+ // 2026: «اشكال المباني الدفاعيه ... خله على حسب التطويرات»).
+ ["airdef","radar","fortdef","missilepad"].forEach((id,r)=>[0,1,2].forEach(l=>put(56+l,45+r*2,id,l)));
  // Gentle transition from villas to the denser high street.
  for(const x of [34,35,37,39])put(x,31,"house",x===35?2:3);
  s.pop=s.tiles.reduce((n,t)=>n+(t.b?.res||0),0);
@@ -102,7 +105,7 @@ function cinemaMap(){
  const groups={
   city:[["towers","الأبراج"],["center","الوسط"],["house","الفلل"],["past","التراث"],["lake","البحيرة"]],
   sea:[["port","الميناء"],["fleet","الأسطول"],["manage","إدارة الميناء"]],
-  war:[["launch","إطلاق واعتراض"],["jet","المقاتلة"],["ship","البارجة"],["sub","الغواصة"]]
+  war:[["launch","إطلاق"],["ruin","انهيار"],["defs","دفاعات"],["jet","مقاتلة"],["ship","بارجة"],["sub","غواصة"]]
  };
  const views={
    towers:[36.2,17.9,1.33,.58,.61,.79],
@@ -110,7 +113,8 @@ function cinemaMap(){
    house:[36,30.95,2.05,.56,-.48,.36],
    past:[29,33.85,2.1,.54,.61,.28],
    lake:[40.6,40.8,1.23,.72,.38,.34],
-   launch:[51,45.65,1.52,.57,.52,.2]
+   launch:[51,45.65,1.52,.57,.52,.2],
+   defs:[57,48.2,1.2,.62,.25,.16]
  };
  const hours=[["sun","نهار",.605,0],["dusk","غروب",.716,0],["night","ليل",.9,0],["rain","مطر",.665,1]];
  let h=location.hash==="#night"?2:0,group="city",active="towers",locked=false,token=0;
@@ -119,6 +123,15 @@ function cinemaMap(){
  await enterWorldTown();
  if(!worldMode) return;
  cinemaMap();
+ // the «انهيار» scene's damage, told back by the trial server's war state until another scene puts the towers back
+ // (the town takes its damage from that state: without it the rubble went back up in scaffolding a few seconds later)
+ let ruinKeep=null,ruinRows=[];
+ const route=globalThis.RAFAYA_PREVIEW;
+ globalThis.RAFAYA_PREVIEW=async(path,body)=>{
+   const r=await route(path,body);
+   if(path==="/world/war/state"&&ruinRows.length&&r&&!r.error) r.damage=[...(r.damage||[]).filter(d=>!ruinRows.some(q=>q.x===d.x&&q.y===d.y)),...ruinRows.map(q=>({...q,at:Date.now()}))];
+   return r;
+ };
  const root=document.createElement("div");root.id="visualTour";
  const btn=(key,caption,symbol)=>'<button type="button" data-v="'+key+'">'+(symbol?icon(symbol):"")+caption+'</button>';
  root.innerHTML='<div class="vt-top"><div class="vt-name">'+icon("compass")+'<div><b>الرافعية</b><span>جولة تجريبية</span></div></div><div class="vt-tools">'+btn("time","","sun")+btn("play","العب","play")+'</div></div><div class="vt-dock"><nav class="vt-sub" aria-label="المشاهد"></nav><nav class="vt-main" aria-label="الجولة">'+[["city","المدينة"],["sea","البحر"],["war","المعارك"],["map","الخريطة"]].map(([id,title])=>btn(id,title,id)).join("")+'</nav></div><div class="vt-return">'+btn("back","الجولة","tour")+'</div>';
@@ -159,23 +172,43 @@ function cinemaMap(){
    locked=true;++token;
    const old={...world.view};
    world.stopGlide();
-   const shot=key==="launch";
+   const shot=key==="launch"||key==="ruin";
    try{
      closeSheet();setTool(null);
-     if(shot){
+     if(key==="launch"){
        const i=S.tiles.findIndex(t=>t.b?.id==="missilepad"&&!t.b.flat);
        if(i<0){toast("ابنِ منصة إطلاق أولًا","bad");return;}
        const x=i%N,y=Math.floor(i/N);
        WARX.scene={replay:true};WARX.skipFlight=false;sceneUi(true);
        const sfx=fxSfx();
        banner("إطلاق من منصة الصواريخ");
-       await world.fx.playLaunch({x,y,kind:"missile",wid:"thunder",n:1,dir:{x:.8,z:.6},sfx});
+       // a mixed salvo: three missiles, each its own (the owner, 17 Dec 2026: «تطلق اكثر من صاروخ ... اشكال مختلفه»)
+       await world.fx.playLaunch({x,y,kind:"missile",wid:"missile2",n:3,wids:["missile2","thunder","hyper"],dir:{x:.8,z:.6},sfx});
        if(WARX.skipFlight)return;
        world.fx.clear();
        const def=defenceOf(S),tx=48,ty=44;
        banner("الدفاع الجوي يرصد هجومًا");
        await world.fx.playIncoming({...def,detected:true,dir:{x:-.8,z:-.6},sfx,banner,
-         strikes:[{x:tx,y:ty,r:1.24,weapons:[{w:"hyper",kind:"missile",tried:true,intercepted:def.airdefs.length>0,dmg:0},{w:"thunder",kind:"missile",tried:true,intercepted:false,dmg:68}],area:[]}]});
+         strikes:[{x:tx,y:ty,r:1.24,weapons:[{w:"hyper",kind:"missile",tried:true,intercepted:def.airdefs.length>0,dmg:0},{w:"missile2",kind:"missile",tried:true,intercepted:def.airdefs.length>1,dmg:0},{w:"thunder",kind:"missile",tried:true,intercepted:false,dmg:68}],area:[]}]});
+     }else if(key==="ruin"){
+       // «صاروخ الزلزال» on the towers: what it flattens comes down in its dust, the rest is torn. The town is put
+       // back as it was when the mayor picks another scene (the rubble stays to be looked at until then).
+       const tx=38,ty=14,area=[[37,14,100,1],[38,13,100,1],[39,13,100,1],[39,14,100,1],[37,13,62,0],[36,13,45,0]]
+         .filter(([x,y])=>S.tiles[idx(x,y)].b).map(([x,y,after,flat])=>({x,y,after,dmg:after,flat:!!flat}));
+       restoreRuin();
+       ruinKeep=new Map(area.map(a=>{const b=S.tiles[idx(a.x,a.y)].b;return [idx(a.x,a.y),[b,b.wd,b.flat]];}));
+       WARX.scene={replay:true};WARX.skipFlight=false;sceneUi(true);
+       const sfx=fxSfx();
+       banner("صاروخ الزلزال يتجه للأبراج");
+       Object.assign(world.view,{yaw:2.2,yawTarget:2.2});world.updateCamera(); // from the south-west: the towers it hits stand in front
+       // seen from higher than the scene's own angle (pitch): the towers in front would hide the fall
+       await world.fx.playIncoming({airdefs:[],radars:defenceOf(S).radars,detected:true,dir:{x:-.75,z:.66},pitch:.74,sfx,banner,
+         strikes:[{x:tx,y:ty,r:1.6,weapons:[{w:"quake",kind:"missile",tried:false,intercepted:false,dmg:100}],area,
+           onHit:()=>{ruinRows=[];for(const a of area){const b=S.tiles[idx(a.x,a.y)].b;if(!b)continue;b.wd=Math.max(b.wd||0,a.after);if(a.flat)b.flat=true;ruinRows.push({x:a.x,y:a.y,bid:b.id,wd:b.wd,flat:!!a.flat});}world.sync(S,{buildings:true});}}]});
+       if(!WARX.skipFlight){
+         banner("الركام بعد الضربة");
+         const v=world.view;await world.fx.camTo({yaw:v.yaw+.75,zoom:v.zoom*1.35,pitch:.52},4.2);
+       }
      }else{
        const ops=[{x:35,y:16}],layout=filmTownNow(ops);
        WARX.scene={replay:true,film:true};
@@ -190,12 +223,18 @@ function cinemaMap(){
    }catch(err){console.error("cinema",err);toast("تعذّر تشغيل المشهد","bad");}
    finally{
      if(shot){world.fx.clear();sceneUi(false);WARX.skipFlight=false;}
-     WARX.scene=null;Object.assign(world.view,old);world.updateCamera();world.cull(true);world.shadowDirty=true;locked=false;
+     WARX.scene=null;if(!ruinKeep)Object.assign(world.view,old);world.updateCamera();world.cull(true);world.shadowDirty=true;locked=false; // after «انهيار» the camera stays on the rubble
    }
+ }
+ // the towers the «انهيار» scene flattened, put back as they stood (looks only: the trial town is never saved)
+ function restoreRuin(){
+   if(!ruinKeep)return;
+   for(const [i,[b,wd,flat]] of ruinKeep){if(S.tiles[i].b!==b)continue;if(wd)b.wd=wd;else delete b.wd;if(flat)b.flat=flat;else delete b.flat;}
+   ruinKeep=null;ruinRows=[];world.prevKeys=null;world.sync(S,{buildings:true});
  }
  function tour(on){
    if(on&&(arrange||WARX.targeting||visiting)){toast("ارجع لمدينتك أولًا");return;}
-   ++token;closeSheet();setTool(null);PORT_TRIAL.closePort();world.stopGlide();
+   ++token;closeSheet();setTool(null);PORT_TRIAL.closePort();world.stopGlide();restoreRuin();
    document.body.classList.toggle("touring",on);
    if(on){group="city";active="towers";focus("towers");display();}
    else {world.view.y=0;world.view.pitch=.6;world.updateCamera();refresh();}
@@ -205,6 +244,7 @@ function cinemaMap(){
  async function act(key,initial=false){
    if(locked||WARX.scene)return;
    if(key==="time"){h=(h+1)%hours.length;display();return;}
+   if(key!=="ruin")restoreRuin();
    if(key==="play"||key==="back"){tour(key==="back");return;}
    if(key==="map"){await worldMapSheet();return;}
    if(key==="manage"){PORT_TRIAL.openPort();return;}
@@ -216,7 +256,8 @@ function cinemaMap(){
    const g=Object.keys(groups).find(g=>groups[g].some(([id])=>id===key));
    if(!g)return;
    group=g;active=key;display();
-   if(g==="war")await battle(key);
+   if(g==="war"&&key==="defs"){focus(key,initial);banner("كل صف نوع دفاع، ومن اليسار: المستوى الأول ثم الثاني ثم الثالث");}
+   else if(g==="war")await battle(key);
    else if(g==="sea")port(key);else focus(key,initial);
  }
  root.addEventListener("click",e=>{

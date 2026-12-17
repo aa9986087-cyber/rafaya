@@ -23,10 +23,11 @@ body.touring :is(.wheel-tab,.pt-demo,.pt-tag,.pt-alarm,#floaters,#warAlert),body
 #visualTour .vt-main button{width:25%;flex:1;flex-direction:column;min-height:59px;padding:5px 3px;gap:4px;font-size:13px;border-radius:16px}
 #visualTour .vt-main svg{width:24px;height:24px}
 #visualTour .vt-main button[aria-pressed=false] svg{color:var(--brass)}
-.vt-sub{border-radius:40px;padding:3px}
+.vt-sub{border-radius:40px;padding:3px;flex-wrap:wrap;justify-content:center}
 #visualTour .vt-sub button{border-radius:25px;min-height:39px;color:#fff4de;padding:0 clamp(8px,2.6vw,21px);font-size:clamp(12px,3.5vw,15px);font-weight:700}
 #visualTour .vt-sub button[aria-pressed=true]{color:#132e30;background:#ffe8b8}
 #visualTour .vt-sub button:hover,#visualTour .vt-main button[aria-pressed=false]:hover{background:#ffffff25;color:#fff}
+@media (max-width:460px){#visualTour .vt-sub button{padding:0 clamp(5px,1.7vw,10px);font-size:clamp(12px,3.3vw,14px)}}
 @media (max-width:360px){#visualTour .vt-sub button{padding:0 7px;font-size:12px}#visualTour .vt-tools button{padding:0 10px;font-size:12px}.vt-name svg{display:none!important}}
 @media (min-width:720px),(max-height:480px){#visualTour .vt-main button{min-height:44px;flex-direction:row;gap:9px;font-size:15px}.vt-dock{gap:7px;padding-bottom:calc(10px + var(--bottom))}.vt-top{padding-inline:26px}.vt-name b{font-size:29px}}
 @media(max-height:500px){.vt-top{padding-top:calc(7px + var(--visible-safe-top));padding-bottom:10px}.vt-dock{padding-top:5px}.vt-name span{display:none}.vt-return{bottom:calc(86px + var(--bottom))}}

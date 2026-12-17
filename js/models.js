@@ -543,8 +543,9 @@ function glassWall(b, x, z, y, width, height, bays, tint = CITY.glass) {
     if(i%3===1) facadePanel(b,0,x-width/2+(i+.5)*bay,y+.004,z+.012,bay-.011,height-.008,"#548696","glass");
     facadePanel(b,0,x-width/2+(i+.5)*bay,y+height*.78,z+.013,bay-.008,height*.044,"#a4b9b7","metal");
   }
-  for(let i=0;i<=bays;i++) b.box(.009,height,.027,CITY.graphite,{x:x-width/2+i*bay,z:z+.008,y},"metal");
-  b.box(width,.009,.025,CITY.silver,{x,z:z+.009,y:y+height-.009},"metal");
+  // the frame stands a hair above the glass: sharing its top plane, the two flickered along every floor
+  for(let i=0;i<=bays;i++) b.box(.009,height+.0015,.027,CITY.graphite,{x:x-width/2+i*bay,z:z+.008,y},"metal");
+  b.box(width+.002,.009,.025,CITY.silver,{x,z:z+.009,y:y+height-.0075},"metal");
 }
 
 function modernCourt(b) {
@@ -642,7 +643,7 @@ const MAKERS = {
     // the roof: one woven sheet over three poles, rising to each pole and sagging between (the tent's profile, extruded)
     const prof = [[-0.43, 0], [-0.43, 0.15], [-0.28, 0.29], [-0.14, 0.23], [0, 0.31], [0.14, 0.23], [0.28, 0.29], [0.43, 0.15], [0.43, 0], [0.4, 0], [0.4, 0.14], [0.28, 0.265], [0.14, 0.205], [0, 0.285], [-0.14, 0.205], [-0.28, 0.265], [-0.4, 0.14], [-0.4, 0]];
     b.plate(prof, 0.52, "#231c18", { z: 0 }, "plaster");
-    if (!b.far) for (let i = 0; i < 5; i++) b.plate(prof.slice(0, 9).map(([x, y]) => [x, y + 0.002]).concat(prof.slice(9).map(([x, y]) => [x, y + 0.002])), 0.012, "#3a302a", { z: -0.2 + i * 0.1 }, "plaster"); // the woven strips' seams
+    if (!b.far) for (let i = 0; i < 5; i++) b.plate(prof.slice(0, 9).map(([x, y]) => [x * 1.005, y + 0.002]).concat(prof.slice(9).map(([x, y]) => [x * 0.995, y + 0.002])), 0.012, "#3a302a", { z: -0.2 + i * 0.1 }, "plaster"); // the woven strips' seams
     for (const x of [-0.28, 0, 0.28]) ridge(x, x ? 0.29 : 0.31);
     b.box(0.84, 0.14, 0.012, "#2a221d", { y: 0.02, z: -0.255 }, "plaster");             // the back wall
     for (const x of [-0.42, 0.42]) b.box(0.012, 0.16, 0.5, "#2a221d", { x, y: 0.02 }, "plaster");
@@ -2395,6 +2396,36 @@ function airdefTurretParts(b, lvl) {
     if(!b.far) b.add(new THREE.CircleGeometry(lvl?.018:.029,10),lvl===2?"#58818a":"#c08d3b",{x,y,z:z+.009},"paint");
   }
 }
+/** The medium battery's engagement radar: a big flat phased array tilted to the sky on its own trailer. */
+function airdefRadarTrailer(b,x,z) {
+  b.box(.21,.032,.27,MC.oliveDark,{x,y:.07,z},"paint");
+  for(const k of [-1,1]) for(const dz of [-.075,.05]) wheel(b,x+k*.112,.052,z+dz,.046,.034);
+  b.box(.018,.018,.09,MC.steelDark,{x,y:.07,z:z+.17},"metal");
+  b.rbox(.12,.07,.07,.008,"#4f5640",{x,y:.1,z:z+.085},"paint");
+  for(let i=0;i<3;i++) b.box(.1,.006,.004,"#2f3428",{x,y:.115+i*.018,z:z+.121},"paint");
+  // the array: leaning back, its face to the front of the site
+  const a=-.5, cy=.205, cz=z-.035, up=[Math.cos(-a),Math.sin(a)], nrm=[-Math.sin(a),Math.cos(a)];
+  b.box(.012,.12,.012,MC.steelDark,{x,y:.1,z:cz-.02},"metal");
+  b.box(.24,.21,.032,"#4b5443",{x,y:cy-.105,z:cz,rx:a},"paint");
+  if(!b.far) for(let i=0;i<4;i++) for(let j=0;j<4;j++) {
+    const u=(i-1.5)*.052, v=(j-1.5)*.046;
+    b.box(.046,.04,.004,(i+j)%2?"#2e3a3c":"#36484b",{x:x+u,y:cy+v*up[0]+.018*nrm[0]-.02,z:cz+v*up[1]+.018*nrm[1],rx:a},"paint");
+  }
+  b.box(.25,.012,.036,MC.yellow,{x,y:cy+.105*up[0]-.006,z:cz+.105*up[1],rx:a},"paint");
+}
+/** The advanced battery's radar: a concrete tower with an array on each face and a radome on top. */
+function airdefRadarTower(b,x,z,skin) {
+  b.rbox(.16,.36,.16,.012,"#8f9a98",{x,y:.035,z},"stone");
+  for(let i=1;i<4;i++) b.box(.165,.008,.165,"#6f7b7b",{x,y:.035+i*.09,z},"paint");
+  b.rbox(.215,.12,.215,.01,skin,{x,y:.39,z},"paint");
+  for(let side=0;side<4;side++) graft(b,g=>{
+    g.box(.17,.1,.012,"#1d2a31",{y:.4,z:.11,rx:-.18},"paint");
+    if(!g.far) for(let k=0;k<3;k++) g.box(.15,.006,.004,"#4f7484",{y:.42+k*.028,z:.119-.18*(.423+k*.028-.45),rx:-.18},"paint");
+  },{x,z,ry:side*Math.PI/2});
+  b.box(.225,.014,.225,MC.yellow,{x,y:.51,z},"paint");
+  b.add(new THREE.IcosahedronGeometry(.085,1),"#e3ebe8",{x,y:.6,z},"paint");
+  b.add(new THREE.SphereGeometry(.012,8,6),"#ff3b30",{x,y:.69,z},"glow");
+}
 function defenseCabin(b,x,z,level) {
   const h=.148+level*.042;
   b.box(.168,h,.168,level===2?"#556673":MC.tan,{x,y:.032,z},"paint");
@@ -2684,10 +2715,37 @@ Object.assign(MAKERS, {
     b.box(0.012, 0.012, 0.012, "#38d26b", { x: 0.3, y: 0.17, z: 0.372 }, "glow");
     // the lattice tower with its braces and a railed platform
     const s = 0.08;
-    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.box(0.016, h, 0.016, MC.steel, { x: rx + dx * s, z: rz + dz * s }, "metal");
-    for (let y = 0.08; y < h - 0.04; y += 0.12) for (const [ax, az, ry] of [[0, -s, 0], [0, s, 0], [-s, 0, Math.PI / 2], [s, 0, Math.PI / 2]]) {
+    // by level (the owner, 17 Dec 2026: «خله على حسب التطويرات»): a bare lattice mast, then a taller guyed mast with a
+    // second, flat array on its shelter, then a concrete tower with a lattice top, radomes and its own masts
+    const lattice = lvl === 2 ? h * 0.45 : 0;
+    if (lvl === 2) {
+      b.rbox(0.22, lattice, 0.22, 0.012, "#d3ccbb", { x: rx, z: rz }, "paint");
+      for (let y = 0.12; y < lattice - 0.03; y += 0.12) b.box(0.226, 0.01, 0.226, "#a9a293", { x: rx, y, z: rz }, "paint");
+      b.box(0.05, 0.09, 0.006, MC.steelDark, { x: rx, z: rz + 0.112 }, "metal");
+    }
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.box(0.016, h - lattice, 0.016, MC.steel, { x: rx + dx * s, y: lattice, z: rz + dz * s }, "metal");
+    for (let y = lattice + 0.08; y < h - 0.04; y += 0.12) for (const [ax, az, ry] of [[0, -s, 0], [0, s, 0], [-s, 0, Math.PI / 2], [s, 0, Math.PI / 2]]) {
       b.box(s * 2, 0.008, 0.008, MC.steelDark, { x: rx + ax, y, z: rz + az, ry }, "metal");
       b.box(s * 2.6, 0.006, 0.006, MC.steelDark, { x: rx + ax, y: y + 0.06, z: rz + az, ry, rz: ry ? 0 : 0.42, rx: ry ? 0.42 : 0 }, "metal");
+    }
+    if (lvl === 1) {
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1]]) { // guy wires from the platform to anchors in the slab
+        const ax = rx + dx * 0.36, az = rz + dz * 0.36, top = new THREE.Vector3(rx + dx * s, h - 0.03, rz + dz * s);
+        const dir = top.clone().sub(new THREE.Vector3(ax, 0.04, az)), len = dir.length();
+        // the turn goes in as angles, not baked into the geometry: the far model rebuilds a cylinder from its parameters
+        const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
+        b.add(new THREE.CylinderGeometry(0.003, 0.003, len, 4), MC.steelDark, { x: (ax + top.x) / 2, y: (0.04 + top.y) / 2, z: (az + top.z) / 2, rx: e.x, ry: e.y, rz: e.z }, "metal");
+        b.box(0.03, 0.02, 0.03, MC.concreteDark, { x: ax, y: 0.03, z: az }, "paint");
+      }
+      b.box(0.15, 0.13, 0.02, "#3c4650", { x: 0.22, y: 0.22, z: 0.22, rx: -0.4 }, "paint");
+      b.box(0.155, 0.012, 0.03, MC.yellow, { x: 0.22, y: 0.342, z: 0.178, rx: -0.4 }, "paint");
+      b.rbox(0.12, 0.08, 0.09, 0.008, MC.olive, { x: -0.33, z: 0.36 }, "paint");
+      b.box(0.1, 0.006, 0.005, "#2f3428", { x: -0.33, y: 0.05, z: 0.406 }, "paint");
+    }
+    if (lvl === 2) {
+      b.add(new THREE.SphereGeometry(0.07, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.7), MC.white, { x: 0.32, y: 0.2, z: -0.3 }, "paint");
+      b.cyl(0.07, 0.075, 0.17, MC.tanLight, { x: 0.32, z: -0.3 }, 16, "paint");
+      mast(b, 0.4, -0.05, 0.62); mast(b, 0.4, 0.12, 0.48);
     }
     b.rbox(0.24, 0.02, 0.24, 0.004, MC.steelDark, { x: rx, y: h, z: rz }, "metal");
     for (const [ax, az, ry] of [[0, -0.12, 0], [0, 0.12, 0], [-0.12, 0, Math.PI / 2], [0.12, 0, Math.PI / 2]]) b.box(0.24, 0.006, 0.006, MC.yellow, { x: rx + ax, y: h + 0.06, z: rz + az, ry }, "paint");
@@ -2713,19 +2771,25 @@ Object.assign(MAKERS, {
       // eight-sided revetment, with a separate fire-control shelter.
       b.cyl(.252,.309,.096,skin,{y:.04,z:L.z},8,"paint");
       b.cyl(.208,.226,.019,MC.steelDark,{y:.136,z:L.z},12,"metal");
-      defenseCabin(b,-.326,.307,lvl);
-      b.cyl(.031,.045,.083,MC.steelDark,{x:-.326,y:.13+.042*lvl+.113,z:.307},8,"metal");
-      if(lvl===1){
-        b.box(.169,.116,.025,"#364143",{x:-.326,y:.395,z:.307,rx:-.23},"paint");
-        b.box(.163,.01,.027,MC.yellow,{x:-.326,y:.511,z:.294},"paint");
-      }else{
-        b.add(new THREE.IcosahedronGeometry(.096,1),"#dfebe6",{x:-.326,y:.464,z:.307},"paint");
+      if(lvl===1) airdefRadarTrailer(b,-.3,.285);
+      else {
+        airdefRadarTower(b,-.31,.3,skin);
         for(const k of [-1,1]){
           b.box(.066,.138,.339,skin,{x:k*.39,y:.04,z:-.111},"paint");
           b.box(.066,.012,.31,"#96a9a7",{x:k*.39,y:.178,z:-.111},"paint");
         }
       }
-      for(const k of [-1,1]) b.box(.34,.134,.063,skin,{x:k*.193,y:.04,z:-.394},"paint");
+      if(lvl===2) {
+        // a second bank of sealed launch cells sunk in concrete behind the launcher (the long-range rounds)
+        b.box(.39,.105,.15,skin,{x:-.13,y:.035,z:-.385},"paint");
+        for(let i=0;i<6;i++) {
+          const x=-.27+(i%3)*.093, z=-.418+Math.floor(i/3)*.066;
+          b.box(.08,.008,.054,"#2a3740",{x,y:.14,z},"paint");
+          if(!b.far) b.box(.05,.004,.03,i%2?"#c9a24a":"#8aa3a8",{x,y:.148,z},"paint");
+        }
+        b.box(.39,.01,.012,MC.yellow,{x:-.13,y:.14,z:-.306},"paint");
+        b.box(.15,.134,.063,skin,{x:.29,y:.04,z:-.394},"paint");
+      } else for(const k of [-1,1]) b.box(.34,.134,.063,skin,{x:k*.193,y:.04,z:-.394},"paint");
     }
     // The pedestal remains horizontal when the tube bank elevates.
     b.cyl(.106,.145,.041,MC.steelDark,{z:L.z,y:.155},14,"metal");
@@ -3207,8 +3271,10 @@ function crownLantern(b, x, y, z, w, d, h, style) {
   const roof = [[-w*.5, .33*h],[hand*w*.27, h],[w*.5, .33*h]];
   if (style>=2) { roof[0][1] = (hand<0?.86:.23)*h; roof[2][1] = (hand<0?.23:.86)*h; }
   b.plate([[-w*.5,0],[w*.5,0],...roof.slice().reverse()],d,GC.glassDeep,{x,y,z},"glass");
-  const rim = roof.concat(roof.slice().reverse().map(([u,v])=>[u,v-.014]));
-  b.plate(rim, d+.016, "#c99557",{x,y,z},"metal");
+  // The copper rims frame the two gables only, a hair above the glass. A rim as deep as the lantern shared the
+  // roof's plane with the glass, and the two fought: gold patches flickered over the roof as the camera turned.
+  const rim = roof.map(([u,v],i)=>[u+(i===0?-.003:i===roof.length-1?.003:0),v+.004]).concat(roof.slice().reverse().map(([u,v],i)=>[u+(i===0?.003:i===roof.length-1?-.003:0),v-.012]));
+  for (const side of [-1,1]) b.plate(rim, .018, "#c99557",{x,y,z:z+side*(d/2-.002)},"metal");
   for (const side of [-1,1]) {
     const depth=z+side*(d/2+.01);
     for(let i=1;i<roof.length;i++) {
