@@ -8,7 +8,7 @@ globalThis.RAFAYA_TRIAL_QUIET = true; // the owner (7 Dec 2026): nothing pops up
 globalThis.RAFAYA_PORT_TRIAL = true; // js/port-trial.js: the port beside the city, only in this trial
 PORT_CLOCK.min = 1000; PORT_CLOCK.navy = 0.1; // the port in the trial: a minute of its rules is a second (trips, the yard, the protection); the warships: an hour is 6 seconds
 Object.assign(PORT_RAID, { mins: 12, compMins: 15 }); // a robbery: 12 s to catch the thief, 15 s to pay (as the port's own trial had them)
-const PV_CFG = { ...fastWar(20) };
+const PV_CFG = { ...fastWar(20), ghostRoam: 45000 }; // «B-52» roams 45 s in the trial (3 minutes live)
 Object.assign(WAR, PV_CFG); // the game shows the same short waits the trial server uses
 // The state update in the trial (the owner, 29 Nov 2026: "everything allowed"): its days are minutes.
 Object.assign(JOUF, { cycleMs: 10 * 60000, winAgainMs: 10 * 60000, allyCool: 2 * 60000, voteMs: 3 * 60000, runMs: 3 * 60000, electMs: 3 * 60000, termMs: 12 * 60000, hourMs: 5000, dayMs: 10 * 60000 });
@@ -19,7 +19,7 @@ const pvState = pvLoad() || { players: {}, plots: {}, comments: [], war: {}, bot
 const pvWake = () => { for (const p of Object.values(pvState.players)) if (p.bot && p.plot != null && pvState.plots[p.plot]) pvState.plots[p.plot].updated = Date.now(); };
 pvWake(); setInterval(pvWake, 60000);
 globalThis.__ROOM = () => ROOM; // the trial's checks look at the war room's map
-globalThis.__AIR = { run: (id) => pvRun(id), sheet: () => airbaseSheet(), room: () => warRoom("air"), tap: (x, y) => targetTap(x, y), tg: () => WARX.targeting, st: () => WARX.st, buy: (id) => warApi("air", { req: warReq(), kind: "buy", plane: id }), go: (plane) => startTargeting(pvBot("enemy").plot, { plane }), fire: () => fireStrike(), calm: () => { globalThis.__QUIET = 1; } }; // the trial's checks: the airport
+globalThis.__AIR = { run: (id) => pvRun(id), sheet: () => airbaseSheet(), room: () => warRoom("air"), tap: (x, y) => targetTap(x, y), tg: () => WARX.targeting, st: () => WARX.st, buy: (id) => warApi("air", { req: warReq(), kind: "buy", plane: id }), go: (plane) => startTargeting(pvBot("enemy").plot, { plane }), bld: () => { const i = S.tiles.findIndex((t) => t.b && t.b.id !== "decopart" && !["asphalt", "road"].includes(t.b.id) && canTarget(t.b.id)); return i < 0 ? null : [i % MAP_SIZE, Math.floor(i / MAP_SIZE)]; }, ghostTo: () => startTargeting(pvBot("enemy").plot, { plane: "b52" }), fire: () => fireStrike(), calm: () => { globalThis.__QUIET = 1; } }; // the trial's checks: the airport
 globalThis.__RUBBLE = () => { const out = []; S.tiles.forEach((t, i) => { if (t.b?.flat) out.push({ x: i % MAP_SIZE, y: Math.floor(i / MAP_SIZE), id: t.b.id }); }); return out; }; // the trial's checks: the rubble on the town
 globalThis.__PUT = (id, x, y, lvl = 0) => { const t = S.tiles[idx(x, y)]; t.t = "sand"; t.b = { id, lvl, res: 0, cond: 100 }; if (B[id].span) { t.b.span = B[id].span; for (let dy = 0; dy < B[id].span; dy++) for (let dx = 0; dx < B[id].span; dx++) if (dx || dy) S.tiles[idx(x + dx, y + dy)].b = { id: "decopart", of: idx(x, y), cond: 100 }; } world.sync(S); }; // the trial's checks: a building, as is
 globalThis.__INSPECT = (x, y, z = 0, yaw = null, pitch = null) => { world.focus(x, y); if (z) world.view.zoom = z; if (pitch != null) world.view.pitch = pitch; if (yaw != null) { world.view.yaw = yaw; world.view.yawTarget = yaw; } world.updateCamera(); inspect(x, y); };
@@ -36,6 +36,8 @@ const pvWorld = {
     return player?.foodStarterUntil || 0;
   },
   news: (kind, text, plot) => pvNews(kind, text, plot),
+  ghost: (g) => setTimeout(() => ghostLive(g), 0), // «B-52»: the live socket's word, as the live world sends it
+  ghostHit: (h) => setTimeout(() => ghostHitLive(h), 0),
   shownOpenAt: () => pvZero(), // what the countdown shows
   openAt: () => (pvState.zeroLock ? pvState.zeroAt || 0 : 0) // the trial shows the countdown but keeps the war open for its scenarios (only «ساعة الصفر» locks it)
 };
@@ -353,6 +355,22 @@ const PV_SCENARIOS = [
     refresh(); save(); setTimeout(() => worldSync(true), 50);
     return { msg: "✈️ المطار جاهز: اضغط عليه واشترِ طياراتك، والحرب مع «هجرة الشعيب» شغالة", room: "none" };
   }],
+  ["jb52", "🌑 الشبح B-52 يحوم بالخريطة", "يتبنى لك المطار ومعك «الشبح B-52» جاهز: افتح «غرفة العمليات ← ✈️ الطيران» وأطلقه على أي مدينة (بدون حرب). كل اللي فاتحين اللعبة يجيهم إنذار، والشبح يحوم بالخريطة (بالتجربة ٤٥ ثانية بدل ٣ دقايق)، وبعدها يضرب ويطلع للكل زر «🎬 شوف ضربة الشبح».", () => {
+    const me = pvMe(), en = pvBot("enemy"), now = Date.now(); PV_SCENARIOS.find((x) => x[0] === "jair")[3]();
+    const r = pvWar.rel(me.plot, en.plot); if (r) { r.state = "peace"; r.since = now; r.warEnd = now - 1; pvWar.saveRel(me.plot, en.plot, r); } // no war: the B-52 needs none
+    const a = pvWar.acct(me.plot), air = pvWar.airOf(a); air.planes.b52 = 1; air.ready.b52 = 0; a.pearl = Math.max(a.pearl || 0, 60);
+    pvWar.saveAcct(me.plot, a); pvSave();
+    return { msg: "🌑 الشبح جاهز: «غرفة العمليات ← ✈️ الطيران» وأطلقه", room: "air" };
+  }],
+  ["jb52see", "👀 واحد أطلق الشبح: وش يشوف الناس", "مثل ما يشوف أي لاعب فاتح اللعبة: واحد مجهول يطلق «الشبح B-52» على «هجرة الشعيب»، يجيك إنذار، والشبح يحوم بالخريطة (بالتجربة ٤٥ ثانية بدل ٣ دقايق)، وبعدها يطلع لك زر «🎬 شوف ضربة الشبح».", () => {
+    const me = pvMe(), en = pvBot("enemy"); PV_SCENARIOS.find((x) => x[0] === "jb52")[3]();
+    setTimeout(() => { // once its airport reached the server: the sortie goes as if from another phone (this one never fired it)
+      const b = snapBuildings(pvState.plots[en.plot].snapshot).list.find((x) => canTarget(x.id) && !(x.build > 0) && !["asphalt", "road"].includes(x.id));
+      const r = b ? pvWar.handle("air", { op: `airsee${Date.now()}`, kind: "sortie", plane: "b52", to: en.plot, targets: [{ x: b.x, y: b.y }] }, me) : { error: "ما لقيت هدف" };
+      if (r.error) toast(`ما زبط: ${r.error}`, "bad"); pvSave();
+    }, 4000);
+    return { msg: "👀 بعد ثواني يطلع الشبح: خلك بمدينتك أو افتح الخريطة", room: "none" };
+  }],
   ["jport", "⚓ الميناء من السيرفر", "مرحلتك «الحاضرة الكبرى» ومعك ٤٠ مليون، والميناء مستوى ٣ وبمخزنه سمك يكفي تبني وتطوّر: اضغط «الميناء» وأرسل السفن (بالتجربة: الدقيقة = ثانية، والسيرفر يحسب الصيد حتى وأنت طالع).", () => {
     const me = pvMe(); S.era = Math.max(S.era, 5); S.money = Math.max(S.money, 40000000);
     const a = pvWar.acct(me.plot), port = pvWar.portOf(a);
@@ -632,7 +650,7 @@ const PV_SCENARIOS = [
   }],
 ];
 /** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
-const PV_NEW = { key: "spy-1", ids: ["jspyover", "jspy"], first: "jspyover" };
+const PV_NEW = { key: "b52-1", ids: ["jb52see", "jb52"], first: "jb52see" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
   const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>

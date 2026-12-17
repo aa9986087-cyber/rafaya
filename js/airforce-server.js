@@ -93,7 +93,7 @@ export const airMixin = {
     this.saveAcct(me.plot, a);
     const detected = P.anon ? this.sovLevel(to, "intel") >= 3 : detects(this.profileOf(them)) || this.sovLevel(to, "intel") > 0;
     // «B-52»: it roams the map 3 minutes where everyone sees it (nowhere near telling where it goes), then strikes
-    const arrive = (pl) => now + (P.anon ? Math.max(pl.flight, GHOST_ROAM + 5000) : pl.flight);
+    const roam = this.cfg.ghostRoam ?? GHOST_ROAM, arrive = (pl) => now + (P.anon ? Math.max(pl.flight, roam + 5000) : pl.flight);
     const out = plans.map((pl, i) => {
       const op = {
         id: `${id}-${i}`, salvo: id, plane, anon: !!P.anon, from: me.plot, to, fromTown: P.anon ? ANON_TOWN : mine.town, realTown: mine.town, toTown: them.town,
@@ -105,7 +105,7 @@ export const airMixin = {
       return op;
     });
     if (P.anon) {
-      const g = { id, at: now, until: now + GHOST_ROAM, seed: Math.floor(this.rand() * 1e9) };
+      const g = { id, at: now, until: now + roam, seed: Math.floor(this.rand() * 1e9) };
       this.db.put("roam", id, g, { at: g.until });
       try { this.world?.ghost?.(g); } catch { /* live hints never stop the war */ }
       this.news("ghost", "🌑 الشبح B-52 يحوم فوق الجوف! محد يدري منين طار ولا وين بيضرب", null);

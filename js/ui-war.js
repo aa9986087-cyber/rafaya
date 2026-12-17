@@ -456,7 +456,7 @@ const W_POWER = { flood: "أقوى من الإعصار", meteor: "الأقوى �
 /** The air strike panel: the plane, its spots on the town, and one button (its fee, when it lands, and its rest after). */
 function planeBar(tg, bar) {
   const P = PLANES[tg.plane], W = WEAPONS[P.bomb], fee = weaponFee(P.bomb, (visiting ? visiting.home : S).era) * P.per * Math.max(1, tg.points.length);
-  const eta = flightMs(me().plot, tg.plot, P.bomb), hit = strikeView();
+  const eta = P.anon ? Math.max(flightMs(me().plot, tg.plot, P.bomb), (WAR.ghostRoam ?? 180000) + 5000) : flightMs(me().plot, tg.plot, P.bomb), hit = strikeView(); // «B-52» roams the map first
   bar.innerHTML = `<div class="tb-strike tb-air">
     <div class="tb-head"><b>${planeIcon(tg.plane)} طلعة ${P.name} على «${tg.town}»</b><button type="button" class="tb-close" id="tbX" aria-label="إلغاء الهجوم">✕</button></div>
     <small class="tb-hint">${P.anon ? "🌑 الرادار ما يشوفها، واسمك ما يطلع لهم. " : ""}${P.targets > 1 ? `اضغط على المدينة لين ${ar(P.targets)} أهداف: كل هدف ${W.name}.` : `اضغط على المدينة مكان الهدف: ${ar(P.per)} × ${W.name} تنزل عليه وعلى اللي حوله.`}</small>
@@ -570,6 +570,7 @@ async function fireStrike() {
     return;
   }
   const plane = tg.plane, navy = tg.navy, layout = plane || navy ? filmTown(tg) : null;
+  if (PLANES[plane]?.anon && r.ops?.[0]?.salvo) (WARX.myGhost ||= new Set()).add(r.ops[0].salvo); // our own B-52: our film tells it, not the banner
   if (layout) try { layout.snap = world.filmSnapshot(); } catch (e) { console.warn("film town", e); } // his town as drawn now (still visiting)
   stopTargeting(!plane && !navy && !WARX.scene); // a salvo keeps the target in hand: its scene shows it again without reading it anew
   // the owner, 7 Dec 2026: a plane or a warship has only its film. The plane takes off (the stick is his if he wants it),

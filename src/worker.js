@@ -292,6 +292,7 @@ export class Board extends DurableObject {
       ping: (plot) => this.live({ t: "war" }, plot), // a war note for this town: its game asks for the state now
       feed: (plots) => this.feedHint(plots), // the war log changed: every open game hears it at once
       ghost: (g) => this.live({ t: "ghost", g }), // «B-52» took off: every open game is warned and sees it roam the map
+      ghostHit: (h) => this.live({ t: "ghostHit", h }), // «B-52» landed: every open game can watch the strike
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
     }, { now: vnow, ...(env?.WAR_TEST === "1" ? { cfg: fastWar(30) } : {}) }); // the war's time is the virtual one too // WAR_TEST: local testing only (wrangler dev --var WAR_TEST:1), never set on the live site

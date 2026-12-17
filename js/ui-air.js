@@ -2,7 +2,7 @@
 // on its card (bought once each), and «✈️ الطيران» in «غرفة العمليات»: pick a plane, then a town at war, then tap
 // the spots on that town (js/ui-war.js startTargeting with { plane }). The server decides everything (js/airforce-server.js).
 import { $, S, ar, closeSheet, money, sheet, visiting } from "./main.js";
-import { WARX, warApi, warPoll, warReq, warNow, secLeft, startTargeting, netFailSheet } from "./ui-war.js";
+import { WARX, warApi, warPoll, warReq, warNow, secLeft, startTargeting, netFailSheet, replayFeed } from "./ui-war.js";
 import { row, toast } from "./ui-build.js";
 import { sfx, warSfx } from "./sound.js";
 import { PLANES, PLANE_IDS, AIRBASE_PRICE, PEARL_ON, planePearl, WEAPONS } from "./war.js";
@@ -189,17 +189,30 @@ function ghostTick() {
 }
 /** Start moving whatever ghost-b52 the page now has. */
 export function ghostRun() { if (!ghostTick.on) { ghostTick.on = true; requestAnimationFrame(ghostTick); } }
+/** The red banner on top (one at a time), with one button. */
+function ghostBanner(html, ms, go) {
+  document.querySelector(".ghost-alert")?.remove();
+  const el = document.createElement("div");
+  el.className = "ghost-alert";
+  el.innerHTML = html;
+  document.body.append(el);
+  el.querySelector("[data-ghostgo]")?.addEventListener("click", () => { el.remove(); go(); });
+  requestAnimationFrame(() => setTimeout(() => el.remove(), ms)); // counts from when it is on the screen (a busy phone draws late)
+}
+/** The live word that a B-52 landed: everyone but the town it hit (that one sees it at home) gets «🎬 شوف ضربة الشبح». */
+export function ghostHitLive(h) {
+  if (!h?.op) return;
+  GHOSTS.delete(h.id); document.querySelectorAll(`.ghost-b52[data-gid="${h.id}"]`).forEach((el) => el.remove());
+  if (h.to === me()?.plot || WARX.myGhost?.has(h.id)) return; // the town it hit sees it at home; the sender has its own film
+  ghostBanner(`<b>${h.blocked ? "🌑 الشبح B-52 ما أصاب" : "💥 الشبح B-52 ضرب"} «${h.toTown}»!</b><small>محد يدري مين أرسله.</small><button type="button" class="btn" data-ghostgo>🎬 شوف ضربة الشبح</button>`, 15000, () => replayFeed(h.op));
+  try { sfx.tap(); } catch { /* no sound */ }
+}
 /** The live word that a B-52 took off: a red banner and the siren for every open game, and on any map open now. */
 export function ghostLive(g) {
   if (!g?.id || GHOSTS.has(g.id)) return;
   ghostsSeen([g]);
-  document.querySelector(".ghost-alert")?.remove();
-  const el = document.createElement("div");
-  el.className = "ghost-alert";
-  el.innerHTML = `<b>🌑 الشبح B-52 يحوم فوق الجوف!</b><small>محد يدري منين طار ولا وين بيضرب. يحوم ٣ دقايق وبعدها يضرب.</small><button type="button" class="btn" data-ghostmap>🗺️ شوفه بالخريطة</button>`;
-  document.body.append(el);
-  el.querySelector("[data-ghostmap]").addEventListener("click", () => { el.remove(); worldMapSheet(); });
-  setTimeout(() => el.remove(), 9000);
+  const ms = g.until - g.at, long = ms >= 60000 ? `${ar(Math.round(ms / 60000))} ${Math.round(ms / 60000) > 2 ? "دقايق" : "دقيقة"}` : `${ar(Math.round(ms / 1000))} ثانية`;
+  ghostBanner(`<b>🌑 الشبح B-52 يحوم فوق الجوف!</b><small>محد يدري منين طار ولا وين بيضرب. يحوم ${long} وبعدها يضرب.</small><button type="button" class="btn" data-ghostgo>🗺️ شوفه بالخريطة</button>`, 12000, () => worldMapSheet());
   try { warSfx.alarm(); } catch { /* no sound */ }
   for (const id of ["wmMap", "wrWorld"]) {
     const svg = document.getElementById(id); if (!svg) continue;

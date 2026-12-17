@@ -155,8 +155,11 @@ test("B-52 (17 Dec 2026): any town with no war, never one at war now, once every
   assert.equal(gs.length, 1); assert.deepEqual(Object.keys(gs[0]).sort(), ["at", "id", "seed", "until"]);
   assert.equal(gs[0].until - gs[0].at, 3 * MIN);
   assert.ok(s.ops[0].arriveAt - s.ops[0].launchAt >= 3 * MIN);
+  const hits = []; W.war.world.ghostHit = (h) => hits.push(h);
   W.tick(30 * MIN);
   const theirs = W.war.handle("state", {}, b).ops.find((o) => o.salvo === "g1");
+  // everyone open gets «🎬 شوف ضربة الشبح»: the strike and the town hit, never who sent it
+  assert.equal(hits.length, 1); assert.equal(hits[0].op, "g1-0"); assert.equal(hits[0].toTown, "هجرة الشعيب"); assert.ok(!JSON.stringify(hits[0]).includes("الرافعية"));
   assert.ok(theirs.result && !theirs.result.blocked && theirs.result.dmg > 0, JSON.stringify(theirs.result?.blocked));
   assert.equal(theirs.fromTown, ANON_TOWN);
   assert.equal(W.war.rel(a.plot, b.plot)?.state ?? "peace", "peace"); // no war came of it

@@ -20,7 +20,11 @@
 3 min (`GHOST_ROAM` in `js/airforce-server.js`, `roam` rows, `ghosts()`), lands after it, sends `{t:"ghost"}` on the live
 socket (`ghost` hook in `src/worker.js`) and a line in نشرة الجوف. `/world/map` returns `ghosts`. Client (`js/ui-air.js`):
 red banner + siren (`ghostLive`), the plane wanders on random paths from its seed on both maps (`ghostSvg`, `ghostRun`).
-No release note asked yet. 275 pass, smoke ok; looked at the banner and plane in a screenshot, not with two real players.
+Then (the owner: «ابي الاشخاص فيه زر يقدر يشوف ضربه الشبح وارسلي تجربه»): when it lands every open game but the town hit and
+the sender (`WARX.myGhost`) gets «💥 الشبح ضرب «X»» with «🎬 شوف ضربة الشبح» (`ghostHit` hook from `resolve` in
+`js/warserver.js`, live `{t:"ghostHit"}`, `ghostHitLive` → `replayFeed` in `js/ui-air.js`), plus a news line. Trial
+(sent, artifact 7y9Qcq…): scenarios `jb52see` (a stranger launches, you watch) and `jb52`; the trial roams 45 s
+(`cfg.ghostRoam`). No release note asked yet. 275 pass, smoke ok; tried the whole trial flow in a headless phone.
 Also still on the branch: the war-explanation box (below).
 
 ## (2026-12-17, earlier 4) Claude
