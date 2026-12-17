@@ -60,8 +60,8 @@ class Builder {
     // a light colour that also reflects the sun is what blinds the view at noon
     if ((set === "shiny" || set === "glass" || set === "metal") && Math.min(c.r, c.g, c.b) > 0.35) set = "paint";
     if (set !== "lights" && set !== "glow" && Math.min(c.r, c.g, c.b) > 0.55) { const top = Math.max(c.r, c.g, c.b); if (top > 0.7) c.multiplyScalar(0.7 / top); }
-    const n = g.attributes.position.count, col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    const n = g.attributes.position.count, col = new Float32Array(o.colors ?? n * 3);
+    if (!o.colors) for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     for (const k of Object.keys(g.attributes)) if (!["position", "normal", "color", "uv"].includes(k)) g.deleteAttribute(k);
     if (BUILDING_SURFACES.includes(set)) {
@@ -208,40 +208,49 @@ export function oliveTree(b, x, z, s = 1) {
 export function palm(b, x, z, s = 1, lean = 0) {
   const h = 0.68 * s, lx = lean * 0.2;
   b.cyl(0.023 * s, 0.043 * s, h, C.trunk, { x: x + lx / 2, z, rz: -Math.atan2(lx, h) }, 7);
-  for (let i = 1; i <= 6; i++) {
+  if (!b.far) for (let i = 1; i <= 6; i++) {
     const t = i / 7, r = (0.043 - t * 0.019) * s;
-    b.cyl(r, r * 1.05, 0.018 * s, i % 2 ? "#a46a47" : "#513823", { x: x + lx * t, y: h * t, z }, 7);
+    b.cyl(r, r * 1.05, 0.018 * s, i % 2 ? "#ae7351" : "#654027", { x: x + lx * t, y: h * t, z }, 7);
   }
   const crown = { x: x + lx, y: h, z };
-  for (let i = 0; i < 10; i++) {
-    const a = i * Math.PI * 0.2 + (i % 2) * 0.11;
-    const run = (i % 3 === 0 ? 0.32 : 0.45) * s, rise = (i % 3 === 0 ? 0.27 : 0.15) * s;
-    const points = (t, side = 0) => {
-      const w = Math.sin(t * Math.PI) ** 0.7 * 0.067 * s * side;
-      return [t * run, Math.sin(t * Math.PI * 0.95) * rise - t * t * 0.13 * s - Math.abs(w) * 0.42, w];
+  // Two ranks of date fronds with a raised midrib and notched edges. Both faces
+  // are needed when looking back through a swaying crown. Batch the whole crown.
+  const verts = [], colors = [], uv = [];
+  const fronds = b.far ? 7 : 13, segments = b.far ? 2 : 5;
+  const emit = (p) => {
+    verts.push(p[0],p[1],p[2]); uv.push(p[3],p[4]);
+    colors.push(p[5],p[6],p[7]);
+  };
+  for (let i = 0; i < fronds; i++) {
+    const a = i * 2.39996, ca = Math.cos(a), sa = Math.sin(a);
+    const upper = i >= (b.far ? 4 : 8);
+    const run = (upper ? .258 : .41 + .026 * Math.sin(i * 4)) * s;
+    const rise = (upper ? .214 : .109) * s;
+    const base = new THREE.Color(upper ? "#237956" : "#115d49");
+    const tip = new THREE.Color(upper ? "#c7ca62" : ["#65ad56","#90bc58","#4eaa72"][i % 3]);
+    const point = (t, side, notch = 1) => {
+      const w = Math.pow(Math.max(0, Math.sin(Math.PI * t)), .6) * (upper ? .055 : .071) * s * side * notch;
+      const r = run * t + Math.abs(w) * .65;
+      const up = Math.sin(t * (upper ? 1.99 : 2.8)) * rise - t*t*s*(upper ? .025 : .185) - Math.abs(w) * .5;
+      const c = base.clone().lerp(tip, t * .87).multiplyScalar(side === 0 ? 1.13 : side > 0 ? .76 : .92);
+      return [ca*r-sa*w,up,sa*r+ca*w,t,side*.5+.5,c.r,c.g,c.b];
     };
-    for (const side of [-1, 1]) {
-      const verts = [];
-      for (let k = 0; k < 5; k++) {
-        const t = k / 5, u = (k + 1) / 5;
-        const middle = points(t), next = points(u);
-        const tip = points(Math.min(1, u + 0.07), side), edge = points(t, side * 0.47);
-        const tris = [[middle, edge, tip], [middle, tip, next]];
-        for (const triangle of tris) {
-          const vertices = side > 0 ? triangle : [...triangle].reverse();
-          verts.push(...vertices.flat(), ...[...vertices].reverse().flat());
-        }
+    for (const side of [-1,1]) for (let j = 0; j < segments; j++) {
+      const t = j/segments, u = (j+1)/segments;
+      const a0 = point(t,0), a1 = point(u,0), left = point(t,side,.60), right = point(u,side);
+      for (const tri of [[a0,left,right],[a0,right,a1]]) {
+        if ((j === 0 && tri[1] === left) || (j === segments-1 && tri[2] === a1)) continue;
+        tri.forEach(emit); tri.reverse().forEach(emit);
       }
-      const leaf = new THREE.BufferGeometry();
-      leaf.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
-      const uv = [];
-      for (let j = 0; j < verts.length; j += 3) uv.push(verts[j] / run, verts[j + 2] / s * 5 + 0.5);
-      leaf.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-      leaf.computeVertexNormals();
-      b.add(leaf, side < 0 ? ["#427e4f", "#5a914d", "#287152"][i % 3] : ["#2c6048", "#407848", "#357452"][i % 3], { ...crown, ry: a, wind: 1 });
-      leaf.dispose();
     }
   }
+  const leaf = new THREE.BufferGeometry();
+  leaf.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));
+  leaf.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+  leaf.computeVertexNormals();
+  b.add(leaf, "#ffffff", { ...crown, wind: 1, colors });
+  leaf.dispose();
+  if (b.far) return;
   for (let i = 0; i < 3; i++) {
     const a = i * Math.PI * 2 / 3;
     b.add(new THREE.DodecahedronGeometry(0.031 * s, 0), i === 1 ? "#aa6436" : "#d18f46", { x: crown.x + Math.cos(a) * 0.045 * s, y: h - 0.029 * s, z: z + Math.sin(a) * 0.045 * s, sy: 1.35 });
@@ -250,8 +259,14 @@ export function palm(b, x, z, s = 1, lean = 0) {
 
 function tree(b, x, z, s = 1) {
   b.cyl(0.025 * s, 0.03 * s, 0.22 * s, C.trunk, { x, z }, 5);
-  b.add(new THREE.IcosahedronGeometry(0.15 * s, 0), C.leaf, { x, y: 0.3 * s, z });
-  b.add(new THREE.IcosahedronGeometry(0.1 * s, 0), C.grass, { x: x + 0.06 * s, y: 0.38 * s, z: z - 0.03 * s });
+  // Layered canopy, a shaded underskirt and a lighter tip, in one material.
+  for (const [dx,dy,dz,r,tint] of [
+    [0,.265,0,.156,"#236b51"], [.04,.374,-.025,.117,"#85b849"],
+    [-.088,.325,.045,.109,"#469650"], [.10,.31,.044,.104,"#5ba74d"],
+    [-.047,.399,-.01,.074,"#a8c953"]
+  ].slice(0,b.far ? 2 : 5)) {
+    b.add(new THREE.IcosahedronGeometry(r*s,0),tint,{x:x+dx*s,y:dy*s,z:z+dz*s,wind:.38,ry:dy*42,sy:.84});
+  }
 }
 
 function wallAround(b, size, h, color, gate = true) {
@@ -483,7 +498,35 @@ function glassWall(b, x, z, y, width, height, bays, tint = CITY.glass) {
 
 function modernCourt(b) {
   b.box(.958,.022,.951,CITY.deck);
+  // A slender line of planting along the far edge of each paved courtyard.
+  b.box(.82,.018,.046,"#76944f",{z:-.439,y:.022});
+  if (!b.far) for (const x of [-.37,-.31,-.25,.25,.31,.37]) {
+    b.add(new THREE.IcosahedronGeometry(.038,0),x > 0 ? "#4c8d51" : "#8eae56",{x,z:-.434,y:.052,wind:.28});
+  }
   for(const x of [-.293,0,.293]) b.box(.008,.003,.259,"#969c96",{x,y:.022,z:.333});
+}
+
+// Shaded secondary elevations, so the side and back of a home also read from the road.
+function joufWindows(b, x, y, z, width, depth, floors, spacing) {
+  for (let f = 0; f < floors; f++) {
+    const at = y + f * spacing, h = spacing * .48;
+    for (const sign of [-1,1]) {
+      const sx = x + sign * (width * .5 + .004);
+      b.box(.006,h,depth*.57,"#365865",{x:sx,y:at,z},"glass");
+      if (!b.far) {
+        b.box(.038,.014,depth*.67,"#d3a566",{x:sx,y:at+h,z},"paint");
+        b.box(.014,h,.015,"#e9d9c2",{x:sx,y:at,z});
+        if ((f+sign+1)%3 === 0) b.box(.005,h*.82,depth*.18,C.light,{x:sx+sign*.005,y:at+.008,z:z+.075},"lights");
+      }
+    }
+    const back = z - depth*.5 - .004;
+    b.box(width*.65,h,.005,"#336374",{x,y:at,z:back},"glass");
+    if(!b.far) {
+      b.box(width*.73,.017,.045,"#ecdbc0",{x,y:at+h,z:back});
+      for (const sign of [-1,1]) b.box(.022,h,.023,CITY.pearl,{x:x+sign*width*.108,y:at,z:back});
+    }
+    if(f%2===1) b.box(width*.17,h*.76,.005,"#ffd998",{x:x-width*.2,y:at+.012,z:back-.005},"lights");
+  }
 }
 
 function deepWindow(b,x,y,z,w,h,finish,lit = true) {
@@ -588,6 +631,12 @@ const MAKERS = {
     const w=.69,d=.58,z=-.095;
     b.box(.93,.026,.89,"#c1a080",{z:.026});
     adobeWall(b,w,.33,d,-.05,z,"#b98a65");
+    // Painted eave and narrow shaded openings on the adobe house.
+    b.box(.708,.026,.607,"#f0c58a",{x:-.05,y:.283,z});
+    for(const k of [-1,1]) for(const rz of [-.18,-.04,.10]) {
+      b.box(.016,.087,.061,"#573b2b",{x:-.05+k*.348,y:.142,z:rz});
+      b.box(.044,.014,.079,"#ecd0a2",{x:-.05+k*.348,y:.227,z:rz});
+    }
     b.box(.46,.13,.34,"#9b785b",{x:-.09,y:.33,z:-.17},"plaster");
     for(const side of [-1,1]) {
       b.box(.047,.156,.54,"#bf9e79",{x:side*.41,z:.16},"stone");
@@ -611,6 +660,8 @@ const MAKERS = {
   house2(b) {
     b.box(.94,.029,.94,"#c2aa87");
     wallAround(b,.92,.153,"#b6a385");
+    joufWindows(b,-.091,.21,-.122,.56,.49,1,.21);
+    joufWindows(b,-.12,.536,-.16,.44,.34,1,.208);
     b.box(.56,.39,.49,"#dfceb6",{x:-.091,y:.029,z:-.122},"plaster");
     b.box(.38,.25,.39,"#c6ab8e",{x:.13,y:.029,z:-.105},"stone");
     b.box(.44,.34,.34,"#e9dbc5",{x:-.12,y:.419,z:-.160},"plaster");
@@ -633,7 +684,13 @@ const MAKERS = {
   },
   house3(b) {
     modernCourt(b);
-    const wall="#f5f0e7", frame="#4e5e63";
+    const wall="#f5f0e7", frame="#365459";
+    joufWindows(b,0,.105,-.13,.729,.506,1,.222);
+    joufWindows(b,.13,.369,-.168,.49,.362,1,.206);
+    // Roof shade, slatted louvers and a limestone coping.
+    b.box(.316,.013,.244,"#426761",{x:.139,y:.606,z:-.185});
+    for (const dx of [-.14,-.07,0,.07,.14]) b.box(.024,.016,.258,"#ba8b52",{x:.139+dx,y:.62,z:-.185});
+    b.box(.278,.025,.43,"#bb8d54",{x:-.248,y:.624,z:-.169},"metal");
     b.box(.729,.275,.506,wall,{z:-.13,y:.023},"plaster");
     b.box(.49,.253,.362,wall,{x:.13,z:-.168,y:.311},"plaster");
     b.box(.518,.04,.401,wall,{x:.13,z:-.17,y:.562},"paint");
@@ -653,7 +710,10 @@ const MAKERS = {
   },
   house4(b) {
     modernCourt(b);
-    const pearl="#ddd8ce", spine="#395259";
+    const pearl="#e8ddcc", spine="#225b67";
+    joufWindows(b,-.039,.339,-.119,.599,.603,5,.254);
+    b.box(.335,.05,.22,"#a9ac9c",{x:-.099,y:1.662,z:-.193});
+    if (!b.far) for (const x of [-.195,-.033]) acUnit(b,x,1.71,-.156);
     b.box(.809,.223,.698,pearl,{z:-.081,y:.022},"plaster");
     b.box(.599,1.353,.603,"#818b8a",{x:-.039,z:-.119,y:.239},"paint");
     b.box(.143,1.432,.477,spine,{x:.304,z:-.183,y:.246},"glass");
@@ -1222,7 +1282,17 @@ const MAKERS = {
     for (let i = 0; i < 3; i++) b.box(0.18, 0.008, 0.08, ["#8f1f1a", "#2f6d6a", "#8f1f1a"][i], { x: -0.3 + i * 0.2, z: 0.36 });
   },
   bigmosque(b) {
-    const stone="#bac1b6", plaster="#ece9de", lime="#f5f0e5", dark="#627677";
+    const stone="#cfb58b", plaster="#fff1d5", lime="#fff5dc", dark="#2c655e";
+    for(const u of [-1,1]) {
+      for(const dz of [-.32,-.13,.06]){
+        b.box(.012,.17,.095,"#236c68",{x:u*.425,y:.147,z:dz},"glass");
+        b.box(.018,.137,.035,C.light,{x:u*.425,y:.163,z:dz},"lights");
+        b.add(new THREE.TorusGeometry(.051,.009,4,10,Math.PI),C.gold,{x:u*.434,y:.31,z:dz,ry:u*Math.PI/2});
+      }
+      b.box(.027,.035,.678,"#158477",{x:u*.418,y:.369,z:-.118});
+    }
+    b.cyl(.232,.236,.019,"#d5aa52",{y:.539,z:-.159},24,"metal");
+    b.cyl(.228,.237,.012,"#ffdc91",{y:.557,z:-.159},24,"lights");
     b.box(.98,.04,.98,stone);
     b.box(.81,.39,.64,plaster,{y:.035,z:-.13},"plaster");
     for(const u of [-1,1]) {
@@ -1235,7 +1305,7 @@ const MAKERS = {
     b.box(.812,.033,.647,lime,{y:.444,z:-.13});
     crenels(b,.83,.68,.46,plaster,.032);
     b.cyl(.222,.244,.093,stone,{y:.459,z:-.159},12);
-    b.lathe([[.23,0],[.231,.047],[.211,.108],[.167,.163],[.097,.207],[.032,.222],[.004,.237]],"#467a76",{y:.542,z:-.159},18,"shiny");
+    b.lathe([[.23,0],[.231,.047],[.211,.108],[.167,.163],[.097,.207],[.032,.222],[.004,.237]],"#13897f",{y:.542,z:-.159},18,"shiny");
     for (let i=0;i<12;i++) {
       const a=i*Math.PI/6, x=Math.sin(a)*.225,z=Math.cos(a)*.225-.159;
       b.box(.027,.022,.016,"#6c5643",{x,y:.50,z,ry:a});
@@ -1248,7 +1318,9 @@ const MAKERS = {
       for(const y of [.08,.151,.407,.58,.876]) b.cyl(.062,.076,.026,lime,{x,y,z:.268,ry:Math.PI/4},4);
       b.box(.042,.09,.025,dark,{x,y:.734,z:.303});
       b.cyl(.049,.063,.058,plaster,{x,y:.892,z:.268},8);
-      b.cone(.063,.123,"#507d78",{x,y:.95,z:.268},8,"shiny");
+      b.cyl(.068,.067,.017,C.gold,{x,y:.944,z:.268},8,"metal");
+      b.cyl(.072,.074,.015,"#ffcf77",{x,y:.862,z:.268},8,"lights");
+      b.cone(.063,.123,"#168476",{x,y:.95,z:.268},8,"shiny");
       b.box(.024,.049,.016,C.light,{x,y:.915,z:.319},"lights");
     }
     // Four plaster arches frame the covered walk and the square stone forecourt.
@@ -1828,11 +1900,21 @@ const MAKERS = {
     }
   },
   // A small desert acacia (طلح/سمر): low, wide and close to the ground, as in the Rafaya plains.
+  reeds(b) {
+    for (let i = 0; i < 15; i++) {
+      const a = i * 2.4, r = .041 + (i % 4) * .032, h = .13 + (i % 5) * .023;
+      const x = Math.sin(a)*r, z = Math.cos(a)*r;
+      b.add(new THREE.ConeGeometry(.019, h, 3), ["#628043","#a9b957","#497652"][i%3],
+        { x, y: h*.42, z, ry:a, rx:.45, wind:1.5 });
+      if (i%4 === 0) b.cyl(.011,.015,.065,"#a77136",{x,y:h*.85,z,wind:1.3},4);
+    }
+    for (const x of [-.145,.15]) b.add(new THREE.IcosahedronGeometry(.055,0),"#a78a69",{x,y:.019,z:.073,sy:.62});
+  },
   acacia(b) {
     b.cyl(0.016, 0.024, 0.08, "#6e5133", {}, 5);
     for (const [x, z, r] of [[0.03, 0.01, 1], [-0.03, -0.01, -1], [0, 0.03, 0]]) b.add(new THREE.CylinderGeometry(0.006, 0.01, 0.08, 4), "#6e5133", { x, y: 0.1, z, rz: r * 0.6, rx: r === 0 ? 0.6 : 0 });
-    b.add(new THREE.CylinderGeometry(0.13, 0.1, 0.04, 7), "#7f9a4a", { y: 0.13, sz: 0.85 });
-    b.add(new THREE.CylinderGeometry(0.08, 0.08, 0.035, 6), "#93ad58", { x: 0.02, y: 0.155, z: 0.01 });
+    for (const [x,z,y,r,c] of [[0,0,.138,.134,"#55753f"],[.057,.011,.162,.105,"#8aa449"],[-.08,.014,.156,.095,"#759945"],[0,-.056,.176,.084,"#abba58"]])
+      b.add(new THREE.IcosahedronGeometry(r,0),c,{x,y,z,sy:.42,wind:.44,ry:x*45});
   },
   // Spring on the faydah: green tufts and flowers (yellow, purple khuzama, white).
   bloom(b) {
@@ -1923,8 +2005,7 @@ const MAKERS = {
       g.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));
       g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
       g.computeVertexNormals();
-      b.add(g,"#ffffff");
-      b.sets.matte.at(-1).setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+      b.add(g,"#ffffff",{colors});
       g.dispose();
     }
 
@@ -2909,6 +2990,13 @@ function gcTriangles(b, { x = 0, z = 0, y, w, d, size = .045, color = GC.bronze 
 function gcShaft(b, { x = 0, z = 0, y = 0, w, d, h, floors, glass = GC.glass, balconies = false, band = GC.pearl, seed = 1 }) {
   b.box(w, h, d, glass, { x, z, y }, "glass");
   const fh = h / floors;
+  // Brass corner spines and a recessed glazed lantern at the parapet.
+  for (const side of [-1,1]) {
+    b.box(.018,h,.018,GC.bronze,{x:x+side*(w/2-.004),y,z:z-d/2},"metal");
+    b.box(.018,h,.018,GC.bronze,{x:x+side*(w/2-.004),y,z:z+d/2},"metal");
+  }
+  b.box(w+.025,.022,d+.025,seed%2 ? "#50bfb3" : "#d4a250",{x,y:y+h+.026,z},"metal");
+  b.box(w+.029,.011,d+.029,seed%2 ? "#89e9ec" : GC.lamp,{x,y:y+h+.02,z},"lights");
   let r = seed * 9301 + 49297;
   const rand = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
   // the far model (zoomed out): a band every third floor and no balconies, the lit rooms of those floors only
@@ -2921,6 +3009,13 @@ function gcShaft(b, { x = 0, z = 0, y = 0, w, d, h, floors, glass = GC.glass, ba
     if (balconies && i < floors && !b.far) {
       b.box(w * .82, .01, .06, band, { x, z: z + d / 2 + .03, y: yy }, "paint");
       b.box(w * .82, .028, .004, GC.glassLight, { x, z: z + d / 2 + .058, y: yy + .01 }, "glass");
+    }
+    // The northern and western elevations have their own pattern of lit rooms.
+    if(i < floors && (i + seed) % 3 !== 0) {
+      const phase = (i*17 + seed*3) % 5;
+      const light = phase < 2 ? "#ffd083" : "#ffe7b8";
+      b.box(w*.24,fh*.49,.004,light,{x:x+w*(phase-2)*.152,z:z-d/2-.004,y:yy-fh*.76},"lights");
+      b.box(.004,fh*.44,d*.22,phase === 1 ? "#9bdbed" : light,{x:x-w/2-.004,z:z+d*(phase-2)*.144,y:yy-fh*.76},"lights");
     }
     // lit rooms: a few windows on two faces, a different set each floor
     if (i < floors) for (let k = 0; k < 3; k++) {
@@ -2957,7 +3052,10 @@ Object.assign(MAKERS, {
     gcFins(b, { x: -.02 + .25, z: -.02, y: .19, w: .4, h: 1.45, n: 7, side: true });
     gcTriangles(b, { x: -.02, z: -.06, y: 3.36, w: .32, d: .3, size: .04 });
     b.box(.2, .014, .18, GC.lamp, { x: -.02, z: -.06, y: 3.35 }, "lights");
-    gcBeacon(b, -.02, 3.36, -.06, .24);
+    b.box(.195,.077,.166,GC.glass,{x:-.02,y:3.36,z:-.06},"glass");
+    b.box(.206,.017,.173,GC.bronze,{x:-.02,y:3.438,z:-.06},"metal");
+    b.box(.209,.011,.176,GC.lamp,{x:-.02,y:3.427,z:-.06},"lights");
+    gcBeacon(b, -.02, 3.45, -.06, .24);
     for (const [x, z] of [[-.4, .4], [.38, .4], [.4, -.38]]) gcPlanter(b, x, z, .5);
     civicBench(b, .3, .36);
     gcGroundLights(b, [[-.15, .42], [.12, .42]]);
@@ -2979,6 +3077,9 @@ Object.assign(MAKERS, {
     gcShaft(b, { x: -.32, z: .2, y: .16, w: .26, d: .26, h: 1.55, floors: 10, balconies: true, seed: 27, glass: GC.glassLight });
     // terraces with planters on the setbacks
     for (const [x, z, y] of [[-.29, -.27, 3.21], [.28, -.28, 2.46], [-.32, .2, 1.76]]) {
+      if (!b.far) for (const u of [-1,1]) {
+        b.add(new THREE.IcosahedronGeometry(.041,0),u === 1 ? "#95bb50" : "#499461",{x:x+u*.046,y:y+.057,z:z-.04,wind:.09});
+      }
       b.box(.18, .03, .18, GC.green, { x, z, y }, "matte");
       gcLamp(b, x + .06, z + .06, .06);
     }

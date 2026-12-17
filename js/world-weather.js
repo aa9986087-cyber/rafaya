@@ -71,9 +71,10 @@ export function worldWater(weather, { mask = null, puddle = false, current = 0 }
         float cover = 1.;
         float depth = .8;
         #ifdef WATER_MASK
-          cover = texture2D(shapeMap, surfaceUv).g;
-          depth = smoothstep(.33,.97,cover);
-          cover = smoothstep(.32,.64,cover);
+          float bank = sin(p.x*7.1 + sin(p.y*3.1)) * sin(p.y*5.3 - p.x*2.8);
+          cover = texture2D(shapeMap, surfaceUv).g + .048 * bank;
+          depth = smoothstep(.36,.99,cover);
+          cover = smoothstep(.36,.54,cover);
         #endif
         #ifdef WATER_PUDDLE
           vec2 q = surfaceUv * 2. - 1.;
@@ -84,17 +85,19 @@ export function worldWater(weather, { mask = null, puddle = false, current = 0 }
         #endif
         if(cover<.012) discard;
         // the same waves as before (the water moving with its current), from phases kept small: see waterPhases()
-        float w1 = p.x*9.5 + p.y*5.1 - waterPhase.x;
-        float w2 = p.x*3.7 - p.y*10.6 + waterPhase.y;
-        float w3 = p.x*23. - p.y*12. + waterPhase.z;
+        float drift = sin(p.y * 2.6 + p.x * 1.3 + waterPhase.w);
+        float w1 = p.x*9.5 + p.y*5.1 - waterPhase.x + drift*1.45;
+        float w2 = p.x*3.7 - p.y*10.6 + waterPhase.y + sin(p.x*3.2);
+        float w3 = p.x*23. - p.y*12. + waterPhase.z + drift;
         vec3 n = normalize(vec3(cos(w1)*.061 + cos(w2)*.044,1.,sin(w2)*.074+sin(w3)*.021));
         vec3 v = normalize(cameraPosition - waterWorld);
         float fresnel = .17 + .65*pow(1.-max(dot(n,v),0.),3.);
         float reflected = smoothstep(.01,.94,.5 + .5*sin(p.y*3.3 + sin(p.x*1.4 - waterPhase.w) + cos(w1)*.13));
-        vec3 shallow = vec3(.133,.234,.163);
-        vec3 deep = vec3(.012,.084,.091);
-        vec3 sky = mix(vec3(.055,.085,.14),vec3(.36,.46,.50),waterDay);
-        vec3 color = mix(shallow,deep,depth) * mix(.23,1.,waterDay);
+        vec3 shallow = vec3(.16,.55,.40);
+        vec3 deep = vec3(.007,.156,.192);
+        vec3 sky = mix(vec3(.04,.08,.175),vec3(.36,.57,.73),waterDay);
+        vec3 color = mix(shallow,deep,depth) * mix(.158,1.,waterDay);
+        color *= 1. + .13 * drift + .075 * sin(w2) * cos(w1);
         color = mix(color,sky*(.57+reflected*.34),fresnel + waterRain*.11);
         vec2 cell = floor(p * 3.1);
         vec2 rand = waterHash(cell);
@@ -103,8 +106,15 @@ export function worldWater(weather, { mask = null, puddle = false, current = 0 }
         float radius = age * (.29 + rand.y*.23);
         float ring = (1.-smoothstep(.012,.037,abs(dist-radius))) * (1.-age) * smoothstep(.04,.19,age);
         ring *= smoothstep(.15,.62,rand.y) * (.5+.5*sin(w2+rand.x*4.));
-        float crest = pow(max(0.,sin(w1 + sin(w2)*.36)),20.) * (.031 + reflected*.056);
-        color += vec3(.72,.83,.91) * (crest*waterDay + ring*.31*waterRain);
+        // Short, broken flecks instead of long parallel white bands.
+        float wave = sin(w1 + sin(w2)*.81) * .36 + sin(w2) * .28 + cos(w3 + 3.*drift) * .12
+                   + .24 * sin(p.y*64. + drift*3.1 + cos(w1)*2. + waterPhase.x);
+        float crest = smoothstep(.63,.95,wave) * (.09 + reflected*.54);
+        color += vec3(.78,.96,1.) * (crest*(.12+waterDay) + ring*.31*waterRain);
+        #ifdef WATER_MASK
+          float edge = 1. - smoothstep(.02,.26,depth);
+          color += vec3(.51,.76,.62) * edge * (.12 + .12 * sin(w2 + drift)) * (.15 + waterDay);
+        #endif
         #ifdef WATER_PUDDLE
           color = mix(vec3(.046,.044,.039)*mix(.42,1.,waterDay),color,.62+reflected*.20);
         #endif

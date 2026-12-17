@@ -1454,12 +1454,23 @@ export async function worldMapSheet(pick) {
   if (!stillOpen()) return;
   const byPlot = new Map(plots.map((p) => [p.plot, p]));
   const { cols, rows } = WORLD, cell = 5;
-  const colors = { mountain: "#b9a58a", plain: "#e6cf9c", bigwadi: "#c9b878", wadi: "#d8c38e", dunes: "#efc98a", meadow: "#b8c27a" };
-  let cells = "";
+  // Six tiny vector patterns tile continuously across plots of the same terrain.
+  // The clickable rects and their world numbers stay exactly where they were.
+  const terrainArt = {
+    mountain: ["#c4a387", "M.5 4 3 .9 4 2 5 1 7.4 4M2.2 3.8l.8-2 1.1 1.5M5 6l1.8-2 1.4 2M.4 8l1.7-2.4L4.2 8"],
+    plain: ["#efdaac", "M1 2.1h.5m4.9 3.4h.6M2.3 6.6l.4-.9.5.9"],
+    dunes: ["#efbf83", "M0 1q1 0 2 1t2 1 2-1 2-1M0 5q1 0 2 1t2 1 2-1 2-1M2 4q1 1 3 1"],
+    meadow: ["#adbf82", "M.8 4.3l.9 1.3.3-2.3m-.3 2.3 1.1-1.2M5 1l.7 1.3.8-1.7M5.5 7l.8-1 1 1"],
+    wadi: ["#cbc68d", "M0 1.4q2 1.7 4 0t4 0M0 5.4q2 1.7 4 0t4 0"],
+    bigwadi: ["#98b69c", "M0 1q2 1.7 4 0t4 0M0 2q2 1.7 4 0t4 0M0 5q2 1.7 4 0t4 0M0 6q2 1.7 4 0t4 0"]
+  };
+  let cells = "<defs>" + Object.entries(terrainArt).map(([name,[base,lines]]) =>
+    `<pattern id="jouf-${name}" patternUnits="userSpaceOnUse" width="8" height="8"><rect width="8" height="8" fill="${base}"/><path d="${lines}" fill="none" stroke="#533c28" opacity=".21" stroke-width=".19" stroke-linecap="round"/></pattern>`
+  ).join("") + "</defs>";
   for (let k = 0; k < cols * rows; k++) {
     const i = worldPlot(k % cols, Math.floor(k / cols));
     const x = (k % cols) * cell, y = Math.floor(k / cols) * cell, t = byPlot.get(i), mine = id?.plot === i;
-    cells += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${colors[worldTerrain(i)]}" class="wm-cell ${worldPick === i ? "on" : ""}" data-plot="${i}"/>`;
+    cells += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="url(#jouf-${worldTerrain(i)})" class="wm-cell ${worldPick === i ? "on" : ""}" data-plot="${i}"/>`;
     if (t) cells += `<circle cx="${x + cell / 2}" cy="${y + cell / 2}" r="${1.2 + Math.min(1.6, Math.log10((t.pop || 1) + 1) * 0.6)}" class="wm-town ${mine ? "mine" : ""}" data-plot="${i}"/>`;
     const rel = t && !mine && WARX.st?.rels.find((r) => r.other === i);
     if (rel && rel.state !== "peace") cells += `<circle cx="${x + cell - 0.9}" cy="${y + 0.9}" r="1.25" class="wm-rel-bg ${rel.state}"/><svg x="${x + cell - 1.8}" y="${y}" width="1.8" height="1.8" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="wm-rel">${ICON_PATHS[REL_ICONS[rel.state].replace(/\uFE0F/g, "")] || ""}</svg>`;
@@ -2406,10 +2417,13 @@ function frame(now) {
   if (!playing) {
     if (MENU.town) { // a slow flight over your town: higher up, drifting across it
       MENU.t += dt; const v = world.view;
-      v.pitch = 0.88; v.zoom = 0.62 + 0.08 * Math.sin(MENU.t * 0.07);
-      v.x = MENU.cx + Math.sin(MENU.t * 0.045) * 4; v.z = MENU.cz + Math.cos(MENU.t * 0.06) * 3;
+      const hero = globalThis.RAFAYA_GALLERY;
+      v.pitch = hero ? .53 : .76;
+      v.zoom = (hero ? 1.12 : .72) + .055 * Math.sin(MENU.t * .07);
+      v.x = MENU.cx + Math.sin(MENU.t * .045) * (hero ? 1.1 : 3);
+      v.z = MENU.cz + Math.cos(MENU.t * .06) * (hero ? .28 : 2);
     }
-    world.view.yawTarget += dt * 0.06; world.view.yaw = world.view.yawTarget; world.updateCamera(); tod = (tod + dt / 300) % 1;
+    world.view.yawTarget += dt * .032; world.view.yaw = world.view.yawTarget; world.updateCamera(); tod = (tod + dt / 300) % 1;
   }
   if (playing && S.decision && $("sheet").hidden && !WARX.scene && !visiting && !WARX.targeting) decisionSheet(); // never over a war scene, a visit or the aiming
   if (playing && worldMode && !arrange) { warPoll(); chatPoll(); wnewsPoll(); onlinePoll(); } // «صراع الجوف» every 25 s; the chat every 20 s (4 s while open)

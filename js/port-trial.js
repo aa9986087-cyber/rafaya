@@ -327,11 +327,29 @@ import { helpButton } from "./ui-help.js";
     // the sea: deep blue out, turquoise along the shore
     seaG = new THREE.PlaneGeometry(220, 90, 110, 45); seaG.rotateX(-Math.PI / 2);
     const col = [], p = seaG.attributes.position;
-    for (let i = 0; i < p.count; i++) { const d = Math.max(0, Math.min(1, -p.getZ(i) / 30 + 0.5)); const c = new THREE.Color("#4fc3d9").lerp(new THREE.Color("#0b5f8f"), d); col.push(c.r, c.g, c.b); }
+    for (let i = 0; i < p.count; i++) {
+      const d = THREE.MathUtils.smoothstep(45 - p.getZ(i) + Math.sin(p.getX(i) * .65), 0, 17);
+      const c = new THREE.Color("#49cdba").lerp(new THREE.Color("#106080"), d);
+      col.push(c.r, c.g, c.b);
+    }
     seaG.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     const seaMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.15, flatShading: true });
     // the small waves move on the graphics card (nothing per frame on the phone's processor); flat shading takes its light from the moved faces
-    seaMat.onBeforeCompile = (sh) => { sh.uniforms.uSeaA = seaA; sh.uniforms.uSeaB = seaB; sh.vertexShader = "uniform float uSeaA, uSeaB;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.y = sin(position.x * 0.5 + uSeaA) * 0.035 + cos(position.z * 0.45 + uSeaB) * 0.03;"); };
+    seaMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uSeaA = seaA; sh.uniforms.uSeaB = seaB;
+      const header = "uniform float uSeaA, uSeaB; varying vec2 seaPos;\n";
+      sh.vertexShader = header + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+        seaPos = position.xz;
+        transformed.y = sin(position.x * 0.5 + uSeaA) * 0.035 + cos(position.z * 0.45 + uSeaB) * 0.03;`);
+      sh.fragmentShader = header + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+        float swell = sin(dot(seaPos,vec2(.76,1.63)) + uSeaB);
+        float ripple = sin(seaPos.y * 10. - uSeaA + 1.7 * cos(seaPos.x * 2.1 + uSeaB) + swell * 2.);
+        float crossWave = cos(dot(seaPos,vec2(3.81,-6.4)) + swell - uSeaB);
+        float glint = .4 * ripple + .32 * crossWave + .28 * sin(seaPos.y * 36. + 4. * ripple + 3. * crossWave + uSeaA);
+        float wash = smoothstep(43.75, 45., seaPos.y + ripple * .12);
+        diffuseColor.rgb *= 1. + .115 * glint + .05 * swell;
+        diffuseColor.rgb += vec3(.56,.81,.83) * (.35 * smoothstep(.74,1.,glint) + wash * .57);`);
+    };
     sea = new THREE.Mesh(seaG, seaMat);
     sea.position.set(0, 0.16, SHORE - 45); sea.receiveShadow = true; root.add(sea);
     const beach = new THREE.Mesh(new THREE.PlaneGeometry(220, 2.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#efdcae", roughness: 1 }));
@@ -1208,7 +1226,7 @@ body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
   }
   const goPort = () => { if (WARX.targeting) return; Object.assign(world.view, { x: -9, z: -40.5, zoom: innerWidth < 560 ? 0.34 : 0.45, yaw: -3 * Math.PI / 4, yawTarget: -3 * Math.PI / 4 }); world.updateCamera(); };
   let opened = false;
-  const wait = setInterval(() => { if (!document.body.classList.contains("at-menu") && ready) { clearInterval(wait); if (!opened) { opened = true; if (TRIAL) setTimeout(goPort, 600); } } }, 300);
+  const wait = setInterval(() => { if (!document.body.classList.contains("at-menu") && ready) { clearInterval(wait); if (!opened) { opened = true; if (TRIAL && !globalThis.RAFAYA_GALLERY) setTimeout(goPort, 600); } } }, 300);
 
   // tap: a thief first, then (visiting) the other player's ships, then your ships, then anything of the harbour
   const rc = new THREE.Raycaster(); let down = null;
@@ -1360,7 +1378,7 @@ body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
   const frame0 = world.frame.bind(world);
   world.frame = (dt, tod) => { try { step(dt); } catch (e) { console.warn("port", e); } return frame0(dt, tod); };
   build().catch((e) => console.error("port", e));
-  if (TRIAL) globalThis.RAFAYA_PREVIEW_LIGHT = () => 0.42; // the trial: daylight, to see the harbour
+  if (TRIAL && !globalThis.RAFAYA_GALLERY) globalThis.RAFAYA_PREVIEW_LIGHT = () => 0.42; // the trial: daylight, to see the harbour
   globalThis.RAFAYA_NAVY = { port: () => { if (sheetFor) closeSheet(); tab = "navy"; openPort(); goNavy(); }, sea: navRoom }; // «القيادة ← 🚢 البحرية» opens these
   if (TRIAL) globalThis.RAFAYA_W = world; if (TRIAL) globalThis.PORT_TRIAL = { closePort, goPort, NV, fireToma, fireKasir, navStart, goNavy, get nbs() { return nbs; }, get nsub() { return nsub; }, hitMine, hitHis, sinkHis, jump, THREE, SHIPS, P, BOTS, openPort, visit, goHome, missile, raidPop, botSea, get root() { return root; }, get thief() { return thief; }, catchThief, set nextThief(v) { nextThief = v; }, set ptT(v) { ptT = v; } };
 }

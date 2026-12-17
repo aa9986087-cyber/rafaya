@@ -2,8 +2,9 @@
 // page, so the owner can try «صراع الجوف» from one file before anything goes live. It answers the
 // game's /api/world/* calls itself, with the same war server (js/warserver.js) the live site runs,
 // shorter waits, and three rival towns played by simple bots. Nothing here is ever sent anywhere.
-const PV_KEY = "rafaya-visual-preview-v7"; // v7: the state update, everything open (v6: the 100 × 100 map)
-globalThis.RAFAYA_PREVIEW_STORAGE = "rafaya-visual-preview-v7:";
+const pvGallery = !!globalThis.RAFAYA_GALLERY;
+const PV_KEY = pvGallery ? "rafaya-gallery-v1" : "rafaya-visual-preview-v7";
+globalThis.RAFAYA_PREVIEW_STORAGE = PV_KEY + ":";
 globalThis.RAFAYA_TRIAL_QUIET = true; // the owner (7 Dec 2026): nothing pops up by itself in the trial; the notices stay in their menus
 globalThis.RAFAYA_PORT_TRIAL = true; // js/port-trial.js: the port beside the city, only in this trial
 PORT_CLOCK.min = 1000; PORT_CLOCK.navy = 0.1; // the port in the trial: a minute of its rules is a second (trips, the yard, the protection); the warships: an hour is 6 seconds
@@ -657,7 +658,7 @@ async function pvRun(scId) {
   }
 }
 // the first time this trial opens after an update: straight into the newest thing, ready to try
-{
+if (!pvGallery) {
   let calm = 0;
   const go = setInterval(() => {
     if (pvState.newSeen === PV_NEW.key) { clearInterval(go); return; }
@@ -827,6 +828,10 @@ function pvRoute(p, body) {
 
 /** A playable sample with an old quarter, a planted avenue, an oasis and a newer district. */
 const PV_SCENES = [
+  { title: "وسط المدينة", x: 36, y: 35, zoom: 1.13 },
+  { title: "الحاضرة الكبرى", x: 34, y: 18, zoom: .76, yaw: .42, pitch: .79 },
+  { title: "بحيرة السد", x: 40, y: 41, zoom: .87, yaw: .95 },
+  { title: "الميناء", x: 35, y: -6, zoom: .48, yaw: -2.75, pitch: .72 },
   { title: "الشارع ليلًا", x: 38, y: 35, zoom: 1.54 },
   { title: "الواحة", x: 37, y: 37, zoom: .88 },
   { title: "الدوار", x: 40, y: 35, zoom: 1.54 },
@@ -918,7 +923,8 @@ function pvReadyTown(s) {
   pvGreaterCity(s, put);
   s.pop = s.tiles.reduce((sum, t) => sum + (t.b?.res || 0), 0);
   s.tech = { ...s.tech, asphalt: true, wind: true, desal: true };
-  s.cam = { x: 2, z: -15.5, zoom: innerWidth < 560 ? 0.62 : 0.74, yawTarget: 0.79 };
+  s.cam = pvGallery ? { x: -13.5, z: -14.5, zoom: innerWidth < 560 ? 1.13 : 1.27, yawTarget: .57 }
+    : { x: 2, z: -15.5, zoom: innerWidth < 560 ? 0.62 : 0.74, yawTarget: 0.79 };
   return s;
 }
 
@@ -1000,7 +1006,7 @@ function pvSample() {
 globalThis.RAFAYA_PREVIEW = pvApi;
 globalThis.RAFAYA_PREVIEW_TOWN = pvReadyTown;
 globalThis.RAFAYA_PREVIEW_SAMPLE = pvSample;
-let pvLight = 2;
+let pvLight = pvGallery ? 0 : 2;
 let pvWeather = 2;
 const pvWeatherModes = [
   { label: "مطر", rain: 1, wet: 1 },
@@ -1008,6 +1014,7 @@ const pvWeatherModes = [
   { label: "صحو", rain: 0, wet: 0 },
 ];
 const pvLighting = [{ label: "العصر", time: 0.62 }, { label: "الغروب", time: 0.735 }, { label: "الليل", time: 0.9 }];
+if (pvGallery) pvLighting.push({ label: "الصباح", time: .32 }, { label: "الظهر", time: .50 });
 globalThis.RAFAYA_PREVIEW_LIGHT = () => pvLighting[pvLight].time;
 globalThis.RAFAYA_PREVIEW_WEATHER = () => pvWeatherModes[pvWeather];
 // ---------- the port's rivals (js/port-raid-server.js): the three bot towns get ports of their own; they fish, now and
@@ -1080,24 +1087,32 @@ globalThis.RAFAYA_PREVIEW_RESET = () => {
   scen.type = "button"; scen.id = "pvScenarios"; scen.textContent = "🧪 سيناريوهات الحرب";
   scen.style.cssText = "position:fixed;z-index:30;left:12px;bottom:calc(96px + env(safe-area-inset-bottom));padding:8px 12px;border-radius:14px;border:0;background:#7a2e2e;color:#fff;font:700 13px Almarai,system-ui;box-shadow:0 2px 8px #0005";
   scen.addEventListener("click", () => globalThis.RAFAYA_PREVIEW_SCENARIOS());
-  document.body.append(scen);
+  if (pvGallery) {
+    document.body.classList.add("gallery");
+    document.querySelector(".menu-eyebrow").textContent = "عالم الجوف";
+    document.querySelector(".menu-sub").textContent = "من خيام الوادي إلى الحاضرة الكبرى";
+    document.getElementById("mPlayLabel").dataset.start = "استكشف المدينة";
+    document.getElementById("mPlayHint").dataset.start = "تجربة الرسوم · حفظ مستقل";
+  } else document.body.append(scen);
   const reset = document.createElement("button");
   reset.type = "button"; reset.className = "pv-reset"; reset.textContent = "أعد التجربة من البداية";
   reset.addEventListener("click", () => { if (confirm("ترجع المدينة التجريبية لبدايتها؟")) globalThis.RAFAYA_PREVIEW_RESET(); });
   document.querySelector(".menu-actions").append(reset);
   const lighting = document.createElement("button");
   lighting.type = "button"; lighting.className = "pv-light";
-  lighting.textContent = `الإضاءة · ${pvLighting[pvLight].label}`;
+  lighting.textContent = pvLighting[pvLight].label;
+  lighting.title = "تبديل وقت الإضاءة";
   lighting.addEventListener("click", () => {
     pvLight = (pvLight + 1) % pvLighting.length;
-    lighting.textContent = `الإضاءة · ${pvLighting[pvLight].label}`;
+    lighting.textContent = pvLighting[pvLight].label;
   });
   const weather = document.createElement("button");
   weather.type = "button"; weather.className = "pv-light";
-  weather.textContent = `الجو · ${pvWeatherModes[pvWeather].label}`;
+  weather.textContent = pvWeatherModes[pvWeather].label;
+  weather.title = "تبديل الطقس";
   weather.addEventListener("click", () => {
     pvWeather = (pvWeather + 1) % pvWeatherModes.length;
-    weather.textContent = `الجو · ${pvWeatherModes[pvWeather].label}`;
+    weather.textContent = pvWeatherModes[pvWeather].label;
   });
   const angle = document.createElement("select");
   angle.className = "pv-light pv-scenes";
@@ -1108,12 +1123,34 @@ globalThis.RAFAYA_PREVIEW_RESET = () => {
   angle.addEventListener("change", () => {
     const next = PV_SCENES[Number(angle.value)], world = globalThis.__world;
     if (!world || !next) return;
-    world.view.zoom = next.zoom;
+    world.stopGlide();
+    world.stopFollow();
+    const yaw = next.yaw ?? .57;
+    Object.assign(world.view, { zoom: next.zoom, yaw, yawTarget: yaw, pitch: next.pitch ?? .6 });
     world.focus(next.x, next.y);
+    if (next.title === "الشارع ليلًا") {
+      pvLight = 2;
+      lighting.textContent = pvLighting[pvLight].label;
+    }
     angle.value = "";
   });
   const controls = document.createElement("div");
   controls.className = "pv-controls";
   controls.append(weather, lighting, angle);
+  if (pvGallery) {
+    const view = document.createElement("button");
+    view.className = "pv-light pv-view";
+    view.type = "button";
+    view.textContent = "إخفاء الواجهة";
+    view.setAttribute("aria-pressed", "false");
+    const setView = (on) => {
+      document.body.classList.toggle("pv-view-only", on);
+      view.textContent = on ? "إظهار الواجهة" : "إخفاء الواجهة";
+      view.setAttribute("aria-pressed", String(on));
+    };
+    view.onclick = () => setView(!document.body.classList.contains("pv-view-only"));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") setView(false); });
+    controls.append(view);
+  }
   document.body.append(controls);
 }

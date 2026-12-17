@@ -83,8 +83,9 @@ export function menuBackdrop() {
   } catch { /* the town can still be loaded from the server after tapping Play */ }
   MENU.town = town;
   const label = $("mPlayLabel"), hint = $("mPlayHint");
-  label.textContent = town ? `▶️ كمّل في «${town.name}»` : label.dataset.start || "▶️ ابدأ اللعب";
-  hint.textContent = town ? "ادخل مدينتك على طول" : hint.dataset.start || "";
+  const resume = town && !globalThis.RAFAYA_GALLERY;
+  label.textContent = resume ? `كمّل في «${town.name}»` : label.dataset.start || "ابدأ اللعب";
+  hint.textContent = resume ? "ادخل مدينتك على طول" : hint.dataset.start || "";
   hint.hidden = !hint.textContent;
   if (!town) return;
   nameLandmarks(worldPlace(id.plot));
@@ -93,6 +94,7 @@ export function menuBackdrop() {
   town.tiles.forEach((t, i) => { if (t.b) { sx += i % N; sy += Math.floor(i / N); n++; } });
   const c = n ? [Math.round(sx / n), Math.round(sy / n)] : [N / 2, N / 2];
   MENU.cx = c[0] - N / 2 + 0.5; MENU.cz = c[1] - N / 2 + 0.5;
+  if (globalThis.RAFAYA_GALLERY) { MENU.cx = 36.5 - N / 2; MENU.cz = 35.5 - N / 2; }
   MENU.pitch ??= world.view.pitch;
 }
 // What changed since this phone last looked, per mode: the titles already seen are kept, so only the new

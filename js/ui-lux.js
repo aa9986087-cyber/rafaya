@@ -55,7 +55,7 @@ export function luxWatch(S, visiting) {
 export function luxMenu() {
   const menu = document.getElementById("menu"), top = menu?.querySelector(".menu-top");
   if (!menu || !top || menu.querySelector(".lux-dust")) return;
-  const crest = document.createElement("i"); crest.className = "lux-crest"; top.prepend(crest);
+  // The palm and the old town are drawn together in the menu's inline crest.
   const dust = document.createElement("div"); dust.className = "lux-dust";
   for (let i = 0; i < 24; i++) {
     const d = document.createElement("i");

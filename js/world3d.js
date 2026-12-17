@@ -5,7 +5,7 @@ import { idx, inMap, seasonOf, owns, plotAt, chainLinks, roadNets, springGreen, 
 import { buildingMaterials } from "./building-surfaces.js";
 import { tileLane, lanePosition, ISLAND_RADIUS } from "./traffic-path.js";
 import { worldWater, waterPhases, rainField, wetSurface } from "./world-weather.js";
-import { makeNightLighting, bakeNightLighting, addNightLighting, makeHeadlightMaterial } from "./world-lighting.js";
+import { makeNightLighting, bakeNightLighting, addNightLighting, makeHeadlightMaterial, streetHalos } from "./world-lighting.js";
 import { flagSvg } from "./jouf.js";
 import { FLAG_POLES, setSovFlag, model, modelFar, modelKey, baseKey, makerSeeded, VARIANTS, SETS, FAIR_WHEEL, STREET_LAMP_HEAD, POLE_INSULATORS, POLE_WIRE_HEIGHT } from "./models.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
@@ -139,8 +139,9 @@ function sandTexture(gravel = false) {
     const warp = Math.sin(b * 2 + a) * 1.4 + Math.sin(b * 3 - a * 2) * 0.43;
     const ripple = Math.sin(a * 9 + b * 5 + warp + dune * 1.8) * 0.5 + 0.5;
     const grain = rnd(), stone = Math.sin(a * 24 + b * 16) * Math.cos(b * 23 - a * 14);
-    const v = gravel ? 0.89 + dune * 0.017 + stone * 0.032 + (grain - 0.5) * 0.12
-      : 0.9 + ripple ** 3 * 0.054 + dune * 0.043 + stone * 0.011 + (grain - 0.5) * 0.075;
+    const ridge = Math.max(0, Math.sin(a*3 - b*2 + .62*warp)) ** 4;
+    const v = gravel ? .946 + dune*.019 + stone*.021 + (grain-.5)*.098
+      : .937 + (ripple ** 3 - .4)*(.021 + ridge*.035) + dune*.024 + stone*.008 + (grain-.5)*.058;
     const i = (y * S + x) * 4;
     img.data[i] = Math.min(255, 255 * v); img.data[i + 1] = Math.min(255, (gravel ? 254 : 251) * v); img.data[i + 2] = Math.min(255, (gravel ? 252 : 246) * v); img.data[i + 3] = 255;
   }
@@ -212,8 +213,8 @@ export class World {
     const size = ultra ? 4096 : quality === "high" ? 2048 : 1024;
     this.sun.shadow.mapSize.set(size, size);
     Object.assign(this.sun.shadow.camera, { left: -HALF - 2, right: HALF + 2, top: HALF + 2, bottom: -HALF - 2, near: 1, far: 80 });
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.02;
+    this.sun.shadow.bias = -0.00032;
+    this.sun.shadow.normalBias = 0.012;
     this.scene.add(this.sun, this.sun.target);
 
     const plasterNormal = quality === "high" ? normalTex("tex/concrete-normal.webp", 1) : null;
@@ -270,7 +271,9 @@ export class World {
       this.composer.addPass(new OutputPass());
     }
     this.nightLighting = makeNightLighting(N);
-    for (const material of Object.values(this.mats)) if (material.isMeshStandardMaterial && !material.transparent) addNightLighting(material, this.nightLighting);
+    for (const [name, material] of Object.entries(this.mats)) {
+      if (material.isMeshStandardMaterial && !material.transparent) addNightLighting(material, this.nightLighting, name === "glass" ? "glass" : "wall");
+    }
     this.waterWeather = { time: { value: 0 }, rain: { value: 0 }, wet: { value: 0 }, day: { value: 1 }, lighting: this.nightLighting };
     this.buildGround();
     this.instances = new Map(); // key -> { matte, shiny, lights }
@@ -439,7 +442,7 @@ export class World {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const t = s.tiles[idx(x, y)];
       const n = ((x * 73856093) ^ (y * 19349663)) >>> 0;
-      c.set(t.t === "wadi" ? (spring ? "#8f895c" : "#a27c53") : t.t === "fayda" ? (spring ? "#92935f" : "#c6a373") : t.t === "lake" ? "#786f52" : t.t === "rock" ? "#bc8d69" : "#d8ad7e");
+      c.set(t.t === "wadi" ? (spring ? "#91a260" : "#bb935d") : t.t === "fayda" ? (spring ? "#a5ae64" : "#d5b17d") : t.t === "lake" ? "#bba677" : t.t === "rock" ? "#c18c64" : "#e2b881");
       const broadDunes = Math.sin(x * 0.45 + y * 0.16) * Math.sin(y * 0.29 - x * 0.1);
       c.offsetHSL(broadDunes * 0.006, 0, ((n % 7) - 3) * 0.004 + broadDunes * 0.053);
       if (!owns(s, x, y)) c.offsetHSL(0, -0.12, -0.06);
@@ -458,7 +461,8 @@ export class World {
       const v = y * V + x, jitter = ((((x * 92821) ^ (y * 68917)) >>> 0) % 9 - 4) * 0.004;
       pos.set([x - HALF, 0, y - HALF], v * 3);
       col.set([r / k + jitter, gg / k + jitter, b / k + jitter * 0.6], v * 3);
-      uvs.set([(x - HALF) * 0.3, (y - HALF) * 0.3], v * 2);
+      // A broad continuous distortion breaks the regular sand repeat across the map.
+      uvs.set([(x - HALF) * .3 + .083 * Math.sin(y * .39 + x*.32), (y - HALF) * .3 + .095 * Math.cos(x*.64 - y*.25)], v * 2);
     }
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const a = y * V + x, b = a + 1, d = a + V, e = d + 1;
@@ -620,7 +624,7 @@ export class World {
   /** Plants and pebbles on land nobody has built on yet. */
   syncScenery(s) {
     this.removeAll(this.sceneryMeshes);
-    const lists = { shrub: [], grassTuft: [], acacia: [], pebbles: [], bloom: [] };
+    const lists = { shrub: [], grassTuft: [], acacia: [], pebbles: [], bloom: [], reeds: [] };
     const spring = seasonOf(s.day).id === "spring";
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const t = s.tiles[idx(x, y)];
@@ -630,13 +634,19 @@ export class World {
         if (spring) for (let k = 0; k < Math.round(5 * springGreen(s)); k++) lists.bloom.push(this.place(p.x + j(20 + k), p.z + j(30 + k), hash(x, y, 40 + k) * 6, 0.9 + hash(x, y, 50 + k) * 0.5));
         else if (h < 0.6) lists.grassTuft.push(this.place(p.x + j(6), p.z + j(7), h * 30, 0.7));
       } else if (t.t === "wadi") {
+        // Reeds grow just above the reservoir's shore, never on a building or path.
+        for (const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]) {
+          if (!inMap(x+dx,y+dy) || s.tiles[idx(x+dx,y+dy)].t !== "lake" || h > .76) continue;
+          lists.reeds.push(this.place(p.x + dx*.29 + dy*j(44), p.z + dy*.29 + dx*j(45), h*8, .84+h*.64));
+          break;
+        }
         if (h < 0.08) lists.acacia.push(this.place(p.x + j(6), p.z + j(7), h * 60, 0.8 + h * 2));
         else if (h < 0.55) lists.shrub.push(this.place(p.x + j(6), p.z + j(7), h * 40, 0.8 + h));
         if (hash(x, y, 8) < 0.45) lists.pebbles.push(this.place(p.x + j(9), p.z + j(10), h * 9));
         if (hash(x, y, 11) < 0.5) lists.grassTuft.push(this.place(p.x + j(12), p.z + j(13), h * 7, 0.9));
       } else {
-        if (h < 0.03) lists.acacia.push(this.place(p.x + j(6), p.z + j(7), h * 60, 0.8 + h * 5));
-        else if (h < 0.16) lists.shrub.push(this.place(p.x + j(6), p.z + j(7), h * 40, 0.7 + h));
+        if (h < 0.036) lists.acacia.push(this.place(p.x + j(6), p.z + j(7), h * 60, .92 + h * 10));
+        else if (h < 0.16) lists.shrub.push(this.place(p.x + j(6), p.z + j(7), h * 40, .85 + h));
         else if (h < 0.3) lists.grassTuft.push(this.place(p.x + j(6), p.z + j(7), h * 30, 0.8));
       }
     }
@@ -664,7 +674,10 @@ export class World {
     if (!this.kerbTex) {
       const c = document.createElement("canvas"); c.width = 128; c.height = 8;
       const x = c.getContext("2d");
-      for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? "#2c2b29" : "#e2b52c"; x.fillRect(i * 16, 0, 16, 8); }
+      for (let i = 0; i < 8; i++) {
+        x.fillStyle = i % 2 ? "#41474a" : "#edbf58"; x.fillRect(i*16,0,16,8);
+        x.fillStyle = "#19181c6b"; x.fillRect(i*16,0,1,8);
+      }
       x.fillStyle = "rgba(255,255,255,.08)"; x.fillRect(0, 0, 128, 2);                     // the worn top edge
       this.kerbTex = new THREE.CanvasTexture(c); this.kerbTex.colorSpace = THREE.SRGBColorSpace; this.kerbTex.anisotropy = 4;
     }
@@ -690,14 +703,16 @@ export class World {
       const c = document.createElement("canvas"); c.width = c.height = 64;
       const g = c.getContext("2d"), img = g.createImageData(64, 64);
       for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
-        const d = Math.max(Math.abs(x - 31.5), Math.abs(y - 31.5)) / 32; // a rounded square, darkest at the walls
-        const a = Math.max(0, Math.min(1, (1 - d) * 3.2)) * Math.max(0, 1 - Math.max(0, 0.55 - d) * 2.6);
-        img.data[(y * 64 + x) * 4 + 3] = Math.round(a * 120);
+        const d = (((x-31.5)/32)**6 + ((y-31.5)/32)**6) ** (1/6);
+        const a = 1 - THREE.MathUtils.smoothstep(d,.42,1);
+        const i = (y*64+x)*4;
+        img.data[i] = img.data[i+1] = img.data[i+2] = 255;
+        img.data[i+3] = Math.round(a * 103);
       }
       g.putImageData(img, 0, 0);
       this.contactTex = new THREE.CanvasTexture(c);
     }
-    const geo = new THREE.PlaneGeometry(1.12, 1.12); geo.rotateX(-Math.PI / 2);
+    const geo = new THREE.PlaneGeometry(1.31, 1.31); geo.rotateX(-Math.PI / 2);
     this.contact = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: this.contactTex, color: "#2a1d10", transparent: true, depthWrite: false }), list.length);
     const m = new THREE.Matrix4();
     list.forEach((p, i) => this.contact.setMatrixAt(i, m.makeTranslation(p.x, 0.008, p.z)));
@@ -712,6 +727,11 @@ export class World {
     this.syncKerbs(s);
     if (this.roadMesh) { this.scene.remove(this.roadMesh); this.roadMesh.geometry.dispose(); this.roadMesh.material.dispose(); }
     this.removeAll(this.lampMeshes);
+    if (this.halos) {
+      this.scene.remove(this.halos);
+      this.halos.geometry.dispose(); this.halos.material.dispose(); this.halos.dispose();
+      this.halos = null;
+    }
     const lamps = [], medians = [], islands = [], lights = [], epoles = [], monuments = {};
     this.streetLights = [];
     this.roadFountains = [];
@@ -737,12 +757,12 @@ export class World {
           this.streetLights.push({
             x: poleX + dx * (STREET_LAMP_HEAD + .16), z: poleZ + dz * (STREET_LAMP_HEAD + .16),
             yaw: eastWest ? 0 : Math.PI / 2, width: .67, length: kind === "avenue" ? 1.29 : 1.09,
-            warmth: kind === "avenue" ? .12 : .28, strength: .76
+            warmth: kind === "avenue" ? .37 : .73, strength: .86
           });
         }
       }
       const w = paved ? 0.42 : 0.36;
-      quad(cx - w, cz - w, cx + w, cz + w, 0.006, paved ? "#55575b" : "#b39b77");
+      quad(cx - w, cz - w, cx + w, cz + w, 0.006, paved ? "#565e62" : "#bc9767");
       if (wired) { // its power poles, one a tile on the edge (the wires are drawn by syncWires)
         const pole = roadPolePose(s, x, y);
         epoles.push(this.place(pole.x, pole.z, pole.angle, pole.scale));
@@ -755,11 +775,11 @@ export class World {
           for (const side of [-1, 1]) quad(cx + side * 0.352 - 0.007, cz - 0.49, cx + side * 0.352 + 0.007, cz + 0.49, 0.008, "#d1c8b2");
         }
       }
-      const dirtCol = "#b39b77"; // compacted earth, one colour for the whole track
-      if (link(1, 0)) quad(cx + w, cz - w, cx + 0.5, cz + w, 0.006, paved ? "#4d4f55" : dirtCol);
-      if (link(-1, 0)) quad(cx - 0.5, cz - w, cx - w, cz + w, 0.006, paved ? "#4d4f55" : dirtCol);
-      if (link(0, 1)) quad(cx - w, cz + w, cx + w, cz + 0.5, 0.006, paved ? "#4d4f55" : dirtCol);
-      if (link(0, -1)) quad(cx - w, cz - 0.5, cx + w, cz - w, 0.006, paved ? "#4d4f55" : dirtCol);
+      const dirtCol = "#bc9767"; // compacted earth, one colour for the whole track
+      if (link(1, 0)) quad(cx + w, cz - w, cx + 0.5, cz + w, 0.006, paved ? "#565e62" : dirtCol);
+      if (link(-1, 0)) quad(cx - 0.5, cz - w, cx - w, cz + w, 0.006, paved ? "#565e62" : dirtCol);
+      if (link(0, 1)) quad(cx - w, cz + w, cx + w, cz + 0.5, 0.006, paved ? "#565e62" : dirtCol);
+      if (link(0, -1)) quad(cx - w, cz - 0.5, cx + w, cz - w, 0.006, paved ? "#565e62" : dirtCol);
       if (!paved) { // a dirt track: the tyres' two darker ruts along it, and a paler hump of loose dust between them
         const ew = link(1, 0) || link(-1, 0), ns = link(0, 1) || link(0, -1);
         const x0 = link(-1, 0) ? -0.5 : -w, x1 = link(1, 0) ? 0.5 : w, z0 = link(0, -1) ? -0.5 : -w, z1 = link(0, 1) ? 0.5 : w;
@@ -770,7 +790,7 @@ export class World {
       }
       if (kind === "avenue") {
         // a full-width avenue: two lanes each way and a palm median along the way it runs
-        quad(cx - 0.5, cz - 0.5, cx + 0.5, cz + 0.5, 0.007, t.b.lvl > 0 ? "#393c44" : "#45474d");
+        quad(cx - 0.5, cz - 0.5, cx + 0.5, cz + 0.5, 0.007, t.b.lvl > 0 ? "#3b464e" : "#445258");
         const ew = link(1, 0) || link(-1, 0), ns = link(0, 1) || link(0, -1);
         if (ew && !ns) { quad(cx - 0.5, cz - 0.05, cx + 0.5, cz + 0.05, 0.009, "#cdbf9f"); for (const zz of [-0.25, 0.25]) for (const o of [-0.3, 0.05, 0.3]) quad(cx + o - 0.07, cz + zz - 0.01, cx + o + 0.07, cz + zz + 0.01, 0.01, "#f3efe6"); medians.push(this.place(cx, cz, 0)); }
         else if (ns && !ew) { quad(cx - 0.05, cz - 0.5, cx + 0.05, cz + 0.5, 0.009, "#cdbf9f"); for (const xx of [-0.25, 0.25]) for (const o of [-0.3, 0.05, 0.3]) quad(cx + xx - 0.01, cz + o - 0.07, cx + xx + 0.01, cz + o + 0.07, 0.01, "#f3efe6"); medians.push(this.place(cx, cz, 0)); }
@@ -810,9 +830,18 @@ export class World {
         }
         lights.push(this.place(cx + 0.45, cz + 0.45, Math.PI * 0.75), this.place(cx - 0.45, cz - 0.45, -Math.PI * 0.25));
       } else if (paved) {
-        // dashed centre lines and kerbs
-        if (link(1, 0) || link(-1, 0)) for (const o of [-0.3, 0.05, 0.3]) quad(cx + o - 0.06, cz - 0.012, cx + o + 0.06, cz + 0.012, 0.008, "#f3d77a");
-        if (link(0, 1) || link(0, -1)) for (const o of [-0.3, 0.05, 0.3]) quad(cx - 0.012, cz + o - 0.06, cx + 0.012, cz + o + 0.06, 0.008, "#f3d77a");
+        // Leave the centre of intersections clear. A short crossing faces each approach.
+        const arms = [[1,0],[-1,0],[0,1],[0,-1]].filter(([dx,dy]) => link(dx,dy));
+        if (arms.length >= 3) {
+          for (const [dx,dy] of arms) for (let k = -3; k <= 3; k++) {
+            const px = cx + dx*.386 + dy*k*.086, pz = cz + dy*.386 + dx*k*.086;
+            const sx = dx ? .055 : .022, sz = dx ? .022 : .055;
+            quad(px-sx,pz-sz,px+sx,pz+sz,.009,"#ebe6d7");
+          }
+        } else for (const [dx,dy] of arms) for (const d of [.125,.375]) {
+          const px = cx + dx*d, pz = cz + dy*d, sx = dx ? .069 : .011, sz = dx ? .011 : .069;
+          quad(px-sx,pz-sz,px+sx,pz+sz,.008,"#ffda81");
+        }
       } else {
         // wheel ruts
         if (link(1, 0) || link(-1, 0)) for (const o of [-0.16, 0.16]) quad(cx - 0.5, cz + o - 0.035, cx + 0.5, cz + o + 0.035, 0.007, "#99724f");
@@ -822,6 +851,10 @@ export class World {
     // in blocks of the map (the owner, 9 Dec 2026: «الايطريه», 1,575 avenue palms and 1,294 lamps, drew 1.9 million
     // triangles a frame wherever the camera looked): a block off the screen is not drawn, nor its shadow
     this.lampMeshes = [...this.blockInstances("lamp", lamps), ...this.blockInstances("medianPalm", medians), ...this.addInstances(model("roundIsland"), islands, true), ...this.blockInstances("trafficLight", lights), ...this.addInstances(model("pole"), epoles, true), ...Object.entries(monuments).flatMap(([k, list]) => this.addInstances(model(k), list, true))];
+    if (lamps.length && this.quality !== "low") {
+      this.halos = streetHalos(lamps, this.nightLighting, STREET_LAMP_HEAD);
+      this.scene.add(this.halos);
+    }
     if (this.streetFar) this.streetLod(true);
     if (!pos.length) { this.roadMesh = null; return; }
     const g = new THREE.BufferGeometry();
@@ -1975,17 +2008,20 @@ export class World {
   setTimeOfDay(t) {
     const sunAngle = (t - 0.25) * Math.PI * 2; // sunrise at 0.25
     const elev = Math.sin(sunAngle);
-    const day = Math.max(0, Math.min(1, elev * 3 + 0.25));
-    const golden = Math.max(0, 1 - Math.abs(elev) * 4) * (elev > -0.1 ? 1 : 0);
+    const day = THREE.MathUtils.smoothstep(elev, -.16, .29);
+    const golden = (1 - THREE.MathUtils.smoothstep(Math.abs(elev - .12), .015, .49)) *
+      THREE.MathUtils.smoothstep(elev, -.21, .02);
+    this.nightLighting.joufSunset.value = golden * (1 - this.waterWeather.rain.value);
     this.night = 1 - day;
     this.waterWeather.day.value = day;
-    this.sun.position.set(Math.cos(sunAngle) * 0.86, Math.max(0.22, elev * 0.8 + 0.23), 0.61).normalize().multiplyScalar(40);
-    this.sun.intensity = .54 + day * 1.69; // night: enough moonlight to read the town (players found it too dark); the day as before
-    this.sun.color.set(day < 0.3 ? "#92b5ee" : golden > 0.2 ? "#ffc17c" : "#fff2db");
-    this.hemi.intensity = .86 + day * .04; // night: bright enough to read the town on a phone (iPhone players found it far too dark); the day as before
-    this.hemi.groundColor.copy(this.nightGround ||= new THREE.Color("#9aa8c0")).lerp(this.dayGround ||= new THREE.Color("#c4b394"), day);
-    const sky = (this.skyColor ||= new THREE.Color()).set("#263a55").lerp(this.daySky ||= new THREE.Color("#ecd2ad"), day);
-    if (golden > 0.2) sky.lerp(new THREE.Color("#f3b77a"), golden * 0.5);
+    this.sun.position.set(Math.cos(sunAngle) * .96, Math.max(.32, elev * .86 + .28), .54).normalize().multiplyScalar(40);
+    this.sun.intensity = .62 + day * 1.85 + golden * .47;
+    this.sun.color.set("#8aafff").lerp(this.noon ||= new THREE.Color("#fff0d5"), day)
+      .lerp(this.amber ||= new THREE.Color("#ff9950"), golden);
+    this.hemi.intensity = .88 + day * .38;
+    this.hemi.groundColor.copy(this.nightGround ||= new THREE.Color("#838ab1")).lerp(this.dayGround ||= new THREE.Color("#edba92"), day);
+    const sky = (this.skyColor ||= new THREE.Color()).set("#172c50").lerp(this.daySky ||= new THREE.Color("#ffe1bd"), day);
+    sky.lerp(this.duskHaze ||= new THREE.Color("#ff9167"), golden * .78);
     const storm = this.waterWeather.rain.value;
     if (storm > 0.01) {
       const stormSky = (this.stormSky ||= new THREE.Color()).set("#25394b").lerp(this.dayStormSky ||= new THREE.Color("#798c9b"), day);
@@ -1997,11 +2033,13 @@ export class World {
     }
     // a dust storm: the sky goes ochre and the light dims
     if (this.dusty) { sky.lerp(new THREE.Color("#c9a46a"), 0.55); this.sun.intensity *= 0.6; this.sun.color.lerp(new THREE.Color("#e0b070"), 0.6); }
-    this.renderer.toneMappingExposure = 1.02 + 0.3 * this.night; // a little brighter by night
+    this.renderer.toneMappingExposure = .99 + .31 * this.night;
     this.scene.background = sky;
     this.scene.fog.color.copy(sky);
-    this.hemi.color.set(day > 0.5 ? (golden > 0.2 ? "#f2d9bd" : "#d6e4f2") : "#a9b8e4");
-    const lights = THREE.MathUtils.smoothstep(this.night, .28, .94);
+    this.hemi.color.set("#93b0f2").lerp(this.noonSky ||= new THREE.Color("#c6e1ff"), day)
+      .lerp(this.duskSky ||= new THREE.Color("#e5c8df"), golden * .55);
+    const lights = THREE.MathUtils.smoothstep(this.night + golden * .25, .18, .88);
+    if (this.halos) this.halos.visible = lights > .003 && (this.perfLevel || 0) < 3;
     this.mats.lights.opacity = lights * .93;
     this.mats.lights.visible = lights > .003;
     this.nightLighting.nightLightMix.value = lights;
@@ -2358,7 +2396,11 @@ export class World {
     { const to = this.quality === "low" || far ? 0 : 0.026 + weather.rain.value * 0.036; // fades, never snaps (a sudden stop looked like a flicker)
       this.breezeStrength.value += (to - this.breezeStrength.value) * Math.min(1, dt * 2.5); }
     if (Math.abs(v.yaw - v.yawTarget) > 1e-3) { v.yaw += (v.yawTarget - v.yaw) * Math.min(1, dt * 8); this.updateCamera(); }
-    if (this.groups && this.clock - (this.cullAt || 0) > 0.12) { this.cullAt = this.clock; this.cull(); } // what the camera sees, a few times a second
+    // A jump (menu, another district, visit) must never expose a frame of empty lots.
+    if (this.groups && (this.cullAt == null || this.clock - this.cullAt > .12 ||
+        Math.abs(v.x - this.cullX) + Math.abs(v.z - this.cullZ) > 1.25)) {
+      this.cullAt = this.clock; this.cullX = v.x; this.cullZ = v.z; this.cull();
+    }
     this.setTimeOfDay(this.dayCycle || this.previewTod != null ? todT : 0.42);
     const shadows = this.vehicleShadows;
     if (shadows) shadows.count = 0;
@@ -2421,17 +2463,17 @@ export function thumbnail(key, ground = "sand") {
     thumbRenderer.toneMapping = THREE.ACESFilmicToneMapping;
   }
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight("#fff4dd", "#c9a46a", 1.1));
-  const sun = new THREE.DirectionalLight("#fff1d6", 2.2); sun.position.set(3, 6, 4); scene.add(sun);
-  const base = new THREE.Mesh(new THREE.BoxGeometry(1, 0.04, 1), new THREE.MeshStandardMaterial({ color: "#ead4a4" }));
-  base.position.y = -0.02; scene.add(base);
+  scene.add(new THREE.HemisphereLight("#d8ecff", "#ecb688", 1.42));
+  const sun = new THREE.DirectionalLight("#fff0d1", 2.28); sun.position.set(-3, 5, 4); scene.add(sun);
+  const rim = new THREE.DirectionalLight("#a2dcfa", .94); rim.position.set(3, 2, -4); scene.add(rim);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1, .07, 1), new THREE.MeshStandardMaterial({ color: "#e6c18a" }));
+  base.position.y = -.035; scene.add(base);
   const geo = model(key === "powerroad" ? "pole" : key, ground); // the electrified road's card: a pole on asphalt
   let top = 0.5;
   thumbMats ||= {
-    ...buildingMaterials("medium"),
     matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), shiny: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.3 }),
     paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 }), metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.6 }),
-    glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0.5 }), glow: new THREE.MeshBasicMaterial({ vertexColors: true }), ...buildingMaterials("medium")
+    glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .24, metalness: .18, emissive: "#113342" }), glow: new THREE.MeshBasicMaterial({ vertexColors: true }), ...buildingMaterials("medium")
   };
   if (geo) for (const [set, mat] of Object.entries(thumbMats)) {
     if (!geo[set]) continue;
@@ -2444,6 +2486,7 @@ export function thumbnail(key, ground = "sand") {
   const cam = new THREE.OrthographicCamera(-span * 0.69, span * 0.69, span / 2, -span / 2, 0.1, 50);
   cam.position.set(6, 5.2, 6); cam.lookAt(0, top * 0.38, 0);
   thumbRenderer.render(scene, cam);
+  base.material.dispose(); base.geometry.dispose();
   const url = thumbRenderer.domElement.toDataURL();
   thumbCache.set(key, url);
   return url;

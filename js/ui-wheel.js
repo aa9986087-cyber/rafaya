@@ -27,6 +27,9 @@ export function makeWheel(box, { vertical, size, badgeOf, hotOf }) {
   const centre = () => (n ? ((Math.round(pos / s) % n) + n) % n : -1);
   /** The buttons showing now (the town's tools change with the world, the war, a state): kept on the same one. */
   function refresh(keep = true) {
+    // renderCats replaces the children on every category change. Keep the brass
+    // selection frame underneath the new buttons as well as the initial ones.
+    if (ring.parentNode !== box) box.append(ring);
     const was = keep && mid >= 0 ? items[mid] : null, next = [...box.children].filter(isItem);
     if (keep && next.length === items.length && next.every((b, i) => b === items[i])) { paint(); return; } // the same buttons: nothing to move
     const key = was?.dataset.cat || was?.id;

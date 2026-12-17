@@ -13,7 +13,23 @@
 
 ---
 
-## وين وقفنا (2026-12-17, Claude)
+## وين وقفنا (2026-12-17)
+
+**Graphics trial on `graphics/jouf-diorama`**, based on main `62dc585`. The owner asked:
+«طيب انا الحين ابي تعدل جرافيكس اللعبه  كامله ولو تعيد بناءه كامله بكيفك لكن اهم شي عندي ماتغير فكره الشي بس تغير الجرافيكس وتخليه افضل وبعد ماتخلص ارسلي تجربه واذا تبي تقسم الشغل بكيفك».
+
+The new look covers the city, roads, planting, water, day and night lighting, menu, HUD, building
+cards and world map. Simulation, prices, account saves and the server are unchanged. To rebuild the
+standalone graphics trial run `node scripts/bundle.mjs --gallery` and open `dist/rafaya-graphics.html`.
+It uses a sample town with separate storage and scene, light, weather and HUD controls. The existing
+`--preview` command still builds the scenario trial.
+
+Checked 274 tests, local smoke load, 28 near/far model pairs and mobile Chromium with external
+requests blocked (city, towers, water, port, building cards, all 1,352 map cells). Physical phones and
+live accounts remain untested. **Next:** get the owner's feedback. Nothing released to main, no
+release note yet. Follow PROJECT_MAP.md before any approved release.
+
+## Previous release (2026-12-17, Claude)
 
 **Released to main, no note** (the owner: «صلح رسم مجرى الحرب وارفعه بدون نشره»): «📈 مجرى الحرب» ends on the war's own
 number; the whole line is scaled to it (`hurtPeak` in `js/warserver.js`). Test in `test/war.test.mjs`; 273 pass, smoke ok.
