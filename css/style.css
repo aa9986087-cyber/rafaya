@@ -2051,6 +2051,6 @@ body.visiting .spy-hit { display: none; }
 @keyframes ghost-pulse { to { box-shadow: 0 0 0 6px rgba(255, 70, 50, .08), 0 10px 30px rgba(0, 0, 0, .5); } }
 .ghost-b52 { pointer-events: none; }
 .ghost-b52 .ghost-glow { fill: rgba(255, 60, 40, .22); animation: ghost-glow 1s ease-in-out infinite alternate; }
-.ghost-b52 .ghost-body { fill: #14161c; stroke: #ff5a4a; stroke-width: .8; }
+.ghost-b52 .ghost-body { fill: #1b1e24; stroke: #ff5a4a; stroke-width: .5; stroke-linejoin: round; }
 .ghost-b52 .ghost-tag { font: 700 5px Almarai, system-ui; fill: #ff5a4a; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 1.2px; }
 @keyframes ghost-glow { to { fill: rgba(255, 60, 40, .05); } }

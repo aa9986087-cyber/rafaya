@@ -24,7 +24,10 @@ Then (the owner: «ابي الاشخاص فيه زر يقدر يشوف ضربه 
 the sender (`WARX.myGhost`) gets «💥 الشبح ضرب «X»» with «🎬 شوف ضربة الشبح» (`ghostHit` hook from `resolve` in
 `js/warserver.js`, live `{t:"ghostHit"}`, `ghostHitLive` → `replayFeed` in `js/ui-air.js`), plus a news line. Trial
 (sent, artifact 7y9Qcq…): scenarios `jb52see` (a stranger launches, you watch) and `jb52`; the trial roams 45 s
-(`cfg.ghostRoam`). No release note asked yet. 275 pass, smoke ok; tried the whole trial flow in a headless phone.
+(`cfg.ghostRoam`). Then (the owner: «خل الشبح زي شكله وتمشي … بطه شوي» + «خله الانفجار على مدينه كبيره»): the map plane
+is the flying wing (`ghostWing`), bigger, and slower (under one loop per 3 min, same pace in the trial); `jb52see` aims at the
+town's thickest spot. Asked the owner (no answer yet): B-52 bombs break buildings (~80%, power 78, no rubble), make them
+flatten? No release note asked yet. 275 pass, smoke ok; tried the whole trial flow in a headless phone.
 Also still on the branch: the war-explanation box (below).
 
 ## (2026-12-17, earlier 4) Claude

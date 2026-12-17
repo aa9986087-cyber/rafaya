@@ -362,10 +362,13 @@ const PV_SCENARIOS = [
     pvWar.saveAcct(me.plot, a); pvSave();
     return { msg: "🌑 الشبح جاهز: «غرفة العمليات ← ✈️ الطيران» وأطلقه", room: "air" };
   }],
-  ["jb52see", "👀 واحد أطلق الشبح: وش يشوف الناس", "مثل ما يشوف أي لاعب فاتح اللعبة: واحد مجهول يطلق «الشبح B-52» على «هجرة الشعيب»، يجيك إنذار، والشبح يحوم بالخريطة (بالتجربة ٤٥ ثانية بدل ٣ دقايق)، وبعدها يطلع لك زر «🎬 شوف ضربة الشبح».", () => {
+  ["jb52see", "👀 واحد أطلق الشبح: وش يشوف الناس", "مثل ما يشوف أي لاعب فاتح اللعبة: واحد مجهول يطلق «الشبح B-52» على أزحم مكان بـ«هجرة الشعيب» (مدينة كبيرة وأبراجها متلاصقة)، يجيك إنذار، والشبح يحوم بالخريطة (بالتجربة ٤٥ ثانية بدل ٣ دقايق)، وبعدها يطلع لك زر «🎬 شوف ضربة الشبح».", () => {
     const me = pvMe(), en = pvBot("enemy"); PV_SCENARIOS.find((x) => x[0] === "jb52")[3]();
     setTimeout(() => { // once its airport reached the server: the sortie goes as if from another phone (this one never fired it)
-      const b = snapBuildings(pvState.plots[en.plot].snapshot).list.find((x) => canTarget(x.id) && !(x.build > 0) && !["asphalt", "road"].includes(x.id));
+      // the owner: on the thickest spot of the town (the most buildings side by side under its blast)
+      const all = snapBuildings(pvState.plots[en.plot].snapshot).list, ok = all.filter((x) => canTarget(x.id) && !(x.build > 0) && !["asphalt", "road"].includes(x.id));
+      const under = (x) => blastArea(all, x.x, x.y, WEAPONS.b52b.blast).filter((y) => !["asphalt", "road"].includes(y.id) && B[y.id]?.cat !== "road").length;
+      const b = ok.reduce((best, x) => (!best || under(x) > under(best) ? x : best), null);
       const r = b ? pvWar.handle("air", { op: `airsee${Date.now()}`, kind: "sortie", plane: "b52", to: en.plot, targets: [{ x: b.x, y: b.y }] }, me) : { error: "ما لقيت هدف" };
       if (r.error) toast(`ما زبط: ${r.error}`, "bad"); pvSave();
     }, 4000);
@@ -650,7 +653,7 @@ const PV_SCENARIOS = [
   }],
 ];
 /** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
-const PV_NEW = { key: "b52-1", ids: ["jb52see", "jb52"], first: "jb52see" };
+const PV_NEW = { key: "b52-2", ids: ["jb52see", "jb52"], first: "jb52see" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
   const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>

@@ -162,17 +162,23 @@ export function ghostsSeen(list) {
 }
 /** Where a roaming B-52 is (0 … 1 across the box) and where it heads: one smooth wander per seed. */
 function ghostAt(g, now) {
-  const k = Math.max(0, Math.min(1, (now - g.at) / Math.max(1, g.until - g.at))), r = (n) => ((g.seed * (n * 7919 + 13)) % 1000) / 1000;
-  const a = 1 + r(1) * 1.2, b = 1.3 + r(2) * 1.4, p = r(3) * 6.283, q = r(4) * 6.283, T = 6.283;
+  // the same slow pace whatever its roam (the owner: «مو سريعه … بطه شوي»): under one loop in 3 minutes
+  const k = Math.max(0, Math.min(g.until, now) - g.at) / 180000, r = (n) => ((g.seed * (n * 7919 + 13)) % 1000) / 1000;
+  const a = 0.55 + r(1) * 0.35, b = 0.7 + r(2) * 0.45, p = r(3) * 6.283, q = r(4) * 6.283, T = 6.283;
   const x = 0.5 + 0.36 * Math.sin(T * a * k + p), y = 0.5 + 0.34 * Math.sin(T * b * k + q);
   const dx = 0.36 * T * a * Math.cos(T * a * k + p), dy = 0.34 * T * b * Math.cos(T * b * k + q);
   return { x, y, deg: Math.atan2(dy, dx) * 180 / Math.PI };
+}
+/** Its own shape seen from above: the flying wing of the film (nose ahead, the saw-toothed trailing edge). */
+function ghostWing(s) {
+  const pts = [[1.1, 0], [-0.7, -1.6], [-0.95, -1.2], [-0.7, -0.8], [-0.98, -0.4], [-0.72, 0], [-0.98, 0.4], [-0.7, 0.8], [-0.95, 1.2], [-0.7, 1.6]];
+  return `M${pts.map(([x, y]) => `${(x * s).toFixed(2)},${(y * s).toFixed(2)}`).join(" L")} Z`;
 }
 /** The roaming B-52s drawn on a map (box: the part of the map's own units it may wander in). */
 export function ghostSvg(box, size = 6) {
   ghostsSeen([]);
   if (GHOSTS.size) ghostRun(); // moves once the map is on the screen (the next frame)
-  return [...GHOSTS.values()].map((g) => `<g class="ghost-b52" data-gid="${g.id}" data-box="${box.join(",")}" data-s="${size}"><circle r="${size * 1.6}" class="ghost-glow"/><path d="M${size},0 L${-size * 0.5},${-size} L${-size * 0.2},0 L${-size * 0.5},${size} Z" class="ghost-body"/><text y="${-size * 1.9}" class="ghost-tag">🌑 الشبح</text></g>`).join("");
+  return [...GHOSTS.values()].map((g) => `<g class="ghost-b52" data-gid="${g.id}" data-box="${box.join(",")}" data-s="${size}"><circle r="${size * 1.9}" class="ghost-glow"/><path d="${ghostWing(size)}" class="ghost-body"/><text y="${-size * 2.3}" class="ghost-tag">🌑 الشبح</text></g>`).join("");
 }
 function ghostTick() {
   const els = document.querySelectorAll(".ghost-b52");
@@ -218,7 +224,7 @@ export function ghostLive(g) {
     const svg = document.getElementById(id); if (!svg) continue;
     const vb = id === "wmMap" ? svg.getAttribute("viewBox").split(" ").map(Number) : null;
     const box = svg.dataset.gbox ? svg.dataset.gbox.split(",").map(Number) : vb;
-    if (box) svg.insertAdjacentHTML("beforeend", ghostSvg(box, id === "wmMap" ? 4 : 6));
+    if (box) svg.insertAdjacentHTML("beforeend", ghostSvg(box, id === "wmMap" ? 6 : 8));
   }
   ghostRun();
 }
