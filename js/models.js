@@ -2289,7 +2289,17 @@ const MC = {
 export const WIND_TOWERS = [[-0.24, -0.22, 1], [0.26, 0.2, 0.9]];
 export const MIL_LAYOUT = {
   radar: { x: -0.06, z: -0.06, h: [0.5, 0.72, 0.92] },
-  airdef: { x: 0.02, y: 0.12, z: -0.04 },
+  airdef: { x: 0, y: .33, z: -.02, rest: [-.30,-.46,-.62], length: [.29,.385,.452],
+    // Local positions used by the thumbnail, the moving cradle and its flash.
+    muzzle(level, slot) {
+      const cols = level ? 4 : 2, n = (slot % (4*(level+1))), row = Math.floor(n/cols);
+      const pitch = [.09,.076,.071][level];
+      return [(n%cols - (cols-1)/2)*pitch, (row - (level === 2 ? 1 : .5))*pitch, this.length[level]/2];
+    } },
+  fortdef: { cell(level,slot) {
+    const cols = level + 2, n = slot % (cols*2);
+    return [-.113 + (n%cols-(cols-1)*.5)*.134, .17+level*.043, .115 + (Math.floor(n/cols)-.5)*.144];
+  } },
   pad: { pivot: [0, 0.2, -0.3], arm: 0.3, n: [1, 2, 3], slot: (lvl, i) => [(i - ([1, 2, 3][lvl] - 1) / 2) * 0.095, 0.075, 0.0] },
   drones: [[-0.16, 0.3], [0.15, 0.3]]
 };
@@ -2357,22 +2367,51 @@ function radarDishParts(b, s = 1) {
   b.rbox(0.05 * s, 0.04 * s, 0.05 * s, 0.006, MC.steelDark, { y: 0.15 * s, z: 0.17 * s }, "metal");
   b.add(new THREE.SphereGeometry(0.014, 8, 6), "#ff3b30", { y: 0.35 * s, z: -0.08 * s }, "glow");
 }
+// A round short-range rack, a double bank of rectangular cells and a
+// deep three-storey sealed array. Centred about the trunnion, along local +Z.
 function airdefTurretParts(b, lvl) {
-  // a turntable and a launcher box of sealed canisters (2 × 2, 2 × 3, 2 × 4) that tilts up to fire
-  const cols = [2, 3, 4][lvl];
-  b.cyl(0.13, 0.14, 0.03, MC.steelDark, {}, 20, "metal");
-  b.rbox(0.18, 0.06, 0.16, 0.01, MC.olive, { y: 0.03 }, "paint");
-  for (const x of [-0.11, 0.11]) b.rbox(0.03, 0.12, 0.08, 0.006, MC.oliveDark, { x, y: 0.03 }, "paint");
-  const w = cols * 0.07 + 0.02;
-  b.rbox(w, 0.16, 0.42, 0.012, MC.olive, { y: 0.1, z: 0.02 }, "paint");
-  for (let r = 0; r < 2; r++) for (let c = 0; c < cols; c++) {
-    const x = (c - (cols - 1) / 2) * 0.07, y = 0.145 + (r - 0.5) * 0.07;
-    b.box(0.058, 0.058, 0.006, MC.oliveDark, { x, y: y - 0.029, z: 0.233 }, "paint");
-    b.cyl(0.02, 0.02, 0.004, "#c9a43a", { x, y, z: 0.237, rx: Math.PI / 2 }, 12, "paint");
+  const L=MIL_LAYOUT.airdef, len=L.length[lvl], skin=["#987952","#596647","#273d49"][lvl];
+  const w=[.192,.315,.296][lvl], h=[.18,.16,.22][lvl];
+  b.box(w+.022,.024,len-.032,skin,{y:-h/2-.018},"paint");
+  for (const k of [-1,1]) {
+    b.box(.016,h+.016,len-.036,skin,{x:k*(w/2+.003),y:-h/2-.012},"paint");
+    b.add(new THREE.CylinderGeometry(.048,.048,.027,10),MC.steelDark,{x:k*(w/2+.017),rz:Math.PI/2},"metal");
+    for(const z of [-len*.27,len*.27]) b.box(w+.04,.009,.022,MC.steel,{y:h/2-.002,z},"paint");
   }
-  b.box(w + 0.004, 0.01, 0.43, MC.oliveDark, { y: 0.26, z: 0.02 }, "paint");
-  if (lvl >= 1) b.rbox(0.06, 0.05, 0.06, 0.008, MC.steelDark, { x: w / 2 + 0.03, y: 0.12, z: -0.08 }, "metal");
-  if (lvl >= 2) b.box(0.012, 0.012, 0.012, "#38d26b", { x: -w / 2 - 0.005, y: 0.2, z: 0.2 }, "glow");
+  if (lvl) {
+    b.box(w,h,len-.014,skin,{y:-h/2},"paint");
+    b.box(w-.008,h-.008,.008,"#162630",{y:-h/2+.004,z:len/2-.006},"paint");
+    for(const k of [-1,1]) b.box(.014,.008,len-.018,MC.yellow,{x:k*(w/2-.025),y:h/2},"paint");
+  }
+  for(let i=0;i<4*(lvl+1);i++){
+    const [x,y,z]=L.muzzle(lvl,i);
+    if(!lvl) {
+      b.add(new THREE.CylinderGeometry(.043,.043,len,10),skin,{x,y,rx:Math.PI/2},"paint");
+      b.add(new THREE.CylinderGeometry(.044,.044,.03,10),MC.steelDark,{x,y,z:z-.025,rx:Math.PI/2},"metal");
+    } else {
+      b.box(.065,.065,.012,lvl===1?"#b7b994":"#819ca1",{x,y:y-.0325,z},"paint");
+    }
+    b.add(new THREE.CircleGeometry(lvl?.026:.038,10),"#162021",{x,y,z:z+.007},"paint");
+    if(!b.far) b.add(new THREE.CircleGeometry(lvl?.018:.029,10),lvl===2?"#58818a":"#c08d3b",{x,y,z:z+.009},"paint");
+  }
+}
+function defenseCabin(b,x,z,level) {
+  const h=.148+level*.042;
+  b.box(.168,h,.168,level===2?"#556673":MC.tan,{x,y:.032,z},"paint");
+  b.box(.18,.044,.18,"#244353",{x,y:h+.032,z},"glass");
+  b.box(.193,.018,.195,MC.steelDark,{x,y:h+.076,z},"paint");
+  b.box(.06,.099,.008,MC.steelDark,{x,y:.032,z:z+.088},"paint");
+  for(let k=0;k<3;k++) b.box(.077,.008,.07,"#364951",{x:x+.027,y:h+.094,z:z-.045+k*.045,sz:.25},"paint");
+  b.box(.028,.012,.01,"#ffd792",{x,y:.148,z:z+.09},"glow");
+}
+function defenseApron(b,lvl) {
+  pad(b,.96,.96,false);
+  b.box(.855,.009,.849,["#8c7e6e","#555952","#384652"][lvl],{y:.031},"paint");
+  for(const x of [-.392,.392]){
+    b.box(.012,.004,.76,MC.yellow,{x,y:.041},"paint");
+    if(!b.far) for(let i=0;i<6;i++) b.box(.04,.004,.029,MC.white,{x,y:.046,z:-.272+.109*i,ry:-.48},"paint");
+  }
+  for(let i=0;i<=lvl;i++) b.box(.026,.004,.054,"#efca64",{x:(i-lvl*.5)*.043,y:.042,z:.37,ry:-.42},"paint");
 }
 function padArmParts(b, lvl, loaded = true) {
   // the erector: a steel frame along +z (its pivot at the back) carrying sealed missile canisters
@@ -2659,19 +2698,46 @@ Object.assign(MAKERS, {
   radar_b(b) { MAKERS.radar_any(b, 0, false); }, radar1_b(b) { MAKERS.radar_any(b, 1, false); }, radar2_b(b) { MAKERS.radar_any(b, 2, false); },
 
   airdef_any(b, lvl = 0, withTurret = true) {
-    pad(b);
-    sandbags(b, 0.4, 16, 0, 0, 0, Math.PI * 1.4, Math.PI * 0.8);
-    const L = MIL_LAYOUT.airdef;
-    // the trailer under the launcher: frame, wheels and outrigger feet
-    b.box(0.3, 0.04, 0.44, MC.steelDark, { x: L.x, y: 0.06, z: L.z }, "metal");
-    for (const z of [-0.12, 0.0]) for (const s of [-1, 1]) wheel(b, L.x + s * 0.17, 0.05, L.z + z, 0.05, 0.04);
-    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { b.box(0.012, 0.012, 0.12, MC.steel, { x: L.x + dx * 0.2, y: 0.07, z: L.z + dz * 0.2, ry: dx * dz * 0.8 }, "metal"); b.cyl(0.025, 0.025, 0.012, MC.steelDark, { x: L.x + dx * 0.25, y: 0.03, z: L.z + dz * 0.25 }, 10, "metal"); }
-    b.cyl(0.03, 0.03, 0.06, MC.steelDark, { x: L.x, y: 0.06, z: L.z }, 12, "metal");
-    // the fire control radar: a flat panel on a small truck (from the second level), a mast radar before that
-    if (lvl >= 1) graft(b, (g) => { g.box(0.14, 0.04, 0.26, MC.steelDark, { y: 0.05 }, "metal"); for (const z of [-0.08, 0.08]) for (const s of [-1, 1]) wheel(g, s * 0.075, 0.04, z, 0.04, 0.03); g.rbox(0.14, 0.08, 0.1, 0.01, MC.olive, { y: 0.08, z: 0.08 }, "paint"); g.box(0.1, 0.03, 0.005, MC.glass, { y: 0.14, z: 0.131 }, "glass"); g.rbox(0.16, 0.16, 0.03, 0.01, MC.olive, { y: 0.1, z: -0.06, rx: -0.35 }, "paint"); g.box(0.13, 0.13, 0.004, "#3d4430", { y: 0.12, z: -0.04, rx: -0.35 }, "paint"); }, { x: -0.32, z: 0.3, ry: 0.5 });
-    else { mast(b, -0.34, 0.32, 0.4, false); satDish(b, -0.34, 0.4, 0.32, 0.06, 0.8); }
-    b.rbox(0.16, 0.1, 0.12, 0.01, MC.olive, { x: 0.32, z: 0.32 }, "paint"); b.box(0.012, 0.012, 0.012, "#38d26b", { x: 0.32, y: 0.1, z: 0.381 }, "glow");
-    if (withTurret) graft(b, (g) => airdefTurretParts(g, lvl), { x: L.x, y: L.y, z: L.z });
+    defenseApron(b,lvl);
+    const L=MIL_LAYOUT.airdef;
+    const skin=["#a58a5e","#5d654a","#445865"][lvl];
+    if(!lvl){
+      // The first battery arrives on a low twin-axle field trailer.
+      b.box(.277,.052,.43,skin,{y:.103,z:L.z},"paint");
+      for(const k of [-1,1])for(const z of [-.126,.058]) wheel(b,.148*k,.096,z,.054,.052);
+      for(const k of [-1,1]) b.box(.038,.113,.042,MC.steelDark,{x:k*.112,y:.04,z:.164},"metal");
+      mast(b,-.34,.32,.36,false); satDish(b,-.34,.36,.32,.061,.65);
+      for(const x of [-.28,0,.28]) b.box(.254,.086,.076,MC.earth,{x,z:-.39,y:.044},"paint");
+    } else {
+      // Permanent emplacement, then a hardened installation on an
+      // eight-sided revetment, with a separate fire-control shelter.
+      b.cyl(.252,.309,.096,skin,{y:.04,z:L.z},8,"paint");
+      b.cyl(.208,.226,.019,MC.steelDark,{y:.136,z:L.z},12,"metal");
+      defenseCabin(b,-.326,.307,lvl);
+      b.cyl(.031,.045,.083,MC.steelDark,{x:-.326,y:.13+.042*lvl+.113,z:.307},8,"metal");
+      if(lvl===1){
+        b.box(.169,.116,.025,"#364143",{x:-.326,y:.395,z:.307,rx:-.23},"paint");
+        b.box(.163,.01,.027,MC.yellow,{x:-.326,y:.511,z:.294},"paint");
+      }else{
+        b.add(new THREE.IcosahedronGeometry(.096,1),"#dfebe6",{x:-.326,y:.464,z:.307},"paint");
+        for(const k of [-1,1]){
+          b.box(.066,.138,.339,skin,{x:k*.39,y:.04,z:-.111},"paint");
+          b.box(.066,.012,.31,"#96a9a7",{x:k*.39,y:.178,z:-.111},"paint");
+        }
+      }
+      for(const k of [-1,1]) b.box(.34,.134,.063,skin,{x:k*.193,y:.04,z:-.394},"paint");
+    }
+    // The pedestal remains horizontal when the tube bank elevates.
+    b.cyl(.106,.145,.041,MC.steelDark,{z:L.z,y:.155},14,"metal");
+    b.cyl(.071,.1,.134,skin,{z:L.z,y:.196},12,"paint");
+    b.cyl(.103,.103,.014,MC.yellow,{z:L.z,y:.194},14,"paint");
+    defenseCabin(b,.315,.31,0);
+    if(withTurret) {
+      const g=new Builder(b.far);airdefTurretParts(g,lvl);
+      for(const set of SETS) for(const part of g.sets[set]){
+        part.rotateX(L.rest[lvl]);part.translate(L.x,L.y,L.z);b.sets[set].push(part);
+      }
+    }
   },
   airdef(b) { MAKERS.airdef_any(b, 0); }, airdef1(b) { MAKERS.airdef_any(b, 1); }, airdef2(b) { MAKERS.airdef_any(b, 2); },
   airdef_b(b) { MAKERS.airdef_any(b, 0, false); }, airdef1_b(b) { MAKERS.airdef_any(b, 1, false); }, airdef2_b(b) { MAKERS.airdef_any(b, 2, false); },
@@ -2679,35 +2745,44 @@ Object.assign(MAKERS, {
   // «منظومة الحصن»: the shield against the destructive weapons. A hardened concrete bunker with a field of
   // vertical launch cells, a tall phased-array radar tower with four tilted faces, and blast walls round it.
   fortdef_any(b, lvl = 0) {
-    pad(b);
-    // the blast walls (T-walls) along the back and one side
-    for (let k = 0; k < 6; k++) { b.rbox(0.12, 0.2, 0.04, 0.008, MC.concrete, { x: -0.33 + k * 0.13, z: -0.42 }, "paint"); b.box(0.16, 0.015, 0.07, MC.concrete, { x: -0.33 + k * 0.13, y: 0.0, z: -0.42 }, "paint"); }
-    for (let k = 0; k < 4; k++) b.rbox(0.04, 0.2, 0.12, 0.008, MC.concrete, { x: 0.43, z: -0.3 + k * 0.13 }, "paint");
-    // the launch bunker: low, sloped concrete with a steel deck of hatches (rows × cols by level)
-    const cols = [3, 4, 4][lvl], rows = [2, 2, 3][lvl], cw = 0.085, W = cols * cw + 0.06, D = rows * cw + 0.06, bx = -0.1, bz = 0.12;
-    b.rbox(W + 0.08, 0.1, D + 0.08, 0.03, "#b9ad95", { x: bx, z: bz }, "paint");
-    b.rbox(W, 0.03, D, 0.01, MC.steelDark, { x: bx, y: 0.1, z: bz }, "metal");
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-      const x = bx + (c - (cols - 1) / 2) * cw, z = bz + (r - (rows - 1) / 2) * cw;
-      b.rbox(0.07, 0.012, 0.07, 0.006, (r + c) % 2 ? "#4b524a" : "#565d54", { x, y: 0.13, z }, "metal");
-      b.cyl(0.012, 0.012, 0.004, "#c9a43a", { x, y: 0.142, z }, 8, "paint");
+    defenseApron(b,lvl);
+    const armor=["#b89c77","#75887b","#34485d"][lvl],cols=lvl+2, L=MIL_LAYOUT.fortdef;
+    const bx=-.113,bz=.115,w=cols*.134+.036,h=L.cell(lvl,0)[1];
+    b.box(w+.052,h-.086,.394,armor,{x:bx,z:bz,y:.041},"paint");
+    b.box(w,.025,.325,"#1a2934",{x:bx,z:bz,y:h-.045},"paint");
+    for(let i=0;i<2*cols;i++){
+      const [x,y,z]=L.cell(lvl,i);
+      b.box(.115,.019,.123,"#9aa6a2",{x,y:y-.02,z},"metal");
+      b.cyl(.049,.049,.009,"#36414a",{x,y,z},10,"paint");
+      b.cyl(.032,.032,.006,lvl===2?"#cea554":"#a69268",{x,y:y+.009,z},10,"paint");
+      if(!b.far) b.box(.094,.013,.011,MC.yellow,{x,y,z:z+.05},"paint");
     }
-    for (const s of [-1, 1]) b.box(W + 0.02, 0.012, 0.012, MC.yellow, { x: bx, y: 0.135, z: bz + s * (D / 2 + 0.008) }, "paint");
-    // the radar tower: a square concrete shaft and a crown of four tilted array faces
-    const tx = 0.26, tz = -0.18, th = [0.42, 0.52, 0.62][lvl];
-    b.rbox(0.16, th, 0.16, 0.012, MC.concrete, { x: tx, z: tz }, "paint");
-    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, ox = Math.sin(a) * 0.1, oz = Math.cos(a) * 0.1;
-      b.rbox(0.18, 0.2, 0.03, 0.01, MC.steelDark, { x: tx + ox, y: th - 0.02, z: tz + oz, ry: a, rx: 0.32 }, "metal");
-      b.box(0.15, 0.16, 0.004, "#2f3a3c", { x: tx + ox * 1.16, y: th + 0.0, z: tz + oz * 1.16, ry: a, rx: 0.32 }, "glass"); }
-    b.rbox(0.2, 0.04, 0.2, 0.01, MC.steelDark, { x: tx, y: th + 0.1, z: tz }, "metal");
-    b.add(new THREE.SphereGeometry(0.014, 8, 6), "#ff3b30", { x: tx, y: th + 0.16, z: tz }, "glow");
-    b.cyl(0.004, 0.004, 0.06, MC.steel, { x: tx, y: th + 0.12, z: tz }, 6, "metal");
-    // the control room door, a power unit, and from the top level a second, smaller array on a mast
-    b.box(0.08, 0.1, 0.006, MC.steel, { x: tx, y: 0.0, z: tz + 0.083 }, "metal");
-    b.rbox(0.14, 0.1, 0.1, 0.01, MC.olive, { x: 0.3, z: 0.3 }, "paint"); for (let k = 0; k < 4; k++) b.box(0.1, 0.006, 0.004, MC.oliveDark, { x: 0.3, y: 0.025 + k * 0.02, z: 0.352 }, "paint");
-    if (lvl >= 2) { b.cyl(0.012, 0.012, 0.34, MC.steelDark, { x: -0.38, z: 0.38 }, 8, "metal"); b.rbox(0.1, 0.1, 0.02, 0.008, MC.steelDark, { x: -0.38, y: 0.34, z: 0.38, rx: 0.3, ry: 0.6 }, "metal"); }
-    if (lvl >= 1) for (let k = 0; k < 3; k++) b.rbox(0.06, 0.035, 0.04, 0.01, MC.earth, { x: -0.38, y: k * 0.03, z: -0.2 + (k % 2) * 0.01 }, "matte");
-    flag(b, 0.42, 0.42, 0.5);
+    for(const z of [-.065,.295]) b.box(w,.017,.014,MC.yellow,{x:bx,y:h-.032,z},"paint");
+    for(const x of [-.293,0,.293]) b.box(.267,.127,.075,armor,{x,y:.04,z:-.385},"paint");
+    const tx=.256,tz=-.166,th=.281+lvl*.164;
+    b.cyl(.103,.151,th-.04,armor,{x:tx,z:tz,y:.04,ry:Math.PI/8},8,"paint");
+    b.cyl(.14,.134,.033,"#172c3d",{x:tx,z:tz,y:th},8,"paint");
+    if(!lvl) {
+      b.add(new THREE.IcosahedronGeometry(.129,1),"#deddd0",{x:tx,y:th+.113,z:tz},"paint");
+    } else {
+      b.cyl(.145,.139,.176,armor,{x:tx,z:tz,y:th+.033,ry:Math.PI/4},4,"paint");
+      for(let side=0;side<4;side++){
+        graft(b,g=>{
+          g.box(.162,.141,.013,"#122c3b",{y:.046,z:.107},"paint");
+          for(let k=0;k<4;k++)g.box(.13,.012,.009,"#557888",{y:.063+k*.031,z:.117},"paint");
+        },{x:tx,z:tz,y:th,ry:side*Math.PI/2});
+      }
+      b.cyl(.157,.157,.022,MC.yellow,{x:tx,z:tz,y:th+.209},8,"paint");
+      b.cyl(.105,.147,.03,armor,{x:tx,z:tz,y:th+.231},8,"paint");
+      if(lvl===2) b.dome(.085,MC.white,{x:tx,y:th+.26,z:tz},"paint");
+      b.box(.017,.055,.017,MC.steel,{x:tx,y:th+(lvl===2?.336:.259),z:tz},"metal");
+      b.box(.021,.019,.021,"#ff423a",{x:tx,y:th+(lvl===2?.39:.311),z:tz},"glow");
+    }
+    defenseCabin(b,.315,.281,lvl);
+    if(lvl===2) {
+      b.box(.377,.144,.142,armor,{x:-.168,y:.041,z:-.216},"paint");
+      for(const x of [-.255,-.085])b.add(new THREE.IcosahedronGeometry(.079,1),"#b1c6c9",{x,y:.185,z:-.216},"paint");
+    }else flag(b,-.31,-.231,.37);
   },
   fortdef(b) { MAKERS.fortdef_any(b, 0); }, fortdef1(b) { MAKERS.fortdef_any(b, 1); }, fortdef2(b) { MAKERS.fortdef_any(b, 2); },
 

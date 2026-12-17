@@ -44,7 +44,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#e9d3ad;font-family:Ta
 .ico{display:inline-flex;width:34px;height:34px;margin:0 auto 2px;font-style:normal}.ico svg{width:100%;height:100%;fill:currentColor}
 #tools button{border:1px solid #8a6a3a;border-radius:10px;padding:5px 10px;background:#241c15dd;color:#f3e2bd;font:bold 11px Tahoma}
 /* inside the game: the town sends one sortie, so the plane picker and the test buttons step aside */
-body.embed #planes,body.embed #tools,body.embed #credits{display:none}
+body.waiting #stage{visibility:hidden}body.waiting .top,body.waiting #dock,body.embed #planes,body.embed #tools,body.embed #credits{display:none}
 #choice{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 8px);width:min(94vw,420px);background:linear-gradient(#3b3026,#211913);border:1px solid #c9a45c;border-radius:16px;padding:10px 12px;color:#f3e2bd;text-align:center;box-shadow:0 6px 20px #0008}
 #choice b{display:block;font-size:14px;margin-bottom:8px}
 #choice div{display:flex;gap:8px}
@@ -56,7 +56,7 @@ body.embed #planes,body.embed #tools,body.embed #credits{display:none}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
 </head>
 <body>
-<script>if (parent !== window) document.body.classList.add("embed"); // inside the game: the page's own buttons never flash up</script>
+<script>if (parent !== window) document.body.classList.add("embed","waiting"); // inside the game: the page's own buttons never flash up</script>
 <div id="stage"></div>
 <div id="hud"></div>
 <div id="flash"></div>
@@ -337,7 +337,7 @@ function buildReal(R) {
     const h = k === "p" ? 0.55 + 0.1 * l : k === "x" ? 0.12 : k === "u" ? 0.2 : k === "v" ? 0.2 + 0.03 * l : k === "s" ? 0.15 + 0.05 * l : 0.1 + 0.05 * l + hs * 0.06;
     const pal = COL[k] || COL.h, m = new THREE.MeshStandardMaterial({ color: pal[(x + y) % pal.length], roughness: 0.9 });
     const b = box(w, h, w, m, town, px, h / 2, pz);
-    if(tower)box(w*.45,.082,w*.45,M("#7d8c91"),b,0,h/2+.05,0,false);
+    if(k === "h" && l >= 5)box(w*.45,.082,w*.45,M("#7d8c91"),b,0,h/2+.05,0,false);
     box(w + 0.02, 0.02, w + 0.02, M("#bfa985"), b, 0, h / 2 + 0.01, 0);
     blds.push({ b, m, h, x: px, z: pz, w, hp: 1, c0: m.color.clone(), tx: x, ty: y, sp });
   }
@@ -373,7 +373,7 @@ function buildSnap(R) {
     mesh.instanceMatrix.array.set(p.m);
     for (let i = 0; i < n; i++) { // nothing of his town on our runway
       const [fx, fz] = film(p.m[i * 16 + 12], p.m[i * 16 + 14]);
-      if (fx < 3.4 && Math.abs(fz) < 6) { mm.makeScale(0, 0, 0); mesh.setMatrixAt(i, mm); continue; }
+      if (base.visible && fx < 3.4 && Math.abs(fz) < 6) { mm.makeScale(0, 0, 0); mesh.setMatrixAt(i, mm); continue; }
       const t = p.tiles?.[i]; if (t >= 0) { if (!byTile.has(t)) byTile.set(t, []); byTile.get(t).push({ mesh, i, base: p.m.slice(i * 16, i * 16 + 16), hy: Sn.geos[p.geo].hy * Math.hypot(p.m[i * 16 + 4], p.m[i * 16 + 5], p.m[i * 16 + 6]) }); }
     }
     mesh.instanceMatrix.needsUpdate = true; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false;
@@ -1309,7 +1309,7 @@ function frame(now) {
     camera.position.z += shakeAmt*.17*Math.sin(clock*37); shakeAmt *= Math.exp(-raw * 4.4); }
   camera.position.y = Math.max(0.06, camera.position.y);
   camera.lookAt(camS.look);
-  sunFollow(run ? run.P.root.getWorldPosition(V()).lerp(camS.look, 0.5) : V(0, 0, 0));
+  sunFollow(run ? run.P.root.getWorldPosition(V()).lerp(camS.look, 0.5) : base.visible ? V() : T);
   for (const l of locks) { const p = V(l.b.x, l.b.h * l.b.b.scale.y + 0.05, l.b.z).project(camera); l.d.style.left = ((p.x + 1) / 2) * innerWidth + "px"; l.d.style.top = ((1 - p.y) / 2) * innerHeight + "px"; l.d.style.display = p.z < 1 && l.b.hp > 0 ? "" : "none"; }
   atmosphere.time.value = clock;
   renderer.render(scene, camera);
@@ -1356,12 +1356,32 @@ window.__air = { sfx, get real() { return REAL; }, get ord() { return ordnance.m
     const g = run.segs[run.i]; if (run.gated || (g?.phase === "air" && g.events?.[2]?.done)) choice.hidden = true;
   }, 200);
   // ---------- «توماهوك» from the battleship, «الكاسر» from the submarine: the missile reaches his real town ----------
+  // Keep the silhouette and markings of the launch vehicle in the inbound shot.
+  // Build along +Z, the forward axis of Object3D.lookAt.
+  function inboundModel(kasir) {
+    const m = new THREE.Group();
+    const shell = M("#eceee9", { roughness: .46, metalness: .2 }), trim = M("#202932");
+    const r = kasir ? .019 : .013, tail = kasir ? -.114 : -.105;
+    mesh(lathe([[tail,r*.81],[tail+.012,r],[.072,r],[.099,r*.90],[.121,r*.56],[kasir ? .164 : .139,.001]],16),shell,m);
+    if(kasir){
+      for(const z of [.057,-.048])mesh(lathe([[z-.008,r*1.014],[z+.008,r*1.014]],16),trim,m);
+    } else {
+      box(.164,.004,.019,shell,m,0,0,.015);
+      box(.009,.018,.041,trim,m,0,-.011,-.025);
+    }
+    for(let i=0;i<4;i++){
+      const f = new THREE.Group(); f.rotation.z=i*Math.PI/2; m.add(f);
+      box(.002,.029,.03,kasir ? trim : shell,f,0,.019,tail+.021);
+    }
+    mesh(lathe([[tail-.009,r*.8],[tail,r*.72]],12),trim,m);
+    return m;
+  }
   function navyStrike(w, foe) {
     const kasir = w === "kasir", to = (realSpots[0] || T).clone().setY(0.02), tile = TOWN_S;
     document.querySelector(".top b").textContent = `${kasir ? "🌊 الكاسر" : "🚀 توماهوك"} على «${foe || "المدينة"}»`;
     document.querySelector(".top small").textContent = kasir ? "من الغواصة" : "من البارجة";
     choice.hidden = true; $("ctl").hidden = true;
-    const m = planes.f15.missiles[0].clone(); m.visible = true; m.scale.multiplyScalar(kasir ? 2.4 : 1.8); scene.add(m);
+    const m = inboundModel(kasir); scene.add(m);
     const out = V(1, 0, 0.7).normalize(); // it comes in from the far side, away from our airfield
     // Tomahawk: it comes in over the roofs (never through a building), then pops up and dives onto the target.
     // Kasir: it comes from high up and falls nearly straight down on it.
@@ -1372,7 +1392,11 @@ window.__air = { sfx, get real() { return REAL; }, get ord() { return ordnance.m
     const side = V(-out.z, 0, out.x), o = { m, p: start.clone(), vel: V(), alive: true };
     const dur = kasir ? 5.2 : 6.4;
     const high = (s) => cam("fixed", { pos: to.clone().addScaledVector(out, 3.2 * s).add(V(-out.z * 2.4 * s, 3.6 * s, out.x * 2.4 * s)), look: to.clone() }); // above the towers
-    high(1.2);
+    const snapShot = () => {
+      const [pos,look] = camTarget(0);
+      camS.pos.copy(pos); camS.look.copy(look);
+    };
+    high(1.2); snapShot();
     if (!realReady()) { // inside the game: it reaches his town when it really does (the server's flight time)
       REAL.wait = "navy"; m.visible = false;
       const hold = () => { if (realReady()) { REAL.wait = ""; m.visible = true; fly(); } else setTimeoutG(0.4, hold); };
@@ -1383,9 +1407,13 @@ window.__air = { sfx, get real() { return REAL; }, get ord() { return ordnance.m
     if (REAL.on) o.down = realShotDown(0, 0), o.strike = 0;
     banner(kasir ? "🌊 الغواصة أطلقت «الكاسر»… جاي من البحر" : "🚀 البارجة أطلقت «توماهوك»… جاي من البحر فوق السطوح", "bad");
     const mo = sfx.motor(); o.motor = mo; // its roar all the way in
-    setTimeoutG(1.4, () => cam("missile", { m: o }));
+    m.position.copy(start); o.vel.copy(curve.getTangentAt(0)); m.lookAt(start.clone().add(o.vel));
+    // Match the outgoing shot immediately; the camera must never drift from
+    // the idle airfield into the target town on a naval launch.
+    cam("missile", {m:o}); snapShot();
     const prev = start.clone();
     tween(dur, (k) => {
+      if(!o.alive) return;
       const q = curve.getPointAt(Math.min(1, k));
       if (!kasir && k < 0.55) q.addScaledVector(side, Math.sin(k * 14) * 0.3 * (1 - k / 0.55)); // it weaves a little over the roofs
       if (!o.dive && k > (kasir ? 0.72 : 0.78)) { o.dive = true; if (!o.down) { sfx.incoming(1); // its last seconds: the rush of it coming down, seen from a little way off so the whole blast is in the picture
@@ -1428,7 +1456,12 @@ window.__air = { sfx, get real() { return REAL; }, get ord() { return ordnance.m
     addEventListener("message", (e) => {
       const d = e.data; if (e.source !== parent || !d?.airLaunch) return;
       if (d.t === "result") { REAL.res = Array.isArray(d.res) ? d.res : null; REAL.lost = !REAL.res; return; } // the server's result, when it lands
-      if (d.t !== "go" || run) return;
+      if (d.t !== "go" || run || going || ended) return;
+      const naval = d.missile === "toma" || d.missile === "kasir";
+      if (naval) {
+        base.visible = false;
+        if (!d.town?.b?.length || !d.town.p?.length || !d.town.c) { end(); return; }
+      }
       const k = PMAP[d.plane] || "prop", foe = String(d.foe || "").slice(0, 40);
       document.querySelector(".top b").textContent = foe ? `✈️ طلعة على «${foe}»` : "✈️ طلعة جوية";
       document.querySelector(".top small").textContent = k === "b2" ? "B-52" : k === "f15" ? "F-15" : "سبيتفاير";
@@ -1436,10 +1469,10 @@ window.__air = { sfx, get real() { return REAL; }, get ord() { return ordnance.m
       // short: a strike already landed (watched again, or on our own town): no hangar, it ends after the sum.
       if (d.real) Object.assign(REAL, { on: true, at: performance.now() + Math.max(0, Number(d.eta) || 0), res: Array.isArray(d.res) ? d.res : null, foe, after: d.short || d.missile ? end : null }); // our own sortie flies home and lands first
       if (d.town?.b?.length) { try { if (d.town.snap?.parts?.length) buildSnap(d.town); else buildReal(d.town); } catch (err) { console.warn("town", err); buildReal(d.town); } document.querySelector("#nav span").textContent = foe ? `🎯 «${foe}»` : "🎯 المدينة"; }
-      else if (d.demo && !d.real) buildTown(true);
+      else if (d.demo && !d.real && !naval) buildTown(true);
       manualOn = false; if (going) return; going = true;
-      const shown = () => requestAnimationFrame(() => requestAnimationFrame(() => post({ t: "shown" }))); // the game uncovers the film only now
-      if (d.missile === "toma" || d.missile === "kasir") { Promise.race([sfx.start(), new Promise((r) => setTimeout(r, 2500))]).then(() => { navyStrike(d.missile, foe); shown(); if (d.title) document.querySelector(".top b").textContent = String(d.title).slice(0, 60); }); return; } // a warship's missile: no plane, it comes in from the sea
+      const shown = () => requestAnimationFrame(() => requestAnimationFrame(() => { document.body.classList.remove("waiting"); post({ t: "shown" }); })); // the game uncovers the film only now
+      if (naval) { navyStrike(d.missile, foe); shown(); if (d.title) document.querySelector(".top b").textContent = String(d.title).slice(0, 60); return; } // a warship's missile: no plane, it comes in from the sea
       if (d.title) document.querySelector(".top b").textContent = String(d.title).slice(0, 60);
       // the engine's recordings ready first (at most 2.5 s), so it is heard from the first second in the hangar
       Promise.race([sfx.start(), new Promise((r) => setTimeout(r, 2500))]).then(() => { launch(k); if (d.short) airborne(); shown(); });

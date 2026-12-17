@@ -196,6 +196,38 @@ const STATE_FX = {
 STATE_FX.flood = { mesh: "wFlood", flame: "#7fe0ff", core: "#e8fbff", trail: "#cfe9ef", nose: "#5fd0d6", dur: 1.2 }; // a sea-green fire and a white wake
 STATE_FX.meteor = { mesh: "wMeteor", flame: "#ff8a2a", core: "#fff1b8", trail: "#ffb46a", nose: "#ff5a1a", dur: 1.1, fall: true }; // comes down from high like a burning stone
 const HEAVY_FX = new Set(["quake", "storm", "thunder", "flood", "meteor"]); // the destructive weapons (js/war.js): bigger missile, bigger blast
+// One profile per projectile, used both leaving a pad and reaching its target.
+// Individual effects affect the illustration only; the server owns the whole result.
+const PAD_VISUALS = {
+  missile:  { mesh:"wMissile", rig:"hyper", L:.5, R:.034, flame:"#ffad44", core:"#fff4cf", trail:"#eee6d3" },
+  missile2: { mesh:"wMissile2", rig:"hyper", L:.62, R:.042, flame:"#ff7237", core:"#fff6cd", trail:"#dad6ca" },
+  quake: { mesh:"wThunder", rig:"thunder", L:.7, R:.064, flame:"#ff652a", core:"#ffd59c", trail:"#cfc1ae" },
+  storm: { mesh:"wMissile2", rig:"thunder", L:.79, R:.055, flame:"#b9ccff", core:"#f3faff", trail:"#cfdae8" }
+};
+const padSpec = wid => STATE_FX[wid] || PAD_VISUALS[wid] || PAD_VISUALS.missile;
+const padBody = wid => LAUNCH_RIG[wid] || PAD_VISUALS[wid] || PAD_VISUALS.missile;
+// The two destructive types used to reuse the same grey projectile. Build their
+// variants once from the catalogue's hulls; don't recolour any shared geometry.
+const padVariants = new Map();
+function padVariantGeometry(geo, wid) {
+  if (padVariants.has(geo)) return padVariants.get(geo);
+  const copy = geo.clone(), p = copy.attributes.position, colors = copy.attributes.color;
+  const quake = wid === "quake", scale = quake ? .7/.66 : .79/.62;
+  const color = new THREE.Color();
+  for(let i=0;i<p.count;i++) {
+    const z=p.getZ(i)*scale, width=quake ? 1.06 : z<-.12 ? 1.29 : 1.13;
+    p.setXYZ(i,p.getX(i)*width,p.getY(i)*width,z);
+    if(colors) {
+      const t=colors.getX(i);
+      color.set(quake ? z>.225 ? "#2e211b" : t>.36 ? "#fcad51" : t<.046 ? "#372c26" : "#9f4631"
+        : z>.29 || t<.04 ? "#182432" : t>.32 && colors.getY(i)<.18 ? "#f5b442" : z<-.17 ? "#aabcd1" : "#314461");
+      colors.setXYZ(i,color.r,color.g,color.b);
+    }
+  }
+  copy.computeBoundingBox();copy.computeBoundingSphere();
+  padVariants.set(geo,copy);
+  return copy;
+}
 export class WarFX {
   constructor(world, now = Date.now) {
     this.w = world;
@@ -650,7 +682,7 @@ export class WarFX {
   // ---------- scenes ----------
   /**
    * Getting ready and the launch, in the attacker's own town.
-   * o: { x, y (the pad or base tile), kind: "missile" | "drone", wid, n, dir: Vector3 on the ground toward the target }
+   * o: { x, y (the pad or base tile), kind: "missile" | "drone", wid, n, wids: optional ordered ids for a salvo, dir: Vector3 on the ground toward the target }
    */
   async playLaunch(o) {
     const part = this.parts.get(idx(o.x, o.y));
@@ -661,118 +693,180 @@ export class WarFX {
       if (part) { part.held = false; if (this.state && this.parts.get(idx(o.x, o.y)) === part) this.syncTown(this.state); }
     }
   }
+  missileModel(wid) {
+    const body = this.mesh(padSpec(wid).mesh);
+    if (wid === "quake" || wid === "storm")
+      for (const m of body.children) m.geometry = padVariantGeometry(m.geometry,wid);
+    body.userData.weapon = wid;
+    return body;
+  }
+
+  // A real set of rails for the number actually fired. Carried models stay
+  // attached to the erector until their own ignition, then detach in place.
+  async launchRails(o, part, c, v) {
+    const ids = o.wids?.length ? o.wids.slice(0, 3) : Array(Math.max(1, Math.min(3, o.n | 0))).fill(o.wid || "missile");
+    const count = ids.length, multi = count > 1, q = this.w.quality === "low" ? .5 : 1;
+    const before = { x:v.x, z:v.z, zoom:v.zoom, pitch:v.pitch, yaw:v.yaw, y:v.y||0 };
+    const pivot = part?.pivot || new THREE.Group(), rest = pivot.rotation.x;
+    const original = pivot.children.filter(ch=>ch.visible);
+    const rack = new THREE.Group(), lamps = [], flights = [];
+    if(!part?.pivot) {
+      pivot.position.copy(c).add(new THREE.Vector3(...MIL_LAYOUT.pad.pivot));
+      this.flyers.add(pivot);
+    }
+    const generation = this.launchGeneration || 0;
+    const stopped = () => this.skipping || (this.launchGeneration || 0) !== generation;
+    try {
+      for(const ch of original) ch.visible=false;
+      pivot.add(rack);
+      for(let i=0;i<count;i++){
+        const wid=ids[i], sx=padSpec(wid), {L,R}=padBody(wid);
+        const lane=i-(count-1)/2, x=lane*(count===3?.184:.219);
+        const rigId=sx.rig || wid, rig=LAUNCH_RIG[rigId], rail=this.mesh("rig_"+rigId);
+        const scale = !multi ? 1 : wid==="ghost" ? .6 : R>=.068 ? .69 : R>=.05 ? .76 : .81;
+        rail.position.x=x;
+        rail.scale.set(scale*R/rig.R,scale*R/rig.R,scale*L/rig.L);
+        rack.add(rail);
+        const fly=this.missileModel(wid);
+        fly.position.set(x,rig.y*rail.scale.y,L*scale*.5);
+        fly.scale.setScalar(scale);
+        if (wid==="cruise" && multi) fly.scale.x *= .42;
+        rack.add(fly);
+        const heavy=HEAVY_FX.has(wid), big=heavy?1.4:wid==="missile"?1:1.12;
+        const speed=wid==="hyper"?1.46:wid==="cruise"?.87:heavy?.91:1;
+        flights.push({fly,wid,sx,lane,scale,heavy,big,speed,lit:false,
+          half:L*scale*.5,delay:i*.68,axis:new THREE.Vector3(),turn:new THREE.Quaternion()});
+      }
+      const heading=(part?.group?.rotation.y||0)+Math.PI;
+      const want=heading+(multi?.43:.74), yaw=v.yaw+Math.atan2(Math.sin(want-v.yaw),Math.cos(want-v.yaw));
+      // Start high enough to see the truck, then settle into a low shot of the rack.
+      const short = Math.max(.7, Math.min(1,(this.w.aspect || 1)*2.4));
+      const close=3.15*short, pitch=.34;
+      await this.camTo({x:c.x, z:c.z, zoom:2.55*short, y:.35,pitch:.56,yaw},1.35);
+      if(stopped()) return;
+      o.sfx?.prep();
+      for(const sign of [-1,1]) {
+        const l=this.sprite("flash","#ff4330",THREE.AdditiveBlending);
+        l.position.copy(pivot.localToWorld(new THREE.Vector3(sign*.31,.11,.015)));
+        l.scale.set(.18,.18,1); lamps.push(l);
+      }
+      let nextVent=0;
+      await this.tween(2.65,k=>{
+        if(stopped()) return;
+        const t=k*2.65, e=fxEase(k);
+        pivot.rotation.x=fxLerp(rest,-1.27,fxEase(Math.min(1,t/2.25)));
+        lamps.forEach((l,i)=>{l.material.opacity=.12+.85*Math.pow(.5+.5*Math.sin(t*9+i*Math.PI),3);});
+        v.yaw=yaw-.24*e;v.yawTarget=v.yaw;v.pitch=fxLerp(.56,pitch,e);
+        v.zoom=fxLerp(2.55*short,close,e);v.y=.35+.14*e;this.w.updateCamera();
+        if(t>=nextVent){
+          nextVent=t+.18/q;
+          const a=Math.random()*Math.PI*2;
+          this.emit("smoke",new THREE.Vector3(c.x+Math.cos(a)*.28,.11,c.z+Math.sin(a)*.28),
+            {color:"#f4f1ec",size:.15,life:1.3,alpha:.44,grow:1.9,v:new THREE.Vector3(Math.cos(a)*.31,.2,Math.sin(a)*.31),drag:.4});
+        }
+      });
+      if(stopped()) return;
+      for(const l of lamps)l.visible=false;
+      pivot.updateWorldMatrix(true,false);
+      const axis = new THREE.Vector3(0,0,1).transformDirection(pivot.matrixWorld);
+      const side = new THREE.Vector3(1,0,0).transformDirection(pivot.matrixWorld);
+      const aim = new THREE.Vector3((o.dir?.x||0)*.18,1,(o.dir?.z||0)*.18).normalize();
+      for(const f of flights){
+        f.start=f.fly.getWorldPosition(new THREE.Vector3());
+        f.attitude=f.fly.getWorldQuaternion(new THREE.Quaternion());
+        f.bend=aim.clone().addScaledVector(side,.103*f.lane).normalize().sub(axis);
+      }
+      const end=4.35+flights[count-1].delay;
+      this.light.distance=9;
+      let lastT=0;
+      await this.tween(end,k=>{
+        if(stopped()) return;
+        const t=k*end, dt=t-lastT;
+        lastT=t;
+        let nearest=Infinity, head=null, tail=null;
+        for(const f of flights){
+          const age=t-f.delay, {fly,sx,big,wid}=f, faint=sx.faint;
+          if(age<=0) continue;
+          if(!f.lit){
+            f.lit=true;
+            this.flyers.attach(fly);
+            o.sfx?.launch(wid);
+            const base=f.start.clone().addScaledVector(axis,-f.half);
+            this.emit("flash",base,{size:(multi?.7:1.1)*big,life:.21,color:sx.core});
+            const n=Math.round((faint?6:18)*big*q/(multi?1.45:1));
+            for(let j=0;j<n;j++){
+              const a=j/n*Math.PI*2+Math.random()*.29,sp=(1.1+Math.random()*1.5)*big;
+              this.emit("smoke",new THREE.Vector3(base.x+Math.cos(a)*.21,.13,base.z+Math.sin(a)*.21),
+                {keep:true,color:"#ffd4a0",to:"#dbd6cc",toK:.24,size:(.21+Math.random()*.2)*big,life:3.4+Math.random()*1.6,
+                 alpha:faint?.17:multi?.38:.52,grow:2.5,v:new THREE.Vector3(Math.cos(a)*sp,.1+Math.random()*.19,Math.sin(a)*sp),drag:.29});
+            }
+            for(let j=0;j<12*q;j++){
+              const a=Math.random()*Math.PI*2,sp=1+Math.random()*2;
+              this.emit("spark",base,{color:sx.flame,v:new THREE.Vector3(Math.cos(a)*sp,.7+Math.random()*1.3,Math.sin(a)*sp)});
+            }
+            this.shake((multi?.042:.063)*big,.62);
+          }
+          // Move straight along the rail first, then bend smoothly into the shot.
+          // The derivative of the same curve drives the model and nozzle direction.
+          const d=(.11*age**3+.23*age**2+.095*age)*f.speed;
+          const free=Math.max(0,d-f.half*2), blend=1-Math.exp(-free*.8);
+          const dir=f.axis.copy(axis).addScaledVector(f.bend,blend).normalize();
+          fly.position.copy(f.start).addScaledVector(axis,d).addScaledVector(f.bend,free-blend/.8);
+          fly.quaternion.copy(f.turn.setFromUnitVectors(axis,dir)).multiply(f.attitude);
+          if(wid==="cruise" && multi) fly.scale.x=f.scale*(.42+.58*fxEase(Math.min(1,free/2.2)));
+          else if(wid!=="cruise") fly.rotateZ(.34*blend*age);
+          if(!head || fly.position.y>head.y)head=fly.position;
+          if(!tail || fly.position.y<tail.y)tail=fly.position;
+          // A lead round that has already cleared the frame needs no more particles.
+          if(fly.position.y>11) continue;
+          const back=fly.position.clone().addScaledVector(dir,-f.half-.024*f.scale);
+          const plume=big*f.scale*(multi?.55+.34*blend:.86);
+          this.exhaust(f,back,dir.clone().negate(),plume,sx,true);
+          if(wid==="hyper" && age>.5 && Math.random()<.25)this.emit("flash",back,{size:.74,life:.08,color:"#9fe0ff",alpha:.65});
+          if(!faint && age<nearest){
+            nearest=age;this.light.position.copy(back);
+            this.light.intensity=(2.8+Math.random()*1.8)*plume*Math.max(.25,1-age*.2);this.lightT=.13;
+          }
+          if(back.y<1.1 && !faint && age>=(f.nextPuff||0)){
+            f.nextPuff=age+(multi?.12:.074)/q;
+            const a=Math.random()*Math.PI*2,sp=(1+Math.random()*1.4)*big;
+            this.emit("smoke",new THREE.Vector3(back.x,.17,back.z),{keep:true,color:"#ffd9a8",to:"#d8d1c4",toK:.3,
+              size:.31*plume,life:3.3,alpha:.42,grow:2.4,v:new THREE.Vector3(Math.cos(a)*sp,.12,Math.sin(a)*sp),drag:.3});
+          }
+        }
+        // Track the whole group while the last rail is occupied. Keep the
+        // remaining rounds in frame as the faster ones clear the top.
+        if(!head)return;
+        const top=Math.min(head.y,tail.y+4.8), high=Math.min(3.32,.48*top+.26*tail.y);
+        const pull=fxEase(Math.min(1,Math.max(0,(top-.75)/5.65)));
+        const aimEase=1-Math.exp(-4*dt), goal=tail;
+        v.y=fxLerp(v.y,Math.max(.49,high),aimEase);
+        v.x=fxLerp(v.x,THREE.MathUtils.clamp(goal.x,c.x-1,c.x+1),aimEase*pull);
+        v.z=fxLerp(v.z,THREE.MathUtils.clamp(goal.z,c.z-1,c.z+1),aimEase*pull);
+        v.zoom=fxLerp(close,1.04*short,pull); v.yaw-=.023*dt;v.yawTarget=v.yaw;
+        this.w.updateCamera();
+      });
+      if(stopped()) return;
+      await this.wait(.32);
+      if(stopped()) return;
+      await Promise.all([this.tween(1.12,k=>{pivot.rotation.x=fxLerp(-1.27,rest,fxEase(k));}),this.camTo(before,1.12)]);
+    } finally {
+      for(const l of lamps){this.flyers.remove(l);l.visible=true;this.pool.push(l);}
+      for(const f of flights) f.fly.removeFromParent();
+      rack.removeFromParent();
+      for(const ch of original) ch.visible=true;
+      if(!part?.pivot) pivot.removeFromParent();
+      pivot.rotation.x=rest;this.light.distance=7;
+      if(this.skipping){Object.assign(v,before,{yawTarget:before.yaw});this.w.updateCamera();}
+    }
+  }
+
   async launchScene(o, part) {
     this.skipping = false;
     const c = tileCenter(o.x, o.y), v = this.w.view;
     if (o.kind !== "missile") await this.camTo({ x: c.x, z: c.z, zoom: Math.min(v.zoom, 1.3), y: 0.2 }, 1.1); // the pad, from a height
     if (o.kind === "missile") {
-      const SX = STATE_FX[o.wid], heavy = HEAVY_FX.has(o.wid), big = heavy ? 1.5 : SX || o.wid === "missile2" ? 1.2 : 1;
-      const q = this.w.quality === "low" ? 0.5 : 1, faint = !!SX?.faint;
-      const before = { x: v.x, z: v.z, zoom: v.zoom, pitch: v.pitch, yaw: v.yaw };
-      const pivot = part?.pivot, RIG = LAUNCH_RIG[o.wid];
-      // a state missile goes up on its own rail, made to its size (not out of the canisters of the small ones)
-      let railed = null;
-      if (RIG && pivot) {
-        for (const ch of pivot.children) ch.visible = false;
-        pivot.add(this.mesh(`rig_${o.wid}`));
-        railed = this.mesh(SX.mesh); railed.position.set(0, RIG.y, RIG.L / 2); railed.userData.loaded = true; pivot.add(railed);
-      }
-      // 1. the film begins: low and close on the launcher, the camera turning slowly round it
-      // from the side the missile lies on (three-quarters on), so it is seen on its rail, not the rail's underside
-      let yaw = v.yaw - 0.3;
-      if (part?.group) {
-        const n = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), part.group.rotation.y);
-        const want = Math.atan2(n.x, n.z) + 0.6;
-        yaw = v.yaw + Math.atan2(Math.sin(want - v.yaw), Math.cos(want - v.yaw)); // the short way round
-      }
-      await this.camTo({ x: c.x, z: c.z, zoom: 2.6, y: 0.3, pitch: 0.42, yaw }, 1.6);
-      o.sfx?.prep();
-      // 2. the erector rises: two warning lamps blink, the hydraulics breathe out vapour
-      const lamps = [[0.32, 0.3], [-0.32, -0.3]].map(([dx, dz]) => { const l = this.sprite("flash", "#ff3b30", THREE.AdditiveBlending); l.position.set(c.x + dx, 0.38, c.z + dz); l.scale.set(0.3, 0.3, 1); return l; });
-      const y0 = v.yaw;
-      let nextVent = 0;
-      await this.tween(2.9, (k) => {
-        const t = k * 2.9;
-        if (pivot) pivot.rotation.x = -1.2 * fxEase(Math.min(1, t / 2));
-        lamps.forEach((l, i) => { l.material.opacity = Math.sin(t * 9 + i * Math.PI) > 0 ? 1 : 0.15; });
-        v.yaw = y0 - 0.25 * k; v.yawTarget = v.yaw; v.zoom = 2.6 + 0.25 * k; this.w.updateCamera(); // a slow push in
-        if (t >= nextVent) { nextVent = t + (t > 2 ? 0.065 : 0.15) / q; const a = Math.random() * Math.PI * 2; this.emit("smoke", new THREE.Vector3(c.x + Math.cos(a) * 0.3, 0.12, c.z + Math.sin(a) * 0.3), { color: "#f4f1ec", size: 0.22, life: 1.6, alpha: 0.55, grow: 2.2, v: new THREE.Vector3(Math.cos(a) * 0.5, 0.35, Math.sin(a) * 0.5), drag: 0.4 }); }
-      });
-      for (const l of lamps) { this.flyers.remove(l); this.pool.push(l); }
-      // the tubes it fires from: loaded ones first, then any (the store may already count them as gone)
-      const all = part?.missiles || [], want = Math.max(1, Math.min(o.n || 1, all.length || 1));
-      const missiles = railed ? [railed] : [...all.filter((m) => m.userData.loaded), ...all.filter((m) => !m.userData.loaded)].slice(0, want);
-      if (!missiles.length) missiles.push(null);
-      const live = missiles.filter(Boolean);
-      const at = (m, z) => m.localToWorld(new THREE.Vector3(0, 0, z));
-      if (!railed && live.length && (o.wid === "missile2" || heavy || SX)) live.forEach((m, i) => { // the tube holds a heavy (or a state) missile: the one that slides out is that missile
-        const hm = this.mesh(SX?.mesh || "wMissile2"); hm.position.copy(m.position); hm.quaternion.copy(m.quaternion); m.parent.add(hm);
-        m.visible = false; hm.userData = { ...m.userData, swap: m }; live[i] = hm;
-      });
-      // 3. the missiles leave the rails for the sky
-      const flying = missiles.map((m, i) => {
-        const fly = this.mesh(SX?.mesh || (o.wid === "missile2" || heavy ? "wMissile2" : "wMissile"));
-        const start = new THREE.Vector3(), qt = new THREE.Quaternion();
-        const mm = live.find((x) => x.userData.swap === m) || m;
-        if (mm) { mm.getWorldPosition(start); mm.getWorldQuaternion(qt); mm.visible = false; if (mm.userData.swap) mm.parent?.remove(mm); (mm.userData.swap || mm).userData.loaded = false; }
-        else { start.set(c.x, 0.4, c.z); qt.setFromEuler(new THREE.Euler(-1.2, 0, 0)); }
-        fly.position.copy(start); fly.quaternion.copy(qt); this.flyers.add(fly);
-        return { fly, start, delay: i * 0.55, dirUp: new THREE.Vector3(0, 0, 1).applyQuaternion(qt), lit: false, half: RIG ? RIG.L / 2 : o.wid === "missile2" || heavy ? 0.31 : 0.25 };
-      });
-      o.sfx?.launch(o.wid);
-      const up = new THREE.Vector3(o.dir?.x * 0.22 || 0, 1, o.dir?.z * 0.22 || 0).normalize();
-      const speed = o.wid === "hyper" ? 2.2 : o.wid === "cruise" ? 0.75 : heavy ? 0.8 : 1;
-      const FLY = heavy ? 4.4 : 3.8;
-      let lastT = 0;
-      this.light.distance = 9; this.shake(0.05 * big, 0.5);
-      await this.tween(FLY, (k) => {
-        const t = k * FLY, dT = t - lastT;
-        lastT = t;
-        for (const f of flying) {
-          const tt = Math.max(0, t - f.delay);
-          if (tt <= 0) continue;
-          if (!f.lit) { // ignition: a blinding flash at the base, the ground thumps, a cloud of exhaust bursts out along the ground
-            f.lit = true;
-            const base = f.start.clone().addScaledVector(f.dirUp, -f.half);
-            this.emit("flash", base, { size: 1.7 * big, life: 0.3, color: SX?.core || "#fff1c8" });
-            const n = Math.round((faint ? 10 : 25) * big * q);
-            for (let j = 0; j < n; j++) { const a = (j / n) * Math.PI * 2 + Math.random() * 0.3, sp = (1.4 + Math.random() * 1.6) * big; this.emit("smoke", new THREE.Vector3(c.x + Math.cos(a) * 0.25, 0.22 + Math.random() * 0.12, c.z + Math.sin(a) * 0.25), { keep: true, color: "#ffcf96", to: "#ddd6ca", toK: 0.25, size: (0.32 + Math.random() * 0.25) * big, life: 3.5 + Math.random() * 2, alpha: faint ? 0.2 : 0.52, grow: 2.6, v: new THREE.Vector3(Math.cos(a) * sp, 0.12 + Math.random() * 0.3, Math.sin(a) * sp), drag: 0.28 }); }
-            for (let j = 0; j < Math.round(18 * q); j++) { const a = Math.random() * Math.PI * 2, sp = 1.5 + Math.random() * 2.5; this.emit("spark", base, { color: "#ffd27a", v: new THREE.Vector3(Math.cos(a) * sp, 0.8 + Math.random() * 2, Math.sin(a) * sp) }); }
-            this.shake(0.09 * big, 1.6);
-          }
-          // slow at first (it hangs on its fire), then faster and faster
-          const d = (0.1 * tt * tt * tt + 0.12 * tt * tt + 0.05 * tt) * speed;
-          const dir = f.dirUp.clone().lerp(up, Math.min(1, tt / 1.1)).normalize();
-          f.fly.position.copy(f.start).addScaledVector(dir, d);
-          f.fly.lookAt(f.fly.position.clone().add(dir));
-          f.fly.rotateZ(tt * 0.6); // a slow roll as it climbs
-          const back = f.fly.position.clone().addScaledVector(dir, -f.half - 0.02), aft = dir.clone().negate();
-          this.exhaust(f, back, aft, big, SX, true);
-          if (o.wid === "hyper" && tt > 0.5 && Math.random() < 0.3) this.emit("flash", back, { size: 1.1, life: 0.1, color: "#9fe0ff", alpha: 0.8 }); // the plasma bursts
-          if (f === flying[0] && !faint) { this.light.position.copy(back); this.light.intensity = (3.5 + Math.random() * 2.5) * big * Math.max(0.35, 1 - tt * 0.18); this.lightT = 0.15; }
-          // the column of smoke it leaves: thick and slow, it stays in the sky
-          const low = f.fly.position.y < 1.4;
-          // while it is low, its fire beats on the ground: the cloud keeps rolling out
-          if (low && !faint && tt >= (f.nextPuff || 0)) { f.nextPuff = tt + 0.06 / q; const a = Math.random() * Math.PI * 2, sp = (1 + Math.random() * 1.4) * big; this.emit("smoke", new THREE.Vector3(c.x, 0.24, c.z), { keep: true, color: "#ffd9a8", to: "#d8d1c4", toK: 0.3, size: 0.36 * big, life: 3.8, alpha: 0.5, grow: 2.4, v: new THREE.Vector3(Math.cos(a) * sp, 0.15, Math.sin(a) * sp), drag: 0.3 }); }
-        }
-        // the camera keeps the first missile in the shot, rising with it and drawing back to show the column
-        const lead = flying[0], lt = Math.max(0, t - lead.delay);
-        if (lt > 0.5) {
-          const p = lead.fly.position;
-          v.y = fxLerp(v.y || 0, Math.min(p.y * 0.8, 3.2), 1 - Math.exp(-2.2*dT));
-          const ease = 1 - Math.exp(-0.8*dT);
-          v.x = fxLerp(v.x, THREE.MathUtils.clamp(p.x, c.x-1.2, c.x+1.2), ease);
-          v.z = fxLerp(v.z, THREE.MathUtils.clamp(p.z, c.z-1.2, c.z+1.2), ease);
-        }
-        v.zoom = 2.85 + (Math.max(1.05, 2.85 - lt * 0.55) - 2.85) * Math.min(1, lt / 2.6); v.yaw -= 0.018 * dT; v.yawTarget = v.yaw;
-        this.w.updateCamera();
-      });
-      for (const f of flying) this.flyers.remove(f.fly);
-      // 4. the smoke settles over the base; the erector comes down and the camera goes back
-      await this.wait(0.6);
-      if (part?.pivot) this.tween(1.2, (k) => { part.pivot.rotation.x = -1.2 * (1 - fxEase(k)); });
-      await this.camTo({ ...before, y: 0 }, 1.2);
-      this.light.distance = 7;
+      return this.launchRails(o, part, c, v);
     } else {
       // drones: rotors spin up, they lift off, turn toward the target and go
       o.sfx?.drone(o.wid);
@@ -850,7 +944,7 @@ export class WarFX {
       const sdir = st.dir ? new THREE.Vector3(st.dir.x, 0, st.dir.z).normalize() : dir, sside = new THREE.Vector3(-sdir.z, 0, sdir.x);
       const lateral = ((k % 5) - 2) * 0.9;
       const from = st.c.clone().addScaledVector(sdir, SX?.fall ? 5 : missile ? 11 : 8).addScaledVector(sside, lateral).setY(SX?.low ? 1.1 : SX?.fall ? 14 : missile ? 7 : 3);
-      const fly = SX ? this.mesh(SX.mesh) : this.mesh({ missile: "wMissile", missile2: "wMissile2", quake: "wMissile2", storm: "wMissile2", drone: "wDrone", drone2: "wDrone2" }[h.w] || "wMissile");
+      const fly = missile ? this.missileModel(h.w) : this.mesh(h.w === "drone2" ? "wDrone2" : "wDrone");
       const rotor = !missile ? this.mesh(h.w === "drone2" ? "wRotor2" : "wRotor") : null;
       if (rotor) fly.add(rotor);
       fly.position.copy(from); fly.scale.setScalar(1); this.flyers.add(fly);
@@ -881,9 +975,9 @@ export class WarFX {
         if (missile) fly.lookAt(next); else { fly.lookAt(new THREE.Vector3(next.x, p.y, next.z)); rotor.rotation.y += 0.9; }
         if (missile) {
           const aft = p.clone().sub(next).normalize(), sc = fly.scale.x;
-          const half = LAUNCH_RIG[h.w] ? LAUNCH_RIG[h.w].L * 0.5 : h.w === "missile2" || HEAVY_FX.has(h.w) ? 0.31 : 0.25;
+          const half = padBody(h.w).L * 0.5;
           const back = p.clone().addScaledVector(aft, (half+0.02)*sc);
-          this.exhaust(fly.userData, back, aft, sc, SX);
+          this.exhaust(fly.userData, back, aft, sc, padSpec(h.w));
           const nose = SX ? SX.nose : "#ff2a1a";
           if (nose && (kk * dur * 3) % 1 < 0.15) this.emit("flash", p.clone().addScaledVector(aft, -0.25 * sc), { size: 0.22 * sc, life: 0.07, color: nose }); // the light at its nose (the ghost has none)
           if (h.w === "meteor") { this.emit("fire", back, { size: 0.7 * sc, life: 0.5, grow: 1.2, v: aft.clone().multiplyScalar(0.6) }); if (Math.random() < 0.6) this.emit("smoke", back.clone(), { size: 0.5 * sc, life: 2.2, color: "#3a2a22", alpha: 0.7 }); } // a burning trail
@@ -1181,6 +1275,7 @@ export class WarFX {
   /** Drop the scene's flyers and particles (leaving a scene early). */
   clear() {
     this.speed = 1; this.inScene = false;
+    this.launchGeneration = (this.launchGeneration || 0) + 1;
     this.skip(); this.skipping = false;
     this.parts3.length = 0;
     this.activeParts = 0;

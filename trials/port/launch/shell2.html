@@ -33,7 +33,10 @@ body.busy .go{opacity:.45;pointer-events:none}body.embed .top h1{display:none}bo
 .tag{position:fixed;left:0;top:0;pointer-events:none;white-space:nowrap;font:700 12px Almarai,system-ui;padding:4px 9px;border-radius:9px;background:rgba(10,18,24,.8);border:1px solid rgba(255,255,255,.18);color:#fff}
 .tag.enemy{background:rgba(120,28,22,.85);border-color:#e0574a}
 #load{position:fixed;inset:0;display:grid;place-items:center;font-weight:700;color:var(--dim)}
+body.auto .tag,body.waiting .top,body.waiting .bar,body.waiting #close,body.waiting #load,body.waiting .tag{display:none!important}
+body.auto #veil{background:#0b1622;transition:opacity .28s ease-in;z-index:30}
 </style>
+<body><script>if(parent!==window) document.body.classList.add("embed","waiting")</script>
 <div id="stage"></div>
 <div id="load">يحمّل المشهد…</div>
 <button class="small" type="button" id="close">✕ رجوع للميناء</button><div class="top"><h1>تجربة الإطلاق: البارجة والغواصة</h1><div id="cap" hidden></div></div>
