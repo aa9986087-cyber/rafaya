@@ -2039,3 +2039,18 @@ body.visiting .spy-hit { display: none; }
 /* «📊 نتيجة الحرب»: when the war was, and a warning when the line came long after it (11 Dec 2026) */
 .ws-when{font-size:11px;opacity:.7;margin:-4px 0 6px;text-align:center}
 .ws-old{background:rgba(214,160,60,.14);border:1px solid rgba(214,160,60,.45);border-radius:10px;padding:6px 10px;margin:0 0 8px;font-size:12px;line-height:1.5}
+
+/* «B-52» over al-Jouf (17 Dec 2026): the warning everyone gets, and the plane roaming the map */
+.ghost-alert { position: fixed; z-index: 450; top: calc(env(safe-area-inset-top) + 10px); left: 50%; transform: translateX(-50%); width: min(92vw, 420px);
+  display: grid; gap: 4px; justify-items: center; text-align: center; padding: 12px 14px; border-radius: 16px; color: #fff;
+  background: linear-gradient(160deg, #2a0d10, #120609); border: 1px solid #ff5a4a; box-shadow: 0 0 0 3px rgba(255, 70, 50, .25), 0 10px 30px rgba(0, 0, 0, .5);
+  animation: ghost-in .35s ease-out, ghost-pulse 1.1s ease-in-out .35s infinite alternate; }
+.ghost-alert b { font-size: 16px; } .ghost-alert small { font-size: 12.5px; color: #ffd2cc; line-height: 1.5; }
+.ghost-alert .btn { margin-top: 4px; padding: 6px 14px; font-size: 13px; background: #c0392b; color: #fff; border-color: #ff8a7a; }
+@keyframes ghost-in { from { opacity: 0; transform: translate(-50%, -16px); } }
+@keyframes ghost-pulse { to { box-shadow: 0 0 0 6px rgba(255, 70, 50, .08), 0 10px 30px rgba(0, 0, 0, .5); } }
+.ghost-b52 { pointer-events: none; }
+.ghost-b52 .ghost-glow { fill: rgba(255, 60, 40, .22); animation: ghost-glow 1s ease-in-out infinite alternate; }
+.ghost-b52 .ghost-body { fill: #14161c; stroke: #ff5a4a; stroke-width: .8; }
+.ghost-b52 .ghost-tag { font: 700 5px Almarai, system-ui; fill: #ff5a4a; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 1.2px; }
+@keyframes ghost-glow { to { fill: rgba(255, 60, 40, .05); } }

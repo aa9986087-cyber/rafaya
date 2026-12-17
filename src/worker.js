@@ -291,6 +291,7 @@ export class Board extends DurableObject {
       truceEnd: () => truceEndV(),
       ping: (plot) => this.live({ t: "war" }, plot), // a war note for this town: its game asks for the state now
       feed: (plots) => this.feedHint(plots), // the war log changed: every open game hears it at once
+      ghost: (g) => this.live({ t: "ghost", g }), // «B-52» took off: every open game is warned and sees it roam the map
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
     }, { now: vnow, ...(env?.WAR_TEST === "1" ? { cfg: fastWar(30) } : {}) }); // the war's time is the virtual one too // WAR_TEST: local testing only (wrangler dev --var WAR_TEST:1), never set on the live site
@@ -2004,10 +2005,10 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
     }
     if (!post && p[0] === "map") {
       const plots = this.sql.exec("SELECT plot, owner, town, terrain, pop, happy, money, era, updated, renamed, moved >= ? AS moved FROM plots ORDER BY plot LIMIT 3000", MOVE_ROUND_AT).toArray();
-      let fronts = [], flights = [], tags = {}, allies = [], medals = null, wanted = []; try { fronts = this.war.fronts(); flights = this.war.flights(); tags = this.war.mapTags(); allies = this.war.allyBoard(this.hiddenPlots()); medals = this.war.medalBoard(this.hiddenPlots()); wanted = this.war.wantedBoard(this.hiddenPlots()); } catch { /* the map never fails for the war */ }
+      let fronts = [], flights = [], tags = {}, allies = [], medals = null, wanted = [], ghosts = []; try { ghosts = this.war.ghosts(); } catch { /* none */ } try { fronts = this.war.fronts(); flights = this.war.flights(); tags = this.war.mapTags(); allies = this.war.allyBoard(this.hiddenPlots()); medals = this.war.medalBoard(this.hiddenPlots()); wanted = this.war.wantedBoard(this.hiddenPlots()); } catch { /* the map never fails for the war */ }
       const hid = this.hiddenPlots();
-      if (hid.size) return json({ plots: plots.filter((t) => !hid.has(t.plot)), fronts: fronts.filter((f) => !hid.has(f.a) && !hid.has(f.b)), flights: flights.filter((f) => !hid.has(f.from) && !hid.has(f.to)), tags: Object.fromEntries(Object.entries(tags).filter(([k]) => !hid.has(Number(k)))) , allies, medals, wanted });
-      return json({ plots, fronts, flights, tags, allies, medals, wanted });
+      if (hid.size) return json({ plots: plots.filter((t) => !hid.has(t.plot)), fronts: fronts.filter((f) => !hid.has(f.a) && !hid.has(f.b)), flights: flights.filter((f) => !hid.has(f.from) && !hid.has(f.to)), tags: Object.fromEntries(Object.entries(tags).filter(([k]) => !hid.has(Number(k)))) , allies, medals, wanted, ghosts });
+      return json({ plots, fronts, flights, tags, allies, medals, wanted, ghosts });
     }
     if (!post && p[0] === "warscore" && p[1] && p[2]) { // «📊 نتيجة الحرب» from the bulletin: two towns by name (or plot)
       const hid = this.hiddenPlots(), plotOf = (v) => { try { v = decodeURIComponent(v).trim(); } catch { return null; } if (/^\d+$/.test(v)) return int(v); return this.sql.exec("SELECT plot FROM plots WHERE town = ?", v).toArray()[0]?.plot ?? null; };

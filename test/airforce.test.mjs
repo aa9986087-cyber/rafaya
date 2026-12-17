@@ -150,6 +150,11 @@ test("B-52 (17 Dec 2026): any town with no war, never one at war now, once every
   // b: no war with anyone, it is hit, and never learns by whom
   const s = W.war.handle("air", { op: "g1", kind: "sortie", plane: "b52", to: b.plot, targets: [{ x: 34, y: 34 }] }, a);
   assert.equal(s.ok, true, s.error);
+  // everyone sees it roam 3 minutes: no town and no target in what the map gets; it strikes after
+  const gs = W.war.ghosts();
+  assert.equal(gs.length, 1); assert.deepEqual(Object.keys(gs[0]).sort(), ["at", "id", "seed", "until"]);
+  assert.equal(gs[0].until - gs[0].at, 3 * MIN);
+  assert.ok(s.ops[0].arriveAt - s.ops[0].launchAt >= 3 * MIN);
   W.tick(30 * MIN);
   const theirs = W.war.handle("state", {}, b).ops.find((o) => o.salvo === "g1");
   assert.ok(theirs.result && !theirs.result.blocked && theirs.result.dmg > 0, JSON.stringify(theirs.result?.blocked));

@@ -35,7 +35,7 @@ import { googleResume, deputyReport, deputySheet, forgetTown, googleOffer, googl
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
 import { plansSheet } from "./ui-plans.js";
 import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
-import { airPermit, airbaseSheet } from "./ui-air.js";
+import { airPermit, airbaseSheet, ghostSvg, ghostsSeen } from "./ui-air.js";
 import { spyRefresh } from "./ui-spy.js";
 import { SOV, joufMult, JOUF, sovCost } from "./jouf.js";
 import { CHAT, chatCount, chatPoll, developerNoteSheet, warCardHtml } from "./ui-chat.js";
@@ -1441,6 +1441,7 @@ export async function worldMapSheet(pick) {
       d = await api("/world/map");
     }
     plots = d.plots || []; fronts = d.fronts || []; tags = d.tags || {};
+    ghostsSeen(d.ghosts);
   } catch (e) {
     if (stillOpen()) {
       if (e.message === "maintenance") worldClosedSheet();
@@ -1504,7 +1505,7 @@ export async function worldMapSheet(pick) {
     }
   }
   sheet(`${helpHeading("🌍 عالم الجوف", "world", "خريطة الجوف")}<p>${id ? `أهلًا <b>${id.name}</b> · ` : ""}${ar(plots.length)} مدينة بالعالم${fronts.filter((f) => f.state === "war").length ? ` · <b class="minus">🔥 ${ar(fronts.filter((f) => f.state === "war").length)} حروب</b>` : ""}</p>
-    <div class="wm-wrap"><svg class="wm-map" id="wmMap" viewBox="0 0 ${cols * cell} ${rows * cell}" role="img" aria-label="خريطة الجوف">${cells}${labels}${devMark}</svg>
+    <div class="wm-wrap"><svg class="wm-map" id="wmMap" viewBox="0 0 ${cols * cell} ${rows * cell}" role="img" aria-label="خريطة الجوف">${cells}${labels}${devMark}${ghostSvg([0, 0, cols * cell, rows * cell], 4)}</svg>
       <div class="wm-zoom"><button type="button" id="wmIn" aria-label="قرّب">＋</button><button type="button" id="wmOut" aria-label="بعّد">－</button></div></div>
     ${detail}
     ${id?.plot != null && sel !== id.plot ? `<button class="btn block" id="wmMine" type="button">📍 وريني مدينتي</button>` : ""}

@@ -4,13 +4,14 @@
 import { $, S, ar, closeSheet, money, sheet, visiting } from "./main.js";
 import { WARX, warApi, warPoll, warReq, warNow, secLeft, startTargeting, netFailSheet } from "./ui-war.js";
 import { row, toast } from "./ui-build.js";
-import { sfx } from "./sound.js";
+import { sfx, warSfx } from "./sound.js";
 import { PLANES, PLANE_IDS, AIRBASE_PRICE, PEARL_ON, planePearl, WEAPONS } from "./war.js";
 import { NAVY_ERA } from "./port.js";
 import { DINAR } from "./jouf.js";
 import { helpButton, helpHeading } from "./ui-help.js";
 import { worldMap } from "./ui-warroom.js";
 import { me } from "./ui-online.js";
+import { worldMapSheet } from "./main.js";
 
 /** Each plane drawn from above (inline SVG, coloured by what it sits in). */
 const PLANE_SVG = {
@@ -147,4 +148,64 @@ function pickTown(id, navy) {
   if (wars.length === 1) { closeSheet(); startTargeting(wars[0].other, opt); return; }
   sheet(`<h2>${navy ? "🚀" : planeIcon(id)} وين ترسل <bdi>${P.name}</bdi>؟</h2><div class="rows">${wars.map((r) => `<button class="row link" type="button" data-airto="${r.other}"><span><b>🔥 «${r.town}»</b><small>العمدة ${r.owner}</small></span><b>✈️</b></button>`).join("")}</div>`, "air-pick");
   $("sheetBody").querySelectorAll("[data-airto]").forEach((b) => b.addEventListener("click", () => { sfx.tap(); closeSheet(); startTargeting(Number(b.dataset.airto), opt); }));
+}
+
+// ---------- «B-52» over al-Jouf (the owner, 17 Dec 2026): everyone is warned, and it roams the map 3 minutes ----------
+// The server sends { id, at, until, seed } and nothing else: no town, no target. Every phone draws the same path from the
+// seed, anywhere over the map, then the plane is gone and its strike lands.
+const GHOSTS = new Map();
+/** The roaming B-52s the map brought (or the live socket): kept until their 3 minutes are over. */
+export function ghostsSeen(list) {
+  const now = warNow();
+  for (const g of list || []) if (g?.id && g.until > now) GHOSTS.set(g.id, g);
+  for (const [k, g] of GHOSTS) if (g.until <= now) GHOSTS.delete(k);
+}
+/** Where a roaming B-52 is (0 … 1 across the box) and where it heads: one smooth wander per seed. */
+function ghostAt(g, now) {
+  const k = Math.max(0, Math.min(1, (now - g.at) / Math.max(1, g.until - g.at))), r = (n) => ((g.seed * (n * 7919 + 13)) % 1000) / 1000;
+  const a = 1 + r(1) * 1.2, b = 1.3 + r(2) * 1.4, p = r(3) * 6.283, q = r(4) * 6.283, T = 6.283;
+  const x = 0.5 + 0.36 * Math.sin(T * a * k + p), y = 0.5 + 0.34 * Math.sin(T * b * k + q);
+  const dx = 0.36 * T * a * Math.cos(T * a * k + p), dy = 0.34 * T * b * Math.cos(T * b * k + q);
+  return { x, y, deg: Math.atan2(dy, dx) * 180 / Math.PI };
+}
+/** The roaming B-52s drawn on a map (box: the part of the map's own units it may wander in). */
+export function ghostSvg(box, size = 6) {
+  ghostsSeen([]);
+  if (GHOSTS.size) ghostRun(); // moves once the map is on the screen (the next frame)
+  return [...GHOSTS.values()].map((g) => `<g class="ghost-b52" data-gid="${g.id}" data-box="${box.join(",")}" data-s="${size}"><circle r="${size * 1.6}" class="ghost-glow"/><path d="M${size},0 L${-size * 0.5},${-size} L${-size * 0.2},0 L${-size * 0.5},${size} Z" class="ghost-body"/><text y="${-size * 1.9}" class="ghost-tag">🌑 الشبح</text></g>`).join("");
+}
+function ghostTick() {
+  const els = document.querySelectorAll(".ghost-b52");
+  if (!els.length) { ghostTick.on = false; return; }
+  const now = warNow();
+  els.forEach((el) => {
+    const g = GHOSTS.get(el.dataset.gid);
+    if (!g || now >= g.until) { el.remove(); return; }
+    const [x0, y0, w, h] = el.dataset.box.split(",").map(Number), p = ghostAt(g, now);
+    el.setAttribute("transform", `translate(${x0 + p.x * w},${y0 + p.y * h})`);
+    el.querySelector(".ghost-body")?.setAttribute("transform", `rotate(${p.deg})`);
+  });
+  requestAnimationFrame(ghostTick);
+}
+/** Start moving whatever ghost-b52 the page now has. */
+export function ghostRun() { if (!ghostTick.on) { ghostTick.on = true; requestAnimationFrame(ghostTick); } }
+/** The live word that a B-52 took off: a red banner and the siren for every open game, and on any map open now. */
+export function ghostLive(g) {
+  if (!g?.id || GHOSTS.has(g.id)) return;
+  ghostsSeen([g]);
+  document.querySelector(".ghost-alert")?.remove();
+  const el = document.createElement("div");
+  el.className = "ghost-alert";
+  el.innerHTML = `<b>🌑 الشبح B-52 يحوم فوق الجوف!</b><small>محد يدري منين طار ولا وين بيضرب. يحوم ٣ دقايق وبعدها يضرب.</small><button type="button" class="btn" data-ghostmap>🗺️ شوفه بالخريطة</button>`;
+  document.body.append(el);
+  el.querySelector("[data-ghostmap]").addEventListener("click", () => { el.remove(); worldMapSheet(); });
+  setTimeout(() => el.remove(), 9000);
+  try { warSfx.alarm(); } catch { /* no sound */ }
+  for (const id of ["wmMap", "wrWorld"]) {
+    const svg = document.getElementById(id); if (!svg) continue;
+    const vb = id === "wmMap" ? svg.getAttribute("viewBox").split(" ").map(Number) : null;
+    const box = svg.dataset.gbox ? svg.dataset.gbox.split(",").map(Number) : vb;
+    if (box) svg.insertAdjacentHTML("beforeend", ghostSvg(box, id === "wmMap" ? 4 : 6));
+  }
+  ghostRun();
 }

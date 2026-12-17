@@ -15,6 +15,16 @@
 
 ## وين وقفنا (2026-12-17, Claude)
 
+**On the work branch, not on main yet (waiting for «ارفع»)** (the owner: «اذا اطلقت الشبح تجي انذارات كل الناس اللي باللعبه
+وتجلس تدور بالخريطه مده 3 دقايق … عشوائي»; he chose «اللي فاتحين + النشرة» and «يضرب بعد الـ٣ دقايق»): a B-52 launch roams
+3 min (`GHOST_ROAM` in `js/airforce-server.js`, `roam` rows, `ghosts()`), lands after it, sends `{t:"ghost"}` on the live
+socket (`ghost` hook in `src/worker.js`) and a line in نشرة الجوف. `/world/map` returns `ghosts`. Client (`js/ui-air.js`):
+red banner + siren (`ghostLive`), the plane wanders on random paths from its seed on both maps (`ghostSvg`, `ghostRun`).
+No release note asked yet. 275 pass, smoke ok; looked at the banner and plane in a screenshot, not with two real players.
+Also still on the branch: the war-explanation box (below).
+
+## (2026-12-17, earlier 4) Claude
+
 **Released to main, no note** (the owner: «اللي عنده طياره الشبح … مايدرى من ضربه … ومو لازم حرب بينهم» + «سوه والدرع يحمي»
 + «كل 24 ساعه يقدر يطلق»): «B-52» hits any town with no war (`opt.ghost` in `plan`, `op.ghost` passes `resolve`'s war
 check), never a town in a war or warning now, never an ally; shields, away, calm, era gap, new player and the developer's

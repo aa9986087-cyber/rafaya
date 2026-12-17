@@ -9,6 +9,8 @@ import { DINAR } from "./jouf.js";
 const airNf = (n) => String(Math.round(n).toLocaleString("en-US")).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 const airReq = (v) => String(v ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
 const AIR_HOUR = 3600000;
+/** «B-52» over the map (the owner, 17 Dec 2026): everyone is warned and it roams al-Jouf this long, then it strikes. */
+export const GHOST_ROAM = 3 * 60000;
 
 export const airMixin = {
   /** The town's airport on the server: the dinars paid for the building, the planes owned and when each is ready. */
@@ -90,21 +92,35 @@ export const airMixin = {
     const ch = this.charge(me.plot, a, fee, `طلعة ${P.name} على «${P.anon ? "هدف سري" : them.town}»`);
     this.saveAcct(me.plot, a);
     const detected = P.anon ? this.sovLevel(to, "intel") >= 3 : detects(this.profileOf(them)) || this.sovLevel(to, "intel") > 0;
+    // «B-52»: it roams the map 3 minutes where everyone sees it (nowhere near telling where it goes), then strikes
+    const arrive = (pl) => now + (P.anon ? Math.max(pl.flight, GHOST_ROAM + 5000) : pl.flight);
     const out = plans.map((pl, i) => {
       const op = {
         id: `${id}-${i}`, salvo: id, plane, anon: !!P.anon, from: me.plot, to, fromTown: P.anon ? ANON_TOWN : mine.town, realTown: mine.town, toTown: them.town,
-        x: pl.x, y: pl.y, bid: pl.target.id, blvl: pl.target.lvl, bname: pl.target.name, load: pl.load, launchAt: now, arriveAt: now + pl.flight,
+        x: pl.x, y: pl.y, bid: pl.target.id, blvl: pl.target.lvl, bname: pl.target.name, load: pl.load, launchAt: now, arriveAt: arrive(pl),
         status: "flying", fee: pl.fee, value: 0, detected, pads: [], bases: [], base: [p.airbase.x, p.airbase.y], ...(pass ? { revenge: true } : {}), ...(ghost ? { ghost: true } : {})
       };
       this.db.put("op", op.id, op, { k1: String(me.plot), k2: String(to), at: now });
       this.db.put("fly", op.id, { id: op.id, at: op.arriveAt }, { at: op.arriveAt });
       return op;
     });
+    if (P.anon) {
+      const g = { id, at: now, until: now + GHOST_ROAM, seed: Math.floor(this.rand() * 1e9) };
+      this.db.put("roam", id, g, { at: g.until });
+      try { this.world?.ghost?.(g); } catch { /* live hints never stop the war */ }
+      this.news("ghost", "🌑 الشبح B-52 يحوم فوق الجوف! محد يدري منين طار ولا وين بيضرب", null);
+    }
     if (detected) {
       const da = this.acct(to); if (da.settings.refill) this.deputy(them, da, now, true);
       this.note(to, "incoming", `🚨 إنذار جوي: طيارة ${P.name} من «${out[0].fromTown}» متجهة نحو مدينتك! توصل بعد ${minutesText(flight)}.`, { op: out[0].id });
     }
     return { ok: true, ops: out.map((o) => this.opPublic(o, me)), charge: ch, arsenal: a.arsenal, air: this.airState(me), now };
+  },
+  /** «B-52» roaming the map now (public: no town in it, only when and a seed for its path). */
+  ghosts() {
+    const now = this.now(), out = [];
+    for (const g of this.db.list("roam", {})) { if (g.until > now) out.push({ id: g.id, at: g.at, until: g.until, seed: g.seed }); else this.db.del("roam", g.id); }
+    return out;
   },
   /** «B-52»: everyone but the town that sent it sees «مهاجم مجهول» and no town on the map. */
   anonOp(o, viewer) {
