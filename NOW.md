@@ -29,10 +29,10 @@ Tests: `npm test`, `node scripts/smoke-load.cjs`, and the headless tour (buttons
 
 Then (the owner: «ابيك تحط الشغل هذا على تجربه من اللعبه وتختبر هل فيه اخطا او لا وورني مع السناريوهات»):
 - Trial copy of the game with this work: `node scripts/cinema.mjs --game` → `dist/trial/` (no tour; the
-  «🧪 سيناريوهات الحرب» button). Private artifact «الرافعية • تجربة اللعبة» (slug 9b057cac…, version 1797537821-c1bb).
+  «🧪 سيناريوهات الحرب» button). Private artifact «الرافعية • تجربة اللعبة» (slug 9b057cac…, version 1797538286-df77).
 - Every scenario (47 + our own mixed salvo) run headless on a phone screen: tap, land the strikes, play the scene,
   photograph. No page error and no console warning in any. Fixed on the way: a three.js warning on each rubble heap
-  (`ruinGeometry` in js/warfx.js); trial only (js/preview.js): «دفعة» failed when a spot was under repair (`pvFree`),
+  (`ruinGeometry` in js/warfx.js); trial only (js/preview.js): «دفعة» and «بطاقة الحرب» failed when a spot was under repair (`pvFree`),
   «صيد الرؤوس» said «undefined» for the wanted town.
 - Seen, not changed (told the owner): the operation report says «متعطل مؤقتًا» for a building that became rubble
   (`res.state` in js/warserver.js, live text); alliances are off, so «عرض تحالف» stops with that message.

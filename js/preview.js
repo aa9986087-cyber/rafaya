@@ -144,7 +144,7 @@ function pvBots() {
       const last = pvState.lastStrike || 0;
       if (Date.now() - last < 150000 || Date.now() - PV_LOADED < 240000) continue; // the owner (7 Dec 2026): a calm start to try things
       if (WARX.targeting || globalThis.RAFAYA_FILM || WARX.scene) continue; // not while he aims or watches
-      const targets = mine.list.filter((b) => canTarget(b.id) && !(b.build > 0));
+      const targets = mine.list.filter((b) => canTarget(b.id) && !(b.build > 0)).filter(pvFree(me.plot));
       if (!targets.length) continue;
       const pref = targets.filter((b) => ["generator", "powerplant", "factory", "airdef", "radar", "dronebase", "missilepad", "milhq"].includes(b.id));
       const t = (pref.length ? pref : targets)[Math.floor(Math.random() * (pref.length || targets.length))];
@@ -345,7 +345,7 @@ const PV_SCENARIOS = [
     const me = pvMe(), en = pvBot("enemy");
     pvSetRel(me, en, "war");
     pvArm(me.plot, { missile: 6, missile2: 4, drone2: 4 });
-    const theirs = snapBuildings(pvState.plots[en.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id)).slice(0, 6);
+    const theirs = snapBuildings(pvState.plots[en.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id)).filter(pvFree(en.plot)).slice(0, 6);
     const errs = [];
     theirs.forEach((b, i) => { const ac = pvWar.acct(me.plot); ac.reload = {}; pvWar.saveAcct(me.plot, ac); const r = pvWar.handle("launch", { op: `wc${Date.now()}${i}`, to: en.plot, x: b.x, y: b.y, load: { [["missile", "missile2", "drone2"][i % 3]]: 1 } }, me); if (r.error) errs.push(r.error); pvLandAll(); });
     pvSalvo(en, 2, "drone");
