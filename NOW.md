@@ -28,7 +28,7 @@ the sender (`WARX.myGhost`) gets «💥 الشبح ضرب «X»» with «🎬 ش
 is the flying wing (`ghostWing`), bigger, and slower (under one loop per 3 min, same pace in the trial); `jb52see` aims at the
 town's thickest spot. Then (the owner: «خل له مدى ثنين … الاول … ركام … الثاني يكون الضرر مرتفع ويقل كل ما ابعد»):
 `b52b` has `core: 2.2` (rubble) and `blast: 4.2` with `fall` (outside the core: power × 1 → 0.4 by distance, in the
-`core` branch of `resolve`). Then (the owner: «ماصارت ركام … الشبح ماتصد نسبه التصدي صفر»): `b52b` has `stopMax: 0` (never intercepted), `core: 3`, `blast: 5.5`, power 85, and the fall branch measures from a building's nearest tile (`near()` with `span`). Trial: 21 buildings hit, 5 rubble, interception chance 0. No release note asked yet. 275 pass, smoke ok; tried the whole trial flow in a headless phone.
+`core` branch of `resolve`). Then (the owner: «ماصارت ركام … الشبح ماتصد نسبه التصدي صفر»): `b52b` has `stopMax: 0` (never intercepted), `core: 3`, `blast: 5.5`, power 85, and the fall branch measures from a building's nearest tile (`near()` with `span`). Trial: 21 buildings hit, 5 rubble, interception chance 0. Then (the owner: «ابي مدينه مزحومه»): `jb52see` packs the land around the target (7 tiles each way) with blocks and towers first (`pvDense`, trial only): 97 hit, 24 rubble. No release note asked yet. 275 pass, smoke ok; tried the whole trial flow in a headless phone.
 Also still on the branch: the war-explanation box (below).
 
 ## (2026-12-17, earlier 4) Claude

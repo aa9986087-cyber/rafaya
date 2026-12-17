@@ -173,6 +173,20 @@ function pvTowers(bot) {
   } catch { /* it keeps its houses */ }
   if ((t.era || 0) < 5) pvSetEra(bot, 5);
 }
+/** The trial's enemy town packed around (cx, cy): every free or decor tile in the square becomes an apartment block or tower, roads stay (the owner, 17 Dec 2026: «ابي مدينه مزحومه»). */
+function pvDense(bot, cx, cy, r) {
+  const t = pvState.plots[bot.plot];
+  try {
+    const o = JSON.parse(t.snapshot), n = Math.round(Math.sqrt(o.tiles.length)) || MAP_SIZE;
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+      if (x < 0 || y < 0 || x >= n || y >= n) continue;
+      const i = y * n + x, q = String(o.tiles[i]).split(":"), id = q[1];
+      if (q[0] === "water" || (id && B[id] && (B[id].cat !== "deco" || B[id].span || id === "decopart"))) continue;
+      o.tiles[i] = `sand:house:${[4, 5, 6, 5, 6][(x * 7 + y * 3) % 5]}:30:0:100:0`;
+    }
+    t.snapshot = JSON.stringify(o);
+  } catch { /* it keeps its land */ }
+}
 function pvSetEra(bot, era) {
   const t = pvState.plots[bot.plot];
   try {
@@ -369,6 +383,7 @@ const PV_SCENARIOS = [
       const all = snapBuildings(pvState.plots[en.plot].snapshot).list, ok = all.filter((x) => canTarget(x.id) && !(x.build > 0) && !["asphalt", "road"].includes(x.id));
       const under = (x) => blastArea(all, x.x, x.y, WEAPONS.b52b.blast).filter((y) => !["asphalt", "road"].includes(y.id) && B[y.id]?.cat !== "road").length;
       const b = ok.reduce((best, x) => (!best || under(x) > under(best) ? x : best), null);
+      if (b) pvDense(en, b.x, b.y, 7); // the owner: «ابي مدينه مزحومه»: the land around it packed with blocks and towers
       const r = b ? pvWar.handle("air", { op: `airsee${Date.now()}`, kind: "sortie", plane: "b52", to: en.plot, targets: [{ x: b.x, y: b.y }] }, me) : { error: "ما لقيت هدف" };
       if (r.error) toast(`ما زبط: ${r.error}`, "bad"); pvSave();
     }, 4000);
@@ -653,7 +668,7 @@ const PV_SCENARIOS = [
   }],
 ];
 /** The newest update (the owner: the trial puts him straight into the last thing made, to try it himself). */
-const PV_NEW = { key: "b52-4", ids: ["jb52see", "jb52"], first: "jb52see" };
+const PV_NEW = { key: "b52-5", ids: ["jb52see", "jb52"], first: "jb52see" };
 globalThis.RAFAYA_PREVIEW_SCENARIOS = () => {
   const btn = ([id, title, text]) => `<button class="btn block" type="button" data-sc="${id}">${title}<small>${text}</small></button>`;
   sheet(`<h2>🧪 سيناريوهات الحرب</h2><p class="hint">للتجربة بس: كل زر يحطك بحالة. تقدر تجرب وحدة بعد الثانية.</p>
