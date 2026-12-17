@@ -743,6 +743,13 @@ test("«عقوبة الساطي» (17 Dec 2026): four days, the same terms", asy
   assert.match(W.war.handle("rel", { req: req(), other: a.plot, act: "war" }, bad).error, /الفتنة/);
   assert.match(W.war.handle("shield", { req: req() }, bad).error, /درع/);
   assert.equal(W.war.handle("rel", { req: req(), other: bad.plot, act: "war" }, a).ok, true);
+  // a punished town can't give up until its harm is beyond 45% (the owner, 17 Dec 2026)
+  const real = W.war.warHurt.bind(W.war);
+  W.war.warHurt = () => ({ [bad.plot]: 0.4, [a.plot]: 0 });
+  assert.match(W.war.handle("rel", { req: req(), other: a.plot, act: "surrender" }, bad).error || "", /٤٥|45/);
+  W.war.warHurt = () => ({ [bad.plot]: 0.5, [a.plot]: 0 });
+  assert.equal(W.war.handle("rel", { req: req(), other: a.plot, act: "surrender" }, bad).ok, true);
+  W.war.warHurt = real;
   W.tick(72 * 3600e3);
   assert.match(W.war.penaltyBlock(bad.plot), /الفتنة/);
   W.tick(24 * 3600e3 + 60000);
