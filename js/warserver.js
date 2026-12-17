@@ -410,6 +410,9 @@ export class WarServer {
     if (!r || r.state !== "war" || !r.warStart || r.judged === r.warStart) return { error: "ما فيه حرب شغالة بينكم" };
     const hurt = this.warHurt(stored)[plot] || 0;
     if (hurt < SURRENDER_AT) return { error: `الاستسلام ينفتح إذا تضررت مدينتك ${nf(Math.round(SURRENDER_AT * 100))}٪ (الحين ${nf(Math.round(hurt * 100))}٪)` };
+    // a town under the administration's penalty can't give up until it is hurt beyond the dinars' line (the owner, 17 Dec 2026)
+    const pn = this.penaltyNow(plot, now), pAt = pn?.P.dinarHurt ?? PENALTY.dinarHurt;
+    if (pn && !(hurt > pAt)) return { error: `⚖️ مدينتك تحت عقوبة الإدارة: ما تقدر تستسلم إلا إذا تجاوز ضررك ${nf(Math.round(pAt * 100))}٪ (الحين ${nf(Math.round(hurt * 100))}٪)` };
     const ended = { ...stored, warEnd: now, surrender: { by: plot, warStart: stored.warStart, at: now, until: stored.warEnd } }; // until: the war's own end
     const out = { ...this.judge(ended, now), state: "hostile", since: now, warCool: now + this.cfg.T.warCool, offer: null };
     this.saveRel(stored.a, stored.b, out);
