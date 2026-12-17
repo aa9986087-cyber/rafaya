@@ -26,8 +26,9 @@ the sender (`WARX.myGhost`) gets «💥 الشبح ضرب «X»» with «🎬 ش
 (sent, artifact 7y9Qcq…): scenarios `jb52see` (a stranger launches, you watch) and `jb52`; the trial roams 45 s
 (`cfg.ghostRoam`). Then (the owner: «خل الشبح زي شكله وتمشي … بطه شوي» + «خله الانفجار على مدينه كبيره»): the map plane
 is the flying wing (`ghostWing`), bigger, and slower (under one loop per 3 min, same pace in the trial); `jb52see` aims at the
-town's thickest spot. Asked the owner (no answer yet): B-52 bombs break buildings (~80%, power 78, no rubble), make them
-flatten? No release note asked yet. 275 pass, smoke ok; tried the whole trial flow in a headless phone.
+town's thickest spot. Then (the owner: «خل له مدى ثنين … الاول … ركام … الثاني يكون الضرر مرتفع ويقل كل ما ابعد»):
+`b52b` has `core: 2.2` (rubble) and `blast: 4.2` with `fall` (outside the core: power × 1 → 0.4 by distance, in the
+`core` branch of `resolve`). Trial: 17 buildings hit, 4 rubble with one bomb of two stopped. No release note asked yet. 275 pass, smoke ok; tried the whole trial flow in a headless phone.
 Also still on the branch: the war-explanation box (below).
 
 ## (2026-12-17, earlier 4) Claude

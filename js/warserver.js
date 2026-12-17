@@ -1632,7 +1632,9 @@ export class WarServer {
           for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast)) {
             const a = wdOf(b); if (a.guarded || a.flat || a.wasFlat) continue;
             if (b.d <= WEAPONS[w].core && B[b.id]?.cat !== "road") { a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; continue; }
-            const add = Math.max(0, Math.min(this.cfg.caps.building - a.before - a.dmg, Math.round(base * Math.max(0.6, b.f)))); a.dmg += add; if (add) h.reach++;
+            // «B-52» (fall): high just outside the middle, less the farther out (the owner, 17 Dec 2026); «الكاسر»: 60% or more
+            const W0 = WEAPONS[w], f = W0.fall ? 1 - 0.6 * Math.min(1, Math.max(0, (b.d - W0.core) / Math.max(0.1, W0.blast - W0.core))) : Math.max(0.6, b.f);
+            const add = Math.max(0, Math.min(this.cfg.caps.building - a.before - a.dmg, Math.round(base * f))); a.dmg += add; if (add) h.reach++;
           }
           h.dmg = base; h.heavy = true;
         } else if (!h.intercepted && (isHeavy(w) || WEAPONS[w].flatAll) && half === 1) { // everything in its reach falls to rubble

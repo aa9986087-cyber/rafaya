@@ -162,6 +162,10 @@ test("B-52 (17 Dec 2026): any town with no war, never one at war now, once every
   assert.equal(hits.length, 1); assert.equal(hits[0].op, "g1-0"); assert.equal(hits[0].toTown, "هجرة الشعيب"); assert.ok(!JSON.stringify(hits[0]).includes("الرافعية"));
   assert.ok(theirs.result && !theirs.result.blocked && theirs.result.dmg > 0, JSON.stringify(theirs.result?.blocked));
   assert.equal(theirs.fromTown, ANON_TOWN);
+  // two reaches (the owner): the middle falls to rubble, around it high damage that drops the farther out
+  const dist = (x) => Math.hypot(x.x - 34, x.y - 34), ar = theirs.result.area, mid = ar.filter((x) => dist(x) <= WEAPONS.b52b.core), out = ar.filter((x) => dist(x) > WEAPONS.b52b.core);
+  assert.ok(mid.length && mid.every((x) => x.flat), JSON.stringify(mid));
+  if (out.length > 1) { const near = out.reduce((m, x) => (dist(x) < dist(m) ? x : m)), far = out.reduce((m, x) => (dist(x) > dist(m) ? x : m)); assert.ok(near.dmg >= far.dmg, JSON.stringify(out)); }
   assert.equal(W.war.rel(a.plot, b.plot)?.state ?? "peace", "peace"); // no war came of it
   // once a day from its launch
   W.tick(22 * HOUR);
