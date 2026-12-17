@@ -27,7 +27,17 @@ Done (looks only, no change to saves, combat numbers, prices or progression):
 
 Tests: `npm test`, `node scripts/smoke-load.cjs`, and the headless tour (buttons, war-state poll keeps the rubble, restore). The private trial artifact «الرافعية • جولة في الجوف» is updated (version 1797535357-1d0f).
 
-Next (the owner: «ابيك تحط الشغل هذا على تجربه من اللعبه وتختبر هل فيه اخطا او لا وورني مع السناريوهات»): a trial copy of the game with this work and the scenarios button, every war scenario run headless for errors, a report with pictures. Left: the owner's review; frame rate on real phones (collapse stand-ins: at most 10 at once, 3 on low); merging into `جرافيكس`/`main` only when the owner says so.
+Then (the owner: «ابيك تحط الشغل هذا على تجربه من اللعبه وتختبر هل فيه اخطا او لا وورني مع السناريوهات»):
+- Trial copy of the game with this work: `node scripts/cinema.mjs --game` → `dist/trial/` (no tour; the
+  «🧪 سيناريوهات الحرب» button). Private artifact «الرافعية • تجربة اللعبة» (slug 9b057cac…, version 1797537821-c1bb).
+- Every scenario (47 + our own mixed salvo) run headless on a phone screen: tap, land the strikes, play the scene,
+  photograph. No page error and no console warning in any. Fixed on the way: a three.js warning on each rubble heap
+  (`ruinGeometry` in js/warfx.js); trial only (js/preview.js): «دفعة» failed when a spot was under repair (`pvFree`),
+  «صيد الرؤوس» said «undefined» for the wanted town.
+- Seen, not changed (told the owner): the operation report says «متعطل مؤقتًا» for a building that became rubble
+  (`res.state` in js/warserver.js, live text); alliances are off, so «عرض تحالف» stops with that message.
+- Left: the report page with the pictures (artifact), the owner's review; frame rate on real phones (collapse
+  stand-ins: at most 10 at once, 3 on low); merging into `جرافيكس`/`main` only when the owner says so.
 
 ## (2026-12-17, main: B-52) Claude
 

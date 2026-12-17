@@ -31,7 +31,11 @@ if(!game)app+='\n;'+await read('trials/cinema/showcase.js');
 const fonts=(await read('trials/cinema/studio.css')).split('\n').filter(l=>l.startsWith('@font-face')).join('\n')+'\n';
 page='<!doctype html><html lang="ar" dir="rtl"><head>'+page.slice(0,at)
  .replace(/<link rel="stylesheet" href="https:\/\/fonts[^>]+>/,game?'<link rel="stylesheet" href="fonts.css">':'<link rel="stylesheet" href="studio.css">')
- .replace('<title>تجربة الرافعية</title>',game?'<title>الرافعية • تجربة اللعبة</title>':'<title>الرافعية • جولة في الجوف</title>')
+ .replace('<title>تجربة الرافعية</title>',(game?'<title>الرافعية • تجربة اللعبة</title>':'<title>الرافعية • جولة في الجوف</title>')
+  // what the page is, for search in claude.ai (no person or place the page does not show)
+  +'<meta name="claude:search" content="'+(game
+   ?'نسخة تجربة من لعبة الرافعية: مدينة ثلاثية الأبعاد بالصحراء تبنيها وتحارب فيها. زر «سيناريوهات الحرب» يحطك بحالة جاهزة: ضربات صواريخ وانهيار مباني وركام ودفاعات، تجربها وحدة بعد الثانية.'
+   :'جولة مصورة في لعبة الرافعية: مدن الجوف ثلاثية الأبعاد، إطلاق الصواريخ، انهيار المباني والركام، والدفاعات بمستوياتها.')+'">')
  .replace('https://cdn.jsdelivr.net/npm/three@0.160.0/build/','./vendor/')
  .replace('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/','./vendor/')
  .replace('</style>',game?'</style></head><body class="at-menu">':'</style></head><body class="at-menu touring">')

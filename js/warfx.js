@@ -281,7 +281,8 @@ function ruinGeometry() {
     for (const [u, v] of top) s.lineTo(u * len, v * hgt);
     s.lineTo(0, 0);
     if (win) { const [u0, u1, v0, v1] = win, h = new THREE.Path(); h.moveTo(u0 * len, v0 * hgt); h.lineTo(u0 * len, v1 * hgt); h.lineTo(u1 * len, v1 * hgt); h.lineTo(u1 * len, v0 * hgt); h.lineTo(u0 * len, v0 * hgt); s.holes.push(h); }
-    return new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: false, curveSegments: 1 }).toNonIndexed();
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: false, curveSegments: 1 });
+    return g.index ? g.toNonIndexed() : g; // three.js builds it non-indexed already (no console warning on each heap)
   };
   // the long wall along x from the corner, the short one along z; both start at the corner (0,0,0)
   const a = wall(0.56, 1, [[1, 0.22], [0.86, 0.4], [0.74, 0.33], [0.62, 0.71], [0.47, 0.62], [0.36, 0.94], [0.2, 0.86], [0.08, 1], [0, 0.97]], [0.14, 0.3, 0.3, 0.6]);
