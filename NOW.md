@@ -15,11 +15,11 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
-**On the work branch, not on main (waiting for the owner to look and say «ارفع»)** (the owner: «بخريطه الجوف … اختفت اسامي
+**Released to main, no note** (the owner: «ارفع»; before: «بخريطه الجوف … اختفت اسامي
 المناطق بسبب كثره الناس» → «ورني شكل الخريطه مع نفس الناس»): the region names of «عالم الجوف» are their own layer over the
 map (`.wm-lands` in `css/style.css`, `lands` in `wmAtlasLayer`, `js/main.js`), shown, 10–16 px by the region's size (the owner: «اصغر … متداخله»), two regions never on each other (the bigger stays);
 the towns' name tags make room for them (their boxes go in `reserved` after the dots). Shown to the owner as before/after
-pictures from the live map's towns. Smoke ok. The war room's maps (`js/ui-war.js`, `js/ui-warroom.js`) are unchanged.
+pictures from the live map's towns. 276 pass; live 969ba2e549, smoke ok live ×3. Not looked at on a real phone. The war room's maps (`js/ui-war.js`, `js/ui-warroom.js`) are unchanged.
 
 **Released to main, no note** (the owner: «مو افضل … تقيس 100 على الخمسين الباقيه من المدينه؟ ولو صلح الخمسين اللي ماضربها ترجع
 النسبه» → «سوه وطبقه على الحروب الشغالة وارفع بدون نشره»): a war's harm is now over what still stood for it (`warHurt` in
