@@ -15,6 +15,16 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
+**Released to main, no note, developer only** (the owner: «ايه سو الاولى وارفع بدون نشره لاني بجرب اني شخص جديد»):
+«دوري أبطال الجوف» inside the real game for the developer's town only (plot `DEV_PLOT`): `enterWorldTown` (`js/main.js`) loads
+`js/cup.js` only for him. Players see nothing. The cup button, «أنشئ تحالفك» (Telegram bot link, his town's name), and the centre
+(`cup/center.html` in an iframe) with its season server (`cup/server.js`) all run in his browser, kept in its localStorage
+(`rafaya-cup-dev`): made-up cities, nothing sent to the game's server. He starts as a newcomer (his name and town, no alliance,
+not paid); he confirms payment in the centre's «غرفة التحكّم ← الدفع والشعارات». The raid into a match city goes through
+`globalThis.RAFAYA_CUP` in `api()` (`js/ui-online.js`). `cup/` is built from the branch «دوري-أبطال-الجوف» by
+`node trials/jouf/site.mjs` and copied to the site (`scripts/copy-site.mjs`). The war-room interceptor label stays on that
+branch. Live e48eaea7cb, smoke ok live ×3. Not tried on a real phone. The real server version (for players) is not built.
+
 **Released to main, no note (the owner: «ارفع»; live, smoke ok live ×3, `/api/world/lockcheck` answers ok live)** (the owner: «حط لي خيار بلوحه
 التحكم اقفل على شخص اللعبه»): «🔒 اقفل اللعبة عليه» / «🔓 افتح اللعبة له» on the player's card in the control panel
 (`data-lock`/`data-unlock` in `admin.html`): hours (0 = until opened) and the words he sees: the owner writes the lock screen's headline himself (the owner: «خل العباره اللي تطلع له اقدر اكتبه»; empty = «اللعبة مقفلة عليك من الإدارة»). Server: `POST /api/admin/lock`

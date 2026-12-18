@@ -1,0 +1,51 @@
+#pvScenarios { display:none!important }
+#joufCup {
+  position:fixed; z-index:6; bottom:calc(108px + var(--visible-safe-bottom)); right:max(14px,var(--right));
+  width:56px; height:62px; padding:3px; border:1.5px solid #ffe0a0; color:#fff1c2;
+  border-radius:18px; background:linear-gradient(150deg,#304764,#0b162a 65%); box-shadow:0 3px 10px #17100050,inset 0 0 0 2px #514531;
+  display:grid; justify-items:center; align-content:center; font:800 11px/1.25 Almarai,sans-serif; pointer-events:auto;
+}
+#joufCup img { width:38px; height:36px }
+#joufCup.live::before { content:''; position:absolute; top:-2px; right:-2px; width:10px; height:10px; background:#ff495c; border:2px solid white; border-radius:50% }
+body:is(.at-menu,:not(.world),.visiting,.targeting,.war-scene):has(#game) #joufCup,
+body:has(#sheet:not([hidden]),#toolChip:not([hidden]),#arrange:not([hidden]),#cards:not([hidden])) #joufCup { display:none }
+#sheet:has(#joufHub) .sheet-box { padding:0; background:#101e32; border:1px solid #c5a869; color:#fffcf4 }
+#joufHub { text-align:right; font:700 14px/1.65 Almarai,sans-serif; padding:0 15px 18px }
+#joufHub .cupTitle { margin:0 -15px; padding:26px 16px 18px; background:linear-gradient(270deg,#081424 3%,#081424bb 46%,transparent 79%),url(hero.webp) left center/cover }
+#joufHub h2 { font:800 clamp(18px,5vw,26px)/1.65 Almarai,sans-serif; color:white; margin:0 }
+#joufHub small { display:block; font-size:12px; color:#b3c5d9 }
+#joufHub strong,#joufHub em { color:#ffda88; font-style:normal }
+#joufHub nav,.cupPair { display:flex; gap:6px; margin:12px 0 }
+#joufHub button,.cupTeam { flex:1; padding:9px 5px; border:1px solid #94a8c53d; border-radius:13px; background:#ffffff0a; color:#ecf2fc; font:inherit; text-align:center }
+#joufHub button { min-height:42px; font-size:13px }
+#joufHub nav button { font-size:12px; padding:5px 2px }
+#joufHub [aria-pressed=true] { color:#ffda88; background:#e7bd6117; border-color:#e7bd6199 }
+#joufHub button.cupMain { color:#1c2031; font-weight:800; font-size:15px; background:linear-gradient(120deg,#f4c36a,#ffe9b2); width:100%; margin-top:10px }
+#joufHub .cupTeam { min-width:0; overflow-wrap:anywhere }
+#joufHub p { color:#c3d3e7; line-height:1.8; margin:8px 0 }
+@media(max-height:490px){ #joufCup{bottom:calc(80px + var(--visible-safe-bottom)); right:max(76px,var(--right))} }
+
+#joufHub .cupStat { display:flex; align-items:center; justify-content:space-between; gap:5px; padding:7px 0; border-bottom:1px solid #ffffff1a }
+#joufHub .cupStat bdi { color:#ffda88 }
+@media(max-width:365px){ #joufHub nav { gap:3px } #joufHub nav button { font-size:11px } }
+#joufCenter { position:fixed; inset:0; z-index:60; background:#080e1c; display:flex; flex-direction:column }
+#joufCenter[hidden] { display:none }
+#joufCenter iframe { flex:1; width:100%; border:0; background:#080e1c }
+/* «تحت زر البطوله … زر اسمه أنشئ تحالفك» (the owner, 18 Dec 2026): shown until the alliance is complete; the cup steps up for it */
+#joufMake {
+  position:fixed; z-index:6; bottom:calc(108px + var(--visible-safe-bottom)); right:max(14px,var(--right));
+  min-width:56px; padding:6px 9px; border:1.5px solid #ffe0a0; border-radius:13px; color:#1c2031;
+  background:linear-gradient(120deg,#f4c36a,#ffe9b2); box-shadow:0 3px 10px #17100050; font:800 11px/1.3 Almarai,sans-serif; pointer-events:auto;
+}
+#joufMake[hidden] { display:none }
+body:has(#joufMake:not([hidden])) #joufCup { bottom:calc(150px + var(--visible-safe-bottom)) }
+body:is(.at-menu,:not(.world),.visiting,.targeting,.war-scene):has(#game) #joufMake,
+body:has(#sheet:not([hidden]),#toolChip:not([hidden]),#arrange:not([hidden]),#cards:not([hidden])) #joufMake { display:none }
+@media(max-height:490px){ #joufMake{bottom:calc(80px + var(--visible-safe-bottom)); right:max(76px,var(--right))} body:has(#joufMake:not([hidden])) #joufCup{bottom:calc(120px + var(--visible-safe-bottom))} }
+#sheet:has(#joufPay) .sheet-box { background:#101e32; border:1px solid #c5a869; color:#fffcf4 }
+#joufPay { text-align:right; font:700 14px/1.8 Almarai,sans-serif }
+#joufPay h2 { color:#ffda88; margin:0 0 6px }
+#joufPay ol { margin:8px 0; padding:0 20px 0 0; color:#e6eef9 }
+#joufPay b { color:#ffda88 }
+#joufPay .payGo { display:block; text-align:center; text-decoration:none; color:#1c2031; font-weight:800; font-size:16px; padding:12px; border-radius:14px; background:linear-gradient(120deg,#f4c36a,#ffe9b2); margin-top:10px }
+#joufPay small { display:block; color:#b3c5d9; margin-top:8px }

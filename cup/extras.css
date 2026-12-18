@@ -1,0 +1,113 @@
+/* Stats, predictions, public chat and the separate season archive. */
+.ex-page,.ex-page .stack,.ex-panel,.ex-award,.ex-fields,.ex-chat,.ex-mod {
+  min-width:0; overflow-wrap:anywhere;
+}
+.ex-panel {
+  display:flex; flex-direction:column; gap:15px; font-size:14px; line-height:1.65;
+}
+.ex-panel>.btn,.ex-detail>.btn {align-self:flex-start}
+.ex-title,.ex-line,.ex-input,.ex-season,.ex-winner,.ex-detail summary {
+  display:flex; align-items:center; gap:12px;
+}
+.ex-title {font-size:17px}
+.ex-title .ico,.ex-line strong,.ex-line .ico,.ex-season>.ico,.ex-entry strong,.ex-notice {color:var(--gold)}
+.ex-note,.ex-metrics span {
+  color:var(--muted); font-size:12px; font-weight:450; line-height:1.8;
+}
+.ex-elastic {flex:1; min-width:0}
+.ex-metrics,.ex-podium,.ex-awards,.ex-split,.ex-duo,.ex-fields {
+  display:grid; gap:12px; grid-template-columns:repeat(3,minmax(0,1fr));
+}
+.ex-split {grid-template-columns:minmax(0,3fr) minmax(0,2fr); align-items:start}
+.ex-split>.stack {align-content:start}
+.ex-line+.ex-line,.ex-entry+.ex-entry {border-top:1px solid var(--line); padding-top:12px; margin-top:10px}
+.ex-panel>.ex-line+.ex-line,.ex-panel>.ex-entry+.ex-entry {margin-top:0}
+.ex-metrics>div {
+  display:flex; flex-direction:column; gap:2px;
+  padding:11px 15px; background:#050c1966; border-radius:11px;
+}
+.ex-metrics b {font-size:18px}
+.ex-rank {min-width:24px; font-size:14px; text-align:center; font-variant-numeric:tabular-nums; color:var(--muted)}
+.ex-line:nth-of-type(-n+3)>.ex-rank,.ex-detail:nth-of-type(-n+3) .ex-rank {color:var(--gold)}
+.ex-detail {border-top:1px solid var(--line); padding-block:14px}
+.ex-detail summary {cursor:pointer; list-style:none}
+.ex-detail summary::-webkit-details-marker {display:none}
+.ex-detail[open]>summary {margin-bottom:12px}
+.ex-detail[open]>summary>.ico {transform:rotate(180deg)}
+.ex-detail>.btn {margin-top:12px}
+.ex-detail .ex-entry {padding-top:12px}
+.ex-detail summary>div:not(.ex-elastic) {min-width:92px; text-align:center}
+.ex-detail summary>div:not(.ex-elastic) b {display:block; direction:ltr; font-variant-numeric:tabular-nums}
+.ex-awards,.ex-duo {grid-template-columns:repeat(2,minmax(0,1fr))}
+.ex-award {
+  display:flex; gap:13px; border-top:1px solid var(--line); padding-block:14px; align-items:flex-start;
+}
+.ex-award>span {
+  background:linear-gradient(130deg,#f1c57721,#f1c57705); border:1px solid #f1c57721;
+  color:var(--gold); width:46px; height:46px; border-radius:50%; flex:none; display:grid; place-items:center;
+}
+.ex-award strong {display:block; font-size:13px; color:var(--gold); font-weight:600; margin:6px 0}
+.ex-podium article {
+  --medal:#ffda8c; --shine:240,183,65;
+  border:1px solid rgba(var(--shine),.31); border-radius:18px; padding:26px 15px; text-align:center;
+  background:radial-gradient(ellipse at 50% -15%,rgba(var(--shine),.20),transparent 74%),var(--panel);
+  color:var(--medal); font-size:14px;
+}
+.ex-podium article:nth-child(2){--medal:#ccdbef; --shine:144,193,255}
+.ex-podium article:nth-child(3){--medal:#edaf8c; --shine:215,129,75}
+.ex-podium h3 {font-size:20px; margin:9px 0}
+.ex-podium strong {display:block; font-size:22px; color:var(--text); margin:17px auto 7px}
+.ex-winner {justify-content:center; margin-top:10px; color:var(--text)}
+.ex-season {text-align:start; width:100%}
+.ex-season:hover {border-color:var(--gold)}
+.ex-option {
+  --side:242,195,112; display:grid; gap:9px; place-items:center; min-width:0;
+  align-content:start; padding:15px 6px; border:1px solid rgba(var(--side),.21);
+  background:linear-gradient(rgba(var(--side),.08),rgba(var(--side),.01)); border-radius:12px;
+}
+.ex-option:last-child {--side:111,167,255}
+.ex-option strong {font-size:21px; color:rgb(var(--side))}
+.ex-option>span:not(.crest) {display:flex; align-items:center; color:rgb(var(--side)); gap:4px; font-size:12px}
+.ex-option:not(:disabled):hover,.ex-option.picked {border-color:rgb(var(--side)); background:rgba(var(--side),.11)}
+.ex-option:disabled {cursor:default; opacity:1}
+.ex-track {height:5px; border-radius:4px; overflow:hidden; background:var(--line)}
+.ex-track:has(i) {background:#6fa7ff}
+.ex-track i {display:block; height:100%; background:var(--gold)}
+.ex-chat,.ex-mod {max-height:360px; overflow-y:auto; overscroll-behavior:contain}
+.ex-notice {text-align:center; padding:7px; border-radius:7px; background:#f1c5770d; font-size:13px}
+.ex-input input {flex:1; min-width:0}
+.ex-entry .row {flex-wrap:wrap; font-size:12px; color:var(--muted)}
+.ex-entry>[dir] {margin-block:5px; line-height:1.85}
+.ex-fields {grid-template-columns:repeat(4,minmax(0,1fr)); border-bottom:1px solid var(--line); padding-bottom:16px}
+.ex-fields>b {grid-column:1/-1; color:var(--gold)}
+.ex-fields label {min-width:0; color:var(--muted); font-size:12px}
+.ex-fields input {width:100%; margin-top:6px; font-size:14px; color:var(--text)}
+@media(max-width:900px){
+  .ex-split,.ex-awards {grid-template-columns:minmax(0,1fr)}
+  .ex-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:630px){
+  .ex-podium {grid-template-columns:minmax(0,1fr)}
+  .ex-podium article {padding:18px}
+  .ex-metrics {gap:6px}
+  .ex-metrics>div {padding:9px 7px}
+  .ex-metrics>div b {font-size:14px}
+  .ex-metrics span,.ex-detail .ex-note {font-size:10px}
+  .ex-rank {min-width:16px; font-size:12px}
+  .ex-detail summary {gap:6px; font-size:12px}
+  .ex-detail summary>div:not(.ex-elastic) {min-width:49px}
+  .ex-detail summary>.crest {zoom:.8}
+  .ex-season>.ex-note {display:none}
+  .ex-fields input,.ex-input input {font-size:16px}
+  .ex-option b {font-size:12px}
+}
+@media(max-width:370px){
+  .ex-detail summary>.ex-rank {display:none}
+  .ex-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.ex-winner {
+  border:1px solid rgba(var(--shine),.25); padding:12px; border-radius:10px;
+  background:linear-gradient(135deg,rgba(var(--shine),.09),transparent);
+}
+.ex-winner>div>div {display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:4px}
+.ex-winner>div>div span {color:var(--medal); font-size:12px; display:flex; align-items:center; gap:3px}

@@ -53,7 +53,7 @@
   .subs button:hover { color: var(--ink); border-color: var(--line2); }
   .subs button.on { color: #1a120b; background: linear-gradient(180deg, #f0d38e, var(--gold2)); border-color: transparent; box-shadow: 0 6px 18px -8px rgba(224, 189, 114, .8); }
   main { padding: 14px 16px calc(env(safe-area-inset-bottom, 0px) + 96px); max-width: 880px; width: 100%; margin: 0 auto; }
-  .dock { position: fixed; z-index: 3; inset-inline: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 6px;
+  .dock { position: fixed; z-index: 3; inset-inline: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 6px;
     background: rgba(23, 17, 12, .9); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--line2); border-radius: 20px; box-shadow: 0 14px 40px -12px #000; }
   .dock button, .side button { position: relative; border: 0; background: transparent; color: var(--muted); font: 700 11px var(--body); border-radius: 14px; padding: 6px 2px; cursor: pointer; display: grid; justify-items: center; gap: 2px; }
   .dock button i, .side button i { font-style: normal; font-size: 20px; line-height: 1.2; filter: grayscale(.6); transition: .2s; }
@@ -192,11 +192,11 @@ function login() {
     token = r.token; localStorage.setItem("rafaya-admin", token); show();
   };
 }
-const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["samedevice", "📱 نفس الجوال"], ["suspectwars", "🕵️ حروب مشكوك فيها"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["citizen", "💰 حساب المواطن"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"], ["profile", "👤 ملف اللاعب"], ["adminlog", "🗂️ سجل الإجراءات"], ["controls", "⚙️ التحكم والصيانة"], ["wars", "⚔️ الحروب"], ["ghosts", "🌑 الشبح"]];
+const TABS = [["home", "📊 نظرة عامة"], ["review", "🔑 وصول للمراجعة"], ["reports", "🚩 البلاغات"], ["chat", "💬 الشات"], ["feedback", "🔒 ملاحظات اللاعبين"], ["clientlog", "🧯 الأعطال"], ["comp", "🧾 التعويض"], ["players", "👥 اللاعبين"], ["samedevice", "📱 نفس الجوال"], ["suspectwars", "🕵️ حروب مشكوك فيها"], ["play", "⏱️ اللعب والمتصلين"], ["names", "✏️ الأسماء"], ["gifts", "🎁 الهدايا"], ["citizen", "💰 حساب المواطن"], ["jouf", "👑 الدول والتحالفات"], ["allychat", "🤝 شات التحالفات"], ["announce", "📢 إعلان"], ["away", "🧾 الخصومات"], ["profile", "👤 ملف اللاعب"], ["adminlog", "🗂️ سجل الإجراءات"], ["controls", "⚙️ التحكم والصيانة"], ["wars", "⚔️ الحروب"], ["ghosts", "🌑 الشبح"], ["cup", "🏆 دوري أبطال الجوف (تجربة)"]];
 // five groups instead of one long strip (11 Dec 2026); each remembers the section last opened in it
 const GROUPS = [["watch", "📡", "المتابعة", ["home", "clientlog", "play", "adminlog", "controls"]], ["people", "💬", "المجتمع", ["reports", "chat", "allychat", "feedback", "announce"]],
   ["players", "👥", "اللاعبين", ["players", "profile", "names", "samedevice", "review"]], ["money", "💰", "الاقتصاد", ["comp", "gifts", "citizen", "away"]],
-  ["war", "⚔️", "الحروب والدول", ["wars", "ghosts", "suspectwars", "jouf"]]];
+  ["war", "⚔️", "الحروب والدول", ["wars", "ghosts", "suspectwars", "jouf"]], ["cup", "🏆", "البطولة", ["cup"]]];
 const LABEL = Object.fromEntries(TABS), groupOf = (k) => GROUPS.find((g) => g[3].includes(k)) || GROUPS[0];
 const lastIn = (() => { try { return JSON.parse(localStorage.getItem("rafaya-admin-last") || "{}"); } catch { return {}; } })();
 const dots = {}; // waiting for the owner: { reports: 3 }
@@ -223,7 +223,7 @@ async function show() {
   frame(`<div class="loading">نحمّل…</div>`);
   try { await pending(); } catch { return; }
   if (["feedback", "clientlog", "suspectwars"].includes(tab) && dots[tab]) { dots[tab] = 0; api("seen", { what: tab }).catch(() => {}); }
-  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, samedevice, suspectwars, play, names, gifts, citizen, jouf, allychat, announce, away, profile, adminlog, controls, wars, ghosts })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
+  try { await ({ home, review: reviewAccess, reports, chat, feedback, clientlog, comp, players, samedevice, suspectwars, play, names, gifts, citizen, jouf, allychat, announce, away, profile, adminlog, controls, wars, ghosts, cup })[tab](); } catch (e) { if (e.message !== "login") frame(`<p>ما زبط: ${esc(e.message)}</p>`); }
 }
 async function home() {
   const s = await api("stats");
@@ -374,6 +374,24 @@ async function wars(q = warsQ) {
         ضرر كل الضربات ${n(s.harmPct)}٪ · منه ${n(s.againPct)}٪ على مباني انضربت مرة ثانية بعد ما تصلّحت · النسبة اللي تحكم ${n(s.hurtPct)}٪</p>
         ${s.top.length ? `<small class="muted">أقوى الضربات: ${s.top.map((o) => `${o.w.map(([k, v]) => `${W_NAME[k] || k}×${n(v)}`).join("+") || "؟"} = ${n(o.pct)}٪`).join(" · ")}</small>` : ""}</div>`; }).join("");
   }));
+}
+// «دوري أبطال الجوف» (a trial, the owner, 18 Dec 2026: «غرفه التحكم … انقله كامله للوحه التحكم وابي تكون واضحه»): the cup's
+// control room, for the season the developer tries in his town (js/cup.js). That season lives in this phone's browser
+// (localStorage rafaya-cup-dev), not on the server: this page runs the same season server (cup/server.js) and shows the
+// room alone (cup/center.html?room=1). Nothing here reaches the game's server or any player.
+let cupLoading = null;
+async function cup() {
+  if (!localStorage.getItem("rafaya-cup-dev")) {
+    frame(`<div class="card"><b>🏆 دوري أبطال الجوف (تجربة)</b><p class="muted">التجربة تبدأ من ديرتك: ادخل ديرتك في اللعبة من هذا الجوال، وبعدها ارجع هنا.</p>
+      <p class="muted">التجربة محفوظة في الجوال اللي تلعب فيه بس، وما يشوفها أي لاعب.</p></div>`);
+    return;
+  }
+  globalThis.CUP_KEY = "rafaya-cup-dev"; globalThis.CUP_ROOM = true; globalThis.CUP_INITIAL = { scenario: "live" };
+  cupLoading ||= new Promise((ok, fail) => { const s = document.createElement("script"); s.src = "cup/server.js"; s.onload = ok; s.onerror = () => { cupLoading = null; fail(Error("ما قدرت أفتح البطولة")); }; document.head.append(s); });
+  await cupLoading;
+  if (tab !== "cup") return;
+  frame(`<div class="card"><b>🏆 غرفة تحكّم البطولة (تجربة)</b><p class="muted">من هنا تأكد الدفع وتعتمد الشعارات وتبدأ تجربتك من جديد. التجربة محفوظة في هذا الجوال بس: لا تفتح اللعبة ولوحة التحكم مع بعض بنفس اللحظة وانت تغيّر.</p></div>
+    <iframe id="cupRoom" title="غرفة تحكّم البطولة" src="cup/center.html?embed=1&room=1#admin/pay" style="width:100%;height:calc(100dvh - 230px);min-height:520px;border:1px solid var(--line, #5a4630);border-radius:16px;background:#0d1626"></iframe>`);
 }
 async function ghosts() {
   const { list, owners = [], now, error } = await api("ghosts");

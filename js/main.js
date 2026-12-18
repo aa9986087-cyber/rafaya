@@ -1801,6 +1801,7 @@ function moveSheet(t, to) {
 }
 
 /** Play your own town in the world: the deputy's report first if you were away. */
+let cupLoad = null;
 async function enterWorldTown() {
   if (arrange) { toast("احفظ الترتيب أو ألغِه أول", "bad"); return; }
   if (visiting) leaveVisit(); // back to your own state first, so the visited town is never kept
@@ -1827,6 +1828,7 @@ async function enterWorldTown() {
   restoreTownCamera(S.cam);
   startPlaying();
   save(); worldSync(true);
+  if ((id?.plot === DEV_PLOT || globalThis.RAFAYA_CUP_TEST) && !cupLoad) cupLoad = import("./cup.js").catch((e) => { console.warn("cup", e); cupLoad = null; }); // «دوري أبطال الجوف» for the developer only, a trial in his browser (js/cup.js)
   if (!marketPreview) setTimeout(() => playTruceTrailer(zeroEnter), 1200); // the trailer once (the owner, 8 Dec 2026), then the world's notices and countdown or announcement
   if (S.world.syncConflict) return;
   if (report && gap > 1) deputyReport(report);
