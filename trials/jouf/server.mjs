@@ -1,7 +1,7 @@
 // Run only on a private development computer. All users with access to the
 // preview are trusted reviewers. /watch issues a separate, spectator-only session.
 import http from 'node:http';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,createHash} from 'node:crypto';
 import {existsSync, readFileSync, mkdirSync, renameSync, writeFileSync, createReadStream} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {dirname, join, extname} from 'node:path';
@@ -33,6 +33,45 @@ function seed({count=17,scenario='live',name='الموسم الأول'},prev,ren
     :s.teams.find(t=>t.id===active(s)?.a)?.members[0]||s.teams[0]?.members[0];
   return s;
 }
+// Cache only fingerprints of already-projected data, never another viewer's view.
+// A stale base version, navigation, or change of role triggers a full refresh.
+function difference(ctx,state,version){
+  const fingerprint=value=>createHash('sha256').update(JSON.stringify(value)??'').digest('base64url');
+  const prev=ctx.baseline;
+  const full=!prev||version!==String(prev.version)||prev.epoch!==state.epoch||
+    prev.match!==ctx.match||prev.player!==ctx.player;
+  const hashes=new Map();
+  const changed=(key,value)=>{
+    const hash=fingerprint(value);
+    hashes.set(key,hash);
+    return full||hash!==prev.hashes.get(key);
+  };
+  const delta={version:state.version,now:state.now};
+  for(const [key,v] of Object.entries(state)){
+    if(key==='battle'||key==='version'||key==='now')continue;
+    if(changed(key,v))delta[key]=v;
+  }
+  if(state.battle){
+    const d=delta.battle={};
+    for(const [key,v] of Object.entries(state.battle)){
+      if(key==='cities')continue;
+      if(changed('battle.'+key,v))d[key]=v;
+    }
+    d.cities=state.battle.cities.map(({buildings,...rest},i)=>{
+      const row=changed('city'+i,rest)?rest:{};
+      const tiles=[];
+      for(let j=0;j<buildings.length;j++){
+        const b=buildings[j],key=i+':'+j,value=JSON.stringify(b);
+        hashes.set(key,value);
+        if(!full&&value!==prev.hashes.get(key))tiles.push([j,b]);
+      }
+      if(tiles.length)row.tiles=tiles;
+      return row;
+    });
+  }
+  ctx.baseline={version:state.version,epoch:state.epoch,match:ctx.match,player:ctx.player,hashes};
+  return full?{state}:{delta};
+}
 export function trial({dir=join(here,'.data'),initial={},ownerKey=process.env.JOUF_HOST_KEY}={}){
   const file=join(dir,'trial.json'), sessions=new Map();
   mkdirSync(dir,{recursive:true,mode:0o700});
@@ -56,7 +95,10 @@ export function trial({dir=join(here,'.data'),initial={},ownerKey=process.env.JO
   function rollback(){if(committed)s=JSON.parse(committed)}
   const timer=setInterval(()=>{
     try{tick()}catch(e){rollback(); console.error('Tick:',e)}
-    for(const [k,v] of sessions) if(Date.now()-v.seen>12*3600_000)sessions.delete(k);
+    for(const [k,v] of sessions) {
+      if(Date.now()-v.seen>60000)delete v.baseline;
+      if(Date.now()-v.seen>12*3600_000)sessions.delete(k);
+    }
   },1000).unref();
   const context=(user,match)=>{
     if(user.epoch!==s.epoch){user.epoch=s.epoch;user.player=user.admin?s.defaultPlayer:null}
@@ -97,7 +139,7 @@ export function trial({dir=join(here,'.data'),initial={},ownerKey=process.env.JO
         const renew=action==='newSeason';
         if(renew) check(s.phase==='ceremony','لم ينته الموسم');
         s=seed(renew?{name:b.name,scenario:'registration',count:Math.min(35,s.teams.length)}:b,s,renew);
-        context(ctx,null);
+        context(ctx,ctx.match);
       }
     }else{
       let handled=false;
@@ -121,7 +163,9 @@ export function trial({dir=join(here,'.data'),initial={},ownerKey=process.env.JO
   }
   const html=()=>readFileSync(join(here,'public/index.html'),'utf8');
   const server=http.createServer(async(req,res)=>{
-    const url=new URL(req.url,'http://trial'), path=url.pathname;
+    let url;
+    try{url=new URL(req.url,'http://trial')}catch{return res.writeHead(400).end()}
+    const path=url.pathname;
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Cache-Control','private, no-store');
@@ -178,7 +222,10 @@ export function trial({dir=join(here,'.data'),initial={},ownerKey=process.env.JO
       if(url.searchParams.get('v')===String(s.version)&&req.method==='GET'){
         return send({now:s.now,version:s.version,viewers:aud.viewers,byMatch:aud.byMatch,traffic:aud.traffic});
       }
-      send({state:view(ctx,aud),message});
+      const state=view(ctx,aud);
+      const result=url.searchParams.get('delta')==='1'?
+        difference(ctx,state,req.method==='GET'?url.searchParams.get('v'):null):{state};
+      send({...result,message});
     }catch(e){
       const internal=e instanceof TypeError||e instanceof ReferenceError||e.code;
       if(internal)console.error(e);

@@ -95,6 +95,22 @@ function persona(){
 }
 function update(reply,match,remote){
   const old=s;
+  if(reply.delta){
+    const {battle, ...patch}=reply.delta;
+    const next={...s,...patch};
+    if(battle){
+      next.battle={...s.battle,...battle};
+      if(battle.cities)next.battle.cities=battle.cities.map((c,i)=>{
+        const {tiles,...fields}=c;
+        const previous=s.battle.cities[i];
+        if(!tiles)return {...previous,...fields};
+        const buildings=[...previous.buildings];
+        for(const [index,value] of tiles)buildings[index]=value;
+        return {...previous,...fields,buildings};
+      });
+    }
+    reply.state=next;
+  }
   if(reply.state){
     s=reply.state;
     loadedMatch=match;
@@ -115,7 +131,10 @@ function update(reply,match,remote){
     document.querySelectorAll('[data-audience]').forEach(n=>n.textContent=n.dataset.audience?(reply.byMatch[n.dataset.audience]||0):s.viewers);
   }
   base=s.now; received=Date.now();
-  if(old&&old.epoch!==s.epoch)modal.close();
+  if(old&&old.epoch!==s.epoch){
+    modal.close();
+    if(page==='battle'&&!s.battle){loadedMatch='';go('home');return}
+  }
   if(reply.message)toast(reply.message);
   if(old&&old.phase!=='ceremony'&&s.phase==='ceremony'&&['live','battle','matches','home'].includes(page))go('ceremony');
   else if(reply.state&&active)draw(remote);
@@ -129,11 +148,11 @@ async function api(action,body,force=false){
     options.method='POST';options.headers['content-type']='application/json';
     options.body=JSON.stringify({action,body,epoch:s.epoch,requestId:crypto.randomUUID()});
   }
-  const resp=await fetch('/api/'+path+'?match='+encodeURIComponent(match)+'&v='+v,options);
+  const resp=await fetch('/api/'+path+'?match='+encodeURIComponent(match)+'&delta=1&v='+v,options);
   if(resp.status===401){location.reload();return}
   const reply=await resp.json();
   if(reply.error)throw Error(reply.error);
-  if(match!==here()||s&&reply.version<s.version||s&&reply.state?.version<s.version)return;
+  if(match!==here()||s&&reply.delta?.version<s.version||s&&reply.version<s.version||s&&reply.state?.version<s.version)return;
   if(!action&&busy)return;
   update(reply,match,!action);
   if(disconnected){toast('عاد الاتصال');disconnected=false}

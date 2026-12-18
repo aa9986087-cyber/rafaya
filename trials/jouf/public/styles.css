@@ -50,7 +50,7 @@ header{height:84px}.desktop-name{font-size:19px}.desktop-name>.ico,.section-head
 .admin-link{min-height:40px;background:linear-gradient(90deg,#dbad5212,#ebc27408);border-color:#eec67170;color:var(--gold);font-size:13px;margin-inline-start:5px;padding:8px 16px}
 #content{min-width:0}
 .hero,.ceremony,.draw-stage{position:relative;isolation:isolate;overflow:hidden;border:1px solid #b991515e;border-radius:21px;background:#071124}
-.hero{min-height:300px;aspect-ratio:3.32;display:flex;align-items:center;padding-right:clamp(28px,4.3vw,74px)}
+.hero{width:100%;min-height:300px;aspect-ratio:3.32;display:flex;align-items:center;padding-right:clamp(28px,4.3vw,74px)}
 .hero:before,.draw-stage:before,.ceremony:before{content:'';position:absolute;inset:0;z-index:-2;background:linear-gradient(to left,#040b1aac 4%,#08112678 34%,#07112400 59%),url(/hero.webp) left 48%/cover no-repeat}
 .hero:before{background-size:100% 100%,auto 103%;background-color:#061123}
 .hero:after{content:'';position:absolute;inset:0;background:linear-gradient(to left,#040d1c 1%,#050e1df2 13%,#050e1d00 50%);z-index:-1}

@@ -114,6 +114,8 @@ function bracket(s){
 function drawRoom(s){
   const r=current(s);
   if(!r)return empty(s);
+  if(!s.admin&&s.phase==='waiting'&&s.now<r.openAt)
+    return `<section class="panel draw-stage"><h2>تفتح شاشة قرعة ${r.name} خلال</h2><div class="draw-result">${until(s,r.openAt)}</div></section>`;
   const total=r.teams.length,n=r.picks.length,over=n===total;
   const available=r.teams.filter(id=>!r.picks.some(p=>p.team===id));
   const drawTeam=t=>t?`<div class="chosen">${crest(t,92)}<h3>${esc(t.name)}</h3><b>${icon('shield',15)} ${t.rating}</b>${heroes(s,t).map(p=>`<small>${esc(p.name)} · ${esc(p.city)}</small>`).join('')}</div>`:'<div class="chosen muted"><span class="mystery">؟</span>بانتظار السحب</div>';
