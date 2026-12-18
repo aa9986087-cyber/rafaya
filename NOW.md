@@ -29,9 +29,13 @@ v1 (65.5 s) and v2 (76.5 s, with the QR card) were sent. Then the owner asked fo
 - The narrator says «قُرْعَة» (new take `l6a`; checked by its first vowel's formants against the same voice's «خُروج»).
 - «المطوّر إبراهيم Vamos» is under the link on the QR card. The QR is held still from 71.3 to 81.3 s.
 
+v3 was rendered, checked and **sent to the owner; waiting for his word**. Checks: the QR was read by two readers at
+3 sizes, 60/60 reads. The voice is a median 8.6 dB over the bed. The music's hits are on the cuts (within 40 ms).
+Loudness is −14 LUFS. The file is 97 MB.
 Tools and README: `docs/cinematic/league-teaser/`. Frames and the film stay in the session's scratchpad and are gone
-with the session. **Left:** render v3, check it (QR with two readers, voice levels, sync), send it to the owner and
-wait for his word. ElevenLabs has about 200 credits left.
+with the session. If the owner wants changes, edit `comp/main.js` (`MONT` is the montage) or `mix/*.py`, run
+`build.sh`, and serve the page only for the length of the render: a background server is stopped after 2 h.
+ElevenLabs has about 200 credits left.
 **Paused** (the owner asked first, then switched to the teaser): «نطور اللعبه كجرافيكس ومباني وطرق … الا القوائم
 وطريقه التحكم». I looked through the renderer; nothing is changed yet.
 
