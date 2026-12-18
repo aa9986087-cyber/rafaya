@@ -15,6 +15,16 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
+**Looked into, waiting for the owner** (the owner: «الساطي مختفي عنده العملات وكان دوله ورجع حاضره كبرى» + his screenshot):
+the server is fine: الساطي (27) is still a state (`acct.state`, its flag on the map) and its dinars live on the server.
+His phone shows another copy: pop 72,308 and 2.52M, while the server's last save (~16 h of world time old) has 46,795
+and 4.0M; «١٢ متصل» shows the phone is online, but its food row is empty (no war state). So his saves don't land:
+most likely the server refuses them as a conflict (`conflict()` in the save route, `src/worker.js`), and the phone never
+takes the server's copy: `recoverWorldSave` (`js/main.js`) first keeps a device copy with `keepDeviceSave`
+(`js/ui-online.js`), and `store.set` drops a full-storage error silently, so for a big town it returns false and the phone
+stays stuck on its own copy for good. Not proven (no admin key). Offered the owner: which copy to keep, and a fix so a
+stuck phone says so and asks.
+
 **Released to main, no note** (the owner: «ارفع»; before, after the map release: «ليه … يختفي اسم الرافعيه!!! الرافعيه هي الاساس»):
 الرافعية's name was hidden under دومة الجندل (the bigger region won). Now الرافعية is placed first among the region names
 (`regions` sort in `wmAtlasLayer`, `js/main.js`), so it always shows. 276 pass; live f6144325f0, smoke ok live ×3.
