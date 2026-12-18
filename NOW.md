@@ -15,6 +15,14 @@
 
 ## وين وقفنا — دوري أبطال الجوف
 
+**18 Dec (Claude), تجربة الجوال** (the owner: «ارسلي تجربه بشوف»): a phone-only copy with no server, private artifact
+fa4049e7… («دوري أبطال الجوف داخل اللعبة»). Build: `node trials/jouf/static.mjs` (needs esbuild: `ESBUILD=path` or npx) →
+`dist/cup-static/` (index.html = the game + cup, center.html = the centre). The season logic moved into `trials/jouf/core.mjs`
+(`createCore`), used by `server.mjs` and by `static-server.mjs` (in the page, saved in the phone's localStorage; `crypto-web.mjs`
+stands in for node:crypto). Also: after a strike's scene the game goes back into the enemy town (`city.js` interval), the
+centre's css paths are relative. Tested headless at 412 px: raid enters the enemy town, a drone fired from the game counts in
+the match. 41 pass. Not tried on a real phone. Each phone has its own season (not shared).
+
 - **18 ديسمبر (Claude): الكأس داخل اللعبة صار نفس المركز بالضبط** (Vamos: «الايقونه داخل اللعبه ابيها نفس اللي سواها بالواجهه الرئيسيه نفس كل شي بالضبط الا الهجوم … زي الرافعيه»).
   أيقونة الكأس في /game تفتح صفحة / نفسها فوق المدينة (`#joufCenter` في `city.js`، العلامة `?embed=1`)، ومعها زر «رجوع للمدينة» في رأس المركز (`cupHome` في `public/app.js`).
   الفرق الوحيد الهجوم: في غرفة العمليات (`raids` و`inGame` في `public/battle.js`) لكل مدينة خصم زر «ادخل ديرتها وهاجم». اللعبة تدخل ديرة الخصم بالاستهداف والأسلحة والمشاهد حقتها.

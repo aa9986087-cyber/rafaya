@@ -23,7 +23,7 @@ document.body.append(center);
 const frame=center.querySelector('iframe');
 function openCenter(){
   if(!worldMode||visiting||!playing)return;
-  if(frame.src==='about:blank'||!frame.src.includes('/?embed'))frame.src='/?embed=1';
+  if(!frame.src.includes('embed'))frame.src=globalThis.CUP_CENTER||'/?embed=1'; // the phone-only copy (static.mjs) names its own page
   center.hidden=false;
   document.body.classList.add('cup-open');
 }
@@ -103,8 +103,15 @@ async function endRaid(){
   WARX.st=null;
   await warPoll(true).catch(()=>{});
 }
-// back home (the raid is over when the game leaves the enemy's town): the game's own war again
-setInterval(()=>{ if(raid&&raid.plot&&!visiting&&!WARX.scene&&!document.body.classList.contains('targeting'))endRaid(); },1500);
+// back home (the raid is over when the game leaves the enemy's town): the game's own war again.
+// A strike's scene (on the match's cities) plays at home and leaves the enemy's town: then go back in.
+setInterval(()=>{
+  if(!raid||!raid.plot)return;
+  if(WARX.scene||document.body.classList.contains('war-scene')){raid.scene=true;return}
+  if(visiting||document.body.classList.contains('targeting'))return;
+  if(raid.scene){raid.scene=false;startTargeting(raid.plot).catch(()=>endRaid());return}
+  endRaid();
+},1500);
 addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==frame.contentWindow)return;
   if(e.data?.cupClose){sfx.tap();closeCenter();return}

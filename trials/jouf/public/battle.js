@@ -8,7 +8,7 @@ import {chat,prediction} from "./extras.js";
 let view, cleanupMap, introTick;
 // Inside the town (/game's cup, the owner 18 Dec 2026): the same centre, but the attack is the game's own: the player
 // goes into the enemy's town, aims there and fires as in every Rafaya war.
-export const inGame = new URLSearchParams(location.search).has("embed") && parent !== window;
+export const inGame = /embed/.test(location.search+location.hash) && parent !== window;
 const same = (a,b) => a && b && a.x===b.x && a.y===b.y;
 const selected = test => test ? " selected" : "";
 const active = test => test ? " is-on" : "";

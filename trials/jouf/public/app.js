@@ -3,7 +3,7 @@ import * as main from './center.js';
 
 const screen=document.querySelector('#screen'), modal=document.querySelector('#modal'), shade=document.querySelector('#shade');
 const token=document.querySelector('meta[name=session]').content;
-const inGame=new URLSearchParams(location.search).has('embed')&&parent!==window; // the cup inside the town (/game)
+const inGame=/embed/.test(location.search+location.hash)&&parent!==window; // the cup inside the town (/game)
 const nav=[
   ['home','الرئيسية','house'],['live','مباشر','radio'],['mine','تحالفي','shield'],['draw','القرعة','shuffle'],
   ['bracket','شجرة البطولة','network'],['teams','التحالفات','users'],['matches','المواجهات','swords'],
@@ -185,7 +185,7 @@ async function route(){
     if(!s.admin&&page==='admin')page='home';
     const file=moduleFiles[page];
     if(file&&!document.getElementById('css-'+file)){
-      const style=document.createElement('link');style.rel='stylesheet';style.id='css-'+file;style.href='/'+file+'.css';document.head.append(style);
+      const style=document.createElement('link');style.rel='stylesheet';style.id='css-'+file;style.href=file+'.css';document.head.append(style);
     }
     const m=file?await loaders[file]():main;
     if(seq!==revision)return;

@@ -5,7 +5,7 @@ if (!document.getElementById('css-extras')) {
   const style = document.createElement('link');
   style.id = 'css-extras';
   style.rel = 'stylesheet';
-  style.href = '/extras.css';
+  style.href = 'extras.css';
   document.head.append(style);
 }
 const appealStatus = {waiting:'اعتراضك قيد المراجعة',accept:'قُبل الاعتراض للمراجعة الفنية',reject:'رُفض الاعتراض'};
