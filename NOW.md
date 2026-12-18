@@ -21,8 +21,10 @@ nothing. Not a bug: harm counts only what this war destroyed (`warHurt` adds `a.
 rubble), over the town's whole worth (50.0M), rubble from before included. الجحيم came in already broken: 1,503 rubble now, 1,088
 of them by this war (the rest older; its war with حارة الضبع on 14 Dec flattened 738). Now 99.3% of its worth is rubble or out of
 action, so this war can reach ~78% at most and the knockout (100%) never comes. حارة الماوي still wins at the war's end (real
-18 Dec ~17:51 UTC): a knockout and a time win pay the same (`koEnd` calls `judge`). **Offered, not done:** count harm against what
-was still standing when the war began (all left destroyed = 100% = knockout), or a knockout when a town is all rubble.
+18 Dec ~17:51 UTC): a knockout and a time win pay the same (`koEnd` calls `judge`). Also found: mosques count in the worth
+(`total` in `warHurt` and `knockout`) but are never struck (`blastArea`), here 0.16%, so a town that never repairs stays under the
+99.95% knockout even when all of it falls. **Offered (recommended), not done:** a knockout when 99%+ of a town's worth (mosques
+left out) is rubble or out of action, with its own card text like the restart one; it would end this war at once.
 
 **Released to main with two notes** (the owner, after a summary of the whole update: «حلو ارفع»). The work branch
 `claude/ecstatic-davinci-kg0veq` = branch `جرافيكس` (Codex: cd4b2c5, 93c3a14) + Claude's work (04b1987) + main efd571e.
