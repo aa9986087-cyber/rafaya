@@ -13,7 +13,23 @@
 
 ---
 
-## وين وقفنا (2026-12-17, Claude)
+## وين وقفنا (2026-12-18, Claude)
+
+**Working on, side branch only, nothing in the game:** a teaser video for «دوري أبطال الجوف» (the owner: «ابي منك تسوي لي
+مقطع تشويقي للبطوله لان الناس ماتعرف عنه شي والموسيقى بكيفك … حماسيه … ابي مقطع تاريخي»). The tournament itself is not
+built, and the owner's prompt says it must not be announced in the game before he approves it. 1080×1920, 30 fps,
+~65 s: game footage (night town, a missile launch, a salvo with interceptions), an original 3D al-Jouf cup (a fortress
+base after Qasr Marid, falcon wings, an eight-point star), then titles and cards: alliance, one meter, live draw, live
+watching, knockout, the 3-hour final, the champion, end card «قريبًا». Music: «Generic Trailer Music» by emmama
+(OpenGameArt, CC0), 152 BPM, cut on its hits. Narrator: ElevenLabs voice «Abdullah - Dramatic Bass» (about 220 credits
+left). Effects are made in code, plus the game's CC0 war sounds. Only made-up alliance names (صقور الجوف, ملوك الشمال …
+from the owner's prompt), no players. Tools are in `docs/cinematic/league-teaser/` (`cap/` capture, `comp/` compositor
+page, `mix/` sound, `vo/` voice). Frames and media stay in the session's scratchpad. Left: capture the salvos, render,
+mix, encode, send to the owner.
+**Paused** (the owner asked first, then switched to the teaser): «نطور اللعبه كجرافيكس ومباني وطرق … الا القوائم وطريقه
+التحكم». I looked through the renderer; nothing is changed yet.
+
+## (2026-12-17, Claude)
 
 **Released to main, no note** (the owner: «صلح رسم مجرى الحرب وارفعه بدون نشره»): «📈 مجرى الحرب» ends on the war's own
 number; the whole line is scaled to it (`hurtPeak` in `js/warserver.js`). Test in `test/war.test.mjs`; 273 pass, smoke ok.
