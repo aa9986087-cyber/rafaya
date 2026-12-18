@@ -600,6 +600,13 @@ export function gameRead(s,what,body,now,ctx) {
     const ops=[...flying,...landed].map(o=>pub(server.anonOp(structuredClone(o),c.plot)));
     return {town:t.city,war:true,ops,now,mine:false};
   }
+  // one strike's result, for its scene (the game asks until it has landed): flying in the war's db, or among the landed
+  if(what==='op') {
+    const id=String(body.op||''), o=server.db.get('op',id) || (w.done||[]).find(o=>o.id===id);
+    is(o && (o.from===c.plot || o.to===c.plot),'no such operation');
+    const done=o.status==='done' && o.result;
+    return {op:shift({...server.anonOp(structuredClone(o),c.plot),side:o.from===c.plot?'out':'in',...(done?{result:structuredClone(o.result)}:{})},GAME_OFF),now};
+  }
   // the war state of the player's city, for the attack only: its damage and bills stay off the game's town
   // the town's side parts (Jouf, port, spy) are not the cup's: the game keeps its own for them
   for(const k of ['joufState','portState','spyState','airState']){const f=server[k].bind(server);server[k]=(...a)=>{try{return k==='airState'?f(...a):null}catch{return null}}}
@@ -615,6 +622,19 @@ export function gameRead(s,what,body,now,ctx) {
 export function gameFire(s,kind,body,now,ctx) {
   const {m,c}=gameMatch(s,ctx,body), w=m._war;
   is(c.online,'العضو غير متصل');
+  // arming from the game's own arsenal and war room (the owner: «الهجوم … زي الرافعية»): paid from the cup's budget, as «buy» in the centre
+  if(kind==='buy') {
+    is(now>=m.startAt && now<m.endAt,'يُسمح بالأوامر أثناء المواجهة الرسمية فقط');
+    const weapon=body.kind, count=body.n;
+    is(typeof weapon==='string' && (weapon==='intc' || (Object.hasOwn(WEAPONS,weapon) && !WEAPONS[weapon].state && !WEAPONS[weapon].plane && !WEAPONS[weapon].navy))
+      && Number.isInteger(count) && count>=1 && count<=60,'تحقق من السلاح والكمية المطلوبة');
+    const server=engine(s,m,now), r=server.buy({kind:weapon,n:count},{plot:c.plot});
+    is(!r.error,r.error);
+    post(s,m,server,c);
+    return {...r,now};
+  }
+  // the cup's planes are the city's own: none bought, no permit asked
+  if(kind==='air') is(body.kind==null || body.kind==='sortie','بالبطولة: طيارات مدينتك جاهزة، ما فيه شراء ولا تصريح');
   const to=w.cities.find(t=>t.plot===body.to);
   is(to && to.team!==c.team,'الهجوم على مدن خصمك بس');
   const back=v=>v-GAME_OFF;

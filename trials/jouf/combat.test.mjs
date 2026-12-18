@@ -308,3 +308,25 @@ test('The game inside the town: the enemy town on the game map, the war as my ci
   assert.ok(seen.ops.some(o=>o.status==='done'&&o.side==='watch'&&o.result&&o.x>=GAME_OFF&&o.to===town.plot));
   assert.equal(gameRead(s,'town',{match:'m',city:'a2',watch:true},s.now,me).plot,player(s,'a2').plot);
 });
+
+test('The game inside the town: arming from the game is paid by the cup budget; planes and ships fire through the game',()=>{
+  const s=fixture(), me={admin:true,player:'a1'}, a=player(s,'a1'), plot=player(s,'b2').plot;
+  const money=a.money, had=a.arsenal.drone||0;
+  const r=gameFire(s,'buy',{match:'m',kind:'drone',n:2},s.now,me);
+  assert.ok(r.charge && r.charge.amount>0);
+  assert.equal(a.money,money-r.charge.amount);
+  assert.equal(a.arsenal.drone,had+2);
+  assert.throws(()=>gameFire(s,'buy',{match:'m',kind:'f15',n:1},s.now,me));          // planes are not bought
+  assert.throws(()=>gameFire(s,'air',{match:'m',kind:'buy',plane:'f15'},s.now,me));  // nor through the airbase
+  const at=(x,y)=>({x:x+GAME_OFF,y:y+GAME_OFF});
+  const air=gameFire(s,'air',{match:'m',kind:'sortie',plane:'f15',to:plot,targets:[at(4,5),at(5,5),at(6,5)]},s.now,me);
+  assert.ok(air.ops.length>0 && air.ops.every(o=>o.x>=GAME_OFF));
+  const sea=gameFire(s,'navy',{match:'m',w:'kasir',to:plot,...at(4,4)},s.now,{admin:true,player:'a2'});
+  assert.ok(sea.op);
+  advance(s,s.now+30*MIN);
+  assert.equal(match(s).stats.a1.air,1);
+  assert.equal(match(s).stats.a2.navy,1);
+  const seen=gameRead(s,'op',{match:'m',op:air.ops[0].id},s.now,me).op;  // the scene asks for its result
+  assert.equal(seen.status,'done'); assert.ok(seen.result && seen.x>=GAME_OFF);
+  assert.throws(()=>gameRead(s,'op',{match:'m',op:sea.op.id},s.now,{admin:true,player:'b1'}));
+});

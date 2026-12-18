@@ -63,11 +63,14 @@ function townOf(c){
   const s=newGame(c.plot,{name:c.town,site:'world',terrain:'plain'});
   s.world={plot:c.plot,owner:c.owner,start:s.day};
   s.era=c.era;s.pop=c.pop;
-  for(const t of s.tiles)if(!['road','water'].includes(t.t))t.t='sand';
+  // only the cup city's buildings: a new map's own lane, tents, well and palms would be targets the cup has never heard of
+  for(const t of s.tiles){t.t='sand';delete t.b}
   for(const b of c.list){
     const t=s.tiles[idx(b.x,b.y)];
     if(!t)continue;
     t.b={id:b.id,lvl:b.lvl||0,res:b.res||0,cond:100,...(b.wd?{wd:b.wd}:{}),...(b.flat?{flat:true}:{})};
+    const span=B[b.id]?.span||1;
+    if(span>1){t.b.span=span;for(let dy=0;dy<span;dy++)for(let dx=0;dx<span;dx++)if((dx||dy)&&s.tiles[idx(b.x+dx,b.y+dy)])s.tiles[idx(b.x+dx,b.y+dy)].b={id:'decopart',of:idx(b.x,b.y),cond:100}}
   }
   return s;
 }
@@ -91,14 +94,16 @@ globalThis.RAFAYA_PREVIEW=async(path,body)=>{
     const town=/^\/world\/town\/(\d+)$/.exec(path), c=town&&watch.cities.find(c=>c.plot===+town[1]);
     if(c)return townReply(await cupCall('town',{city:c.id,watch:true},watch));
   }
-  if(raid){
+  if(raid)try{
     const war=/^\/world\/war\/(\w+)/.exec(path)?.[1];
     if(war==='state')return timed(await cupCall('state',{}));
-    if(['salvo','air','navy'].includes(war))return timed(await cupCall(war,body));
-    if(war&&!['op','settings'].includes(war))return {error:'بالبطولة: التسليح والإصلاح من مركز البطولة'};
-    const town=/^\/world\/town\/(\d+)$/.exec(path);
-    if(town&&+town[1]===raid.plot)return townReply(await cupCall('town',{city:raid.city}));
-  }
+    if(war==='op')return timed(await cupCall('op',{op:body.op}));
+    if(['salvo','air','navy','buy'].includes(war))return timed(await cupCall(war,body));
+    if(war==='aim')return {ok:true}; // the cup's cities are not the game's: nobody to tell
+    if(war&&war!=='settings')return {error:war==='repair'?'بالبطولة: إصلاح مدينتك من مركز البطولة':'بالبطولة: هذا من مركز البطولة'};
+    const town=/^\/world\/town\/(\d+)$/.exec(path), c=town&&raid.cities?.find(c=>c.plot===+town[1]);
+    if(c)return townReply(await cupCall('town',{city:c.id,watch:c.id!==raid.city})); // a city of the match (the game's war room asks for them all)
+  }catch(e){return {error:e.message}} // the cup's own reason on the game's screen, not «ما قدرت أوصل للسيرفر»
   return plain(path,body);
 };
 // «تابع الضربات بالمدينة» (the owner, 18 Dec 2026): the game's own follow, on a city of the match
@@ -129,7 +134,7 @@ async function startRaid({match,city,token}){
     const st=await cupCall('state',{});
     const enemy=st.cup.cities.find(c=>c.id===city);
     if(!enemy)throw new Error('هذي مو مدينة خصمك');
-    raid.plot=enemy.plot;
+    raid.plot=enemy.plot; raid.cities=st.cup.cities;
     WARX.st=null;
     await warPoll(true);
     await startTargeting(enemy.plot);

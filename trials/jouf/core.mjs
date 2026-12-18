@@ -172,7 +172,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
         ensure();
         tick();
         const ctx=context(user,body.match);
-        if(['town','state','watch'].includes(g.what))return [200,gameRead(s,g.what,body,s.now,ctx)];
+        if(['town','state','watch','op'].includes(g.what))return [200,gameRead(s,g.what,body,s.now,ctx)];
         check(user.admin,'للمشاهدة فقط');
         try{
           const r=gameFire(s,g.what,body,s.now,ctx);
