@@ -24,3 +24,7 @@ body:has(#sheet:not([hidden]),#toolChip:not([hidden]),#arrange:not([hidden]),#ca
 #joufHub .cupTeam { min-width:0; overflow-wrap:anywhere }
 #joufHub p { color:#c3d3e7; line-height:1.8; margin:8px 0 }
 @media(max-height:490px){ #joufCup{bottom:calc(80px + var(--visible-safe-bottom)); right:max(76px,var(--right))} }
+
+#joufHub .cupStat { display:flex; align-items:center; justify-content:space-between; gap:5px; padding:7px 0; border-bottom:1px solid #ffffff1a }
+#joufHub .cupStat bdi { color:#ffda88 }
+@media(max-width:365px){ #joufHub nav { gap:3px } #joufHub nav button { font-size:11px } }

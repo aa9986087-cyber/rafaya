@@ -22,9 +22,13 @@ function cupRoster(){
 function cupOpen(tab='المواجهة'){
   if(!worldMode||visiting||!playing)return;
   pvMakeBots();
-  pvJoufSetup(pvMe());
   pvWar.settle();
   const towns=cupRoster(),m=pvState.cup;
+  const at=t=>new Date(t).toLocaleTimeString('ar-SA',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit'});
+  const info=m?`<strong>النهائي · توقيت السعودية</strong><p>من ${at(m.start)} إلى ${at(m.end)} ${m.extra?' · وقت إضافي':''}</p>
+    ${towns.map((t,i)=>`<div class="cupStat"><span>${esc(t.town)}</span><small>الخسارة <bdi data-city-loss="${i}">${m.cities[i].damage.toFixed(2)}%</bdi></small></div>`).join('')}
+    <p>الاعتراضات الناجحة</p><div class="cupPair">${['تحالفك','المنافس'].map((label,i)=>`<div class="cupTeam">${label} <strong data-stop="${i}">${m.stops[i]}</strong></div>`).join('')}</div>`:
+    '<p>تظهر هنا مواعيد النهائي ونسبة الخسارة لكل مدينة وعدد الاعتراضات مع بداية المواجهة.</p>';
   const teamNames=['تحالفك','المنافس'];
   const status=m?.status==='finished'?'<strong>فاز '+teamNames[m.winner]+' بالكأس</strong>':
     final.live()?'<strong>المتبقي <bdi id="cupTime"></bdi></strong>':'<small>المدة ٣ ساعات · يبدأ الوقت مع أول ضغطة على زر الحرب</small>';
@@ -34,9 +38,11 @@ function cupOpen(tab='المواجهة'){
     `<button class="cupMain" data-start>${m?'إعادة النهائي التدريبي':'ابدأ حرب البطولة'}</button>`;
   const pair=(i,title)=>`<div class="cupTeam"><strong>${title}</strong>${m?`<small>الخسارة <bdi data-loss="${i/2}">${m.loss[i/2]}%</bdi></small>`:''}${towns.slice(i,i+2).map(t=>`<div>${esc(t.town)}</div>${tab==='التحالفات'?`<small>${esc(t.owner)}</small>`:''}`).join('')}</div>`;
   const sides=`<div class="cupPair">${pair(0,'تحالفك')}${pair(2,'المنافس')}</div>`;
+  const armed=Object.entries(pvWar.acct(pvMe().plot).arsenal).some(([key,n])=>n>0&&['missile','drone'].includes(WEAPONS[key]?.kind));
   const views={
-    'المواجهة':status+sides+battle,
+    'المواجهة':status+sides+(!armed?'<small>للهجوم بالصواريخ أو المسيّرات، اشترِ سلاحك من الترسانة.</small>':'')+battle,
     'التحالفات':sides+'<p>كل تحالف يضم مدينتين. تقاتل أنت وحليفك مع بعض، وكل مدينة لها نصف نتيجة التحالف.</p>',
+    'الأرقام':info,
     'القوانين':'<p>النهائي ثلاث ساعات. يفوز التحالف الأقل خسارة عند نهاية الوقت. عند التعادل يمتد القتال ١٥ دقيقة.</p><p>تستخدم رصيد مدينتك وأسلحتها ودفاعاتها. يرجع المبنى لحالته السابقة بعد الحسم، وتبقى تكلفة السلاح عليك.</p>',
     'الجوائز':'<strong>كأس دوري أبطال الجوف</strong><p>الذهب للبطل والفضة للوصيف. المقترح لكل لاعب في التحالف الفائز ١٠٠ ألف و٣ دنانير، وللوصيف ٥٠ ألف وديناران.</p><small>الجوائز تحت المراجعة ولا تُصرف في التدريب.</small>'
   };
@@ -48,8 +54,10 @@ function cupOpen(tab='المواجهة'){
 function cupClock(){
   const m=final.live();
   cup.classList.toggle('live',!!m);
-  if(!m||sheetFor!=='joufCup'||!$('cupTime'))return;
-  $('cupTime').textContent=new Date(Math.max(0,m.end-Date.now())).toISOString().slice(11,19);
+  if(!m||sheetFor!=='joufCup')return;
+  for(const el of document.querySelectorAll('[data-city-loss]'))el.textContent=m.cities[+el.dataset.cityLoss].damage.toFixed(2)+'%';
+  for(const el of document.querySelectorAll('[data-stop]'))el.textContent=m.stops[+el.dataset.stop];
+  if($('cupTime'))$('cupTime').textContent=new Date(Math.max(0,m.end-Date.now())).toISOString().slice(11,19);
   for(const el of document.querySelectorAll('[data-loss]'))el.textContent=m.loss[+el.dataset.loss]+'%';
 }
 let lastStatus=pvState.cup?.status;
