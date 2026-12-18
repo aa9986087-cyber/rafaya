@@ -29,7 +29,10 @@ const head='<script>'+server+'\n;globalThis.CUP_CENTER="center.html?embed=1#embe
 // the trial page has no <head>: the server and its title go first, after the charset
 const top='<!DOCTYPE html>\n<meta charset="utf-8">\n<title>دوري أبطال الجوف داخل اللعبة</title>\n'+
   '<meta name="claude:search" content="A practice copy of an Arabic city-building game with a tournament centre on top. The player builds a town, opens the cup to follow the season, and attacks the rival town with missiles and drones from inside the game.">\n';
+// no page zoom (the owner's phone, 18 Dec 2026: the game came back zoomed in after the cup): pinch is the map's own
+const VIEW='<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">';
 writeFileSync(join(out,'index.html'),top+head+'\n'+html.slice(0,end).replace(/^<meta charset="utf-8">\n/,'').replace(/<title>[^<]*<\/title>\n/,'')
+  .replace('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',()=>VIEW)
   .replace('</style>',()=>'</style><style>'+read('city.css')+'</style>')
   +'\n;{\n'+city+'\n}\n'+html.slice(end));
 
@@ -37,6 +40,7 @@ writeFileSync(join(out,'index.html'),top+head+'\n'+html.slice(0,end).replace(/^<
 const rel=t=>t.replace(/(["'(])\/(?=js\/|mark\.svg|cup\.webp|crests\.webp|hero\.webp|alexandria-)/g,'$1./');
 let center=rel(read('public/index.html'))
   .replace('__SESSION__','static')
+  .replace(/<meta name="viewport"[^>]*>/,()=>VIEW)
   .replace(/<link rel="manifest"[^>]*>\n?/,'')
   .replace(/"(\/)(styles\.css|app\.js|mark\.svg)"/g,'"$2"')
   .replace(/\{"imports":\{[^<]*\}\}/,JSON.stringify({imports:{three:THREE+'build/three.module.min.js','three/addons/':THREE+'examples/jsm/'}}))

@@ -27,7 +27,13 @@ function openCenter(){
   center.hidden=false;
   document.body.classList.add('cup-open');
 }
-function closeCenter(){center.hidden=true;document.body.classList.remove('cup-open')}
+// a page left zoomed in (a pinch or a field's focus) comes back to its size
+function unzoom(){
+  const v=document.querySelector('meta[name=viewport]');
+  if(!v||!globalThis.visualViewport||visualViewport.scale<1.01)return;
+  const c=v.content;v.content=c+', minimum-scale=1';requestAnimationFrame(()=>{v.content=c});
+}
+function closeCenter(){center.hidden=true;document.body.classList.remove('cup-open');unzoom()}
 cup.onclick=()=>{sfx.tap();openCenter()};
 
 // ---------- the raid: the match's war, answered by the tournament server as the player's own city ----------
@@ -133,6 +139,7 @@ async function startRaid({match,city,token}){
 }
 async function endRaid(){
   if(!raid)return;
+  unzoom();
   raid=null;
   WARX.st=null;
   await warPoll(true).catch(()=>{});
@@ -146,6 +153,7 @@ setInterval(()=>{
   if(raid.scene){raid.scene=false;startTargeting(raid.plot).catch(()=>endRaid());return}
   endRaid();
 },1500);
+globalThis.visualViewport?.addEventListener('resize',()=>{if(!center.hidden||raid||watch)return;unzoom()});
 addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==frame.contentWindow)return;
   if(e.data?.cupClose){sfx.tap();closeCenter();return}

@@ -450,7 +450,7 @@ export function render(s,page,id) {
       <span class="bt-flow muted">${icon("eye",16)} <span data-audience="${m.id}">${fmt(m.viewers||1)}</span> مشاهد</span>
     </div>
     ${scoreboard(s,m)}
-    ${done(m)?result(s,m):referee(s,m)}
+    ${done(m)?result(s,m):''}
     <div class="bt-layout">
       ${mapPanel(s,m)}
       ${channel(s,m)}

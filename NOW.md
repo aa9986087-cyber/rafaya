@@ -15,6 +15,19 @@
 
 ## وين وقفنا — دوري أبطال الجوف
 
+**18 Dec (Claude), غرفة التحكم + الشاشة** (the owner, with a screenshot of the game zoomed in and cut off: «وانا … ادخل واطلع
+… صغرت الشاشه … ضبط كل الاياوت» + «الاشياء اللي تخص المطور ابيها تكون بلوحه التحكم … بتصميم فخم … يشوف نفس اللي يشوفون
+الاعبين بس تخصيص اكثر»), artifact v4:
+- Zoom: the trial page could be zoomed (no maximum-scale); now `maximum-scale=1, user-scalable=no` in both pages (`static.mjs`,
+  `public/index.html`) and `unzoom()` in `city.js` (closing the cup, leaving a raid, any zoom while playing). Not reproduced
+  in headless Chrome (no widening found through cup, raid, follow, state panel); not tried on his phone.
+- The developer sees the players' pages: no referee box in the battle (`battle.js`), no role switcher in «تحالفي», no draw
+  buttons on the draw stage, no «/game» link, no speed pill, no «تجربة المطوّر» rule; the profile opens the control room.
+- Control room (`admin.js`, `admin.css`): a gold hero (season, phase, live count, speed, who you play as), icon tabs that
+  scroll, «العب كأي لاعب» (role) in «التجربة», «العب بدوره» per city and the bots switch per live match (`auto` in
+  `seasonView` for the admin) in «المواجهات».
+- Every centre page checked at 360 and 412 px: nothing wider than the screen. 41 pass; raid checked again.
+
 **18 Dec (Claude), آخر نسخة** (the owner: «سو تجربه من اخر نسخه باللعبه ثم ادمج اللي سويناه بالتجربه»): main (8d91214) merged
 into this branch; the trial is rebuilt from it (`node scripts/bundle.mjs --preview`, then `static.mjs`), artifact v3. Following a
 city now plays its latest strike at once (`watch.first` in `city.js`), then each new one. 41 + 277 pass; raid, follow and the

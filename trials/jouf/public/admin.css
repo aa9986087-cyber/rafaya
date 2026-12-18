@@ -172,3 +172,40 @@
 .ja .ja-side .btn { min-height: 40px; max-width: 100%; white-space: normal }
 .ja .ja-side .ja-stack { align-content: start }
 .ja .ja-side .ja-state { padding-inline: 7px }
+
+/* ---- the developer's control room, dressed up (the owner, 18 Dec 2026: «بتصميم فخم») ---- */
+.ja-hero{position:relative;overflow:hidden;display:flex;align-items:center;gap:16px;padding:20px 20px 18px;border-radius:20px;
+  border:1px solid #e9b85a55;background:radial-gradient(120% 140% at 100% 0,#3a2a0c 0,#18140c 38%,#0b1222 75%),#0b1222;
+  box-shadow:0 18px 40px -22px #000,inset 0 1px 0 #ffe3a333}
+.ja-hero:after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 40%,#ffe2a00f 50%,transparent 60%);pointer-events:none}
+.ja-hero-cup{width:84px;height:84px;object-fit:contain;flex:none;filter:drop-shadow(0 6px 14px #e0a43a66)}
+.ja-hero-text{display:grid;gap:7px;min-width:0}
+.ja-hero-kicker{display:flex;align-items:center;gap:6px;color:#e9c37a;font-size:12px;font-weight:650}
+.ja .ja-hero h2{font-size:clamp(20px,5vw,28px);line-height:1.15;color:#fff3d6;text-shadow:0 2px 12px #e9b85a40}
+.ja-hero-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ja-chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 10px;border-radius:100px;border:1px solid #91a2ca3d;background:#0d1626b3;color:#d9e2f2}
+.ja-chip-live{border-color:#ff6b6b66;color:#ffb3ad}
+.ja-chip-live i{width:7px;height:7px;border-radius:50%;background:#ff5c5c;box-shadow:0 0 0 3px #ff5c5c33;animation:jaPulse 1.6s infinite}
+@keyframes jaPulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.ja-chip-live i{animation:none}}
+.ja-tabs{position:sticky;top:0;z-index:3;display:flex!important;gap:4px;overflow-x:auto;scrollbar-width:none;padding:5px;border-radius:16px;
+  background:#070d1ae6;backdrop-filter:blur(8px);border:1px solid #e9b85a2e}
+.ja-tabs::-webkit-scrollbar{display:none}
+.ja .ja-tab{flex:1 0 auto;gap:6px;padding:0 12px;min-height:44px;border-radius:12px;font-size:13px;white-space:nowrap}
+.ja .ja-tab svg{opacity:.75}
+.ja .ja-tab[aria-pressed="true"]{color:#1a1206;background:linear-gradient(180deg,#f6d58b,#d9a547);border-color:#f6d58b;box-shadow:0 4px 14px -6px #e9b85a}
+.ja .ja-tab[aria-pressed="true"] svg{opacity:1}
+.ja .ja-panel{border-color:#e9b85a24;background:linear-gradient(180deg,#121c30,#0c1425)}
+.ja .ja-panel h3{padding-bottom:10px;border-bottom:1px solid #e9b85a1f}
+.ja .ja-panel.ja-lux{border-color:#e9b85a55;background:radial-gradient(90% 120% at 100% 0,#2a210d 0,#121c30 55%)}
+.ja-persona{display:flex;align-items:center;gap:12px}
+.ja-persona>div{display:grid;gap:2px;min-width:0}
+.ja-persona b{font-size:16px;color:#fff3d6}
+.ja .btn.gold{background:linear-gradient(180deg,#f6d58b,#d9a547);color:#1a1206;border-color:#f6d58b}
+@media (max-width:650px){
+  .ja-hero{padding:16px;gap:12px;border-radius:16px}
+  .ja-hero-cup{width:60px;height:60px}
+  .ja .ja-tab{font-size:12px;padding:0 10px;min-height:42px}
+}
+.ja-segment .btn{white-space:nowrap}
+@media (max-width:650px){.ja-segment{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))}}

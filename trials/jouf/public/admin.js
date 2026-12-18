@@ -7,6 +7,7 @@ const tabs = {
   room:'التجربة', season:'الموسم', teams:'الفرق', draw:'القرعة',
   matches:'المواجهات', awards:'الجوائز', audience:'الجمهور', audit:'السجل'
 };
+const tabIcons = {room:'flask-conical',season:'calendar-days',teams:'users',draw:'shuffle',matches:'swords',awards:'trophy',audience:'megaphone',audit:'history'};
 const phases = {
   alliances:'تكوين التحالفات', registration:'التسجيل', waiting:'انتظار القرعة',
   draw:'القرعة', matches:'المواجهات', ceremony:'التتويج'
@@ -119,6 +120,25 @@ function newSeason(s) {
     </form>
   `);
 }
+// play as anyone (the owner, 18 Dec 2026: «الاشياء اللي تخص المطور ابيها تكون بلوحه التحكم … يشوف نفس اللي يشوفون الاعبين»):
+// the centre and the game then show the season exactly as that player sees it
+function persona(s) {
+  const me = player(s,s.me), mine = s.teams.find(t => t.members.includes(s.me));
+  const option = p => `<option value="${esc(p.id)}"${marked(s.me,p.id)}>${esc(p.name)} · ${esc(p.city)}</option>`;
+  const free = s.players.filter(p => !s.teams.some(t => t.members.includes(p.id)));
+  return panel('user-round','العب كأي لاعب',`
+    <div class="ja-persona">
+      ${mine ? crest(mine,46) : icon('eye',34)}
+      <div><b>${esc(me?.name || 'مشاهد من الجمهور')}</b><span class="ja-note">${esc(mine?.name || me?.city || 'تشوف البطولة مثل الجمهور')}</span></div>
+    </div>
+    <label class="ja-field">الدور<select data-ja-role aria-label="اختر اللاعب">
+      <option value=""${s.me ? '' : ' selected'}>مشاهد من الجمهور</option>
+      ${s.teams.filter(t => t.members.length).map(t => `<optgroup label="${esc(t.name)}">${t.members.map(id => option(player(s,id))).join('')}</optgroup>`).join('')}
+      ${free.length ? `<optgroup label="بلا تحالف">${free.map(option).join('')}</optgroup>` : ''}
+    </select></label>
+    ${note('مركز البطولة والهجوم من داخل اللعبة يصيرون بعين هذا اللاعب: نفس اللي يشوفه بالضبط.')}
+  `,'ja-lux');
+}
 function room(s) {
   const r = current(s);
   const draw = s.phase === 'draw' || s.phase === 'waiting';
@@ -141,6 +161,7 @@ function room(s) {
           ${note('تستمر النتائج والإنفاق في هذا الموسم.')}
         </div>` : ''}
       `)}
+      ${persona(s)}
       ${newSeason(s)}
       ${clockControls(s)}
       ${note('هذه غرفة خاصة ببيانات افتراضية. كل التغييرات والإعلانات والجوائز تظل داخل التجربة.')}
@@ -333,6 +354,7 @@ function side(s,m,id,i) {
         ${esc(person?.city || '—')}
         ${present && ongoing(m) ? state(present.online ? 'متصل' : 'غائب',present.online ? 'green' : 'red') : ''}
       </div>
+      ${ongoing(m) && pid !== s.me ? command('العب بدوره','role','small',`data-player="${esc(pid)}"`) : ongoing(m) ? state('دورك الحين','green') : ''}
       ${present && m.status==='live' ? command(present.online ? 'محاكاة الغياب' : 'إعادة الاتصال','presence','small',
         `data-match="${esc(m.id)}" data-from="${esc(pid)}" data-next="${!present.online}"
          aria-label="${esc((present.online ? 'محاكاة غياب ' : 'إعادة اتصال ') + person.name)}"`) : ''}
@@ -370,6 +392,10 @@ function controls(s,m) {
       ${active && paused ? command('استئناف','resumeMatch','',attrs) : ''}
       ${active && m.status === 'live' ? command('إيقاف مؤقت','pauseMatch','',attrs) + command('محاكاة النهاية','finishMatch','',attrs) : ''}
     </div>
+    ${active && m.status === 'live' ? `<div class="ja-row ja-apart ja-rule">
+      <span class="ja-note">${icon('radar',15)} الهجوم الآلي للمدن الثانية ${m.auto ? state('شغّال','green') : state('موقف','red')}</span>
+      ${command(m.auto ? 'أوقف الهجوم الآلي' : 'شغّل الهجوم الآلي','auto','small',attrs + ' data-auto="' + !m.auto + '"')}
+    </div>` : ''}
     ${active && (scheduled || paused) ? `
       <form class="ja-stack" data-ja-form="scheduleMatch" ${attrs}>
         ${dateField(paused ? 'الاستئناف التلقائي · الرياض' : 'بداية المواجهة · الرياض','startAt',at,'start-' + id + '-' + m.status)}
@@ -451,7 +477,7 @@ const labels = {
   registerOpen:'فتح التسجيل', registerClose:'اعتماد الفرق', teamWeights:'تحديث التصنيف',
   teamEligibility:'المشاركة', scheduleDraw:'جدولة القرعة', startDraw:'بدء القرعة', draw:'سحب تحالف',
   pauseDraw:'إيقاف القرعة', resumeDraw:'استكمال القرعة', autoDraw:'إكمال القرعة',
-  scheduleMatch:'تغيير الموعد', introMatch:'التقديم السينمائي', startMatch:'بداية المواجهة', pauseMatch:'إيقاف المواجهة',
+  scheduleMatch:'تغيير الموعد', auto:'الهجوم الآلي', introMatch:'التقديم السينمائي', startMatch:'بداية المواجهة', pauseMatch:'إيقاف المواجهة',
   resumeMatch:'استئناف المواجهة', finishMatch:'محاكاة المواجهة', finishRound:'محاكاة الدور', toFinal:'محاكاة حتى النهائي',
   announce:'إرسال إعلان', payRewards:'توزيع الجوائز', configureRewards:'تعديل الجوائز',
   moderate:'إدارة الجمهور', predict:'توقع', chat:'تشجيع', report:'بلاغ', teamChat:'رسالة تحالف',
@@ -479,15 +505,27 @@ const pages = {room,season,teams,draw,matches,awards:rewards,audience,audit};
 export function render(s,page,id) {
   if (!s.admin) return panel('shield-check','إدارة دوري أبطال الجوف', note('هذه الصفحة مخصصة للمطوّر.') + link('العودة','home'));
   const active = Object.hasOwn(tabs,id) ? id : 'room';
+  const r = current(s), me = player(s,s.me);
+  const live = s.matches.filter(m => m.status === 'live').length;
   return `<section class="ja">
-    <div class="ja-row ja-apart">
-      <h2>إدارة دوري أبطال الجوف</h2>
-      ${state(phases[s.phase])}
+    <div class="ja-hero">
+      <img src="/cup.webp" alt="" class="ja-hero-cup">
+      <div class="ja-hero-text">
+        <span class="ja-hero-kicker">${icon('sliders-horizontal',15)} غرفة التحكّم · المطوّر</span>
+        <h2>${esc(s.name)}</h2>
+        <div class="ja-hero-chips">
+          ${state(phases[s.phase])}
+          ${r ? '<span class="ja-chip">' + esc(r.name) + '</span>' : ''}
+          ${live ? '<span class="ja-chip ja-chip-live"><i></i>' + live + ' على الهواء</span>' : ''}
+          <span class="ja-chip" dir="ltr">${s.speed ? '×' + s.speed : 'الوقت متوقف'}</span>
+          <span class="ja-chip">${icon('user-round',13)} ${esc(me?.name || 'مشاهد')}</span>
+        </div>
+      </div>
     </div>
-    <div class="ja-tabs" role="group" aria-label="أقسام الإدارة">
+    <nav class="ja-tabs" aria-label="أقسام الإدارة">
       ${Object.entries(tabs).map(([key,label]) => `<button type="button" class="ja-tab" data-go="admin/${key}"
-        aria-pressed="${active === key}">${label}</button>`).join('')}
-    </div>
+        aria-pressed="${active === key}">${icon(tabIcons[key],17)}<span>${label}</span></button>`).join('')}
+    </nav>
     ${pages[active](s)}
   </section>`;
 }
@@ -581,6 +619,14 @@ async function execute(s,key,el) {
     body.online = el.dataset.next === 'true';
     reason = (body.online ? 'إعادة اتصال ' : 'محاكاة غياب ') + player(s,body.from).name;
   }
+  if (key==='role') {
+    body = {player:el.dataset.player || el.value || null};
+    reason = body.player ? 'اللعب بدور ' + player(s,body.player).name : 'المشاهدة من الجمهور';
+  }
+  if (key==='auto') {
+    body.auto = el.dataset.auto === 'true';
+    reason = (body.auto ? 'تشغيل' : 'إيقاف') + ' الهجوم الآلي';
+  }
   if (key==='speed') {
     body.speed = +el.dataset.speed;
     reason = body.speed ? 'تشغيل بسرعة ' + body.speed + '×' : 'تجميد وقت التجربة';
@@ -654,9 +700,14 @@ export function mount(s) {
   const root = document.querySelector('.ja');
   if (!root || !s.admin) return;
   guardDraw();
+  requestAnimationFrame(()=>root.querySelector('.ja-tab[aria-pressed="true"]')?.scrollIntoView({inline:'center',block:'nearest'})); // the open tab in view
   root.addEventListener('click',evt=>{
     const button = evt.target.closest('[data-ja]');
     if (button) execute(s,button.dataset.ja,button);
+  });
+  root.addEventListener('change',evt=>{
+    const pick = evt.target.closest('[data-ja-role]');
+    if (pick) execute(s,'role',pick);
   });
   root.addEventListener('submit',evt=>{
     const form = evt.target;

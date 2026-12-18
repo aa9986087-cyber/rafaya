@@ -31,14 +31,13 @@ function sections(){
   return `<aside class="side">
     ${brand}
     <div class="side-links">${nav.map((item,n)=>(n===4||n===9?'<hr>':'')+link(item)).join('')}</div>
-    <button id="persona" class="profile row">${mine?crest(mine,38):icon('circle-user-round',33)}<span><b>${esc(me?.name||'مشاهد')}</b><small>${esc(mine?.name||me?.city||'الجمهور')}</small></span>${s.admin?icon('chevron-down',16):''}</button>
+    <button id="persona" class="profile row">${mine?crest(mine,38):icon('circle-user-round',33)}<span><b>${esc(me?.name||'مشاهد')}</b><small>${esc(mine?.name||me?.city||'الجمهور')}</small></span></button>
   </aside>
   <div class="viewport">
   <header class="between">
     <div class="top-title row"><div class="row top-brand">${brand}</div>
       <div class="desktop-name row">${icon('trophy',24)}<strong>مركز البطولة</strong></div>
       <span class="preview">تجريبي</span>
-      ${s.speed!==1?`<button class="speed" data-go="admin" dir="ltr">${s.speed?'×'+s.speed:icon('pause',15)}</button>`:''}
     </div>${tools}
   </header>
   <main id="content"></main>
@@ -91,9 +90,8 @@ function notices(){
   sheet('تنبيهات البطولة',`<button class="btn small" id="enable-push">${icon('bell-ring',16)} تنبيهات الجهاز أثناء التجربة</button>
     <div class="notices">${s.notifications.map(n=>`<div>${esc(n.text)}<small>${date(n.at)} · ${time(n.at)}</small></div>`).join('')||'لا توجد تنبيهات'}</div>`);
 }
-function persona(){
-  if(!s.admin)return;
-  sheet('اختر دورك في التجربة',`<label>اللاعب<select id="person"><option value="">مشاهد من الجمهور</option>${s.players.map(p=>`<option value="${p.id}" ${s.me===p.id?'selected':''}>${esc(p.name+' • '+p.city+' • '+(s.teams.find(t=>t.members.includes(p.id))?.name||'بدون تحالف'))}</option>`).join('')}</select></label><button id="become" class="btn gold">تبديل الدور</button>`);
+function persona(){ // the developer picks a role in the control room (the owner, 18 Dec 2026)
+  if(s.admin)go('admin','room');
 }
 function update(reply,match,remote){
   const old=s;

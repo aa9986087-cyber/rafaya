@@ -291,7 +291,6 @@ export function render(s,page,id) {
   const t = page==='team' ? team(s,id) : mine;
   return `<section class="ta stack">
     <div class="between ta-line"><h2 class="page-head">${page==='mine'?'تحالفي':'صفحة التحالف'}</h2>${link('teams','كل التحالفات','small')}</div>
-    ${page==='mine' ? roleSwitcher(s) : ''}
     ${t ? profile(s,t,t===mine) : page==='mine' ? freeAgent(s,player(s,s.me)) : empty('التحالف غير موجود.')}
   </section>`;
 }

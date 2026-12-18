@@ -73,8 +73,7 @@ function home(s){
   <div class="lower">
     <section>${heading('المواجهات القادمة','calendar-days','matches')}<div class="board">${upcoming.slice(0,4).map(m=>fixture(s,m)).join('')||'<p>تُعلن المواعيد بعد القرعة</p>'}</div></section>
     ${leaderboard(s)}
-  </div>
-  ${s.admin?'<a href="/game" class="trial-game btn">قائمة الرافعية التجريبية</a>':''}`;
+  </div>`;
 }
 function matches(s,page,id){
   const filter=page==='live'?'live':id||'all';
@@ -142,7 +141,7 @@ function drawRoom(s){
   const offset=Math.max(0,Math.ceil(n/2)-1)*2;
   const result=n?drawTeam(team(s,r.picks[offset].team))+'<div class="versus">VS</div>'+drawTeam(team(s,r.picks[offset+1]?.team)):`<img src="/cup.webp" width="136" alt="كأس البطولة">`;
   const waiting=s.phase==='waiting';
-  const choose=!s.admin?'':over?shortcut('fresh','جرّب القرعة من البداية','shuffle'):waiting?shortcut('startDraw','بدء البث الآن','radio','gold'):r.paused?shortcut('resumeDraw','استئناف','play','gold'):shortcut('draw','اسحب الفريق','shuffle','gold')+shortcut('pauseDraw','إيقاف مؤقت','pause')+shortcut('autoDraw','إكمال تلقائي','fast-forward');
+  const choose=''; // the draw's controls are in the control room (the owner, 18 Dec 2026)
   return `<div class="stack"><div class="between"><h2 class="page-head">قرعة ${r.name}</h2>${s.phase==='draw'&&!r.paused?badge():''}</div>
     <section class="draw-stage panel">
       <div class="between"><span class="row">${icon('users',17)} ${n} / ${total} تحالف</span><span class="row">${icon('eye',17)}<b data-audience>${s.viewers}</b> مشاهد</span></div>
@@ -175,7 +174,6 @@ const rules=[
   ['التعادل والغياب','التعادل يضيف 15 دقيقة ثم يُحسم بعدد الاعتراضات الناجحة ثم بالقرعة. غياب فريق بالكامل عشر دقائق يحسم المواجهة لخصمه الحاضر. غياب الفريقين يوقف المواجهة للمراجعة. يتطلب الاستسلام موافقة العضوين. هذه آلية تجريبية تنتظر اعتماد المطوّر.'],
   ['الذخيرة والاستعادة','تُخصم تكاليف الإطلاق والذخيرة والإصلاح من أرصدة المدن الافتراضية. تُحتسب الضربات الواصلة حتى لحظة الحسم وتُلغى المتأخرة. تُصلح أضرار البطولة تلقائيًا للطرفين، ويُعاد السكان المتضررون. تبقى المصروفات والذخيرة المستهلكة محسوبة.'],
   ['الجمهور والتوقعات','المؤشر مباشر للجميع. تتأخر تفاصيل الحرب 20 ثانية للجمهور وتبقى المخزونات ومحادثات التحالف خاصة. يغلق التوقع قبل بدء المواجهة ولا توجد مراهنات مالية.'],
-  ['تجربة المطوّر','اختر غرفة التحكّم للتبديل بين التسجيل والقرعة والبث والنهائي والتتويج. اضغط اسمك في القائمة لتغيير اللاعب الافتراضي. من شاشة المواجهة تقدر تجرّب دور كل عضو. كل البيانات معزولة عن اللعبة الفعلية.']
 ];
 export function render(s,page,id){
   switch(page){

@@ -512,6 +512,7 @@ export function seasonView(s,now,ctx) {
       out.restored = m.restored;
       if (status === 'finished' || m._war?.cities?.some(c => c.id === ctx.player)) out.stats = m.stats;
       if (status !== 'finished') out.presence = m._war?.cities?.map(c => ({id:c.id,online:c.online}));
+      if (status !== 'finished') out.auto = m._war ? !!m._war.auto : true; // the control room's bots switch
     } else if (status === 'finished' && m.stats) {
       out.stats = Object.fromEntries(Object.entries(m.stats).map(([id,{spent,...rest}]) => [id,rest]));
     }
