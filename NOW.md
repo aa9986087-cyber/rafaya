@@ -17,7 +17,7 @@
 
 **On the work branch `claude/dreamy-noether-thg4kc`, not on main yet (waiting for «ارفع»)** (the owner: «حط لي خيار بلوحه
 التحكم اقفل على شخص اللعبه»): «🔒 اقفل اللعبة عليه» / «🔓 افتح اللعبة له» on the player's card in the control panel
-(`data-lock`/`data-unlock` in `admin.html`): hours (0 = until opened) and an optional message. Server: `POST /api/admin/lock`
+(`data-lock`/`data-unlock` in `admin.html`): hours (0 = until opened) and the words he sees: the owner writes the lock screen's headline himself (the owner: «خل العباره اللي تطلع له اقدر اكتبه»; empty = «اللعبة مقفلة عليك من الإدارة»). Server: `POST /api/admin/lock`
 (`players.locked_until` −1 = until opened, `lock_msg`, and `locked_devices` for his phone), `lockOf` in `src/worker.js`;
 every `/world/*` request from his name or phone answers 403 `locked`; his open game is told on the live socket
 (`locked`/`unlocked`, also on `hello`). Game: `gameLock`/`lockCheck` in `js/ui-online.js` — a full-screen dialog that

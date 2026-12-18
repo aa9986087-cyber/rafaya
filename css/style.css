@@ -2108,7 +2108,7 @@ body.visiting .spy-hit { display: none; }
 .game-lock .gl-box { max-width: 420px; text-align: center; display: grid; gap: 10px; }
 .game-lock .gl-box > i { font-style: normal; font-size: 64px; line-height: 1; }
 .game-lock h2 { margin: 0; font-size: 22px; color: #e9c46a; }
-.game-lock .gl-msg { margin: 0; padding: 12px 14px; border-radius: 12px; background: rgba(233, 196, 106, .1); border: 1px solid rgba(233, 196, 106, .35); white-space: pre-wrap; }
+.game-lock .gl-msg { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .game-lock .gl-time { margin: 0; font-size: 17px; }
 .game-lock .gl-time b { font-variant-numeric: tabular-nums; color: #fff; }
 .game-lock .gl-note { margin: 0; font-size: 14px; opacity: .75; }

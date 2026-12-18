@@ -843,7 +843,7 @@ function bindActs() {
     const hours = prompt(`كم ساعة تقفل اللعبة على «${name}»؟ (اكتب 0 = لين تفتحها أنت)\nمدينته تبقى محفوظة.`, "24");
     if (hours === null) return;
     if (!(Number(hours) >= 0)) { toast("اكتب رقم ساعات"); return; }
-    const msg = prompt("رسالة تطلع له على شاشة القفل (اختياري)", "");
+    const msg = prompt("اكتب العبارة اللي تطلع له على شاشة القفل:", "اللعبة مقفلة عليك من الإدارة");
     if (msg === null) return;
     const r = await api("lock", { name, on: true, hours: Number(hours), msg });
     toast(r.error || (r.until ? "انقفلت اللعبة عليه 🔒 لين " + new Date(r.until).toLocaleString("ar-SA") : "انقفلت اللعبة عليه 🔒 لين تفتحها")); show();

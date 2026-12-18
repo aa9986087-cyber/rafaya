@@ -521,8 +521,8 @@ export function gameLock(lock) {
     if (left <= 0) { clearInterval(lockTimer); lockCheck(); return; }
     const h = Math.floor(left / 3600000), m = Math.floor(left / 60000) % 60, sec = Math.floor(left / 1000) % 60;
     const time = until ? `<p class="gl-time">يفتح بعد <b dir="ltr">${ar(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`)}</b></p>` : `<p class="gl-time">لين تفتحه الإدارة</p>`;
-    el.innerHTML = `<div class="gl-box"><i>🔒</i><h2>اللعبة مقفلة عليك من الإدارة</h2>${msg ? `<p class="gl-msg" dir="auto"></p>` : ""}${time}<p class="gl-note">مدينتك محفوظة وما ينقص منها شي</p><button type="button" class="btn gl-again">🔄 تحقق مرة ثانية</button></div>`;
-    if (msg) el.querySelector(".gl-msg").textContent = msg;
+    el.innerHTML = `<div class="gl-box"><i>🔒</i><h2 class="gl-msg" dir="auto"></h2>${time}<p class="gl-note">مدينتك محفوظة وما ينقص منها شي</p><button type="button" class="btn gl-again">🔄 تحقق مرة ثانية</button></div>`;
+    el.querySelector(".gl-msg").textContent = msg || "اللعبة مقفلة عليك من الإدارة"; // the owner's own words
     el.querySelector(".gl-again").onclick = () => lockCheck();
   };
   clearInterval(lockTimer); draw();
