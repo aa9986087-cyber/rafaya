@@ -29,6 +29,11 @@ const L = (a, b, k) => a + (b - a) * k, E = (k) => k * k * (3 - 2 * k);
   await shot("city_b", 130, 0.885, center, (k) => { k = E(k); return { zoom: L(2.25, 1.85, k), yaw: L(3.55, 3.05, k), pitch: L(0.22, 0.3, k), dx: L(1.2, -0.6, k) }; });
   // 3. sunset over the skyline
   await shot("sunset", 130, 0.745, center, (k) => { k = E(k); return { zoom: L(1.45, 1.05, k), yaw: L(3.2, 3.85, k), pitch: L(0.28, 0.42, k) }; });
+  // day versions (the owner: not all night): the same moves under the sun
+  const DAY = +(process.env.DAY || 0.4);
+  await shot("city_push_day", 170, DAY, center, (k) => { k = E(k); return { zoom: L(0.78, 1.3, k), yaw: L(0.25, 0.85, k), pitch: L(0.56, 0.36, k) }; });
+  await shot("city_b_day", 130, DAY, center, (k) => { k = E(k); return { zoom: L(2.25, 1.85, k), yaw: L(3.55, 3.05, k), pitch: L(0.22, 0.3, k), dx: L(1.2, -0.6, k) }; });
+  if (info.pad) await scene("launch_day", 420, DAY, `window.__sceneDone = false; window.__world.fx.playLaunch({ x: ${info.pad[0]}, y: ${info.pad[1]}, kind: "missile", wid: "missile2", n: 2, dir: { x: 1, z: -0.4 } }).then(() => { window.__sceneDone = true; })`);
   // 4. the whole town at night, turning slowly (end card)
   await shot("wide_night", 130, 0.9, center, (k) => ({ zoom: L(0.55, 0.62, k), yaw: L(0.55, 1.0, k), pitch: L(0.6, 0.55, k), dz: 6 }));
   // 5. a missile launch from the pad

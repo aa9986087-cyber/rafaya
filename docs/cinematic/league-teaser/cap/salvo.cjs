@@ -9,7 +9,7 @@ const L = (a, b, k) => a + (b - a) * k;
   // the sprites already in the town (markers, labels) step aside: only the war's own are seen
   console.log(await p.evaluate(() => { let n = 0; const seen = []; window.__world.scene.traverse((o) => { if (o.isSprite && o.visible) { n++; seen.push((o.material.map?.image?.width || 0) + "x" + (o.material.map?.image?.height || 0)); o.visible = false; o.userData.hiddenForFilm = true; } }); return "hid " + n + " sprites " + seen.slice(0, 8).join(","); }));
   const W = (w, kind, ic, dmg) => ({ w, kind, tried: true, intercepted: ic, dmg });
-  const cfg = {
+  let cfg = {
     salvo_a: { light: 0.875, yaw0: 0.95, yaw1: 1.2, pitch: 0.62, zoom0: 0.74, zoom1: 0.86, dir: { x: -0.78, z: 0.62 },
       ads: [[dx + 3, dy + 7], [dx - 4, dy + 6], [dx + 7, dy + 2]],
       strikes: [{ x: dx, y: dy, r: 1.5, weapons: [W("missile2", "missile", false, 70), W("missile", "missile", true, 0)] },
@@ -21,7 +21,10 @@ const L = (a, b, k) => a + (b - a) * k;
       strikes: [{ x: dx - 6, y: dy + 9, r: 1.4, weapons: [W("missile2", "missile", false, 70), W("drone2", "drone", true, 0), W("missile", "missile", true, 0)] },
         { x: dx - 3, y: dy + 11, r: 1.2, weapons: [W("missile", "missile", false, 50), W("drone", "drone", false, 35)] },
         { x: dx - 9, y: dy + 12, r: 1.1, weapons: [W("missile", "missile", true, 0), W("missile2", "missile", false, 60)] }] }
-  }[name];
+  };
+  cfg.salvo_b_day = { ...cfg.salvo_b, light: +(process.env.DAY || 0.4) };
+  cfg.salvo_a_day = { ...cfg.salvo_a, light: +(process.env.DAY || 0.4) };
+  cfg = cfg[name];
   const cx = cfg.strikes.reduce((s, q) => s + q.x, 0) / cfg.strikes.length, cy = cfg.strikes.reduce((s, q) => s + q.y, 0) / cfg.strikes.length;
   await p.evaluate(([x, y, c]) => { const w = window.__world; w.focus(Math.round(x), Math.round(y)); Object.assign(w.view, { yaw: c.yaw0, yawTarget: c.yaw0, pitch: c.pitch, zoom: c.zoom0 }); w.updateCamera(); globalThis.RAFAYA_PREVIEW_LIGHT = () => c.light; w.previewTod = c.light; }, [cx, cy, cfg]);
   fs.mkdirSync(OUT + name, { recursive: true });

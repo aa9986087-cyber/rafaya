@@ -2,11 +2,11 @@
 import json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from dsp import *
-TOTAL = 76.5; N = int(TOTAL * SR)
-BEAT = 60 / 152; BAR = 4 * BEAT
-HIT = 17.13; TITLE = HIT + 4 * BAR; F1 = HIT + 8 * BAR; F2 = F1 + 2 * BAR; F3 = F2 + 2 * BAR; F4 = F3 + 2 * BAR
+TOTAL = 82.8; N = int(TOTAL * SR)
+BEAT = 60 / 152; BAR = 4 * BEAT; SH = 4 * BAR   # the war montage is four bars longer than in the first cut
+HIT = 17.13 + SH; TITLE = HIT + 4 * BAR; F1 = HIT + 8 * BAR; F2 = F1 + 2 * BAR; F3 = F2 + 2 * BAR; F4 = F3 + 2 * BAR
 CL = F4 + 2 * BAR; FIN = CL + 2 * BAR; CH = FIN + 2 * BAR; END = CH + 4 * BAR; LAST = END + 4 * BAR
-GAME = "/home/user/rafaya/vendor/sound/"
+GAME = "/home/user/rafaya/vendor/sound/"; KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../audio/kit_airbase/")
 HALL = ir(4.0, 3.4, 80, 6000, seed=11)
 ROOM = ir(1.6, 1.1, 150, 8000, seed=12)
 
@@ -93,11 +93,11 @@ place(bus, boom(0.35, 48, 24, 4, 0.1, 1, 0.6) * 0.5, 0.55)
 place(bus, whoosh(0.55, 400, 3000, 0.35, -0.5, 0.5, 2), 2.62)          # the split
 place(bus, ting(220, 3, 0.12, 3), 2.78)
 place(bus, riser(0.9, 0.35, 4), 3.6)
-place(bus, boom(0.9, 64, 26, 5, 0.5, 5) * 0.9, T := 4.5)                # into the music
-place(bus, boom(0.45, 60, 30, 3, 0.35, 6) * 0.7, 9.0)                   # the cut to the salvo
+place(bus, boom(0.9, 64, 26, 5, 0.5, 5) * 0.75, T := 4.5)               # into the music (the jet takes off)
+place(bus, boom(0.45, 60, 30, 3, 0.35, 6) * 0.7, 4.5 + 8 * BAR)         # the cut to the night salvo
 # the gap: darkness, heartbeats, the riser, then the hit
-place(bus, heartbeat(0.9), 16.08); place(bus, heartbeat(0.8), 16.48)
-place(bus, riser(T2 := HIT - 15.55, 0.75, 7), 15.55)
+place(bus, heartbeat(0.9), 16.08 + SH); place(bus, heartbeat(0.8), 16.48 + SH)
+place(bus, riser(T2 := HIT - (15.55 + SH), 0.75, 7), 15.55 + SH)
 place(bus, boom(1.4, 66, 25, 6, 0.6, 8, 0.55), HIT)
 place(bus, ting(196, 5, 0.3, 9), HIT); place(bus, sparkle(3.0, 30, 0.1, 10), HIT + 0.1)
 place(bus, whoosh(0.9, 300, 1800, 0.3, 0.6, -0.6, 11), HIT + 2 * BAR - 0.55)
@@ -150,12 +150,39 @@ place(bus, whoosh(0.7, 300, 3500, 0.45, -0.6, 0.6, 94), LAST - 0.5)
 place(bus, boom(1.8, 60, 23, 7, 0.65, 95, 0.75), LAST); place(bus, ting(165, 6, 0.32, 96), LAST); place(bus, sparkle(4.0, 26, 0.09, 97), LAST + 0.2)
 for i in range(6): place(bus, firework(110 + i, float(np.clip((rnd(i + 40) - 0.5) * 2, -0.9, 0.9)), 0.22), LAST + i * 0.42 - 0.7)
 # the QR card (the game's link): the cup pulls back and the card rises, it settles with a ting, the last hit closes it
-QR0, QR1, QR2 = 63.7, 65.0, 75.0
+QR0, QR1, QR2 = 63.7 + SH, 65.0 + SH, 75.0 + SH
 place(bus, whoosh(1.1, 260, 2400, 0.3, 0.5, -0.5, 120), QR0 + 0.25)
 place(bus, ting(220, 6, 0.22, 121), QR1 - 0.05); place(bus, sparkle(3.2, 18, 0.06, 122), QR1)
 place(bus, boom(1.0, 58, 24, 6, 0.5, 123, 0.7), QR2); place(bus, ting(110, 6, 0.2, 124), QR2)
 # the war, from the game's own CC0 sounds: times from events.json (found in the frames)
 ev = json.load(open(os.path.join(os.path.dirname(__file__), "events.json"))) if os.path.exists(os.path.join(os.path.dirname(__file__), "events.json")) else {}
-for e in ev.get("sfx", []): place(bus, game(e["name"], db(e.get("db", 0)), e.get("pan", 0)), e["t"])
+def onset(x):  # where a recording really starts (10% of its loudest moment), so its attack lands on the cue
+    e = np.sqrt(lp(x[:, 0] ** 2 + x[:, 1] ** 2, 60, 1).clip(0)); return int(np.argmax(e > e.max() * 0.1))
+def pan2(x, p):  # constant-power pan of a stereo sound
+    if not p: return x
+    a = (np.clip(p, -1, 1) + 1) * np.pi / 4; return x * np.array([np.cos(a), np.sin(a)]) * np.sqrt(2)
+def synth(kind, dur=1.0, seed=0):
+    n = int(dur * SR); t = tsec(n); r = np.random.default_rng(seed)
+    if kind == "sea":     # the open sea: slow swells of low noise
+        x = lp(r.standard_normal(n), 420, 2) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.7 * t)); x *= np.clip(t / 0.3, 0, 1) * np.clip((dur - t) / 0.5, 0, 1)
+        return st(x / (np.abs(x).max() + 1e-9) * 0.6)
+    if kind == "water":   # the boat goes under: a churn of bubbles
+        x = bp(r.standard_normal(n), 300, 1400) * (0.5 + 0.5 * np.abs(np.sin(2 * np.pi * 9 * t + r.uniform(0, 3))))
+        x += lp(r.standard_normal(n), 160) * 1.5; x *= np.clip(t / 0.25, 0, 1) * np.clip((dur - t) / 0.4, 0, 1)
+        return st(x / (np.abs(x).max() + 1e-9) * 0.7)
+    if kind == "splash":  # the missile breaks the surface
+        n = int(1.6 * SR); t = tsec(n)
+        x = lp(r.standard_normal(n), 2400) * np.exp(-t / 0.35) * (1 - np.exp(-t / 0.004)) + lp(r.standard_normal(n), 300) * np.exp(-t / 0.5) * 0.9
+        s2 = st(x / (np.abs(x).max() + 1e-9)); return s2 + conv(s2, ROOM)[:n] * 0.3
+    return np.zeros((n, 2))
+for e in ev.get("sfx", []):
+    if "synth" in e: x = synth(e["synth"], e.get("dur", 1.0), int(e["t"] * 100)); place(bus, x * db(e.get("db", 0)), e["t"]); continue
+    x = load((KIT if e.get("src") == "kit" else GAME) + e["name"] + ".mp3")
+    o = onset(x); x = x[o:]
+    if "dur" in e: x = x[:int(e["dur"] * SR)].copy()
+    fi, fo = e.get("fade", (0.0, 0.0))
+    if fi > 0: k = min(len(x), int(fi * SR)); x[:k] *= np.linspace(0, 1, k)[:, None]
+    if fo > 0: k = min(len(x), int(fo * SR)); x[-k:] *= (np.linspace(1, 0, k) ** 1.5)[:, None]
+    place(bus, pan2(x, e.get("pan", 0)) * db(e.get("db", 0)), e["t"])
 save(os.path.join(os.path.dirname(__file__), "sfx.wav"), bus[:N])
 print("sfx ok", np.abs(bus).max())

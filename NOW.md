@@ -15,22 +15,25 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
-**Done and sent to the owner, waiting for his word** (side branch only, nothing in the game): a teaser video for «دوري
-أبطال الجوف» (the owner: «ابي منك تسوي لي مقطع تشويقي للبطوله لان الناس ماتعرف عنه شي والموسيقى بكيفك … حماسيه … ابي مقطع
-تاريخي»). The tournament itself is not built, and the owner's prompt says it must not be announced in the game before he
-approves it. 1080×1920, 30 fps, sound at −14 LUFS: game footage (night town, a missile launch, two salvos
-with interceptions), an original 3D al-Jouf cup (a fortress base after Qasr Marid, falcon wings, an eight-point star),
-then titles and cards: alliance, one meter, live draw, live watching, knockout, the 3-hour final, the champion, end card
-«قريبًا». Then (the owner: «ابيك تضيف باركود اللعبه باخر المقطع وتخليه 10 ثواني») a QR card: the cup
-small on top, «امسح الكود», the game's QR (rafaya.vamosx.workers.dev) still for 10 s (65–75 s), the music's calm ending
-and its last hit; the clip is now 76.5 s, 77 MB. The QR reads from the video's frames (two readers, down to 360 px wide). Music: «Generic Trailer Music» by emmama (OpenGameArt, CC0), 152 BPM, cut on its hits. Narrator: ElevenLabs
-voice «Abdullah - Dramatic Bass» (about 220 credits left). Effects are made in code, plus the game's CC0 war sounds. Only
-made-up alliance names (صقور الجوف, ملوك الشمال … from the owner's prompt), no players. Title font is Aref Ruqaa (Reem
-Kufi drew «تحالف» as «تالف» and «الجوف» as «البوف»: don't use it for titles). Tools and a README are in
-`docs/cinematic/league-teaser/`; frames and the film stay in the session's scratchpad (gone with the session). If the
-owner wants changes (no narrator, other names, another length), edit `comp/main.js` / `mix/mix.py` and run `build.sh`.
-**Paused** (the owner asked first, then switched to the teaser): «نطور اللعبه كجرافيكس ومباني وطرق … الا القوائم وطريقه
-التحكم». I looked through the renderer; nothing is changed yet.
+**In progress, on the side branch only; nothing in the game:** the teaser for «دوري أبطال الجوف». The tournament
+itself is not built, and the owner's prompt says it must not be announced in the game before he approves it.
+v1 (65.5 s) and v2 (76.5 s, with the QR card) were sent. Then the owner asked for five changes: «بعض المشاهد كله ليل
+مفروض فيه نهار / اسمي عند صفحه الباركود المطور ابراهيم Vamos / مشاهد لطائرات والسفن الحربيه مثل الغواصه والتومهوك
+/ نطق قُرعه / الكاس … برسلك صوره الكاس». They are all done in v3 (82.8 s, 2484 frames):
+- Day scenes: the opening's two towns, card A's town, card D's live salvo and some of the final's quick cuts.
+  Night stays on the night strike, the salvo before the cup and the champion's fireworks.
+- A war montage of 4 more bars, cut on the bars: the F-15 takes off and strikes, the warship's Tomahawk, the
+  submarine's missile, a night strike, then the night salvo. Everything after it moved by 4 bars (6.316 s); the
+  music starts 4 bars earlier in its build (`SH` in `comp/main.js`, `mix/*.py`).
+- The cup is the owner's picture as a 2.5D card (`comp/cupimg.js`, `cupimg/prep.py`; the picture is not in the repo).
+- The narrator says «قُرْعَة» (new take `l6a`; checked by its first vowel's formants against the same voice's «خُروج»).
+- «المطوّر إبراهيم Vamos» is under the link on the QR card. The QR is held still from 71.3 to 81.3 s.
+
+Tools and README: `docs/cinematic/league-teaser/`. Frames and the film stay in the session's scratchpad and are gone
+with the session. **Left:** render v3, check it (QR with two readers, voice levels, sync), send it to the owner and
+wait for his word. ElevenLabs has about 200 credits left.
+**Paused** (the owner asked first, then switched to the teaser): «نطور اللعبه كجرافيكس ومباني وطرق … الا القوائم
+وطريقه التحكم». I looked through the renderer; nothing is changed yet.
 
 ## (2026-12-17, Claude)
 
