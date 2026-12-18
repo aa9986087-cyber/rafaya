@@ -99,3 +99,41 @@ test("the owner's panel: player file, counts, trend, action log, truce, maintena
   assert.equal((await helper("reports?clear=1")).status, 403);
   assert.equal((await ask("control")).maint, false);
 });
+
+test("«🔒 قفل اللعبة»: the owner locks the game on one player (by name and phone), for hours or until opened", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const sql = (query, ...args) => db.prepare(query).all(...args);
+  const sent = [];
+  const board = new Board({
+    storage: { sql: { exec(query, ...args) { const rows = sql(query, ...args); return { toArray: () => rows }; } }, transactionSync: (f) => f() },
+    getWebSockets: () => [{ send: (m) => sent.push(JSON.parse(m)), deserializeAttachment: () => ({ name: "Mayor" }) }]
+  }, { WAR_TEST: "1" });
+  const hash = (v) => createHash("sha256").update(v).digest("hex");
+  const now = Date.now(), tok = "local-test-owner", phone = "0123456789abcdef0123";
+  sql("INSERT INTO admintokens (token, at) VALUES (?, ?)", hash(tok), now);
+  sql("INSERT INTO players (name, plot, created, banned, device) VALUES (?, ?, ?, 0, ?)", "Mayor", 20, now, hash("d:" + phone));
+  sql("INSERT INTO plots (plot, owner, town, pop, era, money, updated) VALUES (?, ?, ?, ?, ?, ?, ?)", 20, "Mayor", "Town A", 37, 0, 1234, now);
+  const ask = async (route, body) => (await board.fetch(new Request(`https://x.test/api/admin/${route}`, { method: body ? "POST" : "GET", headers: { "x-admin": tok }, body: body && JSON.stringify(body) }))).json();
+  const check = async (body) => { const res = await board.fetch(new Request("https://x.test/api/world/lockcheck", { method: "POST", body: JSON.stringify(body) })); return { status: res.status, body: await res.json() }; };
+
+  assert.deepEqual((await check({ name: "Mayor", device: phone })).body, { ok: true });
+  const r = await ask("lock", { name: "Mayor", on: true, hours: 2, msg: "راجع الإدارة" });
+  assert.ok(r.until > now + 7100000 && r.until < now + 7300000);
+  assert.deepEqual(sent.at(-1), { t: "locked", lock: { until: r.until, msg: "راجع الإدارة" } }, "his open game is told at once");
+  for (const body of [{ name: "Mayor" }, { device: phone }, { name: "Other", device: phone }]) {
+    const got = await check(body);
+    assert.equal(got.status, 403); assert.equal(got.body.error, "locked"); assert.equal(got.body.lock.msg, "راجع الإدارة");
+  }
+  assert.ok((await ask("profile?name=Mayor")).player.locked > now, "the player's file shows the lock");
+  assert.equal(sql("SELECT plot FROM plots WHERE owner = 'Mayor'").length, 1, "his town is kept");
+
+  await ask("lock", { name: "Mayor", on: true, hours: 0 });
+  assert.equal((await check({ name: "Mayor" })).body.lock.until, 0, "0 hours: until the owner opens it");
+  await ask("lock", { name: "Mayor", on: false });
+  assert.deepEqual(sent.at(-1), { t: "unlocked" });
+  assert.deepEqual((await check({ name: "Mayor", device: phone })).body, { ok: true });
+
+  sql("UPDATE players SET locked_until = ? WHERE name = 'Mayor'", now - 1000);
+  assert.deepEqual((await check({ name: "Mayor" })).body, { ok: true }, "a lock whose time is up opens by itself");
+});

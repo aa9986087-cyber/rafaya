@@ -195,6 +195,10 @@ export class Board extends DurableObject {
     try { this.sql.exec("ALTER TABLE plots ADD COLUMN pending TEXT"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE plots ADD COLUMN ledger TEXT"); } catch { /* already there */ } // the town's money moves, as its phone keeps them (the owner's statement)
     try { this.sql.exec("ALTER TABLE players ADD COLUMN banned INTEGER DEFAULT 0"); } catch { /* already there */ }
+    // «🔒 قفل اللعبة» (the owner, 18 Dec 2026): the whole game locked on one player (his town kept), for hours or until opened
+    try { this.sql.exec("ALTER TABLE players ADD COLUMN locked_until INTEGER DEFAULT 0"); } catch { /* already there */ }
+    try { this.sql.exec("ALTER TABLE players ADD COLUMN lock_msg TEXT"); } catch { /* already there */ }
+    this.sql.exec("CREATE TABLE IF NOT EXISTS locked_devices (device TEXT PRIMARY KEY, name TEXT, until INTEGER, msg TEXT)");
     try { this.sql.exec("ALTER TABLE players ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ } // the welcome gift, once per player
     try { this.sql.exec("ALTER TABLE players ADD COLUMN food_starter_until INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ }
     try { this.sql.exec("ALTER TABLE players ADD COLUMN renamed INTEGER DEFAULT 0"); } catch { /* already there */ }
@@ -728,6 +732,8 @@ export class Board extends DurableObject {
       const ok = !!row && !row.banned;
       ws.serializeAttachment({ plot: ok ? row.plot : null, name: ok ? row.name : null, seen: vnow(), since: vnow() });
       try { ws.send(JSON.stringify({ t: "hi", ok: !!ok })); } catch { /* gone */ }
+      const lock = ok && this.lockOf(row.name, null);
+      if (lock) try { ws.send(JSON.stringify({ t: "locked", lock })); } catch { /* gone */ }
     }
   }
   /** Seconds played added to today's row (Riyadh's date); rows older than 40 days go. */
@@ -1581,7 +1587,7 @@ export class Board extends DurableObject {
     }
     if (p[0] === "players") {
       const q = `%${clean(new URL(request.url).searchParams.get("q"), 20)}%`;
-      const list = this.sql.exec("SELECT p.name, p.plot, p.created, p.banned, p.ban_reason, p.purged, t.town, t.pop, t.money, t.era, t.updated FROM players p LEFT JOIN plots t ON t.plot = p.plot WHERE p.name LIKE ? OR t.town LIKE ? ORDER BY t.pop DESC LIMIT 50", q, q).toArray();
+      const list = this.sql.exec("SELECT p.name, p.plot, p.created, p.banned, p.ban_reason, p.purged, p.locked_until AS locked, p.lock_msg, t.town, t.pop, t.money, t.era, t.updated FROM players p LEFT JOIN plots t ON t.plot = p.plot WHERE p.name LIKE ? OR t.town LIKE ? ORDER BY t.pop DESC LIMIT 50", q, q).toArray();
       for (const r of list) { // each phone with notifications on: its push service, and the service's last answer (201 = taken)
         r.phones = r.plot == null ? [] : this.sql.exec("SELECT endpoint, created, last_status, last_at, p256dh IS NOT NULL AS keyed FROM pushsubs WHERE plot = ? ORDER BY created DESC", r.plot).toArray()
           .map((x) => { let host = ""; try { host = new URL(x.endpoint).host; } catch { /* blank */ } return { host, created: x.created, status: x.last_status, at: x.last_at, keyed: !!x.keyed }; });
@@ -1595,6 +1601,21 @@ export class Board extends DurableObject {
       this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('war_open_at', ?)", String(Math.round(at)));
       this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('war_open_set', '1')");
       return json({ ok: true, warOpenAt: Math.round(at) });
+    }
+    if (post && p[0] === "lock") { // «🔒 قفل اللعبة»: { name, on, hours (0 = until opened), msg }
+      const nm = clean(body.name, 16);
+      const player = one("SELECT name, device FROM players WHERE name = ?", nm);
+      if (!player) return json({ error: "ما لقيت اللاعب" });
+      const hours = Math.max(0, Math.min(24 * 365, Number(body.hours) || 0));
+      const until = body.on ? (hours ? Date.now() + Math.round(hours * 3600000) : -1) : 0, msg = body.on ? clean(body.msg, 200) : "";
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("UPDATE players SET locked_until = ?, lock_msg = ? WHERE name = ?", until, msg || null, nm);
+        this.sql.exec("DELETE FROM locked_devices WHERE name = ?", nm);
+        if (body.on && player.device) this.sql.exec("INSERT OR REPLACE INTO locked_devices (device, name, until, msg) VALUES (?, ?, ?, ?)", player.device, nm, until, msg);
+      });
+      const said = body.on ? { t: "locked", lock: { until: until < 0 ? 0 : until, msg } } : { t: "unlocked" };
+      for (const ws of this.ctx.getWebSockets()) if (ws.deserializeAttachment()?.name === nm) try { ws.send(JSON.stringify(said)); } catch { /* closed */ }
+      return json({ ok: true, until: until < 0 ? 0 : until });
     }
     if (post && (p[0] === "ban" || p[0] === "remove")) {
       const nm = clean(body.name, 16);
@@ -1791,7 +1812,7 @@ export class Board extends DurableObject {
     // «👤 ملف اللاعب»: everything about one player in one place
     if (!post && p[0] === "profile") {
       const nm = clean(new URL(request.url).searchParams.get("name"), 16);
-      const pl = one("SELECT p.name, p.plot, p.created, p.banned, p.ban_reason, p.purged, p.played, p.device, p.google IS NOT NULL AS google, p.chat_muted_until AS muted, t.town, t.pop, t.money, t.era, t.updated FROM players p LEFT JOIN plots t ON t.plot = p.plot WHERE p.name = ?", nm);
+      const pl = one("SELECT p.name, p.plot, p.created, p.banned, p.ban_reason, p.purged, p.played, p.device, p.google IS NOT NULL AS google, p.chat_muted_until AS muted, p.locked_until AS locked, p.lock_msg, t.town, t.pop, t.money, t.era, t.updated FROM players p LEFT JOIN plots t ON t.plot = p.plot WHERE p.name = ?", nm);
       if (!pl) return json({ error: "ما لقيت اللاعب" });
       const dev = pl.device; delete pl.device;
       pl.hidden = pl.plot != null && this.hiddenPlots().has(pl.plot);
@@ -1915,6 +1936,16 @@ export class Board extends DurableObject {
     if (!post && p[0] === "health") { try { return json(await this.cfHealth()); } catch (e) { return json({ error: String(e.message || e) }); } }
     return json({ error: "not found" }, 404);
   }
+  /** The owner's lock on a player (by name) or a phone (by its hashed id): { until (0 = until opened), msg } or null. */
+  lockOf(name, device) {
+    const now = Date.now();
+    const row = (name && this.sql.exec("SELECT locked_until AS until, lock_msg AS msg FROM players WHERE name = ? AND locked_until != 0", name).toArray()[0])
+      || (device && this.sql.exec("SELECT until, msg FROM locked_devices WHERE device = ?", device).toArray()[0]);
+    if (!row) return null;
+    const until = Number(row.until) || 0;
+    if (until > 0 && until <= now) return null; // ran out by itself
+    return { until: until < 0 ? 0 : until, msg: row.msg || "" };
+  }
   /** Is this the player's key (the first one, or one given to another app by a move code)? */
   async playerWithKey(name, secret) {
     const h = await hash(String(secret || ""));
@@ -1939,6 +1970,9 @@ export class Board extends DurableObject {
     const post = request.method === "POST", body = post ? await request.json() : {};
     const device = typeof body?.device === "string" && body.device.length >= 16 ? await hash("d:" + body.device.slice(0, 64)) : null;
     if (device && this.sql.exec("SELECT 1 FROM banned_devices WHERE device = ?", device).toArray().length) return json({ error: "banned" }, 403); // a phone the owner banned
+    const lock = this.lockOf(post ? clean(body?.name, 16) : "", device);
+    if (lock) return json({ error: "locked", lock }, 403); // «🔒 قفل اللعبة» from the owner's panel
+    if (post && p[0] === "lockcheck") return json({ ok: true }); // the game asks when it opens
     if (!post && p[0] === "clock") {
       // the day went from 20 to 30 minutes: hours before slowAt were 50 s, after it 75 s (set once, the first time this code runs)
       // and back to 20 minutes at fastAt (set once too): 75 s hours only between the two

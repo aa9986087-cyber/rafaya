@@ -302,6 +302,7 @@ export function playTruceTrailer(done) {
 /** Full screen, to its end (no skip), sound on when the phone allows (else a button for it); then `done`. */
 export function playIntro(done, { load = () => globalThis.RAFAYA_WAR_INTRO || "media/war-intro.mp4", portrait = false, video = null, seen = null, next = null } = {}) {
   if ($("introVid")) return;
+  if ($("gameLock")) { done?.(); return; } // the owner locked the game on this player: no film over the lock
   const el = document.createElement("dialog");
   el.className = portrait ? "intro-vid portrait" : "intro-vid"; el.id = "introVid";
   el.setAttribute("aria-label", "مقطع صراع الجوف");

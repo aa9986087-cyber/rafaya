@@ -250,7 +250,7 @@ async function pending() {
 }
 // ---------- 👤 the player's file: everything about one player on one page ----------
 let who = "";
-const ACT = { ban: "حظر/فك حظر", gift: "هدية", dinar: "دينار", fixtown: "إصلاح مدينة", rename: "تغيير اسم مدينة", hide: "إخفاء/إظهار", namefix: "طلب تغيير اسم", handoffcode: "رمز دخول", newcode: "رقم استرجاع", announce: "إعلان", calm: "هدنة عامة", maint: "صيانة", sched: "إعلان مجدول", chatdel: "مسح رسالة", reportdel: "مسح بلاغ" };
+const ACT = { ban: "حظر/فك حظر", lock: "قفل/فتح اللعبة", gift: "هدية", dinar: "دينار", fixtown: "إصلاح مدينة", rename: "تغيير اسم مدينة", hide: "إخفاء/إظهار", namefix: "طلب تغيير اسم", handoffcode: "رمز دخول", newcode: "رقم استرجاع", announce: "إعلان", calm: "هدنة عامة", maint: "صيانة", sched: "إعلان مجدول", chatdel: "مسح رسالة", reportdel: "مسح بلاغ" };
 const actName = (a) => ACT[a] || a;
 async function profile() {
   if (!who) { frame(`<div class="card"><p>اضغط على اسم أي لاعب بأي مكان باللوحة، أو دوّر عنه بالبحث فوق 🔎</p></div>`); return; }
@@ -263,7 +263,7 @@ async function profile() {
   const sec = (title, body) => `<div class="card"><h3 style="margin-top:0">${title}</h3>${body}</div>`;
   const none = (t) => `<p class="muted">${t}</p>`;
   frame(`<div class="card profile-head"><div class="row"><span><b style="font-size:20px">${esc(p.name)}</b><br><small>${p.town ? `🏙️ ${esc(p.town)} · ${ERAS[p.era] || ""} · ${n(p.pop)} ساكن` : "بدون مدينة"}</small></span>
-      <span>${p.banned ? `<span class="tag">⛔ محظور${p.ban_reason ? ": " + esc(p.ban_reason) : ""}</span>` : ""}${p.hidden ? ' <span class="tag">👻 مخفية</span>' : ""}</span></div>
+      <span>${p.banned ? `<span class="tag">⛔ محظور${p.ban_reason ? ": " + esc(p.ban_reason) : ""}</span>` : ""}${p.hidden ? ' <span class="tag">👻 مخفية</span>' : ""} ${lockTag(p)}</span></div>
       <div class="grid mini">${[["💰", "ريال", p.money], ["⏱️", "لعب آخر ١٤ يوم", null, hrs(secs)], ["🚩", "بلاغات عليه", r.reports.length], ["🔔", "جوالات تنبيهات", p.phones]].map(([i, t, v, txt]) => `<div class="stat"><i>${i}</i><b>${txt || n(v)}</b><span>${t}</span></div>`).join("")}</div>
       <small class="muted">سجّل ${p.created ? ago(p.created) : "؟"}${p.updated ? " · آخر دخول " + ago(p.updated) : ""}${p.google ? " · مربوط بقوقل" : ""}${p.muted > adminWorldNow() ? " · 🔇 ممنوع من الشات" : ""}${r.fix ? ` · ✏️ مطلوب منه يغيّر ${WHAT[r.fix.what] || ""}${r.fix.removed ? " (تم)" : ""}` : ""}</small></div>
     ${full ? playerCard(full) : ""}
@@ -541,10 +541,14 @@ async function play(sort = playSort) {
   $("playRefresh").onclick = () => play();
   document.querySelectorAll("[data-psort]").forEach((b) => (b.onclick = () => play(b.dataset.psort)));
 }
-const playerCard = (p) => `<div class="card"><div class="row"><span><b>${esc(p.town || "بدون مدينة")}</b> <small class="who" data-who="${esc(p.name)}">${esc(p.name)}</small>${p.hidden ? ' <span class="tag">👻 مخفية</span>' : ""}</span>${p.banned ? `<span class="tag">${p.purged ? "محظور ومحتواه محذوف" : "محظور"}</span>` : ""}</div>
+// «🔒 قفل اللعبة»: -1 = until opened, else the time it opens by itself (0 or past = not locked)
+const lockedNow = (p) => p.locked === -1 || p.locked > Date.now();
+const lockTag = (p) => lockedNow(p) ? `<span class="tag">🔒 اللعبة مقفلة عليه ${p.locked === -1 ? "لين تفتحها" : "لين " + new Date(p.locked).toLocaleString("ar-SA")}${p.lock_msg ? ": " + esc(p.lock_msg) : ""}</span>` : "";
+const playerCard = (p) => `<div class="card"><div class="row"><span><b>${esc(p.town || "بدون مدينة")}</b> <small class="who" data-who="${esc(p.name)}">${esc(p.name)}</small>${p.hidden ? ' <span class="tag">👻 مخفية</span>' : ""}</span>${p.banned ? `<span class="tag">${p.purged ? "محظور ومحتواه محذوف" : "محظور"}</span>` : ""}${lockTag(p)}</div>
       <small>${p.town ? `${n(p.pop)} ساكن · ${ERAS[p.era] || ""} · ${n(p.money)} ريال · آخر دخول ${ago(p.updated)}` : "ما أسس مدينة"}${p.banned && p.ban_reason ? ` · السبب: ${esc(p.ban_reason)}` : ""}</small>
       ${p.town ? `<div><small>🔔 ${(p.phones || []).length ? p.phones.map((x) => `<span dir="ltr">${esc(x.host)}</span> · ${x.status == null ? "ما انرسل له شي للحين" : x.status >= 200 && x.status < 300 ? `✅ آخر تنبيه انقبل (${x.status}) ${ago(x.at)}` : `❌ آخر تنبيه انرفض (${x.status || "ما وصل للمزوّد"}) ${ago(x.at)}`} · اشترك ${ago(x.created)}`).join("<br>🔔 ") : "التنبيهات مو مشغّلة"}</small></div>` : ""}
       <div class="acts">${p.banned ? `<button class="btn go" data-unban="${esc(p.name)}">فك الحظر</button>` : `<button class="btn bad" data-ban="${esc(p.name)}">⛔ احظر</button>`}
+      ${p.purged ? "" : lockedNow(p) ? `<button class="btn go" data-unlock="${esc(p.name)}">🔓 افتح اللعبة له</button>` : `<button class="btn bad" data-lock="${esc(p.name)}">🔒 اقفل اللعبة عليه</button>`}
       ${p.purged ? "" : `${purgeButton(p.name)}<button class="btn" data-fix="${esc(p.name)}">✏️ اطلب تغيير الاسم</button>`}
       ${p.plot != null ? `<button class="btn" data-stmt="${p.plot}">🧾 كشف الحساب</button>` : ""}
       ${p.plot != null ? `<button class="btn" data-arms="${p.plot}">🚀 الأسلحة</button>` : ""}
@@ -833,6 +837,20 @@ function bindActs() {
       if (r.purged) await show();
     } catch (e) { if (e.message !== "login") toast("ما قدرنا نتحقق من نتيجة الحذف، حدّث قائمة اللاعبين"); }
     finally { b.disabled = false; }
+  }));
+  document.querySelectorAll("[data-lock]").forEach((b) => (b.onclick = async () => {
+    const name = b.dataset.lock;
+    const hours = prompt(`كم ساعة تقفل اللعبة على «${name}»؟ (اكتب 0 = لين تفتحها أنت)\nمدينته تبقى محفوظة.`, "24");
+    if (hours === null) return;
+    if (!(Number(hours) >= 0)) { toast("اكتب رقم ساعات"); return; }
+    const msg = prompt("رسالة تطلع له على شاشة القفل (اختياري)", "");
+    if (msg === null) return;
+    const r = await api("lock", { name, on: true, hours: Number(hours), msg });
+    toast(r.error || (r.until ? "انقفلت اللعبة عليه 🔒 لين " + new Date(r.until).toLocaleString("ar-SA") : "انقفلت اللعبة عليه 🔒 لين تفتحها")); show();
+  }));
+  document.querySelectorAll("[data-unlock]").forEach((b) => (b.onclick = async () => {
+    const r = await api("lock", { name: b.dataset.unlock, on: false });
+    toast(r.error || "انفتحت اللعبة له 🔓"); show();
   }));
   document.querySelectorAll("[data-unban]").forEach((b) => (b.onclick = async () => {
     const r = await api("ban", { name: b.dataset.unban, on: false });

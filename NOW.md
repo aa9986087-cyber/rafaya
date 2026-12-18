@@ -15,6 +15,17 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
+**On the work branch `claude/dreamy-noether-thg4kc`, not on main yet (waiting for «ارفع»)** (the owner: «حط لي خيار بلوحه
+التحكم اقفل على شخص اللعبه»): «🔒 اقفل اللعبة عليه» / «🔓 افتح اللعبة له» on the player's card in the control panel
+(`data-lock`/`data-unlock` in `admin.html`): hours (0 = until opened) and an optional message. Server: `POST /api/admin/lock`
+(`players.locked_until` −1 = until opened, `lock_msg`, and `locked_devices` for his phone), `lockOf` in `src/worker.js`;
+every `/world/*` request from his name or phone answers 403 `locked`; his open game is told on the live socket
+(`locked`/`unlocked`, also on `hello`). Game: `gameLock`/`lockCheck` in `js/ui-online.js` — a full-screen dialog that
+can't be closed, with the message and a countdown, kept on the phone until its time; asked again when the game opens and
+at the end of the time; no trailer over it (`playIntro`). His town is kept (the town's sim still runs on his phone behind
+the lock; its saves are refused while locked). Test in `test/admin-panel.test.mjs`; 278 pass, smoke ok; the lock screen
+looked at in a phone-sized browser. No release note (only the owner uses it). Not tried with a real locked phone.
+
 **Looked into, waiting for the owner** (the owner: «الساطي مختفي عنده العملات وكان دوله ورجع حاضره كبرى» + his screenshot):
 the server is fine: الساطي (27) is still a state (`acct.state`, its flag on the map) and its dinars live on the server.
 His phone shows another copy: pop 72,308 and 2.52M, while the server's last save (~16 h of world time old) has 46,795

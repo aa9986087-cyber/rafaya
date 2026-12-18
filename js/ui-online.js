@@ -36,6 +36,7 @@ export async function api(path, body, { readError = false } = {}) {
     const r = await fetch(API + path, { ...options, signal: stop?.signal });
     if (r.status === 403) {
       const denied = await r.json().catch(() => null);
+      if (denied?.error === "locked") gameLock(denied.lock);
       if (denied?.error === "banned" && !api.bannedSaid) { api.bannedSaid = true; toast("⛔ حسابك بعالم الجوف موقوف من الإدارة", "bad"); }
       if (readError && denied) return denied;
     } else if (r.ok || readError) return await r.json();
@@ -405,7 +406,9 @@ export function liveHint(m) {
     removeChat(Array.isArray(m.ids) ? m.ids : [m.id]);
     if (sheetFor === "chat") chatSheet(true);
     chatCount();
-  } else if (m.t === "banned" && m.purged) {
+  } else if (m.t === "locked") gameLock(m.lock);
+  else if (m.t === "unlocked") gameUnlock();
+  else if (m.t === "banned" && m.purged) {
     if (arrange) leaveArrange(false);
     FIX.ask = null;
     leaveWorld();
@@ -493,3 +496,55 @@ export function worldSync(force, leaving = false) {
   return request.task;
 }
 export const esc = (t) => String(t ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
+
+// «🔒 قفل اللعبة» (the owner, 18 Dec 2026): the owner can lock the whole game on one player from his panel (the town is
+// kept). The game asks when it opens (and the live socket says it at once); the lock is kept on the phone too, so it
+// holds with no network until its time is up, and the server is asked again then.
+const LOCK_KEY = "rafaya-game-lock";
+let lockTimer = 0;
+export function gameLock(lock) {
+  if (!lock || typeof lock !== "object") return;
+  const until = Number(lock.until) || 0, msg = String(lock.msg || "").slice(0, 200);
+  store.set(LOCK_KEY, JSON.stringify({ until, msg }));
+  let el = document.getElementById("gameLock");
+  if (!el) {
+    el = document.createElement("dialog"); el.id = "gameLock"; el.className = "game-lock";
+    el.addEventListener("cancel", (e) => e.preventDefault()); // the back button doesn't close it
+    document.body.append(el);
+    document.getElementById("introVid")?.remove();
+    if (el.showModal) el.showModal(); else el.setAttribute("open", ""); // the top layer: over the town, its menus and sheets
+    try { if (arrange) leaveArrange(false); } catch { /* not in the editor */ }
+  }
+  if (!el.open && el.showModal) el.showModal();
+  const draw = () => {
+    const left = until ? until - Date.now() : Infinity;
+    if (left <= 0) { clearInterval(lockTimer); lockCheck(); return; }
+    const h = Math.floor(left / 3600000), m = Math.floor(left / 60000) % 60, sec = Math.floor(left / 1000) % 60;
+    const time = until ? `<p class="gl-time">يفتح بعد <b dir="ltr">${ar(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`)}</b></p>` : `<p class="gl-time">لين تفتحه الإدارة</p>`;
+    el.innerHTML = `<div class="gl-box"><i>🔒</i><h2>اللعبة مقفلة عليك من الإدارة</h2>${msg ? `<p class="gl-msg" dir="auto"></p>` : ""}${time}<p class="gl-note">مدينتك محفوظة وما ينقص منها شي</p><button type="button" class="btn gl-again">🔄 تحقق مرة ثانية</button></div>`;
+    if (msg) el.querySelector(".gl-msg").textContent = msg;
+    el.querySelector(".gl-again").onclick = () => lockCheck();
+  };
+  clearInterval(lockTimer); draw();
+  if (until) lockTimer = setInterval(draw, 1000);
+}
+export function gameUnlock() {
+  clearInterval(lockTimer);
+  store.set(LOCK_KEY, "");
+  document.getElementById("gameLock")?.remove();
+}
+/** Asks the server: still locked (it answers 403 "locked", which shows the lock) or not (the lock goes). */
+export async function lockCheck() {
+  if (!onlineOk() || globalThis.RAFAYA_PREVIEW) return;
+  const id = me();
+  try {
+    const r = await api("/world/lockcheck", id ? { name: id.name } : {}, { readError: true });
+    if (r?.ok) gameUnlock();
+  } catch { /* no network: the kept lock stays until its time */ }
+}
+setTimeout(() => {
+  let kept = null;
+  try { kept = JSON.parse(store.get(LOCK_KEY) || "null"); } catch { /* none */ }
+  if (kept && (!kept.until || kept.until > Date.now())) gameLock(kept);
+  lockCheck();
+}, 0);
