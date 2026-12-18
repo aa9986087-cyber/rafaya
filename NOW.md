@@ -15,9 +15,9 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
-**On the work branch, waiting for «ارفع»** (the owner, after the release: «ليه … يختفي اسم الرافعيه!!! الرافعيه هي الاساس»):
+**Released to main, no note** (the owner: «ارفع»; before, after the map release: «ليه … يختفي اسم الرافعيه!!! الرافعيه هي الاساس»):
 الرافعية's name was hidden under دومة الجندل (the bigger region won). Now الرافعية is placed first among the region names
-(`regions` sort in `wmAtlasLayer`, `js/main.js`), so it always shows. Picture sent. Smoke ok.
+(`regions` sort in `wmAtlasLayer`, `js/main.js`), so it always shows. 276 pass; live f6144325f0, smoke ok live ×3.
 
 **Released to main, no note** (the owner: «ارفع»; before: «بخريطه الجوف … اختفت اسامي
 المناطق بسبب كثره الناس» → «ورني شكل الخريطه مع نفس الناس»): the region names of «عالم الجوف» are their own layer over the
