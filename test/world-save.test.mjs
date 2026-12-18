@@ -670,3 +670,19 @@ test("the away cap leaves alone a game that stayed open in front since its last 
   assert.equal(front([{ plot: 8, seen: now - 10000, since: lastSave - 5000 }], 7, lastSave), false, "another town");
   assert.equal(front([], 7, lastSave), false);
 });
+
+test("the owner's phone can ask only which save the server holds (on entry), never another player's", async (t) => {
+  const { request } = worldFixture(t);
+  const plot = 19, name = "versionMayor";
+  const me = await request("join", { name });
+  assert.ok((await request("claim", { ...me, plot, town: "Version town" })).ok);
+  const s = newGame(16, { name: "Version town", site: "world" });
+  s.world = { plot, owner: name, restartAt: 0 };
+  const write = crypto.randomUUID();
+  await request("sync", { name, secret: me.secret, pop: 9, happy: 55, era: 0, money: 0, restartAt: 0, warSeq: 0, snapshot: pack(s), saveVersion: "", saveWrite: write, pendingWrites: [] });
+  const { town } = await request(`town/${plot}`, { name, secret: me.secret, only: "version" });
+  assert.equal(town.saveVersion, (await request(`town/${plot}`, { name, secret: me.secret })).town.saveVersion);
+  assert.equal(town.owner, name);
+  assert.equal(town.snapshot, undefined);
+  assert.equal(town.money, undefined);
+});

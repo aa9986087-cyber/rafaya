@@ -24,6 +24,11 @@ takes the server's copy: `recoverWorldSave` (`js/main.js`) first keeps a device 
 (`js/ui-online.js`), and `store.set` drops a full-storage error silently, so for a big town it returns false and the phone
 stays stuck on its own copy for good. Not proven (no admin key). Offered the owner: which copy to keep, and a fix so a
 stuck phone says so and asks.
+The owner: «ابي على نسخه السيرفر واي شخص يادخل اللعبه يصير على نسخه السيرفر». **Written, not tested, not on main**
+(the owner stopped the test run to ask the cause): on entry `readOwnTown` (`js/ui-account.js`) asks the server which
+save it holds (`only: "version"` on the owner's `POST /world/town/:plot`, `src/worker.js`); another copy → the phone
+takes the server's (`keepDeviceSave` is a backup only if there is room; the same in `recoverWorldSave`, `js/main.js`).
+Test added in `test/world-save.test.mjs`. Next: `npm test`, smoke, then wait for «ارفع».
 
 **Released to main, no note** (the owner: «ارفع»; before, after the map release: «ليه … يختفي اسم الرافعيه!!! الرافعيه هي الاساس»):
 الرافعية's name was hidden under دومة الجندل (the bigger region won). Now الرافعية is placed first among the region names

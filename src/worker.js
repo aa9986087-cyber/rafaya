@@ -2392,6 +2392,8 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       const plot = int(p[1]);
       const town = this.sql.exec("SELECT plot, owner, town, terrain, pop, happy, money, era, updated, snapshot, restarted, save_version AS saveVersion FROM plots WHERE plot = ?", plot).toArray()[0];
       if (!town || town.owner !== name) return json({ error: "no such town" }, 404);
+      // only which save the server holds (the game's check on entry, 18 Dec 2026): a few bytes, not the whole town
+      if (body.only === "version") return json({ town: { plot: town.plot, owner: town.owner, town: town.town, restarted: town.restarted, saveVersion: town.saveVersion } });
       return json({ town, comments: [], damage: this.war.publicDamage(plot) });
     }
     if (p[0] === "town" && p[2] === "comment") {
