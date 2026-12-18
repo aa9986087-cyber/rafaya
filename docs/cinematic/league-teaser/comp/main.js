@@ -12,9 +12,10 @@ import { buildCupImage, shineAt } from "./cupimg.js";
 const W = 1080, H = 1920, FPS = 30;
 const BEAT = 60 / 152, BAR = BEAT * 4;
 const SH = 4 * BAR;                 // the war montage is four bars longer than in the first cut (jets, a warship, a submarine)
+const SH2 = 2 * BAR;                // the end card is two bars shorter: «قريبًا» right after «جهّز تحالفك» (the owner, after v3)
 const T = { P1: 4.5, GAP: 15.5 + SH, HIT: 17.13 + SH };
 T.TITLE = T.HIT + 4 * BAR; T.F1 = T.HIT + 8 * BAR; T.F2 = T.F1 + 2 * BAR; T.F3 = T.F2 + 2 * BAR; T.F4 = T.F3 + 2 * BAR;
-T.CL = T.F4 + 2 * BAR; T.FIN = T.CL + 2 * BAR; T.CH = T.FIN + 2 * BAR; T.END = T.CH + 4 * BAR; T.LAST = T.END + 4 * BAR; T.TOTAL = 82.8; T.QR0 = 63.7 + SH; T.QR1 = 65.0 + SH; T.QR2 = 75.0 + SH;
+T.CL = T.F4 + 2 * BAR; T.FIN = T.CL + 2 * BAR; T.CH = T.FIN + 2 * BAR; T.END = T.CH + 4 * BAR; T.LAST = T.END + 2 * BAR; T.TOTAL = 2389 / 30; T.QR0 = 63.7 + SH - SH2; T.QR1 = 65.0 + SH - SH2; T.QR2 = 75.0 + SH - SH2;
 window.T = T;
 // the war montage, cut on the bars: [from V, shot, first frame, speed, look, cut flash]
 const MB = (b) => T.P1 + b * BAR;

@@ -16,7 +16,7 @@ ffmpeg -v error -y -i mix/premaster.wav -af "volume=${G}dB,alimiter=limit=0.86:a
 ffmpeg -hide_banner -i mix/master.wav -af ebur128=peak=true -f null - 2>&1 | grep -E "^\s+(I|Peak):" | tail -2
 if [ "$1" != "audio" ]; then
   mkdir -p frames
-  TOTAL=2484; N=3; STEP=$(( (TOTAL + N - 1) / N ))
+  TOTAL=2389; N=3; STEP=$(( (TOTAL + N - 1) / N ))
   for k in $(seq 0 $((N-1))); do a=$((k*STEP)); b=$(( (k+1)*STEP < TOTAL ? (k+1)*STEP : TOTAL )); (cd comp && SKIP=$SKIP node render.cjs frames $a $b > ../render_$k.log 2>&1) & done
   wait
   ls frames | wc -l

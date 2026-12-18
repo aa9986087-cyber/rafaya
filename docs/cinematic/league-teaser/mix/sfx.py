@@ -2,10 +2,11 @@
 import json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from dsp import *
-TOTAL = 82.8; N = int(TOTAL * SR)
+TOTAL = 2389 / 30; N = int(TOTAL * SR)
 BEAT = 60 / 152; BAR = 4 * BEAT; SH = 4 * BAR   # the war montage is four bars longer than in the first cut
+SH2 = 2 * BAR                                   # the end card is two bars shorter
 HIT = 17.13 + SH; TITLE = HIT + 4 * BAR; F1 = HIT + 8 * BAR; F2 = F1 + 2 * BAR; F3 = F2 + 2 * BAR; F4 = F3 + 2 * BAR
-CL = F4 + 2 * BAR; FIN = CL + 2 * BAR; CH = FIN + 2 * BAR; END = CH + 4 * BAR; LAST = END + 4 * BAR
+CL = F4 + 2 * BAR; FIN = CL + 2 * BAR; CH = FIN + 2 * BAR; END = CH + 4 * BAR; LAST = END + 2 * BAR
 GAME = "/home/user/rafaya/vendor/sound/"; KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../audio/kit_airbase/")
 HALL = ir(4.0, 3.4, 80, 6000, seed=11)
 ROOM = ir(1.6, 1.1, 150, 8000, seed=12)
@@ -150,7 +151,7 @@ place(bus, whoosh(0.7, 300, 3500, 0.45, -0.6, 0.6, 94), LAST - 0.5)
 place(bus, boom(1.8, 60, 23, 7, 0.65, 95, 0.75), LAST); place(bus, ting(165, 6, 0.32, 96), LAST); place(bus, sparkle(4.0, 26, 0.09, 97), LAST + 0.2)
 for i in range(6): place(bus, firework(110 + i, float(np.clip((rnd(i + 40) - 0.5) * 2, -0.9, 0.9)), 0.22), LAST + i * 0.42 - 0.7)
 # the QR card (the game's link): the cup pulls back and the card rises, it settles with a ting, the last hit closes it
-QR0, QR1, QR2 = 63.7 + SH, 65.0 + SH, 75.0 + SH
+QR0, QR1, QR2 = 63.7 + SH - SH2, 65.0 + SH - SH2, 75.0 + SH - SH2
 place(bus, whoosh(1.1, 260, 2400, 0.3, 0.5, -0.5, 120), QR0 + 0.25)
 place(bus, ting(220, 6, 0.22, 121), QR1 - 0.05); place(bus, sparkle(3.2, 18, 0.06, 122), QR1)
 place(bus, boom(1.0, 58, 24, 6, 0.5, 123, 0.7), QR2); place(bus, ting(110, 6, 0.2, 124), QR2)

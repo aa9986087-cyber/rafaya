@@ -4,20 +4,25 @@ sys.path.insert(0, os.path.dirname(__file__))
 from dsp import *
 DUCK, CARVE, SFXDUCK, VGAIN = (float(os.environ.get(k, v)) for k, v in (("DUCK", 0.5), ("CARVE", 0.55), ("SFXDUCK", 0.4), ("VGAIN", 3.5)))
 D = os.path.dirname(os.path.abspath(__file__)); A = D + "/../audio/"; VO = D + "/../vo/"
-TOTAL = 82.8; N = int(TOTAL * SR)
+TOTAL = 2389 / 30; N = int(TOTAL * SR)
 BEAT = 60 / 152; BAR = 4 * BEAT; SH = 4 * BAR   # the war montage is four bars longer than in the first cut
+SH2 = 2 * BAR                                   # the end card is two bars shorter («قريبًا» sooner, the owner after v3)
 HIT = 17.13 + SH; TITLE = HIT + 4 * BAR; F1 = HIT + 8 * BAR; F2 = F1 + 2 * BAR; F3 = F2 + 2 * BAR; F4 = F3 + 2 * BAR
-CL = F4 + 2 * BAR; FIN = CL + 2 * BAR; CH = FIN + 2 * BAR; END = CH + 4 * BAR; LAST = END + 4 * BAR
+CL = F4 + 2 * BAR; FIN = CL + 2 * BAR; CH = FIN + 2 * BAR; END = CH + 4 * BAR; LAST = END + 2 * BAR
 OFF = 64.985 - SH                              # music time = video time + OFF (the track starts four bars earlier in its build)
 music = load(A + "cand/trailer.mp3")
-m0, m1 = 68.0 - SH, LAST + OFF                 # from V 3.0 to the last hit
-seg = music[int(m0 * SR):int(m1 * SR)].copy()
+m0, m1 = 68.0 - SH, LAST + OFF + SH2           # from V 3.0 to the last hit (still M 126.3)
+XF = int(0.012 * SR); xf = np.sin(np.linspace(0, np.pi / 2, 2 * XF)) ** 2   # a 24 ms equal-power join
+seg = music[int(m0 * SR):int((END + OFF) * SR) + XF].copy()                # up to the end card's hit...
 k = np.clip(tsec(len(seg)) / 1.5, 0, 1) ** 2; seg *= k[:, None]           # in under the cold open
-seg[-int(0.03 * SR):] *= np.linspace(1, 0, int(0.03 * SR))[:, None]       # out on the last hit (the boom covers it)
-mbus = np.zeros((N, 2)); place(mbus, seg * db(-4.5), m0 - OFF)
+seg[-2 * XF:] *= np.sqrt(1 - xf)[:, None]
+segB = music[int((END + OFF + SH2) * SR) - XF:int(m1 * SR)].copy()        # ...then two bars on, to the last hit
+segB[:2 * XF] *= np.sqrt(xf)[:, None]
+segB[-int(0.03 * SR):] *= np.linspace(1, 0, int(0.03 * SR))[:, None]     # out on the last hit (the boom covers it)
+mbus = np.zeros((N, 2)); place(mbus, seg * db(-4.5), m0 - OFF); place(mbus, segB * db(-4.5), END - XF / SR)
 # the QR card: the track's own calm ending (its arpeggio), its last low hit on the card's last moment (V 75.0)
-OFF2 = 82.95 - SH                              # music time = video time + OFF2 here (the last hit, M 157.95)
-v0 = 63.8 + SH; seg2 = music[int((v0 + OFF2) * SR):int((TOTAL + OFF2) * SR)].copy()
+OFF2 = 82.95 - SH + SH2                        # music time = video time + OFF2 here (the last hit, M 157.95)
+v0 = 63.8 + SH - SH2; seg2 = music[int((v0 + OFF2) * SR):int((TOTAL + OFF2) * SR)].copy()
 seg2 *= (np.clip(tsec(len(seg2)) / 1.4, 0, 1) ** 2)[:, None]
 fo = int(0.9 * SR); seg2[-fo:] *= (np.linspace(1, 0, fo) ** 2)[:, None]
 place(mbus, seg2 * db(-2.0), v0)
@@ -42,7 +47,7 @@ voice = vbus + vwet * 0.16
 # the two calls (the tournament's name, «جهّز تحالفك») stand a little prouder
 lg = np.ones(N)
 for name, a, b, at in CUTS:
-    if name in ("l4", "l9"): lg[int(at * SR):min(N, int((at + b - a + 0.4) * SR))] = db(2.5)
+    if name in ("l4", "l9"): lg[int(at * SR):min(N, int((at + b - a + 0.4) * SR))] = db(2.5 if name == "l4" else 3.5)   # «جهّز تحالفك» now sits on a fuller bar
 voice *= lp(lg, 8, 1)[:, None]
 # the music bows under the voice
 venv = lp(np.abs(vbus).max(1), 6, 1); venv = np.clip(venv / (np.percentile(venv[venv > 1e-4], 70) + 1e-9), 0, 1)

@@ -1,6 +1,6 @@
 # «دوري أبطال الجوف» teaser (not in the game)
 
-An 82.8 s vertical teaser (1080×1920, 30 fps) for the planned tournament. The film, its frames and its media stay
+A 79.6 s vertical teaser (1080×1920, 30 fps) for the planned tournament. The film, its frames and its media stay
 outside the repo because they are big. This folder holds the tools that make them. Paths inside point at the
 session's scratchpad (`/tmp/claude-0/s/414168006950/scratchpad/`). Change that root before you run them anywhere else.
 
@@ -40,11 +40,13 @@ session's scratchpad (`/tmp/claude-0/s/414168006950/scratchpad/`). Change that r
      a night strike, then the night salvo.
    - Darkness and the cup's glimpses, then the cup's reveal and the name.
    - The four cards. Card A is over the town by day; card D is the live war by day.
-   - The bracket, the final and the champion (night, fireworks), then the end card.
+   - The bracket, the final and the champion (night, fireworks), then the end card. The end card is 2 bars, so
+     «قريبًا» comes about 1.9 s after «جهّز تحالفك». The music skips two of its repeating bars at the end card's hit
+     (`SH2`).
 7. The QR card:
-   - It holds the game's QR still for 10 s (71.3–81.3 s). The QR is the live link, made by `comp/qr.py` into
+   - It holds the game's QR still for 10 s (68.2–78.2 s). The QR is the live link, made by `comp/qr.py` into
      `comp/qr.svg`, with error correction H and a small gold star in the middle.
-   - The music's calm ending plays under it, and the track's last low hit lands on 81.3 s.
+   - The music's calm ending plays under it, and the track's last low hit lands on 78.2 s.
    - Under the link: «المطوّر إبراهيم Vamos».
    - The QR was checked from the encoded video with two readers (zxing-cpp and OpenCV), at full size, half size and a
      third of the size.

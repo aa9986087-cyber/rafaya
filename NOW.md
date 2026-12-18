@@ -15,27 +15,29 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
-**In progress, on the side branch only; nothing in the game:** the teaser for «دوري أبطال الجوف». The tournament
-itself is not built, and the owner's prompt says it must not be announced in the game before he approves it.
-v1 (65.5 s) and v2 (76.5 s, with the QR card) were sent. Then the owner asked for five changes: «بعض المشاهد كله ليل
-مفروض فيه نهار / اسمي عند صفحه الباركود المطور ابراهيم Vamos / مشاهد لطائرات والسفن الحربيه مثل الغواصه والتومهوك
-/ نطق قُرعه / الكاس … برسلك صوره الكاس». They are all done in v3 (82.8 s, 2484 frames):
-- Day scenes: the opening's two towns, card A's town, card D's live salvo and some of the final's quick cuts.
-  Night stays on the night strike, the salvo before the cup and the champion's fireworks.
-- A war montage of 4 more bars, cut on the bars: the F-15 takes off and strikes, the warship's Tomahawk, the
-  submarine's missile, a night strike, then the night salvo. Everything after it moved by 4 bars (6.316 s); the
-  music starts 4 bars earlier in its build (`SH` in `comp/main.js`, `mix/*.py`).
-- The cup is the owner's picture as a 2.5D card (`comp/cupimg.js`, `cupimg/prep.py`; the picture is not in the repo).
-- The narrator says «قُرْعَة» (new take `l6a`; checked by its first vowel's formants against the same voice's «خُروج»).
-- «المطوّر إبراهيم Vamos» is under the link on the QR card. The QR is held still from 71.3 to 81.3 s.
+**On the side branch only; nothing in the game:** the teaser for «دوري أبطال الجوف». The tournament itself is not
+built, and the owner's prompt says it must not be announced in the game before he approves it.
 
-v3 was rendered, checked and **sent to the owner; waiting for his word**. Checks: the QR was read by two readers at
-3 sizes, 60/60 reads. The voice is a median 8.6 dB over the bed. The music's hits are on the cuts (within 40 ms).
-Loudness is −14 LUFS. The file is 97 MB.
-Tools and README: `docs/cinematic/league-teaser/`. Frames and the film stay in the session's scratchpad and are gone
-with the session. If the owner wants changes, edit `comp/main.js` (`MONT` is the montage) or `mix/*.py`, run
-`build.sh`, and serve the page only for the length of the render: a background server is stopped after 2 h.
-ElevenLabs has about 200 credits left.
+**v4 (79.6 s, 2389 frames) sent to the owner; waiting for his word.**
+- After v3 he said: «شفت اخر كلمه جهز تحالفك ثم تتاخر كلمه قريبا بالحيل قلله الوقت اللي تجي به الكلمه».
+- The end card is now 2 bars instead of 4, so «قريبًا» comes about 1.9 s after «جهّز تحالفك» (it was about 5 s).
+- The music skips two of its repeating Am bars at the end card's hit (`SH2` in `comp/main.js` and `mix/*.py`). The
+  join lands on the hit's boom; there is no click, and the hits are on time.
+- «جهّز تحالفك» is 1 dB louder (+3.5 dB), because the bar under it is fuller now.
+- Everything after the end card is 3.16 s earlier. The QR is held still from 68.2 to 78.2 s.
+- Checks: the QR was read 60/60 (two readers, 3 sizes); loudness is −14 LUFS; the file is 94 MB.
+
+v3 is what the owner asked for in five changes, all still in v4:
+- day scenes;
+- a jets and warships montage (`MONT`): the F-15, the Tomahawk, the submarine;
+- the owner's own cup picture (`comp/cupimg.js` and `cupimg/prep.py`; the picture is not in the repo);
+- «قُرْعَة» said with a damma (take `l6a`);
+- «المطوّر إبراهيم Vamos» on the QR card.
+
+Tools and README: `docs/cinematic/league-teaser/`. Frames and films stay in the session's scratchpad and are gone with
+it. To change something, edit `comp/main.js` or `mix/*.py` and run `build.sh`. Serve the page only for the length of a
+render: a background server is stopped after 2 h. ElevenLabs has about 200 credits left.
+
 **Paused** (the owner asked first, then switched to the teaser): «نطور اللعبه كجرافيكس ومباني وطرق … الا القوائم
 وطريقه التحكم». I looked through the renderer; nothing is changed yet.
 
