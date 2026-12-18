@@ -193,6 +193,7 @@ function fire(s,m,server,c,to,weapon,targets) {
         detected:op.detected,anon:!!plane?.anon,op:op.id});
   }
   w.changes.push({at,id:c.id,counters});
+  return result;
 }
 
 function scores(m) {
@@ -249,6 +250,9 @@ function impact(s,m,server,flight) {
   // Only changes from the last 20 seconds are needed to rewind the spectator map.
   w.changes.push({at,to:to.id,lost,damage,port:!!op.sea,portBefore,
     before:(r.area||[]).map(a=>({key:location(a),wd:a.before}))});
+  // the game's own strike scene (the cup inside the town, 18 Dec 2026) reads the landed op once
+  (w.done ||= []).push(structuredClone({...op,status:'done'}));
+  if (w.done.length > 40) w.done.shift();
   // Keep launch/target/airspace limits; landed op results are already in the
   // match score, statistics and log. Avoid retaining a city-sized payload per op.
   if (Object.keys(op.load).some(id=>WEAPONS[id].heavy)) {
@@ -552,4 +556,65 @@ export function combatView(s,now,ctx) {
     stats[id]=projected;
   }
   return {battle:{cities,events,stats,auto:w.auto,weapons:catalog(viewer?.era||4),now:at,delay}};
+}
+
+// ---------- the cup inside the town (the owner, 18 Dec 2026: «الهجوم … زي الرافعية») ----------
+// The game goes into the enemy's town and aims there, with its own targeting, scenes and war room. Its war
+// calls for the match come here: the live match's WarServer answers as the player's own city, so the score,
+// the stock and the log stay this server's. The town is laid in the middle of the game's map (OFF tiles).
+export const GAME_OFF = 45;
+function gameMatch(s,ctx,body) {
+  const m=s.matches.find(m=>m.id===body.match);
+  is(m && m.status==='live' && m._war && !m.winner,'المواجهة مو شغالة الحين');
+  const c=m._war.cities.find(c=>c.id===ctx.player);
+  is(c,'اختر دورك: لاعب في هذي المواجهة');
+  return {m,c};
+}
+const shift=(o,d)=>{
+  if(Number.isFinite(o.x)) o.x+=d;
+  if(Number.isFinite(o.y)) o.y+=d;
+  for(const a of o.result?.area||[]) { a.x+=d; a.y+=d; }
+  for(const h of o.result?.hits||[]) { if(Number.isFinite(h.x)) h.x+=d; if(Number.isFinite(h.y)) h.y+=d; }
+  for(const k of ['pads','bases']) if(Array.isArray(o[k])) o[k]=o[k].map(([x,y])=>[x+d,y+d]);
+  return o;
+};
+export function gameRead(s,what,body,now,ctx) {
+  const {m,c}=gameMatch(s,ctx,body), w=m._war, server=engine(s,m,now);
+  if(what==='town') {
+    const t=w.cities.find(t=>t.id===body.city);
+    is(t && t.team!==c.team,'هذي مو مدينة خصمك');
+    const p=player(s,t.id), dmg=new Map(server.db.list('dmg',{k1:String(t.plot),limit:10000}).map(d=>[d.x+':'+d.y,d]));
+    return {plot:t.plot,town:t.city,owner:t.name,era:t.era,pop:p.pop,
+      list:p.buildings.map(b=>{const d=dmg.get(location(b));return {...b,x:b.x+GAME_OFF,y:b.y+GAME_OFF,wd:d?.wd||0,flat:!!d?.flat}})};
+  }
+  // the war state of the player's city, for the attack only: its damage and bills stay off the game's town
+  // the town's side parts (Jouf, port, spy) are not the cup's: the game keeps its own for them
+  for(const k of ['joufState','portState','spyState','airState']){const f=server[k].bind(server);server[k]=(...a)=>{try{return k==='airState'?f(...a):null}catch{return null}}}
+  const st=server.state({},{plot:c.plot});
+  const mine=new Set(w.cities.filter(t=>t.team===c.team).map(t=>t.plot));
+  const done=(w.done||[]).filter(o=>o.from===c.plot).map(o=>({...server.anonOp(o,c.plot),side:'out',result:o.result}));
+  st.ops=[...(st.ops||[]).filter(o=>o.side==='out'),...done].map(o=>shift(structuredClone(o),GAME_OFF));
+  st.rels=(st.rels||[]).filter(r=>!mine.has(r.other));
+  st.damage=[]; st.charges=[]; st.notes=[]; st.cleared=[];
+  st.cup={match:m.id,endAt:m.endAt,loss:m.loss,cities:w.cities.map(t=>({id:t.id,plot:t.plot,city:t.city,team:t.team===c.team?'mine':'enemy',damage:t.damage}))};
+  return st;
+}
+export function gameFire(s,kind,body,now,ctx) {
+  const {m,c}=gameMatch(s,ctx,body), w=m._war;
+  is(c.online,'العضو غير متصل');
+  const to=w.cities.find(t=>t.plot===body.to);
+  is(to && to.team!==c.team,'الهجوم على مدن خصمك بس');
+  const back=v=>v-GAME_OFF;
+  let weapon, targets;
+  if(kind==='salvo') {
+    const list=(body.targets||[]).map(t=>({x:back(t.x),y:back(t.y),load:t.load||{}}));
+    const ids=[...new Set(list.flatMap(t=>Object.keys(t.load)))];
+    is(ids.length===1,'بالبطولة: سلاح واحد بكل إطلاق');
+    weapon=ids[0]; targets=list.map(t=>({x:t.x,y:t.y,count:t.load[weapon]}));
+  } else if(kind==='air') { weapon=body.plane; targets=(body.targets||[]).map(t=>({x:back(t.x),y:back(t.y)})); }
+  else if(kind==='navy') { weapon=body.w; targets=[{x:back(body.x),y:back(body.y)}]; }
+  else is(false,'أمر غير معروف');
+  const server=engine(s,m,now), r=fire(s,m,server,c,to,weapon,targets);
+  const ops=(r.ops||[r.op]).filter(Boolean).map(o=>shift({...server.anonOp(o,c.plot),side:'out'},GAME_OFF));
+  return {ok:true,ops,op:ops[0],now};
 }

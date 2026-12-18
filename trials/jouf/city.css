@@ -28,3 +28,6 @@ body:has(#sheet:not([hidden]),#toolChip:not([hidden]),#arrange:not([hidden]),#ca
 #joufHub .cupStat { display:flex; align-items:center; justify-content:space-between; gap:5px; padding:7px 0; border-bottom:1px solid #ffffff1a }
 #joufHub .cupStat bdi { color:#ffda88 }
 @media(max-width:365px){ #joufHub nav { gap:3px } #joufHub nav button { font-size:11px } }
+#joufCenter { position:fixed; inset:0; z-index:60; background:#080e1c; display:flex; flex-direction:column }
+#joufCenter[hidden] { display:none }
+#joufCenter iframe { flex:1; width:100%; border:0; background:#080e1c }

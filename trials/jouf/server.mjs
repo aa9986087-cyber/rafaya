@@ -9,7 +9,7 @@ import {dirname, join, extname} from 'node:path';
 import {gzipSync} from 'node:zlib';
 import {initSeason, tickSeason, seasonView, seasonAction} from './season.mjs';
 import {alliancesView, alliancesAction, renewAlliances} from './alliances.mjs';
-import {combatAction, combatView} from './combat.mjs';
+import {combatAction, combatView, gameRead, gameFire} from './combat.mjs';
 import {extrasAction, extrasView} from './extras.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url)), root=join(here,'../..');
@@ -210,6 +210,23 @@ export function trial({dir=join(here,'.data'),initial={},ownerKey=process.env.JO
       const user=sessions.get(req.headers['x-jouf-session']);
       if(!user)return send({error:'أعد فتح التجربة لاستعادة الجلسة'},401);
       let payload={};
+      if(req.method==='POST'&&path==='/api/game'){ // the cup inside the town: its war calls for the live match
+        check(req.headers['content-type']==='application/json','صيغة غير مدعومة');
+        let data='';
+        req.setEncoding('utf8');
+        for await(const part of req){data+=part;check(data.length<24000,'طلب كبير')}
+        const g=JSON.parse(data), body=g.body&&typeof g.body==='object'?g.body:{};
+        if(!s){s=seed(initial);save()}
+        tick();
+        const ctx=context(user,body.match);
+        if(['town','state'].includes(g.what))return send(gameRead(s,g.what,body,s.now,ctx));
+        check(user.admin,'للمشاهدة فقط');
+        try{
+          const r=gameFire(s,g.what,body,s.now,ctx);
+          tickSeason(s,s.now); save();
+          return send(r);
+        }catch(e){rollback();throw e}
+      }
       if(req.method==='POST'&&path==='/api/action'){
         check(req.headers['content-type']==='application/json','صيغة غير مدعومة');
         let data='';

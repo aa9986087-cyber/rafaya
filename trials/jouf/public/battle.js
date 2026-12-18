@@ -6,6 +6,9 @@ import {teamChat,mountChat} from "./teams.js";
 import {chat,prediction} from "./extras.js";
 
 let view, cleanupMap, introTick;
+// Inside the town (/game's cup, the owner 18 Dec 2026): the same centre, but the attack is the game's own: the player
+// goes into the enemy's town, aims there and fires as in every Rafaya war.
+export const inGame = new URLSearchParams(location.search).has("embed") && parent !== window;
 const same = (a,b) => a && b && a.x===b.x && a.y===b.y;
 const selected = test => test ? " selected" : "";
 const active = test => test ? " is-on" : "";
@@ -161,7 +164,7 @@ function inspectDistrict(s,m,c) {
     "المس مبنى لمعاينة حالته";
   return `<div class="bt-inspect">
     <div>${hint}</div>
-    ${tile&&safe(tile)&&isEnemy&&live(m)?action("choose-tile","حدّد الهدف","gold","target"):""}
+    ${tile&&safe(tile)&&isEnemy&&live(m)?(inGame?action("raid-"+c.id,"ادخل ديرتها وهاجم","gold","swords"):action("choose-tile","حدّد الهدف","gold","target")):""}
     ${tile&&safe(tile)&&isEnemy&&live(m)&&tile.x>=0?action("ping","اقترح لزميلك","","messages-square"):""}
     ${tile&&me===c&&tile.wd&&live(m)?action("repairs","الإصلاح","","wrench"):""}
   </div>`;
@@ -293,6 +296,7 @@ function repairs(s,m,me) {
 }
 
 function strike(s,m,me) {
+  if(inGame) return raids(s,m,me);
   const weapons=m.battle.weapons,id=view.weapon,w=weapons[id],c=city(m,view.target),targets=view.targets;
   const cats={missile:"الصواريخ",drone:"المسيّرات",plane:"الطيران",navy:"البحرية"};
   const options=Object.entries(cats).map(([key,label])=>`<optgroup label="${label}">${
@@ -334,6 +338,16 @@ function strike(s,m,me) {
       <small class="muted">الرصيد ${bank(me.money)} · ${fmt(me.pearl)} لؤلؤة</small>
     </section>
   </div>`;
+}
+
+/** In the game: one button an enemy town; the aim, the weapon and the launch are the game's. */
+function raids(s,m,me) {
+  return `<section class="bt-form bt-raids">
+    <p>الهجوم مثل حروب الرافعية: تدخل ديرة خصمك، تحدد المباني بإصبعك، وتطلق من أسلحتك.</p>
+    ${m.battle.cities.filter(t=>t.team!==me.team).map(t=>`<div class="between"><span><b>${esc(t.city)}</b> · ${esc(t.name)} · الخسارة ${percentage(t.damage)}</span>
+      ${action("raid-"+t.id,"ادخل ديرتها وهاجم","gold","swords",!me.online?"disabled":"")}</div>`).join("")}
+    <small class="muted">الرصيد ${bank(me.money)} · التسليح من تبويب «التسليح» أو من الترسانة داخل اللعبة</small>
+  </section>`;
 }
 
 function result(s,m) {
@@ -486,6 +500,10 @@ async function click(s,m,button) {
   const me=myCity(s,m), match=m.id, from=s.me;
   const focused=city(m,view.focus[0]), tile=focused&&tileAt(focused,view.inspect);
   let dest;
+  if(cmd==="raid" && inGame) { // the game takes it from here (city.js in /game)
+    parent.postMessage({cupRaid:{match,city:key.slice(5),token:document.querySelector("meta[name=session]").content}},location.origin);
+    return;
+  }
   if(["startMatch","pauseMatch","resumeMatch","finishMatch","introMatch"].includes(key)) {
     if(key==="finishMatch" && !confirm("تسريع المحاكاة إلى نهاية المواجهة يقدّم وقت الموسم وبقية المواجهات. متابعة؟")) return;
     if(key==="introMatch") {view.skipped=null;view.intro=null;chooseCity(null)}

@@ -3,6 +3,7 @@ import * as main from './center.js';
 
 const screen=document.querySelector('#screen'), modal=document.querySelector('#modal'), shade=document.querySelector('#shade');
 const token=document.querySelector('meta[name=session]').content;
+const inGame=new URLSearchParams(location.search).has('embed')&&parent!==window; // the cup inside the town (/game)
 const nav=[
   ['home','الرئيسية','house'],['live','مباشر','radio'],['mine','تحالفي','shield'],['draw','القرعة','shuffle'],
   ['bracket','شجرة البطولة','network'],['teams','التحالفات','users'],['matches','المواجهات','swords'],
@@ -23,6 +24,7 @@ function sections(){
   const tools=`<div class="tools row">
     <button class="round-tool" id="alerts" aria-label="التنبيهات">${icon('bell',19)}${s.notifications.length&&localStorage.getItem('read')!==mark()?'<i class="notify-dot"></i>':''}</button>
     <button class="round-tool" id="audio" aria-label="${audible()?'كتم الصوت':'تشغيل الصوت'}">${icon(audible()?'volume-2':'volume-x',19)}</button>
+    ${inGame?`<button class="admin-link row" id="cupHome">${icon('house',17)} رجوع للمدينة</button>`:''}
     ${s.admin?`<button class="admin-link row" data-go="admin">${icon('sliders-horizontal',17)} غرفة التحكّم</button>`:''}
   </div>`;
   const brand=`<button data-go="home" class="brand"><img src="/mark.svg" alt=""><span>أبطال الجوف<small>الـرافـعـيـة</small></span></button>`;
@@ -203,6 +205,7 @@ document.addEventListener('click',async e=>{
   if(el.hasAttribute('data-go')){e.preventDefault();return go(el.dataset.go)}
   switch(el.id){
     case 'retry':return location.reload();
+    case 'cupHome':return parent.postMessage({cupClose:1},location.origin);
     case 'more':shade.hidden=false;document.body.classList.add('opened');return;
     case 'alerts':return notices();
     case 'audio':toggleSound();el.innerHTML=icon(audible()?'volume-2':'volume-x',19);el.setAttribute('aria-label',audible()?'كتم الصوت':'تشغيل الصوت');return;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { flightMs, WAR, weaponFee, weaponPrice } from '../../js/war.js';
 import { portFixPrice, NAVY_SHOT } from '../../js/port.js';
-import { startCombat, tickCombat, resumeCombat, combatAction, combatView, prepareCity } from './combat.mjs';
+import { startCombat, tickCombat, resumeCombat, combatAction, combatView, prepareCity, gameRead, gameFire, GAME_OFF } from './combat.mjs';
 
 const MIN=60_000, AT=Date.UTC(2026,11,18,16);
 const crew=['a1','a2','b1','b2'];
@@ -281,4 +281,25 @@ test('All four simultaneous strikes settle before the double knockout tiebreak',
   assert.deepEqual(match(s).loss,[100,100]);
   assert.ok(crew.every(id=>match(s).stats[id].airDamage===50));
   assert.ok(match(s).winner);
+});
+
+test('The game inside the town: the enemy town on the game map, the war as my city, and a salvo scored by the match',()=>{
+  const s=fixture(), m=match(s), me={admin:true,player:'a1'};
+  assert.throws(()=>gameRead(s,'town',{match:'m',city:'a2'},s.now,me)); // never an ally
+  const town=gameRead(s,'town',{match:'m',city:'b1'},s.now,me);
+  assert.equal(town.plot,player(s,'b1').plot);
+  assert.ok(town.list.every(b=>b.x>=GAME_OFF&&b.y>=GAME_OFF));
+  const st=gameRead(s,'state',{match:'m'},s.now,me);
+  assert.deepEqual(st.damage,[]); assert.deepEqual(st.charges,[]);
+  assert.ok(st.rels.some(r=>r.other===player(s,'b1').plot&&r.state==='war'));
+  assert.ok(!st.rels.some(r=>r.other===player(s,'a2').plot));
+  const pad=town.list.find(b=>b.id==='missilepad');
+  const r=gameFire(s,'salvo',{match:'m',to:town.plot,targets:[{x:pad.x,y:pad.y,load:{missile2:2}}]},s.now,me);
+  assert.equal(r.ok,true); assert.equal(r.op.x,pad.x);
+  assert.ok(m._war.events.some(e=>e.type==='launch'&&e.from==='a1'));
+  assert.throws(()=>gameFire(s,'salvo',{match:'m',to:player(s,'a2').plot,targets:[{x:GAME_OFF,y:GAME_OFF,load:{missile2:1}}]},s.now,me));
+  advance(s,s.now+30*MIN);
+  const after=gameRead(s,'state',{match:'m'},s.now,me);
+  assert.ok(after.ops.some(o=>o.side==='out'&&o.result&&o.x>=GAME_OFF)); // its scene plays in the game
+  assert.ok(m.loss[1]>0);
 });

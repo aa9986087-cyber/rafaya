@@ -11,5 +11,5 @@ export function practiceMenu(){
     .replace('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js','/vendor/three.module.min.js')
     .replace('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/','/vendor/jsm/')
     .replace('</style>',()=>'</style><style>'+read('city.css')+'</style>');
-  return page+'\nimport {installCup} from "/city-war.js";\n;{\n'+read('city.js')+'\n}\n'+html.slice(end);
+  return page+'\n;{\n'+read('city.js')+'\n}\n'+html.slice(end);
 }
