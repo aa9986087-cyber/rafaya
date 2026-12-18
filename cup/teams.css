@@ -138,3 +138,4 @@
 .ta-upload { gap:10px; align-items:center; flex-wrap:wrap; }
 .ta-up-prev { display:inline-flex; width:56px; height:56px; align-items:center; justify-content:center; color:var(--muted); }
 .ta-wait { gap:10px; padding:12px 14px; border-radius:12px; background:#2a2210; border:1px solid #f4c56f55; color:var(--gold); }
+.ta-dev{display:flex;align-items:center;gap:6px;color:var(--gold,#e0bd72);font-weight:700}

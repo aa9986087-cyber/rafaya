@@ -9610,6 +9610,8 @@
       if (typeof newcomer.name === "string" && newcomer.name.trim()) fresh.name = newcomer.name.trim().slice(0, 24);
       if (typeof newcomer.city === "string" && newcomer.city.trim()) fresh.city = newcomer.city.trim().slice(0, 24);
       s.defaultPlayer = fresh.id;
+      s.newcomer = { name: fresh.name, city: fresh.city };
+      s.newcomerId = fresh.id;
     }
     return s;
   }
@@ -9688,6 +9690,7 @@
         user.epoch = s.epoch;
         user.player = user.admin ? s.defaultPlayer : null;
       }
+      if (user.admin && s.newcomerId) user.player = s.defaultPlayer ?? null;
       user.seen = Date.now();
       user.match = s.matches.find((m) => m.id === match)?.id || null;
       return user;
@@ -9715,8 +9718,10 @@
         traffic: aud.traffic,
         viewers: aud.viewers,
         speed: s.speed,
-        admin: ctx.admin,
+        admin: ctx.admin && ctx.room !== false,
+        dev: ctx.admin,
         me: ctx.player,
+        newcomerId: ctx.admin ? s.newcomerId : void 0,
         audit: ctx.admin ? s.audit : void 0
       };
       r.matches = r.matches.map((m) => ({ ...m, viewers: aud.byMatch[m.id] || 0 }));
@@ -9736,10 +9741,11 @@
         } else if (action === "role") {
           check4(!b.player || s.players.some((p) => p.id === b.player), "\u0627\u0644\u0644\u0627\u0639\u0628 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F");
           ctx.player = b.player || null;
+          if (s.newcomerId) s.defaultPlayer = ctx.player;
         } else {
           const renew = action === "newSeason";
           if (renew) check4(s.phase === "ceremony", "\u0644\u0645 \u064A\u0646\u062A\u0647 \u0627\u0644\u0645\u0648\u0633\u0645");
-          s = seed(renew ? { name: b.name, scenario: "registration", count: Math.min(35, s.teams.length) } : { ...b, newcomer: initial.newcomer }, s, renew);
+          s = seed(renew ? { name: b.name, scenario: "registration", count: Math.min(35, s.teams.length) } : { ...b, newcomer: initial.newcomer || s.newcomer }, s, renew);
           context(ctx, ctx.match);
         }
       } else {
@@ -9827,11 +9833,21 @@
         return [internal ? 500 : 400, { error: internal ? "\u062A\u0639\u0630\u0651\u0631 \u0625\u062A\u0645\u0627\u0645 \u0627\u0644\u0639\u0645\u0644\u064A\u0629" : e.message }];
       }
     }
-    function open(admin, viewer = key(), token = key()) {
-      sessions.set(token, { admin, viewer, seen: Date.now(), match: null, player: null });
+    function open(admin, viewer = key(), token = key(), { room = true } = {}) {
+      sessions.set(token, { admin, room, viewer, seen: Date.now(), match: null, player: null });
       return token;
     }
-    return { handle, open, sweep };
+    function reload(json) {
+      try {
+        const next = JSON.parse(json);
+        if (next && json !== committed) {
+          s = next;
+          committed = json;
+        }
+      } catch {
+      }
+    }
+    return { handle, open, sweep, reload };
   }
 
   // static-server.mjs
@@ -9852,7 +9868,10 @@
       }
     }
   });
-  core.open(true, "static-viewer", "static");
+  core.open(true, "static-viewer", "static", { room: globalThis.CUP_ROOM !== false });
+  addEventListener("storage", (e) => {
+    if (e.key === KEY && e.newValue) core.reload(e.newValue);
+  });
   setInterval(core.sweep, 1e3);
   globalThis.cupServe = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : input.url, location.href);

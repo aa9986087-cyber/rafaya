@@ -20,6 +20,7 @@ async function loadServer() {
   if (globalThis.cupServe) return;
   const id = me();
   globalThis.CUP_KEY = "rafaya-cup-dev";
+  globalThis.CUP_ROOM = false; // his control room is in the control panel («🏆 البطولة»), not in the town (the owner, 18 Dec 2026)
   globalThis.CUP_INITIAL = { scenario: "live", newcomer: { name: id?.name || "المطور", city: (visiting?.home ?? S)?.name || "" } };
   await new Promise((ok, fail) => {
     const s = document.createElement("script");
@@ -216,3 +217,4 @@ addEventListener("message", (e) => {
 
 try { await loadServer(); readGate(); } catch (e) { toast(e.message, "bad"); }
 setInterval(() => { if (worldMode && playing && center.hidden && globalThis.cupServe) readGate(); }, 15000);
+addEventListener("storage", (e) => { if (e.key === "rafaya-cup-dev" && globalThis.cupServe) setTimeout(readGate, 50); }); // a payment confirmed in the control panel shows at once
