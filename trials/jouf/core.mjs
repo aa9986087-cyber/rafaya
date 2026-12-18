@@ -1,7 +1,7 @@
 // The trial's season logic with no network or disk: the Node server (server.mjs) and the
 // phone-only copy (static.mjs) both serve their requests through it.
 import {randomBytes,createHash} from 'node:crypto';
-import {initSeason, tickSeason, seasonView, seasonAction} from './season.mjs';
+import {initSeason, tickSeason, seasonView, seasonAction, conflictAllowed} from './season.mjs';
 import {alliancesView, alliancesAction, renewAlliances, ratePlayer} from './alliances.mjs';
 import {combatAction, combatView, gameRead, gameFire} from './combat.mjs';
 import {extrasAction, extrasView} from './extras.mjs';
@@ -260,8 +260,46 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
     save();
     return p.id;
   }
+  // ---- the real season and the game's war (src/worker.js, js/warserver.js) ----
+  const plotOf=id=>Number(String(id).slice(1)), idOf=plot=>'u'+plot;
+  const teamOf=id=>s.teams.find(t=>t.id===id);
+  const sideOf=m=>[m.a,m.b].map(id=>(teamOf(id)?.frozen||teamOf(id)?.members||[]).map(plotOf));
+  const safeTick=()=>{try{tick()}catch(e){rollback();console.error('Tick:',e)}};
+  // May town `from` strike town `to` now? {match} = they face each other in a live match (the strike is the match's);
+  // {block} = one of them is in the cup (protected from everyone else, and keeps out of other wars); null = the cup has no say.
+  function cupGate(from,to){
+    ensure(); if(!s.real)return null; safeTick();
+    const now=s.now, a=idOf(from), b=idOf(to);
+    const m=s.matches.find(m=>m.real&&m.status==='live'&&now>=m.startAt&&now<m.endAt&&(()=>{const [x,y]=sideOf(m);return x.includes(from)&&y.includes(to)||y.includes(from)&&x.includes(to)})());
+    if(m)return {match:m.id};
+    if(conflictAllowed(s,a,b,now))return null;
+    const mine=s.protections[a]==='active'||s.protections[a]>now;
+    return {block:mine?'أنت في «دوري أبطال الجوف»: ما تحارب ولا تنضرب إلا في مواجهتك':'هالمدينة في «دوري أبطال الجوف»: محمية لين تطلع من البطولة'};
+  }
+  // The matches the game's server must look after: running ones (to score them) and finished ones not repaired yet.
+  function realMatches(){
+    ensure(); if(!s.real)return []; safeTick();
+    return s.matches.filter(m=>m.real&&(m.status==='live'||m.status==='paused'||m.status==='finished'&&!m.repaired))
+      .map(m=>{const [a,b]=sideOf(m);return {id:m.id,a,b,teams:[m.a,m.b],startAt:m.startAt,endAt:m.endAt,status:m.status,winner:m.winner,endedAt:m.endedAt,
+        names:[teamOf(m.a)?.name,teamOf(m.b)?.name]}});
+  }
+  // The war's score of a running match: each side's loss (0–100) and successful interceptions.
+  function setLoss(id,loss,stops){
+    ensure(); const m=s.matches.find(x=>x.id===id); if(!m||!m.real||m.status!=='live')return false;
+    const L=loss.map(v=>Math.max(0,Math.min(100,Math.round(v*10)/10))), S=stops.map(v=>Math.max(0,v|0));
+    if(JSON.stringify([L,S])===JSON.stringify([m.loss,m.stops]))return false;
+    m.loss=L; m.stops=S;
+    try{tickSeason(s,s.now)}catch(e){rollback();throw e}
+    save(); return true;
+  }
+  // The game's server repaired the towns and paid the winners.
+  function markRepaired(id,info={}){
+    ensure(); const m=s.matches.find(x=>x.id===id); if(!m)return;
+    m.repaired=true; m.repairedAt=s.now; m.restored=info.restored||[]; m.prize=info.prize||null;
+    save();
+  }
   const realSeason=()=>{ensure();return !!s.real};
   const hasPlayer=id=>{ensure();return s.players.some(p=>p.id===id)};
-  return {handle,open,sweep,reload,handleAs,upsertPlayer,realSeason,hasPlayer};
+  return {handle,open,sweep,reload,handleAs,upsertPlayer,realSeason,hasPlayer,cupGate,realMatches,setLoss,markRepaired};
 }
 export {setModeration} from './alliances.mjs';
