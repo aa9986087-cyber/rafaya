@@ -1567,7 +1567,7 @@ function wmAtlasLayer(svg, towns, mine, selected, unit, W, H) {
   // بسبب كثره الناس»): a town's dot may lie under one, and the towns' names make room for them; bigger for a bigger region
   const lands=document.createElement("div");
   lands.className="wm-lands";
-  const regions=[...WORLD.places].sort((a,b)=>b.r-a.r).map(p=>{ const el=document.createElement("span"); el.textContent=p.name; lands.appendChild(el); return {...p,el}; });
+  const regions=[...WORLD.places].sort((a,b)=>(b.name==="الرافعية")-(a.name==="الرافعية")||b.r-a.r).map(p=>{ const el=document.createElement("span"); el.textContent=p.name; lands.appendChild(el); return {...p,el}; });
   wrapper.appendChild(lands);
   const captions=document.createElement("div");
   captions.className="wm-captions";

@@ -15,6 +15,10 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
+**On the work branch, waiting for «ارفع»** (the owner, after the release: «ليه … يختفي اسم الرافعيه!!! الرافعيه هي الاساس»):
+الرافعية's name was hidden under دومة الجندل (the bigger region won). Now الرافعية is placed first among the region names
+(`regions` sort in `wmAtlasLayer`, `js/main.js`), so it always shows. Picture sent. Smoke ok.
+
 **Released to main, no note** (the owner: «ارفع»; before: «بخريطه الجوف … اختفت اسامي
 المناطق بسبب كثره الناس» → «ورني شكل الخريطه مع نفس الناس»): the region names of «عالم الجوف» are their own layer over the
 map (`.wm-lands` in `css/style.css`, `lands` in `wmAtlasLayer`, `js/main.js`), shown, 10–16 px by the region's size (the owner: «اصغر … متداخله»), two regions never on each other (the bigger stays);
