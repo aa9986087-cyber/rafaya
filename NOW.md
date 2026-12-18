@@ -30,7 +30,9 @@ Looks only: no change to saves, combat numbers, prices or progression.
 - Notes «حلة جديدة للمدينة» (both) and «حلة جديدة للحرب والميناء والخريطة» (world); `WHATS_NEW.v` «2026-12-18-look».
 - Tested: 275 pass, smoke ok; every trial scenario headless with no error; performance against main with a fixed camera
   (the same cost at rest, ~20% fewer triangles zoomed out, strikes that flatten buildings ~3 s longer with more dust
-  under the same particle cap, no leak over 6 strikes, +9 MB textures for the street atlas). Live: being checked.
+  under the same particle cap, no leak over 6 strikes, +9 MB textures for the street atlas). Live: 9f74b92d4a,
+  both notes and the new code served, smoke ok live ×3. This session now runs on the personal environment «rafaya»
+  (allows rafaya.vamosx.workers.dev for live checks).
 - Not tested: the frame rate on a real phone. Waiting for the owner: «ركام» instead of «متعطل مؤقتًا» in the operation
   report (`res.state` in `js/warserver.js`). Private artifacts: tour 3f386362…, trial 9b057cac…, report 994b7495….
 - Tools on this branch: `node scripts/cinema.mjs` (the tour) and `--game` (the trial copy without the tour).
