@@ -12,7 +12,7 @@ PY
 python3 mix/events.py > /dev/null && python3 mix/sfx.py && python3 mix/mix.py
 G=$(ffmpeg -hide_banner -i mix/premaster.wav -af ebur128 -f null - 2>&1 | grep -E "^\s+I:" | tail -1 | awk '{print -14 - $2}')
 echo "gain to -14 LUFS: $G dB"
-ffmpeg -v error -y -i mix/premaster.wav -af "volume=${G}dB,alimiter=limit=0.89:attack=4:release=80:level=disabled" -ar 48000 -c:a pcm_s16le mix/master.wav
+ffmpeg -v error -y -i mix/premaster.wav -af "volume=${G}dB,alimiter=limit=0.86:attack=4:release=80:level=disabled" -ar 48000 -c:a pcm_s16le mix/master.wav
 ffmpeg -hide_banner -i mix/master.wav -af ebur128=peak=true -f null - 2>&1 | grep -E "^\s+(I|Peak):" | tail -2
 if [ "$1" != "audio" ]; then
   mkdir -p frames
