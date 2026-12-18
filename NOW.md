@@ -15,6 +15,18 @@
 
 ## وين وقفنا — دوري أبطال الجوف
 
+**18 Dec (Claude), الهجوم من داخل اللعبة** (the owner: «طيب كمل»), on this branch, artifact not updated yet:
+- The enemy town drawn in a raid had the new map's own lane, tents, well and palms (`newGame`): targets the cup never knew, so a
+  plane refused «حدّد موقعًا داخل مدينة الخصم». `townOf` in `city.js` now clears the map and lays only the cup city (spans too).
+- A strike's scene waited ~30 s for its result: the game's `op` poll went to the game's own server. Now `gameRead('op')`
+  (`combat.mjs`, `core.mjs`) answers it; a plane's scene ends in ~18 s and the game goes back into the enemy town.
+- Arming from the game's war room in a raid is paid by the cup budget (`gameFire('buy')`); planes are not bought, no permit.
+  Repair stays in the centre («بالبطولة: إصلاح مدينتك من مركز البطولة»).
+- A cup refusal shows its own reason (was «ما قدرت أوصل للسيرفر»); every match city's town comes from the cup (`raid.cities`),
+  so the war room no longer says «ما لقيت المدينة».
+- Test in `combat.test.mjs`; 42 pass. Headless: spit sortie launched, scored and scene returned; ship strike started.
+  Still checking: the ship scene to its end; a raid that sometimes did not start in the headless runs.
+
 **18 Dec (Claude), غرفة التحكم + الشاشة** (the owner, with a screenshot of the game zoomed in and cut off: «وانا … ادخل واطلع
 … صغرت الشاشه … ضبط كل الاياوت» + «الاشياء اللي تخص المطور ابيها تكون بلوحه التحكم … بتصميم فخم … يشوف نفس اللي يشوفون
 الاعبين بس تخصيص اكثر»), artifact v4:
