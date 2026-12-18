@@ -18,7 +18,15 @@ const copy=(from,to)=>{
   }
 };
 copy(tmp,out);
+rmSync(join(out,'server.js'),{force:true}); // the season runs on the game's server now (src/cup), not in the phone
 // the in-town styles, with paths made relative to cup/
 writeFileSync(join(out,'city.css'),readFileSync(join(here,'city.css'),'utf8').replace(/url\(\/hero\.webp\)/g,'url(hero.webp)'));
 rmSync(tmp,{recursive:true,force:true});
+// the season server for the game's Worker (src/worker.js): the same modules, node:crypto swapped for the Web one
+const srv=join(root,'src/cup');
+rmSync(srv,{recursive:true,force:true});mkdirSync(srv,{recursive:true});
+for(const f of ['core.mjs','season.mjs','alliances.mjs','combat.mjs','extras.mjs','crypto-web.mjs'])
+  writeFileSync(join(srv,f),'// copied from trials/jouf/'+f+' by trials/jouf/site.mjs (branch «دوري-أبطال-الجوف»): change it there\n'+
+    readFileSync(join(here,f),'utf8').replace(/from ['"]node:crypto['"]/g,"from './crypto-web.mjs'"));
+console.log('season server → '+srv);
 console.log('cup → '+out);

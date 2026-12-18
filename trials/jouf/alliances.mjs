@@ -8,7 +8,9 @@ import { createModeration } from '../../src/moderation.js';
 import { prepareCity } from './combat.mjs';
 
 const DAY = 86_400_000;
-const moderation = createModeration();
+let moderation = null; // made on first use, or the game server's own (setModeration): its word list is slow to build
+export function setModeration(m) { moderation = m; }
+const mod = () => (moderation ||= createModeration());
 // src/worker.js's baseline filter, before the configurable rules in moderation.js.
 const restricted = ['كلب','حمار','زق','خرا','سكس','شرموط','قحب','fuck','shit','sex'];
 function check(ok, message) { if (!ok) throw new Error(message); }
@@ -17,7 +19,7 @@ export function cleanText(text, max = 200, name = false) {
   const value = text.normalize('NFKC').replace(/[\p{Cf}\p{Cc}<>]/gu, '').replace(/\s+/g, ' ').trim();
   check(value && value.length <= max, 'اكتب نصًا لا يتجاوز ' + max + ' حرفًا');
   check(!restricted.some(w => value.toLowerCase().includes(w)) &&
-    !(name ? moderation.blockedName : moderation.blockedChat)(value),
+    !(name ? mod().blockedName : mod().blockedChat)(value),
     'هذا النص مخالف لقواعد اللعبة، جرّب صياغة أخرى');
   return value;
 }

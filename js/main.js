@@ -1828,7 +1828,10 @@ async function enterWorldTown() {
   restoreTownCamera(S.cam);
   startPlaying();
   save(); worldSync(true);
-  if ((id?.plot === DEV_PLOT || globalThis.RAFAYA_CUP_TEST) && !cupLoad) cupLoad = import("./cup.js").catch((e) => { console.warn("cup", e); cupLoad = null; }); // «دوري أبطال الجوف» for the developer only, a trial in his browser (js/cup.js)
+  if (!cupLoad && id?.secret && !globalThis.RAFAYA_PREVIEW) { // «دوري أبطال الجوف»: only for whom the owner opened it (the developer first; js/cup.js)
+    cupLoad = api("/world/cup", { name: id.name, secret: id.secret }).then((r) => (r?.open || globalThis.RAFAYA_CUP_TEST ? import("./cup.js") : (cupLoad = null)))
+      .catch((e) => { console.warn("cup", e); cupLoad = null; });
+  }
   if (!marketPreview) setTimeout(() => playTruceTrailer(zeroEnter), 1200); // the trailer once (the owner, 8 Dec 2026), then the world's notices and countdown or announcement
   if (S.world.syncConflict) return;
   if (report && gap > 1) deputyReport(report);

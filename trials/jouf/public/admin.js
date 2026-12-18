@@ -162,12 +162,13 @@ function room(s) {
           ${note('تستمر النتائج والإنفاق في هذا الموسم.')}
         </div>` : ''}
       `)}
-      ${persona(s)}
+      ${s.real ? '' : persona(s)}
       ${newSeason(s)}
-      ${clockControls(s)}
-      ${note('هذه غرفة خاصة ببيانات افتراضية. كل التغييرات والإعلانات والجوائز تظل داخل التجربة.')}
+      ${s.real ? '' : clockControls(s)}
+      ${note(s.real ? 'هذا الموسم على اللعبة الحقيقية: المدن واللاعبين الحقيقيين.' : 'هذه غرفة خاصة ببيانات افتراضية. كل التغييرات والإعلانات والجوائز تظل داخل التجربة.')}
     </div>
-    ${shortcuts(s)}
+    ${s.real ? panel('rotate-ccw','ابدأ الموسم من جديد',note('يمسح كل التحالفات والدفع والشعارات في البطولة، ويرجع كل لاعب بدون تحالف.')+
+      '<div class="ja-actions">'+command('ابدأ الموسم من جديد','reset','danger','data-real="1"')+'</div>') : shortcuts(s)}
   </div>`;
 }
 function season(s) {
@@ -696,7 +697,12 @@ async function execute(s,key,el) {
     body.speed = +el.dataset.speed;
     reason = body.speed ? 'تشغيل بسرعة ' + body.speed + '×' : 'تجميد وقت التجربة';
   }
-  if (key==='reset' && el.dataset.fresh) {
+  if (key==='reset' && el.dataset.real) {
+    body = {count:17, name:s.name, scenario:'registration'};
+    title = 'ابدأ الموسم من جديد';
+    reason = title;
+    detail = 'تنمسح كل التحالفات والدفع والشعارات في البطولة الحقيقية، وما ترجع.';
+  } else if (key==='reset' && el.dataset.fresh) {
     body = {count:17, name:s.name, scenario:'live'};
     title = 'ابدأ من جديد كشخص جديد';
     reason = title;
@@ -749,6 +755,7 @@ async function execute(s,key,el) {
       guardDraw();
     }
     if (key==='newSeason') return navigateScene(next,'registration');
+    if (key==='reset' && el.dataset.real) { toast('بدأ الموسم من جديد ✓'); return go('admin','pay'); }
     if (key==='reset' && el.dataset.fresh) { toast('رجعت لاعب جديد ✓ ادخل ديرتك وجرّب'); return go('admin','pay'); }
     if (key==='reset') return navigateScene(next,body.scenario);
     if (key==='startDraw' || key==='registerClose') return go('admin','draw');

@@ -2,7 +2,7 @@
 // phone-only copy (static.mjs) both serve their requests through it.
 import {randomBytes,createHash} from 'node:crypto';
 import {initSeason, tickSeason, seasonView, seasonAction} from './season.mjs';
-import {alliancesView, alliancesAction, renewAlliances} from './alliances.mjs';
+import {alliancesView, alliancesAction, renewAlliances, ratePlayer} from './alliances.mjs';
 import {combatAction, combatView, gameRead, gameFire} from './combat.mjs';
 import {extrasAction, extrasView} from './extras.mjs';
 
@@ -11,7 +11,8 @@ function check(ok,text){if(!ok) throw new Error(text)}
 const actions=[alliancesAction,seasonAction,combatAction,extrasAction];
 const speeds=[0,1,10,60,300,1800];
 const active=(s)=>s.matches.find(m=>m.status==='live');
-function seed({count=17,scenario='live',name='الموسم الأول',newcomer=null},prev,renew=false){
+function seed({count=17,scenario='live',name='الموسم الأول',newcomer=null,real=false},prev,renew=false){
+  if(real&&!renew)return realSeed(name,prev); // the real game (the owner, 18 Dec 2026: «ابي اشوف شلون اللعبه فعلا»)
   check(Number.isInteger(count)&&count>=2&&count<=35,'اختر من تحالفين حتى 35 تحالفًا');
   check(['registration','draw','live','final','ceremony'].includes(scenario),'تجربة غير معروفة');
   const now=renew?prev.now:Date.now();
@@ -34,6 +35,17 @@ function seed({count=17,scenario='live',name='الموسم الأول',newcomer=
   }
   return s;
 }
+// The real season on the game's server: no made-up towns or alliances; players come in from their real towns (upsertPlayer).
+function realSeed(name,prev){
+  const now=Date.now();
+  const s={now,speed:1,version:prev?.version||0,wall:now,audit:prev?.audit||[],history:prev?.history||[],epoch:key(),requests:[]};
+  initSeason(s,now,{count:2,scenario:'registration',name});
+  Object.assign(s,{players:[],teams:[],teamSeq:0,paid:{},real:true,defaultPlayer:null,notifications:[]});
+  return s;
+}
+// What a real player may do himself (the rest is the developer's, from the control panel).
+const PLAYER_ACTIONS=new Set(['teamCreate','teamEdit','teamInvite','teamJoin','teamAccept','teamDecline','teamRequest','teamReject',
+  'teamCancel','teamLeave','teamKick','teamChat','teamRegister','teamWithdraw','predict','chat','report']);
 // Cache only fingerprints of already-projected data, never another viewer's view.
 // A stale base version, navigation, or change of role triggers a full refresh.
 function difference(ctx,state,version){
@@ -101,7 +113,8 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
   }
   const context=(user,match)=>{
     if(user.epoch!==s.epoch){user.epoch=s.epoch;user.player=user.admin?s.defaultPlayer:null}
-    if(user.admin&&s.newcomerId)user.player=s.defaultPlayer??null; // the game and the control panel are two pages on one phone: «العب كأي لاعب» in one is the player in both
+    if(user.admin&&s.newcomerId)user.player=s.defaultPlayer??null;
+    if(user.fixed!==undefined)user.player=s.players.some(p=>p.id===user.fixed)?user.fixed:null; // a real player is himself, always // the game and the control panel are two pages on one phone: «العب كأي لاعب» in one is the player in both
     user.seen=Date.now();
     user.match=s.matches.find(m=>m.id===match)?.id||null;
     return user;
@@ -117,7 +130,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
   function view(ctx,aud){
     const r={...alliancesView(s,s.now,ctx),...seasonView(s,s.now,ctx),...extrasView(s,s.now,ctx),...combatView(s,s.now,ctx),
       now:s.now,version:s.version,epoch:s.epoch,traffic:aud.traffic,viewers:aud.viewers,speed:s.speed,
-      admin:ctx.admin&&ctx.room!==false,dev:ctx.admin,me:ctx.player,newcomerId:ctx.admin?s.newcomerId:undefined, audit:ctx.admin?s.audit:undefined};
+      real:!!s.real,admin:ctx.admin&&ctx.room!==false,dev:ctx.admin,me:ctx.player,newcomerId:ctx.admin?s.newcomerId:undefined, audit:ctx.admin?s.audit:undefined};
     r.matches=r.matches.map(m=>({...m,viewers:aud.byMatch[m.id]||0}));
     return r;
   }
@@ -139,7 +152,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
       }else{
         const renew=action==='newSeason';
         if(renew) check(s.phase==='ceremony','لم ينته الموسم');
-        s=seed(renew?{name:b.name,scenario:'registration',count:Math.min(35,s.teams.length)}:{...b,newcomer:initial.newcomer||s.newcomer},s,renew);
+        s=seed(renew?{name:b.name,scenario:'registration',count:Math.min(35,s.teams.length)}:{...b,newcomer:initial.newcomer||s.newcomer,real:!!initial.real},s,renew);
         context(ctx,ctx.match);
       }
     }else{
@@ -199,7 +212,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
       let message;
       if(method==='POST'){
         check(payload.epoch===s.epoch,'بدأت تجربة جديدة، تم تحديث الصفحة');
-        if(!user.admin&&payload.action!=='predict'&&payload.action!=='chat'&&payload.action!=='report')return [403,{error:'للمشاهدة فقط'}];
+        if(!user.admin&&!(user.play?PLAYER_ACTIONS.has(payload.action):['predict','chat','report'].includes(payload.action)))return [403,{error:'للمشاهدة فقط'}];
         try{ message=change(payload.action,payload.body,ctx,payload.requestId) }
         catch(e){rollback();throw e}
       }
@@ -227,5 +240,28 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
   function reload(json){
     try{const next=JSON.parse(json);if(next&&json!==committed){s=next;committed=json}}catch{}
   }
-  return {handle,open,sweep,reload};
+  // The game's server (src/worker.js): one session per real player (play: his own actions only) and one for the control panel.
+  function handleAs({player=null,play=false,admin=false,room=true},req){
+    const token=(admin?'admin:':'player:')+(player??'');
+    let user=sessions.get(token);
+    if(!user)sessions.set(token,user={admin,room,viewer:token,seen:Date.now(),match:null,player:null});
+    Object.assign(user,{admin,room,play,fixed:admin?undefined:player});
+    return handle({...req,token});
+  }
+  // A real player's town as the season sees it (refreshed when he opens the cup). Returns his id.
+  const FIELDS=['name','city','plot','era','pop','money','income','buildings','arsenal','planes','navy','fortUp','victories','defeats'];
+  function upsertPlayer(rec){
+    ensure();
+    check(rec&&typeof rec.id==='string','لاعب غير معروف');
+    let p=s.players.find(x=>x.id===rec.id);
+    if(!p){p={id:rec.id,index:s.players.length+1,trophies:0,dinar:0,pearl:0};s.players.push(p)}
+    for(const k of FIELDS)if(rec[k]!==undefined)p[k]=rec[k];
+    ratePlayer(p,s.now,s.weights);
+    save();
+    return p.id;
+  }
+  const realSeason=()=>{ensure();return !!s.real};
+  const hasPlayer=id=>{ensure();return s.players.some(p=>p.id===id)};
+  return {handle,open,sweep,reload,handleAs,upsertPlayer,realSeason,hasPlayer};
 }
+export {setModeration} from './alliances.mjs';
