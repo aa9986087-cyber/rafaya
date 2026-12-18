@@ -16,6 +16,8 @@ export const time=ksa({hour:'numeric',minute:'2-digit',hour12:true});
 export const date=ksa({weekday:'short',day:'numeric',month:'short'});
 export function crest(t,size=48){
   if(!t)return icon('shield',size);
+  // an uploaded crest (approved, or waiting for its own alliance): the same size as the ready ones
+  if(typeof t.img==='string'&&t.img.startsWith('data:image/'))return `<img alt="" aria-hidden="true" class="crest crest-up" src="${esc(t.img)}" style="width:${+size}px;height:${+size}px">`;
   const index=Math.abs(Number(t.crest)||0),i=index%16;
   // Fixed cells in the transparent atlas. Only one texture for all badges.
   const x=[164,473,781,1089][i%4],y=[161,469,775,1083][Math.floor(i/4)];

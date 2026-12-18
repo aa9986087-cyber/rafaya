@@ -43,7 +43,10 @@ export function trial({dir=join(here,'.data'),initial={},ownerKey=process.env.JO
       if(req.method==='GET'&&path==='/game'){
         res.setHeader('Content-Type','text/html; charset=utf-8');
         res.setHeader('Content-Security-Policy',"default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:");
-        return res.end(practiceMenu());
+        // the game asks the cup whether the player's alliance is complete («أنشئ تحالفك»): its own session, as the centre's
+        const viewer=/(?:^|; *)joufviewer=([a-zA-Z0-9_-]{32})(?:;|$)/.exec(req.headers.cookie||'')?.[1]||key();
+        res.setHeader('Set-Cookie', 'joufviewer='+viewer+'; SameSite=Lax; HttpOnly; Path=/; Max-Age=2592000');
+        return res.end(practiceMenu().replace("'__CUP_TOKEN__'",JSON.stringify(core.open(!ownerKey||url.searchParams.get('key')===ownerKey,viewer))));
       }
       if(req.method==='GET'&&(privateRoutes.includes(path)||path==='/watch')){
         const admin=path!=='/watch'&&(!ownerKey||url.searchParams.get('key')===ownerKey);

@@ -15,6 +15,24 @@
 
 ## وين وقفنا — دوري أبطال الجوف
 
+**18 Dec (Claude), الدفع وإنشاء التحالف** (the owner: «سويت بوت بالتلقرام حق دفع … تحت زر البطوله … زر اسمه أنشاء تحالفك …
+https://t.me/GamesVamosbot … تاكيد انه دفع … بالتحكم انا اضغط … تفتح له صفحه اسم تحالفه وشعاره ومن يرسل دعوه له ينضاف معه وياخلصه
+تفتح خانه البطوله كامله»; his answers: the player writes his town's name in the bot; the leader pays, two members, the invited
+joins free; crest: ready ones or a phone picture that the developer approves, same size; the trial now, the game after approval):
+- Server (`alliances.mjs`): `s.paid` (founder ids), `teamPaid` (developer), only a paid player may `teamCreate`; `upload` on
+  create/edit (a 128 px data picture, ≤16000 chars, pending), `crestReview` (developer); the view gives `allyPaid`, `payBot`,
+  and to the developer `paidList`, `crestQueue` (the field is not `paid`: extras' view already has one).
+- Centre: a player without a complete alliance sees only «تحالفي» (`gated` in `public/app.js`): unpaid → «أنشئ تحالفك ثم افتح
+  البطولة» with the bot link and his town's name, invitations above it; paid → the alliance form with «ارفع شعارك» (`shrink`
+  in `teams.js`); one member → «البطولة تنفتح لك كاملة لما ينضم عضوك». An uploaded crest: `crest()` in `ui.js`.
+- Control room tab «الدفع والشعارات» (`pay` in `admin.js`): search by town, «دفع ✓», crests to approve or refuse.
+- Game: «أنشئ تحالفك» under the cup (`#joufMake` in `city.js`/`city.css`, a sheet with the bot), «كمّل تحالفك» once paid,
+  gone when complete. The game reads the cup with `CUP_TOKEN` (static: 'static'; server.mjs gives /game its own session).
+- 43 pass; headless at Pixel 7: locked → paid in the control room → alliance with an uploaded picture → invite → the second
+  player joins → the whole cup opens, the button goes, the crest approved shows in «التحالفات». Artifact v7.
+- To try it in the trial: control room «التجربة» → play as a free player (غرب الرافعية, غرب دومة الجندل, غرب سكاكا).
+- Not done: the real game's control panel and accounts (after approval); nothing reads the bot itself.
+
 **18 Dec (Claude), الهجوم من داخل اللعبة** (the owner: «طيب كمل»), on this branch, artifact v5:
 - The enemy town drawn in a raid had the new map's own lane, tents, well and palms (`newGame`): targets the cup never knew, so a
   plane refused «حدّد موقعًا داخل مدينة الخصم». `townOf` in `city.js` now clears the map and lays only the cup city (spans too).

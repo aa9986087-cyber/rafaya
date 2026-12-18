@@ -24,7 +24,7 @@ const shim=`{const real=globalThis.fetch.bind(globalThis);globalThis.fetch=(i,o)
 const html=readFileSync(join(root,'dist/rafaya-trial.html'),'utf8');
 const end=html.lastIndexOf('</script>');
 if(end<0||!html.includes('globalThis.RAFAYA_PREVIEW = pvApi;'))throw Error('ملف التجربة غير صالح');
-const city=read('city.js').replace('"/mark.svg"','"mark.svg"');
+const city=read('city.js').replace('"/mark.svg"','"mark.svg"').replace("'__CUP_TOKEN__'","'static'");
 const head='<script>'+server+'\n;globalThis.CUP_CENTER="center.html?embed=1#embed";'+shim.replace('SERVE','cupServe')+'</script>';
 // the trial page has no <head>: the server and its title go first, after the charset
 const top='<!DOCTYPE html>\n<meta charset="utf-8">\n<title>دوري أبطال الجوف داخل اللعبة</title>\n'+

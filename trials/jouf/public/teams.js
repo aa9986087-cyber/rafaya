@@ -1,5 +1,5 @@
 import { ALLY_COLORS, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMBLEMS, flagSvg } from '/js/jouf.js';
-import { act, go, esc, icon, crest, team, player, fmt, time, date } from './ui.js';
+import { act, go, esc, icon, crest, team, player, fmt, time, date, toast } from './ui.js';
 
 const era = n => n===5 ? 'الحاضرة الكبرى' : 'حاضرة';
 const minEra = s => s.settings?.minEra || 4;
@@ -157,6 +157,26 @@ export function mountChat(s,onPing) {
   };
 }
 
+const upload = {img:'', clear:false}; // a picture picked on this phone, kept across redraws until it is sent
+// the phone makes the picture small (128 px, cut to a square) before it is sent: a few kilobytes, like the ready crests' cell
+function shrink(file) {
+  return new Promise((done,fail)=>{
+    const url=URL.createObjectURL(file), img=new Image();
+    img.onload=()=>{
+      const c=document.createElement('canvas'), n=128; c.width=c.height=n;
+      const side=Math.min(img.width,img.height), g=c.getContext('2d');
+      g.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,n,n);
+      URL.revokeObjectURL(url);
+      for (const [type,q] of [['image/webp',.82],['image/webp',.6],['image/jpeg',.8],['image/jpeg',.6],['image/jpeg',.4]]) {
+        const out=c.toDataURL(type,q);
+        if (out.startsWith('data:'+type) && out.length<=15500) return done(out);
+      }
+      fail(Error('الصورة كبيرة، جرّب صورة ثانية'));
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);fail(Error('ما قدرت أفتح الصورة'))};
+    img.src=url;
+  });
+}
 const colorNames = ['أخضر','أحمر','أزرق','ذهبي','بنفسجي','فيروزي','نحاسي','فحمي'];
 const crestNames = ['صقر','أسد','ذئب','حصان','أفعى','فهد','نمر','صقر فيروزي','تنين','غزال','فارس','عقرب','قرش','عنقاء','سيوف','دب'];
 const flagColors = ['أخضر','أبيض','أحمر','أسود','أزرق','ذهبي','بنفسجي','فيروزي','بني','برتقالي'];
@@ -176,6 +196,16 @@ function editor(p,t) {
         ${crest({crest:i},42)}
       </label>`).join('')}
     </div></fieldset>
+    <fieldset><legend>أو ارفع شعارك من جوالك</legend>
+      <div class="row ta-upload">
+        <span class="ta-up-prev" id="ta-up-prev">${upload.img ? crest({img:upload.img},56) : t?.img ? crest(t,56) : icon('shield',56)}</span>
+        <label class="btn small">${icon('plus',15)} اختر صورة<input type="file" accept="image/*" id="ta-file" hidden></label>
+        ${upload.img || t?.img ? `<button type="button" class="btn small" id="ta-up-clear">إزالة الصورة</button>` : ''}
+      </div>
+      <small class="muted">${t?.imgState==='pending' && !upload.img ? 'شعارك المرفوع بانتظار موافقة المطور، وبعدها يشوفه الكل.'
+        : t?.imgState==='no' && !upload.img ? 'المطور ما اعتمد الصورة، ويظهر شعارك الجاهز.'
+        : 'المطور يراجع الصورة قبل ما تظهر للناس، وتنعرض بنفس حجم الشعارات الجاهزة. لين يعتمدها يظهر الشعار اللي اخترته فوق.'}</small>
+    </fieldset>
     <fieldset><legend>لون التحالف على الخريطة</legend><div class="ta-palette">
       ${palette.map((color,i)=>`<label title="${colorNames[i]||'اللون الحالي'}">
         <input type="radio" name="color" id="ta-color-${key}-${i}" aria-label="${colorNames[i]||'اللون الحالي'}" value="${color}" ${color===activeColor?'checked':''}>
@@ -203,13 +233,37 @@ function invitation(s,t) {
   return button('teamRequest','طلب انضمام',t.id,'small');
 }
 
+// «خانه البطوله يادخل عليها تقول له انشأ تحالفك ثم افتح البطولة» (the owner, 18 Dec 2026): before the payment is confirmed
+function locked(s,p) {
+  const offers = s.teams.filter(t=>s.myOffers.includes(t.id) && t.members.length===1 && !t.locked);
+  // an invitation first: the invited one joins free
+  return `${offers.length ? `<section class="panel stack">${title('users','دعوات وصلتك')}
+      ${offers.map(t=>`<div class="ta-join">
+        <button class="row" data-go="team/${t.id}">${crest(t,42)}<span><strong>${esc(t.name)}</strong><small>${memberNames(s,t)}</small></span></button>
+        <div class="row ta-line">${button('teamJoin','انضم',t.id,'gold small')}${button('teamDecline','رفض',t.id,'small')}</div>
+      </div>`).join('')}</section>` : ''}
+    <section class="panel stack ta-lock">
+      <img src="/cup.webp" alt="" class="ta-lock-cup">
+      <h3>أنشئ تحالفك ثم افتح البطولة</h3>
+      <ol class="ta-steps">
+        <li>اضغط «أنشئ تحالفك» وادخل بوت التلقرام</li>
+        <li>اكتب اسم ديرتك هناك: <b>«${esc(p.city)}»</b></li>
+        <li>ادفع رسوم إنشاء التحالف</li>
+        <li>بعد ما يتأكد الدفع تنفتح لك صفحة تحالفك: اسمه وشعاره ودعوة عضوك</li>
+      </ol>
+      <a class="btn gold ta-pay" href="${esc(s.payBot)}" target="_blank" rel="noopener noreferrer">${icon('send',18)} أنشئ تحالفك</a>
+      <small class="muted">عندك دعوة من تحالف؟ تنضم له بدون دفع.</small>
+      ${s.admin ? `<button type="button" class="btn small" data-go="admin/pay">${icon('hand-coins',15)} أنت المطور: أكّد الدفع من غرفة التحكم</button>` : ''}
+    </section>`;
+}
 function freeAgent(s,p) {
   if (!p) return `<section class="panel stack">${title('user-round','وضع المشاهدة')}
     ${empty(s.admin?'اختر لاعبًا من القائمة لتكوين تحالف أو فتح محادثته الخاصة.':'صفحة التحالفات تعرض لك الترتيب والفرق والمواجهات.')}
     ${link('teams','استعراض التحالفات')}
   </section>`;
+  if (!s.allyPaid) return locked(s,p);
   if (!open(s) || p.era<minEra(s)) return `<section class="panel stack">${empty(!open(s)?'تكوين التحالفات متوقف مؤقتًا.':'المشاركة تبدأ من مرحلة '+era(minEra(s))+'.')}${link('teams','التحالفات')}</section>`;
-  const vacancy = s.teams.filter(t=>t.members.length===1 && !t.locked)
+  const vacancy = s.teams.filter(t=>t.members.length===1 && !t.locked && s.myOffers.includes(t.id))
     .sort((a,b)=>Number(s.myOffers.includes(b.id))-Number(s.myOffers.includes(a.id)));
   return `<div class="ta-columns">
     <div class="stack">
@@ -218,7 +272,7 @@ function freeAgent(s,p) {
         ${vacancy.map(t=>`<div class="ta-join">
           <button class="row" data-go="team/${t.id}">${crest(t,42)}<span><strong>${esc(t.name)}</strong><small>${memberNames(s,t)}</small></span></button>
           ${invitation(s,t)}
-        </div>`).join('') || empty('كل التحالفات مكتملة. أنشئ تحالفك وادعُ لاعبًا آخر.')}
+        </div>`).join('') || empty('✓ دفعت. سمّ تحالفك واختر شعاره، وبعدها ادعُ عضوك.')}
         ${link('teams','استعراض التحالفات')}
       </section>
       <section class="panel stack">
@@ -269,6 +323,8 @@ function controls(s,t) {
 function profile(s,t,mine) {
   const active = s.matches.find(m => ['scheduled','paused','live'].includes(m.status) && [m.a,m.b].includes(t.id));
   return `<div class="stack">
+    ${mine && t.members.length<2 ? `<div class="ta-wait row">${icon('lock',18)}<span>البطولة تنفتح لك كاملة لما ينضم عضوك. ${t.members[0]===s.me?'ادعُ لاعبًا من «إدارة التحالف» تحت.':''}</span></div>` : ''}
+    ${mine && t.imgState==='pending' ? `<div class="ta-note">شعارك المرفوع بانتظار موافقة المطور.</div>` : ''}
     ${badge(s,t)}
     <div class="ta-columns"><div class="stack">
       ${members(s,t,mine)}
@@ -320,9 +376,18 @@ export function mount(s) {
       e.preventDefault();
       const vals=Object.fromEntries(new FormData(form));
       const data={name:vals.name,description:vals.description,color:vals.color,crest:Number(vals.crest),flag:flag()};
-      if(await act(form.dataset.edit==='true'?'teamEdit':'teamCreate',data)) go('mine');
+      if(upload.img) data.upload=upload.img; else if(upload.clear) data.upload=null;
+      if(await act(form.dataset.edit==='true'?'teamEdit':'teamCreate',data)) { upload.img=''; upload.clear=false; go('mine'); }
     };
   }
+  const file=document.getElementById('ta-file');
+  if(file) file.onchange=async()=>{
+    const f=file.files?.[0]; if(!f) return;
+    try { upload.img=await shrink(f); upload.clear=false; document.getElementById('ta-up-prev').innerHTML=crest({img:upload.img},56); }
+    catch(e) { toast(e.message); }
+  };
+  const clear=document.getElementById('ta-up-clear');
+  if(clear) clear.onclick=()=>{ upload.img=''; upload.clear=true; document.getElementById('ta-up-prev').innerHTML=icon('shield',56); clear.remove(); };
   const invite=document.getElementById('ta-invite');
   if(invite) invite.onsubmit=e=>{
     e.preventDefault();

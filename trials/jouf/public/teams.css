@@ -127,3 +127,14 @@
  .ta-selects select { display:block; }
  .ta .ta-design select,.ta .ta-design input:not([type=radio]),.ta-chat input,.ta .ta-search input { font-size:16px; }
 }
+/* the cup before the payment, and the alliance waiting for its member (18 Dec 2026) */
+.ta-lock { display:flex; flex-direction:column; gap:14px; align-items:center; text-align:center; padding:24px 18px; background:radial-gradient(120% 80% at 50% 0,#2a2210 0,#101a2c 62%); border:1px solid #f4c56f55; }
+.ta-lock-cup { width:118px; height:auto; filter:drop-shadow(0 10px 22px #f4c56f44); }
+.ta-lock h3 { font-size:19px; color:var(--gold); }
+.ta-steps { margin:0; padding:0 22px 0 0; text-align:start; display:grid; gap:6px; color:var(--text); align-self:stretch; width:100%; overflow-wrap:normal; }
+.ta-lock > * { max-width:100%; }
+.ta-steps b { color:var(--gold); }
+.ta-pay { width:100%; max-width:340px; justify-content:center; font-size:16px; padding:12px 18px; gap:8px; display:inline-flex; align-items:center; }
+.ta-upload { gap:10px; align-items:center; flex-wrap:wrap; }
+.ta-up-prev { display:inline-flex; width:56px; height:56px; align-items:center; justify-content:center; color:var(--muted); }
+.ta-wait { gap:10px; padding:12px 14px; border-radius:12px; background:#2a2210; border:1px solid #f4c56f55; color:var(--gold); }

@@ -4,10 +4,10 @@ import {go, act, toast, esc, icon, crest, team, player, fmt, time, date, clock} 
 import {moderation, rewards} from './extras.js';
 
 const tabs = {
-  room:'التجربة', season:'الموسم', teams:'الفرق', draw:'القرعة',
+  room:'التجربة', pay:'الدفع والشعارات', season:'الموسم', teams:'الفرق', draw:'القرعة',
   matches:'المواجهات', awards:'الجوائز', audience:'الجمهور', audit:'السجل'
 };
-const tabIcons = {room:'flask-conical',season:'calendar-days',teams:'users',draw:'shuffle',matches:'swords',awards:'trophy',audience:'megaphone',audit:'history'};
+const tabIcons = {room:'flask-conical',pay:'hand-coins',season:'calendar-days',teams:'users',draw:'shuffle',matches:'swords',awards:'trophy',audience:'megaphone',audit:'history'};
 const phases = {
   alliances:'تكوين التحالفات', registration:'التسجيل', waiting:'انتظار القرعة',
   draw:'القرعة', matches:'المواجهات', ceremony:'التتويج'
@@ -285,6 +285,39 @@ function teams(s) {
 }
 
 
+// «تاكيد انه دفع … بالتحكم انا اضغط انه سوا تحالف» (the owner, 18 Dec 2026): the leader pays in the Telegram bot and writes
+// his town's name there; here the developer finds that town and opens the cup for it. Uploaded crests wait here too.
+let paySearch = '';
+const norm = x => String(x||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ـ\s]/g,'').toLowerCase();
+function pay(s) {
+  const paid = new Set(s.paidList || []), lead = new Set(s.teams.map(t=>t.members[0]));
+  const rows = [...s.players].sort((a,b)=>Number(paid.has(b.id))-Number(paid.has(a.id)) || a.city.localeCompare(b.city,'ar'));
+  const queue = s.crestQueue || [];
+  return `<div class="ja-stack">
+    ${panel('hand-coins','تأكيد الدفع',`
+      ${note('اللاعب يدفع في بوت التلقرام ويكتب اسم ديرته. ابحث باسم الديرة واضغط «دفع ✓»: تنفتح له صفحة تحالفه، وبعد ما ينضم عضوه تنفتح له البطولة كاملة.')}
+      <a class="btn small" href="${esc(s.payBot)}" target="_blank" rel="noopener noreferrer">${icon('send',15)} بوت الدفع</a>
+      <label class="ja-field ja-pay-search">${icon('search',17)}<input id="ja-pay-q" type="search" placeholder="اسم الديرة أو اللاعب" value="${esc(paySearch)}" autocomplete="off"></label>
+      <div class="ja-list ja-pay">
+        ${rows.map(p => {
+          const t = s.teams.find(t=>t.members.includes(p.id));
+          const st = paid.has(p.id) ? state('دفع ✓','green') : t ? state('عضو في ' + t.name) : state('ما دفع','red');
+          const btn = paid.has(p.id) ? (lead.has(p.id) ? '' : command('إلغاء الدفع','teamPaid','small danger',`data-player="${esc(p.id)}" data-paid="false"`))
+            : t ? '' : command('دفع ✓','teamPaid','small gold',`data-player="${esc(p.id)}" data-paid="true"`);
+          return `<div class="ja-row ja-pay-row" data-pay="${esc(norm(p.city+' '+p.name))}"><span class="ja-name"><b>${esc(p.city)}</b><small>${esc(p.name)}</small></span>${st}${btn}</div>`;
+        }).join('')}
+        <p class="ja-note" id="ja-pay-none" hidden>ما فيه ديرة بهذا الاسم</p>
+      </div>
+    `)}
+    ${panel('shield-check','شعارات بانتظار موافقتك' + (queue.length ? ' (' + queue.length + ')' : ''),
+      queue.length ? `<div class="ja-list">${queue.map(q => `<div class="ja-row ja-crest-row">
+          <span class="ja-name">${crest({img:q.img},64)}${crest({crest:team(s,q.team)?.crest||0},64)}<b>${esc(q.name)}</b></span>
+          <span class="ja-actions">${command('اعتمد','crestReview','small gold',`data-team="${esc(q.team)}" data-ok="true"`)}${command('ارفض','crestReview','small danger',`data-team="${esc(q.team)}" data-ok="false"`)}</span>
+        </div>`).join('')}</div>` + note('على اليمين الشعار المرفوع، وجنبه الشعار الجاهز اللي يظهر لين تعتمد. الرفض يرجّع التحالف للشعار الجاهز.')
+      : note('ما فيه شعارات مرفوعة تنتظر.'))}
+  </div>`;
+}
+
 function draw(s) {
   const r = current(s);
   if (!r) return panel('shuffle','القرعة',
@@ -477,7 +510,7 @@ const labels = {
   registerOpen:'فتح التسجيل', registerClose:'اعتماد الفرق', teamWeights:'تحديث التصنيف',
   teamEligibility:'المشاركة', scheduleDraw:'جدولة القرعة', startDraw:'بدء القرعة', draw:'سحب تحالف',
   pauseDraw:'إيقاف القرعة', resumeDraw:'استكمال القرعة', autoDraw:'إكمال القرعة',
-  scheduleMatch:'تغيير الموعد', auto:'الهجوم الآلي', introMatch:'التقديم السينمائي', startMatch:'بداية المواجهة', pauseMatch:'إيقاف المواجهة',
+  scheduleMatch:'تغيير الموعد', auto:'الهجوم الآلي', teamPaid:'تأكيد الدفع', crestReview:'مراجعة الشعار', introMatch:'التقديم السينمائي', startMatch:'بداية المواجهة', pauseMatch:'إيقاف المواجهة',
   resumeMatch:'استئناف المواجهة', finishMatch:'محاكاة المواجهة', finishRound:'محاكاة الدور', toFinal:'محاكاة حتى النهائي',
   announce:'إرسال إعلان', payRewards:'توزيع الجوائز', configureRewards:'تعديل الجوائز',
   moderate:'إدارة الجمهور', predict:'توقع', chat:'تشجيع', report:'بلاغ', teamChat:'رسالة تحالف',
@@ -501,7 +534,7 @@ function audit(s) {
     </div>` : note('لا توجد إجراءات مسجّلة حتى الآن.')}
   `);
 }
-const pages = {room,season,teams,draw,matches,awards:rewards,audience,audit};
+const pages = {room,pay,season,teams,draw,matches,awards:rewards,audience,audit};
 export function render(s,page,id) {
   if (!s.admin) return panel('shield-check','إدارة دوري أبطال الجوف', note('هذه الصفحة مخصصة للمطوّر.') + link('العودة','home'));
   const active = Object.hasOwn(tabs,id) ? id : 'room';
@@ -623,6 +656,15 @@ async function execute(s,key,el) {
     body = {player:el.dataset.player || el.value || null};
     reason = body.player ? 'اللعب بدور ' + player(s,body.player).name : 'المشاهدة من الجمهور';
   }
+  if (key==='teamPaid') {
+    body = {player:el.dataset.player, paid:el.dataset.paid === 'true'};
+    reason = (body.paid ? 'تأكيد دفع ' : 'إلغاء دفع ') + player(s,body.player).city;
+    if (!body.paid) detail = 'تنقفل البطولة عن «' + player(s,body.player).city + '» لين يدفع.';
+  }
+  if (key==='crestReview') {
+    body = {team:el.dataset.team, ok:el.dataset.ok === 'true'};
+    reason = (body.ok ? 'اعتماد شعار ' : 'رفض شعار ') + team(s,body.team).name;
+  }
   if (key==='auto') {
     body.auto = el.dataset.auto === 'true';
     reason = (body.auto ? 'تشغيل' : 'إيقاف') + ' الهجوم الآلي';
@@ -721,6 +763,17 @@ export function mount(s) {
       else expanded.delete(el.dataset.jaExpand);
     });
   });
+  const q = root.querySelector('#ja-pay-q');
+  if (q) {
+    const filter = () => {
+      paySearch = q.value;
+      let shown = 0;
+      root.querySelectorAll('[data-pay]').forEach(r => { r.hidden = !r.dataset.pay.includes(norm(q.value)); if (!r.hidden) shown++; });
+      root.querySelector('#ja-pay-none').hidden = !!shown;
+    };
+    q.addEventListener('input',filter);
+    filter();
+  }
   const weights = root.querySelector('[data-ja-form="teamWeights"]');
   const output = root.querySelector('#ja-weight-total');
   if (weights && output) {

@@ -16,6 +16,10 @@ let page,id,s,active,loadedMatch,received,base,revision=0,loading=false,busy=fal
 const now=()=>base+(Date.now()-received)*s.speed;
 const here=()=>page==='battle'?id:'';
 const mark=()=>s.epoch+'-'+s.notifications[0]?.id;
+// «اذا دخل البطوله تفتح له صفحه … تحالفه … وياخلصه تفتح خانه البطوله كامله» (the owner, 18 Dec 2026): a player with no
+// complete alliance sees only «تحالفي» (pay first, then name, crest and invite); the developer's room stays open to him
+const gated=()=>!!(s&&s.me&&!s.teams.some(t=>t.members.includes(s.me)&&t.members.length>=2));
+const OPEN_GATED=['mine','team','admin'];
 function sections(){
   const live=s.matches.filter(x=>x.status==='live').length;
   const current=page==='battle'?'live':page==='team'?'teams':page;
@@ -30,7 +34,7 @@ function sections(){
   const brand=`<button data-go="home" class="brand"><img src="/mark.svg" alt=""><span>أبطال الجوف<small>الـرافـعـيـة</small></span></button>`;
   return `<aside class="side">
     ${brand}
-    <div class="side-links">${nav.map((item,n)=>(n===4||n===9?'<hr>':'')+link(item)).join('')}</div>
+    <div class="side-links">${(gated()?nav.filter(n=>n[0]==='mine'):nav).map((item,n)=>(!gated()&&(n===4||n===9)?'<hr>':'')+link(item)).join('')}</div>
     <button id="persona" class="profile row">${mine?crest(mine,38):icon('circle-user-round',33)}<span><b>${esc(me?.name||'مشاهد')}</b><small>${esc(mine?.name||me?.city||'الجمهور')}</small></span></button>
   </aside>
   <div class="viewport">
@@ -42,7 +46,7 @@ function sections(){
   </header>
   <main id="content"></main>
   </div>
-  <nav class="dock">${[nav[0],nav[1],nav[3],nav[4]].map(item=>link(item,true)).join('')}<button class="navitem" id="more">${icon('menu',22)}المزيد</button></nav>`;
+  <nav class="dock">${gated()?link(nav[2],true):[nav[0],nav[1],nav[3],nav[4]].map(item=>link(item,true)).join('')+`<button class="navitem" id="more">${icon('menu',22)}المزيد</button>`}</nav>`;
 }
 function clocks(){
   if(!s)return;
@@ -53,6 +57,7 @@ function clocks(){
 }
 function draw(remote=false){
   if(!active||!s)return;
+  if(gated()&&!OPEN_GATED.includes(page)){navigate('mine');return}
   const before=document.activeElement;
   let focus=before?.id,pos=before?.selectionStart;
   const scrolls=[...screen.querySelectorAll('*')].filter(n=>n.scrollLeft||n.scrollTop).map(n=>[n.className,n.scrollLeft,n.scrollTop]);

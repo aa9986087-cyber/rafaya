@@ -223,6 +223,20 @@ function identity(s,body,current) {
   check(flag.c1!==flag.c2,'اختر لونين مختلفين للعلم');
   return {name,description,crest:body.crest,color:body.color,flag};
 }
+// «يرفع من جواله … تجيني بلوحه التحكم … اشوفه واقيمه» (the owner, 18 Dec 2026): a picture the phone made small (128 px),
+// shown to others only once the developer approves it; until then the ready crest stands in.
+export const UPLOAD_MAX = 16000;
+const PICTURE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+function takeUpload(t,body,now) {
+  if (body.upload === null) { delete t.upload; return; }
+  if (body.upload === undefined) return;
+  check(typeof body.upload==='string' && body.upload.length<=UPLOAD_MAX && PICTURE.test(body.upload),'الصورة كبيرة أو غير مدعومة');
+  t.upload = {img:body.upload,status:'pending',at:now};
+}
+// «تاكيد انه دفع … بالتحكم انا اضغط» (the owner): the leader pays in the Telegram bot, writing his town's name there;
+// the developer finds the town and marks it paid. Only a paid player can found an alliance; the invited one joins free.
+export const PAY_BOT = 'https://t.me/GamesVamosbot';
+const paid = (s,id) => !!s.paid?.[id];
 
 function clearOffers(s,id) {
   for (const t of s.teams) {
@@ -267,10 +281,29 @@ function privateMessage(s,t,p,body,now) {
   t.chat = t.chat.slice(-60);
 }
 
-const ACTIONS = new Set(['teamEligibility','teamCreate','teamEdit','teamInvite','teamJoin','teamAccept','teamDecline',
+const ACTIONS = new Set(['teamPaid','crestReview','teamEligibility','teamCreate','teamEdit','teamInvite','teamJoin','teamAccept','teamDecline',
   'teamRequest','teamReject','teamCancel','teamLeave','teamKick','teamChat','teamRegister','teamWithdraw','teamWeights']);
 export function alliancesAction(s,action,body,now,ctx) {
   if (!ACTIONS.has(action)) return false;
+  if (action==='teamPaid') {
+    check(ctx.admin, 'للمطور فقط');
+    const p = player(s,body.player);
+    check(p && typeof body.paid==='boolean', 'اختر المدينة');
+    s.paid ||= {};
+    if (body.paid) s.paid[p.id] = {at:now};
+    else {
+      check(!s.teams.some(t=>t.members[0]===p.id), 'أسّس تحالفه، ما يمديك تلغي الدفع');
+      delete s.paid[p.id];
+    }
+    return body.paid ? 'انفتحت البطولة لـ«'+p.city+'»' : 'أُلغي دفع «'+p.city+'»';
+  }
+  if (action==='crestReview') {
+    check(ctx.admin, 'للمطور فقط');
+    const t = team(s,body.team);
+    check(t?.upload?.status==='pending' && typeof body.ok==='boolean', 'ما فيه شعار بانتظار المراجعة');
+    t.upload.status = body.ok ? 'ok' : 'no';
+    return body.ok ? 'اعتمدت شعار '+t.name : 'رفضت شعار '+t.name+' ورجع للشعار الجاهز';
+  }
   if (action==='teamEligibility') {
     check(ctx.admin, 'للمطور فقط');
     check(beforeLock(s), 'اعتمدت المشاركة لهذا الموسم');
@@ -298,9 +331,12 @@ export function alliancesAction(s,action,body,now,ctx) {
   if (action==='teamCreate') {
     check(s.settings?.alliancesOpen!==false,'تكوين التحالفات متوقف مؤقتًا');
     available(s,me);
+    check(paid(s,me.id), 'أنشئ تحالفك من بوت التلقرام أول، وبعد ما يتأكد الدفع تنفتح لك');
     const info = identity(s,body);
     clearOffers(s,me.id);
-    s.teams.push(freshTeam('t'+(++s.teamSeq),info,[me.id],now));
+    const fresh = freshTeam('t'+(++s.teamSeq),info,[me.id],now);
+    takeUpload(fresh,body,now);
+    s.teams.push(fresh);
     if (beforeLock(s)) rank(s,now);
     return 'أنشأت تحالف '+info.name;
   }
@@ -342,7 +378,8 @@ export function alliancesAction(s,action,body,now,ctx) {
   if (action==='teamEdit') {
     check(!mine.frozen, 'يمكن تحديث هوية التحالف في الموسم المقبل');
     Object.assign(mine,identity(s,body,mine));
-    return 'تم تحديث هوية التحالف';
+    takeUpload(mine,body,now);
+    return body.upload ? 'تم حفظ الهوية، والشعار بانتظار موافقة المطور' : 'تم تحديث هوية التحالف';
   }
   if (action==='teamLeave' || action==='teamKick') {
     const id = action==='teamLeave' ? me.id : mine.members[1];
@@ -376,8 +413,11 @@ export function alliancesAction(s,action,body,now,ctx) {
 export function alliancesView(s,now,ctx) {
   const mine = memberOf(s,ctx.player);
   const teams = s.teams.map(({id,name,description,flag,crest,color,since,members,registered,locked,
-    frozen,rank,rating,wins,losses,trophies,excluded,protectedUntil})=>({id,name,description,flag,crest,color,since,members,
-      registered,locked,frozen,rank,rating,wins,losses,trophies,excluded,protectedUntil}));
+    frozen,rank,rating,wins,losses,trophies,excluded,protectedUntil,upload})=>({id,name,description,flag,crest,color,since,members,
+      registered,locked,frozen,rank,rating,wins,losses,trophies,excluded,protectedUntil,
+      // an uploaded crest: everyone sees it once approved; its own alliance sees it waiting too
+      ...upload && (upload.status==='ok' || (mine?.id===id && upload.status==='pending')) ? {img:upload.img} : {},
+      ...upload && mine?.id===id ? {imgState:upload.status} : {}}));
   const players = s.players.map(({id,name,city,plot,era,rating,trophies,scores,historic,current,pop})=>({
     id,name,city,plot,era,rating,trophies,...ctx.admin ? {scores,historic,current,pop} : {}
   }));
@@ -386,6 +426,9 @@ export function alliancesView(s,now,ctx) {
     teams,players,weights:s.weights,allianceChat:mine?.chat || [],
     allianceRequests:mine?.members[0]===ctx.player ? mine?.requests || [] : [],
     allianceInvites:mine?.members[0]===ctx.player ? mine?.invites || [] : [],
+    payBot:PAY_BOT, allyPaid:!!(ctx.player && paid(s,ctx.player)),
+    ...ctx.admin ? {paidList:Object.keys(s.paid||{}),
+      crestQueue:s.teams.filter(t=>t.upload?.status==='pending').map(t=>({team:t.id,name:t.name,img:t.upload.img,at:t.upload.at}))} : {},
     myOffers:free ? s.teams.filter(t=>t.invites.includes(ctx.player)).map(t=>t.id) : [],
     myApplications:free ? s.teams.filter(t=>t.requests.includes(ctx.player)).map(t=>t.id) : []
   };

@@ -33,8 +33,38 @@ function unzoom(){
   if(!v||!globalThis.visualViewport||visualViewport.scale<1.01)return;
   const c=v.content;v.content=c+', minimum-scale=1';requestAnimationFrame(()=>{v.content=c});
 }
-function closeCenter(){center.hidden=true;document.body.classList.remove('cup-open');unzoom()}
+function closeCenter(){center.hidden=true;document.body.classList.remove('cup-open');unzoom();readGate()}
 cup.onclick=()=>{sfx.tap();openCenter()};
+
+// ---------- «أنشئ تحالفك» (the owner, 18 Dec 2026): under the cup until the alliance is complete ----------
+// The leader pays in the Telegram bot and writes his town's name there; the developer confirms it in the control room.
+const CUP_TOKEN=globalThis.CUP_TOKEN||'__CUP_TOKEN__';
+const make=document.createElement('button');
+make.id='joufMake'; make.type='button'; make.hidden=true; make.textContent='أنشئ تحالفك';
+$('game').append(make);
+let gate=null; // {city, paid, team, bot}
+const cupEsc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function readGate(){
+  try{
+    const r=await fetch('/api/state',{headers:{'x-jouf-session':CUP_TOKEN}}), s=(await r.json()).state;
+    const me=s?.players.find(p=>p.id===s.me), t=me&&s.teams.find(t=>t.members.includes(me.id));
+    gate=me&&!(t&&t.members.length>=2)?{city:me.city,paid:!!s.allyPaid,team:t?.name||'',bot:s.payBot}:null;
+  }catch{gate=null}
+  make.hidden=!gate;
+  make.textContent=gate?.paid?'كمّل تحالفك':'أنشئ تحالفك';
+}
+make.onclick=()=>{
+  sfx.tap();
+  if(!gate)return;
+  if(gate.paid){openCenter();return} // paid: the centre opens on his alliance's page
+  sheet(`<div id="joufPay"><h2>أنشئ تحالفك</h2>
+    <p>البطولة تنفتح لك بعد ما تنشئ تحالفك:</p>
+    <ol><li>اضغط الزر تحت وادخل بوت التلقرام</li><li>اكتب اسم ديرتك هناك: <b>«${cupEsc(gate.city)}»</b></li><li>ادفع رسوم إنشاء التحالف</li>
+      <li>بعد ما يتأكد الدفع افتح البطولة: تسمّي تحالفك وتختار شعاره وتدعو عضوك</li></ol>
+    <a class="payGo" href="${cupEsc(gate.bot)}" target="_blank" rel="noopener noreferrer">أنشئ تحالفك عبر التلقرام</a>
+    <small>عندك دعوة من تحالف؟ افتح البطولة وانضم بدون دفع.</small></div>`,'cupPay');
+};
+readGate(); setInterval(()=>{if(worldMode&&playing&&center.hidden)readGate()},15000);
 
 // ---------- the raid: the match's war, answered by the tournament server as the player's own city ----------
 let raid=null; // {match, token, plot, delta}

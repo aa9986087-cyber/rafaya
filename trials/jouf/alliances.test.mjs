@@ -17,6 +17,7 @@ const view = (s,player,admin=false) => alliancesView(s,s.now,{player,admin});
 function start(n=2) {
   const s = {now:NOW,phase:'registration',settings:{alliancesOpen:true,minEra:4}};
   seedAlliances(s,n);
+  s.paid = {p5:{at:NOW}}; // the founder in these tests has paid (the rule itself: its own test)
   return s;
 }
 function register(s) {
@@ -189,4 +190,33 @@ test('developer controls require authorization; no post-lock reseeding',()=>{
   assert.throws(()=>action(s,null,'teamWeights',{weights:WEIGHTS},true));
   assert.throws(()=>action(s,null,'teamEligibility',body,true));
   assert.deepEqual(s.weights,weights);
+});
+
+test('only a paid player founds an alliance; the invited one joins free; an uploaded crest waits for the developer',()=>{
+  const s=start(); delete s.paid;
+  assert.throws(()=>action(s,'p5','teamCreate',club),/التلقرام/);
+  assert.throws(()=>action(s,'p5','teamPaid',{player:'p5',paid:true}));          // never the player himself
+  action(s,null,'teamPaid',{player:'p5',paid:true},true);
+  assert.equal(view(s,'p5').allyPaid,true); assert.equal(view(s,'p6').allyPaid,false);
+  assert.equal(view(s,'p5').payBot,'https://t.me/GamesVamosbot');
+  const img='data:image/webp;base64,'+'A'.repeat(400);
+  assert.throws(()=>action(s,'p5','teamCreate',{...club,upload:'javascript:alert(1)'}));
+  assert.throws(()=>action(s,'p5','teamCreate',{...club,upload:'data:image/webp;base64,'+'A'.repeat(20000)}));
+  action(s,'p5','teamCreate',{...club,upload:img});
+  const t=s.teams.find(t=>t.name===club.name);
+  assert.equal(view(s,'p5').teams.find(x=>x.id===t.id).img,img);                  // his own: waiting, shown to him
+  assert.equal(view(s,'p5').teams.find(x=>x.id===t.id).imgState,'pending');
+  assert.equal(view(s,'p1').teams.find(x=>x.id===t.id).img,undefined);            // nobody else until approved
+  assert.equal(view(s,null,true).crestQueue.length,1);
+  assert.throws(()=>action(s,null,'teamPaid',{player:'p5',paid:false},true));      // he founded: the payment stays
+  action(s,'p5','teamInvite',{player:'p6'});
+  action(s,'p6','teamJoin',{team:t.id});                                          // free
+  assert.equal(t.members.length,2);
+  action(s,null,'crestReview',{team:t.id,ok:true},true);
+  assert.equal(view(s,'p1').teams.find(x=>x.id===t.id).img,img);
+  assert.equal(view(s,null,true).crestQueue.length,0);
+  action(s,'p5','teamEdit',{...club,upload:img});
+  action(s,null,'crestReview',{team:t.id,ok:false},true);
+  assert.equal(view(s,'p1').teams.find(x=>x.id===t.id).img,undefined);            // refused: back to the ready crest
+  assert.equal(view(s,'p5').teams.find(x=>x.id===t.id).imgState,'no');
 });

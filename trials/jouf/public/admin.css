@@ -209,3 +209,9 @@
 }
 .ja-segment .btn{white-space:nowrap}
 @media (max-width:650px){.ja-segment{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* payments and uploaded crests (18 Dec 2026) */
+.ja-pay-search { display:flex; align-items:center; gap:8px; }
+.ja-pay { max-height:420px; overflow:auto; }
+.ja-pay-row { justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 0; border-bottom:1px solid #ffffff12; }
+.ja-pay-row .ja-name { flex-direction:column; align-items:flex-start; gap:0; flex:1 1 140px; }
+.ja-crest-row { justify-content:space-between; flex-wrap:wrap; gap:10px; }

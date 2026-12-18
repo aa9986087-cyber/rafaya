@@ -239,3 +239,5 @@ input,select,textarea{font-size:16px}.draw-cap{font-size:17px}.tree{max-height:6
 .pre-ties{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,150px));gap:8px;margin-top:14px}
 .pre-ties .mtie:after,.pre-ties .mtie:before{display:none}
 @media(min-width:700px){.mt{flex-direction:row;gap:6px;justify-content:flex-start}.mt small{font-size:12px}.mcol h4{font-size:13px}.mini-tree{gap:18px}}
+/* an uploaded crest: the ready crests' box, a gold rim (the owner, 18 Dec 2026: «نفس الشعارات الجاهزه بالحجم») */
+.crest.crest-up{background:none;object-fit:cover;border-radius:26%;padding:7%;box-shadow:inset 0 0 0 2px #f4c56faa;background:#0b1424;display:inline-block}
