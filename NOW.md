@@ -22,6 +22,7 @@ minus what this war's strikes did there, `mine`) and the mosques are left out of
 back and the peak comes down by it alone (`hurtPeak` keeps `pk.m` {hurt, den, old}; building more still never lowers it). A
 judged war keeps the old count. The knockout's quick count uses the same worth (`hurtDen`). Running wars get it at once (the
 knockout comes on the next strike or the next read of the war's score). Test in `test/war.test.mjs`; 276 pass, smoke ok.
+Live ba1fc3e459, smoke ok live ×3: حارة الماوي ⚔️ الجحيم ended at once by knockout (الجحيم 100%, حارة الماوي won).
 
 **Looked into first** (the owner: «حاره الماوي والجحيم … ديره الجحيم صارت ركام كله ليه
 ما انتصر حاره الماوي 100؟»): حارة الماوي (67) declared on الجحيم (133). الجحيم's harm has been stuck at 77.4% for ~7 h; it fired
