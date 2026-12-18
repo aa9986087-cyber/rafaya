@@ -2080,6 +2080,11 @@ body.visiting .spy-hit { display: none; }
   font-size:13px; color:#543724; text-shadow:0 0 3px #fff3d7,0 1px #fff3d7,1px 0 #fff3d7,-1px 0 #fff3d7,0 -1px #fff3d7;
   padding-inline:0; background:none; box-shadow:none;
 }
+.wm-atlas .wm-lands { position:absolute; inset:0; overflow:hidden; pointer-events:none; user-select:none; }
+.wm-atlas .wm-lands span {
+  position:absolute; top:0; left:0; white-space:nowrap; font-weight:900; line-height:1.15; color:#4a2e18; letter-spacing:1px;
+  text-shadow:0 0 3px #fff3d7,0 1px #fff3d7,1px 0 #fff3d7,-1px 0 #fff3d7,0 -1px #fff3d7,0 0 8px #fff3d7cc;
+}
 .wm-atlas .wm-captions .home { background:#ffdc7a; box-shadow:inset 0 0 0 1px #88632f; color:#39260e; }
 .wm-atlas .wm-captions .chosen { background:#133f38; box-shadow:inset 0 0 0 1px #fffbe2; }
 

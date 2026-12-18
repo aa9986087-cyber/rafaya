@@ -1562,7 +1562,13 @@ function wmAtlasLayer(svg, towns, mine, selected, unit, W, H) {
     const [x,y]=worldXY(t.plot);
     return {x,y,caption:t.town,priority:t.plot===selected?3:t.plot===mine?2:0,mine:t.plot===mine,pop:t.pop||0};
   });
-  const entries=[...locations,...WORLD.places.map(p=>({...p,caption:p.name,priority:1}))].sort((a,b)=>b.priority-a.priority||b.pop-a.pop);
+  const entries=[...locations].sort((a,b)=>b.priority-a.priority||b.pop-a.pop);
+  // the regions are written over the land like a printed map, always shown (the owner, 18 Dec 2026: «اختفت اسامي المناطق
+  // بسبب كثره الناس»): a town's dot may lie under one, and the towns' names make room for them; bigger for a bigger region
+  const lands=document.createElement("div");
+  lands.className="wm-lands";
+  const regions=WORLD.places.map(p=>{ const el=document.createElement("span"); el.textContent=p.name; lands.appendChild(el); return {...p,el}; });
+  wrapper.appendChild(lands);
   const captions=document.createElement("div");
   captions.className="wm-captions";
   for(const p of entries) {
@@ -1579,11 +1585,23 @@ function wmAtlasLayer(svg, towns, mine, selected, unit, W, H) {
     if(canvas) canvas.style.transform=`translate(${-v.x*scale}px,${-v.y*scale}px) scale(${W*scale/canvas.width},${H*scale/canvas.height})`;
     const point=p=>[((p.x+.5)*unit-v.x)*scale,((p.y+.5)*unit-v.y)*scale];
     const r=size*.46;
+    const landBoxes=[];
+    for(const p of regions) {
+      const [x,y]=point(p), px=Math.round(Math.max(12,Math.min(24,p.r*size*.2)));
+      const on=x>-200 && x<box.width+200 && y>-60 && y<box.height+60;
+      if(p.el.hidden===on) p.el.hidden=!on;
+      if(!on) continue;
+      p.el.style.fontSize=px+"px";
+      p.el.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-50%)`;
+      const w=p.el.offsetWidth/2+3, h=p.el.offsetHeight/2;
+      landBoxes.push([x-w,y-h,x+w,y+h]);
+    }
     const reserved=[[0,box.height-136,52,box.height],[box.width-51,0,box.width,54]];
     for(const p of locations) {
       const [x,y]=point(p);
       if(x>-size && x<box.width+size && y>-size && y<box.height+size) reserved.push([x-r,y-r*1.35,x+r,y+r]);
     }
+    reserved.push(...landBoxes); // after the dots: the regions lie over dots, and the towns' names make room for them
     for(const p of entries) {
       const [x,y]=point(p), w=p.width/2, h=11, region=p.priority===1;
       let placed=false;
