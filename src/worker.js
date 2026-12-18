@@ -38,6 +38,7 @@ import { encryptPush, pushKeys } from "./web-push.js";
 import { createModeration, nameRuleKey } from "./moderation.js";
 import { REVIEW_ROUTES, verifyReview } from "./review-access.js";
 import { googleSub } from "./google.js";
+import { createCore as createCupCore, setModeration as setCupModeration } from "./cup/core.mjs";
 const POP_MARKS = [100, 500, 1000, 2500, 5000, 10000, 20000];
 
 const MAX_SNAPSHOT = 900_000; // characters of the packed town (the 100 × 100 map: about twice the 72 × 72)
@@ -1221,7 +1222,7 @@ export class Board extends DurableObject {
     if (parts[1] === "move") { try { return await this.move(request, parts[2]); } catch (e) { return json({ error: String(e.message || e) }, 500); } }
     if (parts[1] === "admin") {
       try {
-        const logBody = request.method === "POST" && !["login", "seen", "helper"].includes(parts[2]) ? await request.clone().json().catch(() => null) : null;
+        const logBody = request.method === "POST" && !["login", "seen", "helper", "cup"].includes(parts[2]) ? await request.clone().json().catch(() => null) : null;
         const res = await this.admin(request, parts.slice(2));
         if (logBody && res.ok) { const out = await res.clone().json().catch(() => ({})); if (!out.error) try { this.adminLog(parts[2], logBody); } catch { /* the log never stops a change */ } }
         if (res.ok) {
@@ -1240,6 +1241,74 @@ export class Board extends DurableObject {
       try { console.warn(JSON.stringify({ broke: url.pathname, err: String(e?.stack || e?.message || e).slice(0, 600) })); } catch { /* the log never stops a request */ }
       return json({ error: "bad request" }, 400);
     }
+  }
+
+  // ---------- «دوري أبطال الجوف» on the game's server (the owner, 18 Dec 2026: «ابي اشوف شلون اللعبه فعلا عشان اعرف وش ناقص») ----------
+  // The season (src/cup, copied from the branch «دوري-أبطال-الجوف») kept in one row; real towns only. Hidden from players until the
+  // owner opens it from the control panel («🏆 البطولة» ← مين يشوف البطولة): the developer's town only, some names, or everyone.
+  cupCore() {
+    if (this.cup) return this.cup;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS cup (k TEXT PRIMARY KEY, v TEXT)");
+    setCupModeration(this.moderation); // the game's own word filter (building another one takes seconds)
+    this.cup = createCupCore({
+      initial: { real: true, name: "الموسم الأول" },
+      load: () => { const r = this.sql.exec("SELECT v FROM cup WHERE k = 'season'").toArray()[0]; try { return r ? JSON.parse(r.v) : null; } catch { return null; } },
+      persist: (text) => this.sql.exec("INSERT OR REPLACE INTO cup (k, v) VALUES ('season', ?)", text),
+    });
+    return this.cup;
+  }
+  cupAccess() {
+    const row = this.sql.exec("SELECT value FROM meta WHERE key = 'cup_access'").toArray()[0];
+    try { const a = JSON.parse(row?.value || "null"); if (a && ["dev", "list", "all"].includes(a.mode)) return { mode: a.mode, names: Array.isArray(a.names) ? a.names : [] }; } catch { /* the default */ }
+    return { mode: "dev", names: [] };
+  }
+  cupOpen(name, plot) {
+    if (plot == null) return false;
+    if (plot === DEV_PLOT) return true;
+    const a = this.cupAccess();
+    return a.mode === "all" || (a.mode === "list" && a.names.includes(name));
+  }
+  /** A real town as the season sees it: its owner, its numbers, its military buildings (and its biggest others), its war account. */
+  cupRecord(name, plot) {
+    const t = this.sql.exec("SELECT town, pop, era, money, snapshot FROM plots WHERE plot = ?", plot).toArray()[0] || {};
+    const a = this.war.acct(plot), list = [];
+    try {
+      const s = unpack(t.snapshot);
+      s.tiles.forEach((tile, i) => { const b = tile.b; if (b && b.id !== "decopart" && B[b.id]) list.push({ x: i % MAP_SIZE, y: Math.floor(i / MAP_SIZE), id: b.id, lvl: b.lvl || 0, ...(b.wd ? { wd: b.wd } : {}), ...(b.flat ? { flat: true } : {}) }); });
+    } catch { /* a town with no save yet */ }
+    const mil = list.filter((b) => B[b.id].cat === "mil"), rest = list.filter((b) => B[b.id].cat !== "mil").sort((x, y) => y.lvl - x.lvl).slice(0, 200);
+    const air = a.air?.planes || {}, navy = a.port?.navy || {};
+    return { id: "u" + plot, name, city: t.town || name, plot, era: t.era || 0, pop: t.pop || 0, money: Math.max(0, t.money || 0), income: 0,
+      buildings: [...mil, ...rest], arsenal: { ...a.arsenal }, planes: { spit: air.spit ? 1 : 0, f15: air.f15 ? 1 : 0, b52: air.b52 ? 1 : 0 },
+      navy, fortUp: a.fortUp || 0, victories: a.stats?.wins || 0, defeats: 0 };
+  }
+  cupRequest(req) {
+    const post = req?.method === "POST", path = String(req?.path || "");
+    return { method: post ? "POST" : "GET", path: ["/api/state", "/api/action", "/api/live"].includes(path) ? path : "/api/none",
+      query: new URLSearchParams(String(req?.query || "").slice(0, 400)), type: post ? "application/json" : "", text: String(req?.text || "").slice(0, 24000) };
+  }
+  /** A player: { open } on its own; with req, the season's answer as he sees it. */
+  cupWorld(name, me, body) {
+    if (!this.cupOpen(name, me.plot)) return json({ open: false });
+    if (!body.req) return json({ open: true });
+    const core = this.cupCore(), id = "u" + me.plot, at = (this.cupSeen ||= new Map()).get(id);
+    if (!core.hasPlayer(id) || !at || Date.now() - at > 600000) { core.upsertPlayer(this.cupRecord(name, me.plot)); this.cupSeen.set(id, Date.now()); }
+    const [status, reply] = core.handleAs({ player: id, play: true }, this.cupRequest(body.req));
+    return json({ status, reply });
+  }
+  /** The owner's control panel: who sees the cup, and the season as its control room. */
+  cupAdmin(body) {
+    if (body.access) {
+      const mode = ["dev", "list", "all"].includes(body.access.mode) ? body.access.mode : "dev";
+      const names = [...new Set((Array.isArray(body.access.names) ? body.access.names : []).map((n) => clean(n, 16)).filter(Boolean))].slice(0, 200);
+      this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('cup_access', ?)", JSON.stringify({ mode, names }));
+      try { this.adminLog("cup", { access: mode, names: names.length }); } catch { /* the log never stops a change */ }
+      return json({ access: this.cupAccess() });
+    }
+    const req = this.cupRequest(body.req);
+    const [status, reply] = this.cupCore().handleAs({ admin: true, room: true }, req);
+    if (req.method === "POST" && status === 200) { try { const a = JSON.parse(req.text); this.adminLog("cup", { action: a.action, player: a.body?.player, team: a.body?.team }); } catch { /* fine */ } }
+    return json({ status, reply, access: this.cupAccess() });
   }
 
   /** A player's name changes everywhere it is kept. */
@@ -1877,6 +1946,7 @@ export class Board extends DurableObject {
     }
     // «🌑 الشبح» (the owner, 17 Dec 2026: «حط لي بلوحه التحكم عن الشبح اللي قصف واللي جابها»): every B-52 sortie of the
     // last 30 days, who sent it and on whom, and what it did; the owner only sees the sender, players never do
+    if (post && p[0] === "cup") return this.cupAdmin(body);
     if (!post && p[0] === "ghosts") {
       const since = vnow() - 30 * 86400000, owner = (pl) => one("SELECT owner FROM plots WHERE plot = ?", pl)?.owner || "";
       const ops = this.sql.exec(`SELECT data FROM war WHERE tbl = 'op' AND at > ? AND data LIKE '%"anon":true%' ORDER BY at DESC LIMIT 400`, since).toArray().map((r) => { try { return JSON.parse(r.data); } catch { return null; } }).filter(Boolean);
@@ -2131,6 +2201,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
     if (!me) return json({ error: "who are you" }, 403);
     if (me.banned) return json({ error: "banned" }, 403);
     if (device) this.sql.exec("UPDATE players SET device = ? WHERE name = ? AND (device IS NULL OR device != ?)", device, name, device);
+    if (post && p[0] === "cup") return this.cupWorld(name, me, body);
     if (post && p[0] === "google" && p[1] === "link") { // link this player to a Google account (one account, one player)
       const sub = await googleSub(body.credential);
       if (!sub) return json({ error: "ما قدرنا نتأكد من حساب قوقل، جرّب مرة ثانية" }, 403);
