@@ -1265,7 +1265,7 @@ export function recoverWorldSave(home, fetched) {
       store.set(WORLD_SAVE, pack(home));
       return;
     }
-    if (!keepDeviceSave(home, id)) return;
+    keepDeviceSave(home, id); // a backup if the phone has room: the server's copy wins either way (the owner, 18 Dec 2026)
     const state = cloud.state;
     store.set(WORLD_SAVE, pack(state));
     lastSync = Date.now();

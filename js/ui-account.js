@@ -5,6 +5,7 @@ import { $, S, ar, arrange, closeSheet, gsi, leaveArrange, leaveWorld, loadClock
 import { FIX, row, toast } from "./ui-build.js";
 import { WORLD_ID, WORLD_SAVE, api, esc, handoffSheet, keepDeviceSave, makeWorldTown, me, onlineOk, prepareWorldSave } from "./ui-online.js";
 import { DEPUTY, pack, unpack } from "./sim.js";
+import { pendingSaveMatches } from "./save-version.js";
 import { sfx } from "./sound.js";
 import { menuBackdrop } from "./ui-whatsnew.js";
 import { WARX } from "./ui-war.js";
@@ -271,19 +272,30 @@ export async function readCloudTown(id) {
   state.world.saveVersion = town.saveVersion ?? "";
   return { state, town };
 }
+/** The server's copy is the town (the owner, 18 Dec 2026: «اي شخص يادخل اللعبه يصير على نسخه السيرفر»): on entry the
+ * phone asks which save the server holds; when it is another copy (another phone, or saves refused as a conflict) the
+ * phone takes the server's. A backup of the phone's copy is kept only when there is room: a big town on a full phone
+ * («الساطي», 18 Dec 2026) could not keep it, and stayed stuck on its own copy without saving for 16 hours. */
 export async function readOwnTown(id) {
   if (id?.plot == null) return null;
   try {
     const local = unpack(store.get(WORLD_SAVE));
     if (local.world?.plot === id.plot && (!local.world.owner || local.world.owner === id.name)) {
       local.world.owner = id.name;
-      if (!globalThis.RAFAYA_PREVIEW && (local.world.syncConflict || typeof local.world.saveVersion !== "string")) {
-        const cloud = await readCloudTown(id).catch(() => null);
+      if (!globalThis.RAFAYA_PREVIEW) {
+        const ver = await api(`/world/town/${id.plot}`, { name: id.name, secret: id.secret, only: "version" }).then((r) => r?.town).catch(() => null);
         const active = me();
         if (active?.plot !== id.plot || active.name !== id.name) return null;
-        if (cloud && !prepareWorldSave(local, cloud)) {
-          local.world.syncConflict = true;
-          if (keepDeviceSave(local, id)) return cloud.state;
+        const same = ver && ver.owner === id.name && (ver.restarted || 0) === (local.world.restartAt || 0)
+          && (local.world.saveVersion === (ver.saveVersion ?? "") || pendingSaveMatches(ver.saveVersion, local.world.pendingWrites));
+        if (ver && !same) {
+          const cloud = await readCloudTown(id).catch(() => null);
+          if (me()?.plot !== id.plot || me()?.name !== id.name) return null;
+          if (cloud && !prepareWorldSave(local, cloud)) {
+            keepDeviceSave(local, id); // a backup in «الإعدادات» if the phone has room; the server's copy is played either way
+            store.set(WORLD_SAVE, pack(cloud.state));
+            return cloud.state;
+          }
         }
       }
       return local;

@@ -15,6 +15,21 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
+**Looked into, waiting for the owner** (the owner: «الساطي مختفي عنده العملات وكان دوله ورجع حاضره كبرى» + his screenshot):
+the server is fine: الساطي (27) is still a state (`acct.state`, its flag on the map) and its dinars live on the server.
+His phone shows another copy: pop 72,308 and 2.52M, while the server's last save (~16 h of world time old) has 46,795
+and 4.0M; «١٢ متصل» shows the phone is online, but its food row is empty (no war state). So his saves don't land:
+most likely the server refuses them as a conflict (`conflict()` in the save route, `src/worker.js`), and the phone never
+takes the server's copy: `recoverWorldSave` (`js/main.js`) first keeps a device copy with `keepDeviceSave`
+(`js/ui-online.js`), and `store.set` drops a full-storage error silently, so for a big town it returns false and the phone
+stays stuck on its own copy for good. Not proven (no admin key). Offered the owner: which copy to keep, and a fix so a
+stuck phone says so and asks.
+The owner: «ابي على نسخه السيرفر واي شخص يادخل اللعبه يصير على نسخه السيرفر». **Released to main, no note** (the owner: «ايه كمل وارفع»): on entry `readOwnTown` (`js/ui-account.js`) asks the server which
+save it holds (`only: "version"` on the owner's `POST /world/town/:plot`, `src/worker.js`); another copy → the phone
+takes the server's (`keepDeviceSave` is a backup only if there is room; the same in `recoverWorldSave`, `js/main.js`).
+Test in `test/world-save.test.mjs`; 277 pass; live 3184c3934b, smoke ok live ×3. الساطي gets the server's copy (state,
+dinars, 46,795 pop) the next time he opens the game; his phone's copy stays as a backup only if it fits. Not tried on a real phone.
+
 **Released to main, no note: «دوري أبطال الجوف» teaser in the game** (live, both halves served, smoke ok live ×3; not watched on a real phone) (the owner, after v4: «طيب ممتاز ابي ياجت نزل المقطع باللعبه زي القاطع اللي قبل
 يا فتح قريته يبدا المقطع بدون تخطي»): like «صراع الجو والبحر», once per player on entering their own town, no skip.
 `FILMS` in `js/ui-zero.js` (newest first, one film an entry; a player who has seen neither gets the teaser now and the
