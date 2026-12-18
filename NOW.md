@@ -17,10 +17,12 @@
 
 **Looked into, nothing changed, waiting for the owner** (the owner: «حاره الماوي والجحيم … ديره الجحيم صارت ركام كله ليه
 ما انتصر حاره الماوي 100؟»): حارة الماوي (67) declared on الجحيم (133). الجحيم's harm has been stuck at 77.4% for ~7 h; it fired
-nothing. Not a bug: harm counts only what this war destroyed (`warHurt` adds `a.dmg`, the damage a strike added, and nothing for
-rubble), over the town's whole worth (50.0M), rubble from before included. الجحيم came in already broken: 1,503 rubble now, 1,088
-of them by this war (the rest older; its war with حارة الضبع on 14 Dec flattened 738). Now 99.3% of its worth is rubble or out of
-action, so this war can reach ~78% at most and the knockout (100%) never comes. حارة الماوي still wins at the war's end (real
+nothing. Not a bug: harm counts only what this war's enemy destroyed (`warHurt` adds `a.dmg`, nothing for rubble), over the
+town's whole worth (50.0M). **The cause is a second war at the same time** (first told the owner «old rubble from حارة الضبع»: wrong,
+he pushed back: الجحيم had cleared it): «اصفان» (1136) declared on الجحيم 25 min before حارة الماوي (public «نشرة الجوف»: «صامدة قدام
+مدينتين»); in ~3 h it fired 2,128 and flattened 1,013 (الجحيم 80.6% in that war), then الجحيم surrendered to اصفان. What اصفان
+flattened counts in اصفان's war and is rubble for حارة الماوي (1,088 flattened). 1,013 + 1,088 − ~600 cleared and rebuilt during the
+wars (the save's `war.razed`) ≈ the 1,503 rubble now. So حارة الماوي can reach ~78% at most. It still wins at the war's end (real
 18 Dec ~17:51 UTC): a knockout and a time win pay the same (`koEnd` calls `judge`). Also found: mosques count in the worth
 (`total` in `warHurt` and `knockout`) but are never struck (`blastArea`), here 0.16%, so a town that never repairs stays under the
 99.95% knockout even when all of it falls. **Offered (recommended), not done:** a knockout when 99%+ of a town's worth (mosques
