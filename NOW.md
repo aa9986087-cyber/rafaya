@@ -18,10 +18,12 @@
 **Done and sent to the owner, waiting for his word** (side branch only, nothing in the game): a teaser video for «دوري
 أبطال الجوف» (the owner: «ابي منك تسوي لي مقطع تشويقي للبطوله لان الناس ماتعرف عنه شي والموسيقى بكيفك … حماسيه … ابي مقطع
 تاريخي»). The tournament itself is not built, and the owner's prompt says it must not be announced in the game before he
-approves it. 1080×1920, 30 fps, 65.5 s, 72 MB, sound at −14 LUFS: game footage (night town, a missile launch, two salvos
+approves it. 1080×1920, 30 fps, sound at −14 LUFS: game footage (night town, a missile launch, two salvos
 with interceptions), an original 3D al-Jouf cup (a fortress base after Qasr Marid, falcon wings, an eight-point star),
 then titles and cards: alliance, one meter, live draw, live watching, knockout, the 3-hour final, the champion, end card
-«قريبًا». Music: «Generic Trailer Music» by emmama (OpenGameArt, CC0), 152 BPM, cut on its hits. Narrator: ElevenLabs
+«قريبًا». Then (the owner: «ابيك تضيف باركود اللعبه باخر المقطع وتخليه 10 ثواني») a QR card: the cup
+small on top, «امسح الكود», the game's QR (rafaya.vamosx.workers.dev) still for 10 s (65–75 s), the music's calm ending
+and its last hit; the clip is now 76.5 s, 77 MB. The QR reads from the video's frames (two readers, down to 360 px wide). Music: «Generic Trailer Music» by emmama (OpenGameArt, CC0), 152 BPM, cut on its hits. Narrator: ElevenLabs
 voice «Abdullah - Dramatic Bass» (about 220 credits left). Effects are made in code, plus the game's CC0 war sounds. Only
 made-up alliance names (صقور الجوف, ملوك الشمال … from the owner's prompt), no players. Title font is Aref Ruqaa (Reem
 Kufi drew «تحالف» as «تالف» and «الجوف» as «البوف»: don't use it for titles). Tools and a README are in

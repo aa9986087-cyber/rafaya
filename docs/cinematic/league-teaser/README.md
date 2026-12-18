@@ -14,5 +14,8 @@ scratchpad (`/tmp/claude-0/s/414168006950/scratchpad/`): change that root before
    on the film's clock), `sfx.py` (effects made in code + the game's CC0 war sounds), `mix.py` (music, voice, ducking),
    `vcheck.py` (voice over the bed, per line).
 5. `build.sh` does all of it and encodes `teaser.mp4`; `remux.sh` only re-masters the sound under an encoded picture.
+6. The end card holds the game's QR (its live link, `comp/qr.py` → `comp/qr.svg`, error correction H, a small gold
+   star in the middle) still for 10 s (65–75 s) over the music's calm ending; the track's last low hit lands on 75 s.
+   Checked from the encoded video with two QR readers (zxing-cpp, OpenCV) at full, half and a third of the size.
 
 Music: «Generic Trailer Music» by emmama (OpenGameArt, CC0). Alliance names are made up (from the tournament prompt).

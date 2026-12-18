@@ -12,8 +12,9 @@ const W = 1080, H = 1920, FPS = 30;
 const BEAT = 60 / 152, BAR = BEAT * 4;
 const T = { P1: 4.5, GAP: 15.5, HIT: 17.13 };
 T.TITLE = T.HIT + 4 * BAR; T.F1 = T.HIT + 8 * BAR; T.F2 = T.F1 + 2 * BAR; T.F3 = T.F2 + 2 * BAR; T.F4 = T.F3 + 2 * BAR;
-T.CL = T.F4 + 2 * BAR; T.FIN = T.CL + 2 * BAR; T.CH = T.FIN + 2 * BAR; T.END = T.CH + 4 * BAR; T.LAST = T.END + 4 * BAR; T.TOTAL = 65.5;
+T.CL = T.F4 + 2 * BAR; T.FIN = T.CL + 2 * BAR; T.CH = T.FIN + 2 * BAR; T.END = T.CH + 4 * BAR; T.LAST = T.END + 4 * BAR; T.TOTAL = 76.5; T.QR0 = 63.7; T.QR1 = 65.0; T.QR2 = 75.0;
 window.T = T;
+const QCAM = (window.QCAM = { dist: 31.5, lookY: -3.05 });          // the camera on the QR card: the cup small at the top
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const seg = (t, a, b) => clamp((t - a) / (b - a));
 const E = { out: (k) => 1 - Math.pow(1 - k, 3), in: (k) => k * k * k, io: (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2), back: (k) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); }, expo: (k) => (k >= 1 ? 1 : 1 - Math.pow(2, -10 * k)), sine: (k) => 0.5 - 0.5 * Math.cos(Math.PI * k) };
@@ -127,6 +128,14 @@ ov.cap2 = el(`<div class="cap glow" style="top:1470px"><div>${words("واليو�
 ov.cap3 = el(`<div class="cap glow" style="top:790px"><div class="kicker" style="font-size:44px;margin-bottom:6px"><span class="kick-line"></span>لأوّل مرّة<span class="kick-line"></span></div><div style="font-size:92px">${words("في تاريخ الرافعية").replace(/class="w"/g, 'class="w gold"')}</div></div>`);
 ov.logo = el(`<div id="logo"><span class="t0">الرافعية تقدّم</span><span class="t1 glow" style="position:relative"><span class="gold">دوري أبطال الجوف</span><span class="shn" style="position:absolute;inset:0;background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.95) 50%,transparent 58%);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent">دوري أبطال الجوف</span></span><span class="rule"></span><span class="t2">الموسم الأول</span></div>`);
 ov.ready = el(`<div class="title glow" style="top:1600px"><div class="mid gold" style="font-size:76px">جهّز تحالفك</div></div>`);
+const QRSVG = await (await fetch("/scratch/teaser/comp/qr.svg", { cache: "no-store" })).text();
+ov.Q = el(`<div class="card">
+  <div class="title" style="top:565px"><div class="kicker"><span class="kick-line"></span>ادخل اللعبة الآن<span class="kick-line"></span></div></div>
+  <div class="title glow" style="top:606px"><div class="big gold" style="font-size:108px">امسح الكود</div></div>
+  <div class="qrf"><div class="qsh"></div><div class="qin">${QRSVG}</div></div>
+  <div class="title" style="top:1430px"><div class="qurl">rafaya.vamosx.workers.dev</div></div>
+  <div class="title glow qft" style="top:1498px"><div class="mid gold" style="font-size:48px">دوري أبطال الجوف · قريبًا</div></div>
+</div>`);
 ov.soon = el(`<div class="title glow" style="top:1720px"><div class="big gold" style="font-size:104px;font-family:Aref">قريبًا</div></div>`);
 // card A: two towns, one alliance
 const cityA = furl("city_push", 150), cityB = furl("city_b", 70);
@@ -278,12 +287,14 @@ window.renderAt = async function renderAt(t) {
     bloom.strength = 0.6; bloom.threshold = 1.5; expo = 0.9;
   } else { // the end card
     stage = cupOn = true; G({ studio: 1, glowK: 1, glowC: [0.5, 0.68] }); raysK = 1; dustK = 1; floorK = 1;
-    const k = seg(t, T.END, T.TOTAL); camOrbit(L(0.18, -0.1, k), 0.12, L(17, 18.2, k), 0.15, 28);
+    const k = seg(t, T.END, 65.5), q = E.io(seg(t, T.QR0, T.QR1 + 0.1));
+    camOrbit(L(L(0.18, -0.1, k), -0.1, q), 0.12, L(L(17, 18.2, k), QCAM.dist, q), L(0.15, QCAM.lookY, q), 28);
+    if (q > 0) G({ studio: 1, glowK: 1, glowC: [0.5, L(0.68, 0.44, q)] });
     cup.rotation.y = -0.45 + (t - T.END) * 0.085; cup.position.y = 0.55;
     if (t > T.LAST - 0.6) { fwOn = true; fw.userData.bursts = [0, 1, 2, 3, 4, 5].map((i) => ({ t0: T.LAST + i * 0.42, x: (rnd(i + 40) - 0.5) * 10, y: 5.5 + rnd(i + 47) * 3, z: -9 - rnd(i + 44) * 6, v: 2.6 + rnd(i + 3) * 1.2, col: i + 2, life: 2.6, s: 1.2 })); }
-    flash = decay(t, T.END, 0.12) * 0.9 + decay(t, T.LAST, 0.1) * 0.8; chroma = 0.006 * (decay(t, T.END, 0.12) + decay(t, T.LAST, 0.12));
-    sweepK = pulse(t, T.END + 1.0, 0.6) + pulse(t, T.LAST + 0.4, 0.5);
-    fade = E.in(seg(t, T.TOTAL - 1.1, T.TOTAL - 0.1));
+    flash = decay(t, T.END, 0.12) * 0.9 + decay(t, T.LAST, 0.1) * 0.8 + 0.3 * decay(t, T.QR2, 0.1); chroma = 0.006 * (decay(t, T.END, 0.12) + decay(t, T.LAST, 0.12));
+    sweepK = pulse(t, T.END + 1.0, 0.6) + pulse(t, T.LAST + 0.4, 0.5) + 0.8 * pulse(t, T.QR1, 0.5);
+    fade = E.in(seg(t, T.QR2 + 0.1, T.QR2 + 0.9));
     bloom.strength = 0.55; bloom.threshold = 1.7; expo = 0.88;
   }
 
@@ -314,12 +325,19 @@ function overlay(t) {
   { let o = 0, s = 1, b = 0, sh = 0;
     if (t >= T.TITLE && t < T.F1) { const k = E.out(seg(t, T.TITLE, T.TITLE + 0.55)); o = k * (1 - seg(t, T.F1 - 0.3, T.F1)); s = L(1.18, 1.0, k) * L(1, 1.04, seg(t, T.TITLE, T.F1)); b = (1 - k) * 16; sh = seg(t, T.TITLE + 0.7, T.TITLE + 1.6); }
     if (t >= T.END) { const k = E.out(seg(t, T.END, T.END + 0.55)); o = k; s = L(1.18, 1.0, k); b = (1 - k) * 16; sh = seg(t, T.END + 0.6, T.END + 1.5) + seg(t, T.LAST + 0.1, T.LAST + 1.0); }
-    put(ov.logo, o, { s, b }); ov.logo.querySelector(".shn").style.backgroundPosition = `${L(120, -20, sh % 1 || (sh >= 1 ? 1 : 0)).toFixed(1)}% 0`;
+    const qo = 1 - E.in(seg(t, T.QR0, T.QR0 + 0.6)); o *= qo; b += (1 - qo) * 10;
+    put(ov.logo, o, { s, b, y: (1 - qo) * -30 }); ov.logo.querySelector(".shn").style.backgroundPosition = `${L(120, -20, sh % 1 || (sh >= 1 ? 1 : 0)).toFixed(1)}% 0`;
     ov.logo.querySelector(".t0").style.opacity = (t >= T.END ? 1 : E.out(seg(t, T.TITLE + 0.5, T.TITLE + 1.0))).toFixed(3);
     ov.logo.querySelector(".t2").style.opacity = (t >= T.END ? E.out(seg(t, T.END + 0.4, T.END + 0.9)) : E.out(seg(t, T.TITLE + 1.0, T.TITLE + 1.5))).toFixed(3);
     ov.logo.querySelector(".rule").style.transform = `scaleX(${E.out(seg(t, t >= T.END ? T.END + 0.2 : T.TITLE + 0.3, (t >= T.END ? T.END : T.TITLE) + 1.1)).toFixed(3)})`; }
-  put(ov.ready, E.out(seg(t, 56.3, 56.8)) * (t >= T.END ? 1 : 0), { y: (1 - E.out(seg(t, 56.3, 56.8))) * 30, b: (1 - E.out(seg(t, 56.3, 56.8))) * 10 });
-  { const k = E.back(seg(t, T.LAST, T.LAST + 0.5)); put(ov.soon, clamp(seg(t, T.LAST, T.LAST + 0.25)), { s: L(1.6, 1.0, clamp(k, 0, 1.2)), b: (1 - seg(t, T.LAST, T.LAST + 0.35)) * 14 }); }
+  const qo = 1 - E.in(seg(t, T.QR0, T.QR0 + 0.6));
+  put(ov.ready, E.out(seg(t, 56.3, 56.8)) * (t >= T.END ? 1 : 0) * qo, { y: (1 - E.out(seg(t, 56.3, 56.8))) * 30, b: (1 - E.out(seg(t, 56.3, 56.8))) * 10 });
+  { const k = E.back(seg(t, T.LAST, T.LAST + 0.5)); put(ov.soon, clamp(seg(t, T.LAST, T.LAST + 0.25)) * qo, { s: L(1.6, 1.0, clamp(k, 0, 1.2)), b: (1 - seg(t, T.LAST, T.LAST + 0.35)) * 14 }); }
+  { // the QR card: in at QR0+0.55, then fully still (no blur, no scale) from QR1 to the end so a phone can read it
+    const qk = E.out(seg(t, T.QR0 + 0.55, T.QR1 - 0.05)); put(ov.Q, qk, { y: (1 - qk) * 40, s: L(0.96, 1, qk), b: (1 - qk) * 10 });
+    ov.Q.querySelector(".qft").style.opacity = E.out(seg(t, T.QR1 - 0.2, T.QR1 + 0.4)).toFixed(3);
+    const sh = t < T.QR1 ? -1 : ((t - T.QR1) / 2.8) % 1; ov.Q.querySelector(".qsh").style.left = `${L(-60, 125, Math.max(0, sh)).toFixed(1)}%`;
+    ov.Q.querySelector(".qsh").style.opacity = sh < 0 ? "0" : (Math.sin(Math.PI * sh) * 0.9).toFixed(3); }
   // card A
   { const a = T.F1, b = T.F2, o = win(t, a, b, 0.15, 0.22); put(ov.A, o, { s: L(1, 1.04, seg(t, b - 0.22, b)) }); if (o > 0) {
     reveal(ov.A, t, a + 0.05, 0.4, 0.12);
