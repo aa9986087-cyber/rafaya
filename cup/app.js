@@ -4,6 +4,7 @@ import * as main from './center.js';
 const screen=document.querySelector('#screen'), modal=document.querySelector('#modal'), shade=document.querySelector('#shade');
 const token=document.querySelector('meta[name=session]').content;
 const inGame=/embed/.test(location.search+location.hash)&&parent!==window; // the cup inside the town (/game)
+const roomOnly=inGame&&/room=1/.test(location.search); // the control room alone, inside the game's control panel (admin.html)
 const nav=[
   ['home','الرئيسية','house'],['live','مباشر','radio'],['mine','تحالفي','shield'],['draw','القرعة','shuffle'],
   ['bracket','شجرة البطولة','network'],['teams','التحالفات','users'],['matches','المواجهات','swords'],
@@ -21,6 +22,7 @@ const mark=()=>s.epoch+'-'+s.notifications[0]?.id;
 const gated=()=>!!(s&&s.me&&!s.teams.some(t=>t.members.includes(s.me)&&t.members.length>=2));
 const OPEN_GATED=['mine','team','admin'];
 function sections(){
+  if(roomOnly)return '<main id="content" class="room-only"></main>';
   const live=s.matches.filter(x=>x.status==='live').length;
   const current=page==='battle'?'live':page==='team'?'teams':page;
   const link=([p,label,i],short=false)=>`<button class="navitem ${current===p?'selected':''}" data-go="${p}">${icon(i,short?22:20)}<span>${short&&p==='bracket'?'الشجرة':label}</span>${p==='live'&&live?'<i class="notify-dot"></i>':''}</button>`;
@@ -181,6 +183,7 @@ async function route(){
   [page,id='']=location.hash.slice(1).split('/');
   if(!nav.some(n=>n[0]===page)&&!['battle','admin','team','ceremony'].includes(page))page='home';
   if(!/^[\w-]{0,50}$/.test(id))id='';
+  if(roomOnly&&!['admin','battle'].includes(page)){page='admin';id=id||'pay'}
   window.scrollTo(0,0);
   try{
     if(!s||loadedMatch!==here())await api(null,null,true);

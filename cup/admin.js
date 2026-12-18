@@ -3,8 +3,9 @@
 import {go, act, toast, esc, icon, crest, team, player, fmt, time, date, clock} from './ui.js';
 import {moderation, rewards} from './extras.js';
 
+const roomOnly = /room=1/.test(location.search); // inside the game's control panel: the payments first
 const tabs = {
-  room:'التجربة', pay:'الدفع والشعارات', season:'الموسم', teams:'الفرق', draw:'القرعة',
+  ...(roomOnly ? {pay:'الدفع والشعارات', room:'اللاعب والتجربة'} : {room:'التجربة', pay:'الدفع والشعارات'}), season:'الموسم', teams:'الفرق', draw:'القرعة',
   matches:'المواجهات', awards:'الجوائز', audience:'الجمهور', audit:'السجل'
 };
 const tabIcons = {room:'flask-conical',pay:'hand-coins',season:'calendar-days',teams:'users',draw:'shuffle',matches:'swords',awards:'trophy',audience:'megaphone',audit:'history'};
@@ -289,11 +290,33 @@ function teams(s) {
 // his town's name there; here the developer finds that town and opens the cup for it. Uploaded crests wait here too.
 let paySearch = '';
 const norm = x => String(x||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ـ\s]/g,'').toLowerCase();
+// the developer tries his own town as a newcomer (the owner, 18 Dec 2026: «ابي اجرب ديرتي مره ثانيه»)
+function tryAgain(s) {
+  const me = player(s,s.me), you = player(s,s.newcomerId), mine = s.teams.find(t => t.members.includes(s.newcomerId));
+  const paidMe = (s.paidList || []).includes(s.newcomerId);
+  const step = mine && mine.members.length >= 2 ? 'تحالفك كامل: البطولة مفتوحة لك كاملة'
+    : mine ? 'سوّيت تحالفك وتنتظر عضوك يقبل الدعوة'
+    : paidMe ? 'أكّدت دفعك: ارجع لديرتك وسوّ تحالفك' : 'ما دفعت: أكّد دفع ديرتك من «تأكيد الدفع» تحت';
+  return panel('user-round','تجربتك: ' + esc(you?.city || ''),`
+    <ol class="ja-how">
+      <li>ادخل ديرتك واضغط «أنشئ تحالفك» تحت زر البطولة</li>
+      <li>هنا تحت في «تأكيد الدفع» اضغط «دفع ✓» جنب «${esc(you?.city || '')}»</li>
+      <li>ارجع لديرتك وافتح البطولة: سمّ تحالفك واختر شعاره وادعُ عضو</li>
+      <li>اضغط «تجربة قبول الدعوة» في صفحة تحالفك، واقبل الدعوة كأنك هو</li>
+      <li>اضغط «رجوع لديرتي» هنا عشان ترجع لنفسك</li>
+    </ol>
+    <div class="ja-row">${state(step, mine && mine.members.length >= 2 ? 'green' : paidMe || mine ? '' : 'red')}</div>
+    ${s.me !== s.newcomerId ? `<div class="ja-row"><span class="ja-note">تلعب الحين بدور «${esc(me?.name || 'مشاهد')}»</span>${command('رجوع لديرتي','role','small gold',`data-player="${esc(s.newcomerId)}"`)}</div>` : ''}
+    <div class="ja-actions">${command('ابدأ من جديد كشخص جديد','reset','danger','data-fresh="1"')}</div>
+    ${note('التجربة محفوظة في هذا الجوال بس: افتح لوحة التحكم من نفس الجوال اللي تلعب فيه. ما يشوفها أي لاعب.')}
+  `,'ja-lux');
+}
 function pay(s) {
   const paid = new Set(s.paidList || []), lead = new Set(s.teams.map(t=>t.members[0]));
   const rows = [...s.players].sort((a,b)=>Number(paid.has(b.id))-Number(paid.has(a.id)) || a.city.localeCompare(b.city,'ar'));
   const queue = s.crestQueue || [];
   return `<div class="ja-stack">
+    ${roomOnly && s.newcomerId ? tryAgain(s) : ''}
     ${panel('hand-coins','تأكيد الدفع',`
       ${note('اللاعب يدفع في بوت التلقرام ويكتب اسم ديرته. ابحث باسم الديرة واضغط «دفع ✓»: تنفتح له صفحة تحالفه، وبعد ما ينضم عضوه تنفتح له البطولة كاملة.')}
       <a class="btn small" href="${esc(s.payBot)}" target="_blank" rel="noopener noreferrer">${icon('send',15)} بوت الدفع</a>
@@ -537,7 +560,7 @@ function audit(s) {
 const pages = {room,pay,season,teams,draw,matches,awards:rewards,audience,audit};
 export function render(s,page,id) {
   if (!s.admin) return panel('shield-check','إدارة دوري أبطال الجوف', note('هذه الصفحة مخصصة للمطوّر.') + link('العودة','home'));
-  const active = Object.hasOwn(tabs,id) ? id : 'room';
+  const active = Object.hasOwn(tabs,id) ? id : roomOnly ? 'pay' : 'room';
   const r = current(s), me = player(s,s.me);
   const live = s.matches.filter(m => m.status === 'live').length;
   return `<section class="ja">
@@ -673,7 +696,12 @@ async function execute(s,key,el) {
     body.speed = +el.dataset.speed;
     reason = body.speed ? 'تشغيل بسرعة ' + body.speed + '×' : 'تجميد وقت التجربة';
   }
-  if (key==='reset') {
+  if (key==='reset' && el.dataset.fresh) {
+    body = {count:17, name:s.name, scenario:'live'};
+    title = 'ابدأ من جديد كشخص جديد';
+    reason = title;
+    detail = 'تنمسح تجربتك كلها: الدفع والتحالف والشعار، وترجع لاعب جديد باسمك وديرتك بدون تحالف.';
+  } else if (key==='reset') {
     const count = document.getElementById('ja-count');
     const name = document.getElementById('ja-new-name');
     if (!count.reportValidity() || !name.reportValidity()) return;
@@ -721,6 +749,7 @@ async function execute(s,key,el) {
       guardDraw();
     }
     if (key==='newSeason') return navigateScene(next,'registration');
+    if (key==='reset' && el.dataset.fresh) { toast('رجعت لاعب جديد ✓ ادخل ديرتك وجرّب'); return go('admin','pay'); }
     if (key==='reset') return navigateScene(next,body.scenario);
     if (key==='startDraw' || key==='registerClose') return go('admin','draw');
     if (['introMatch','startMatch'].includes(key)) return go('battle',body.match);

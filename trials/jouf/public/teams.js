@@ -253,7 +253,7 @@ function locked(s,p) {
       </ol>
       <a class="btn gold ta-pay" href="${esc(s.payBot)}" target="_blank" rel="noopener noreferrer">${icon('send',18)} أنشئ تحالفك</a>
       <small class="muted">عندك دعوة من تحالف؟ تنضم له بدون دفع.</small>
-      ${s.admin ? `<button type="button" class="btn small" data-go="admin/pay">${icon('hand-coins',15)} أنت المطور: أكّد الدفع من غرفة التحكم</button>` : ''}
+      ${s.admin ? `<button type="button" class="btn small" data-go="admin/pay">${icon('hand-coins',15)} أنت المطور: أكّد الدفع من غرفة التحكم</button>` : s.dev ? `<small class="ta-dev">${icon('hand-coins',15)} أنت المطور: أكّد دفعك من لوحة التحكم ← 🏆 البطولة</small>` : ''}
     </section>`;
 }
 function freeAgent(s,p) {
@@ -306,7 +306,7 @@ function controls(s,t) {
           </select>
           <button class="btn">${icon('send',16)} دعوة</button>
         </form>` : empty('كل اللاعبين المؤهلين في تحالفات.')}
-        ${invitee ? `<div class="ta-join"><span>بانتظار ردّ ${esc(invitee.name)}</span>${s.admin?button('role','تجربة قبول الدعوة',invitee.id,'small'):''}</div>`:''}
+        ${invitee ? `<div class="ta-join"><span>بانتظار ردّ ${esc(invitee.name)}</span>${s.dev?button('role','تجربة قبول الدعوة',invitee.id,'small'):''}</div>`:''}
       </div>` : ''}
     ${canRegister && t.excluded ? empty('استبعد المطور التحالف من قائمة الموسم.') : canRegister ?
       (t.members.length<2 ? empty('لا يمكن التسجيل قبل اكتمال التحالف.') :

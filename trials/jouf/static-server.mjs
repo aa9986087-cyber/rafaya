@@ -5,7 +5,9 @@ const KEY=globalThis.CUP_KEY||'jouf-cup-trial';
 const core=createCore({initial:globalThis.CUP_INITIAL||{scenario:'live'},
   load:()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}},
   persist:json=>{try{localStorage.setItem(KEY,json)}catch{}}});
-core.open(true,'static-viewer','static');
+core.open(true,'static-viewer','static',{room:globalThis.CUP_ROOM!==false});
+// the game and the control panel on one phone share the season: what one saves, the other takes
+addEventListener('storage',e=>{if(e.key===KEY&&e.newValue)core.reload(e.newValue)});
 setInterval(core.sweep,1000);
 globalThis.cupServe=async(input,init={})=>{
   const url=new URL(typeof input==='string'?input:input.url,location.href);

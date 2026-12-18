@@ -30,6 +30,7 @@ function seed({count=17,scenario='live',name='الموسم الأول',newcomer=
     if(typeof newcomer.name==='string'&&newcomer.name.trim())fresh.name=newcomer.name.trim().slice(0,24);
     if(typeof newcomer.city==='string'&&newcomer.city.trim())fresh.city=newcomer.city.trim().slice(0,24);
     s.defaultPlayer=fresh.id;
+    s.newcomer={name:fresh.name,city:fresh.city};s.newcomerId=fresh.id; // kept, so «ابدأ من جديد» in the control panel brings him back
   }
   return s;
 }
@@ -100,6 +101,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
   }
   const context=(user,match)=>{
     if(user.epoch!==s.epoch){user.epoch=s.epoch;user.player=user.admin?s.defaultPlayer:null}
+    if(user.admin&&s.newcomerId)user.player=s.defaultPlayer??null; // the game and the control panel are two pages on one phone: «العب كأي لاعب» in one is the player in both
     user.seen=Date.now();
     user.match=s.matches.find(m=>m.id===match)?.id||null;
     return user;
@@ -115,7 +117,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
   function view(ctx,aud){
     const r={...alliancesView(s,s.now,ctx),...seasonView(s,s.now,ctx),...extrasView(s,s.now,ctx),...combatView(s,s.now,ctx),
       now:s.now,version:s.version,epoch:s.epoch,traffic:aud.traffic,viewers:aud.viewers,speed:s.speed,
-      admin:ctx.admin,me:ctx.player, audit:ctx.admin?s.audit:undefined};
+      admin:ctx.admin&&ctx.room!==false,dev:ctx.admin,me:ctx.player,newcomerId:ctx.admin?s.newcomerId:undefined, audit:ctx.admin?s.audit:undefined};
     r.matches=r.matches.map(m=>({...m,viewers:aud.byMatch[m.id]||0}));
     return r;
   }
@@ -133,10 +135,11 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
       }else if(action==='role'){
         check(!b.player||s.players.some(p=>p.id===b.player),'اللاعب غير موجود');
         ctx.player=b.player||null;
+        if(s.newcomerId)s.defaultPlayer=ctx.player;
       }else{
         const renew=action==='newSeason';
         if(renew) check(s.phase==='ceremony','لم ينته الموسم');
-        s=seed(renew?{name:b.name,scenario:'registration',count:Math.min(35,s.teams.length)}:{...b,newcomer:initial.newcomer},s,renew);
+        s=seed(renew?{name:b.name,scenario:'registration',count:Math.min(35,s.teams.length)}:{...b,newcomer:initial.newcomer||s.newcomer},s,renew);
         context(ctx,ctx.match);
       }
     }else{
@@ -215,9 +218,14 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
     }
   }
   // A viewer's session: admin for the developer's page, spectator for /watch.
-  function open(admin,viewer=key(),token=key()){
-    sessions.set(token,{admin,viewer,seen:Date.now(),match:null,player:null});
+  // room:false = the developer plays in the game while his control room lives in the control panel (the owner, 18 Dec 2026)
+  function open(admin,viewer=key(),token=key(),{room=true}={}){
+    sessions.set(token,{admin,room,viewer,seen:Date.now(),match:null,player:null});
     return token;
   }
-  return {handle,open,sweep};
+  // the other page on this phone saved: take its season (the game and the control panel share one season)
+  function reload(json){
+    try{const next=JSON.parse(json);if(next&&json!==committed){s=next;committed=json}}catch{}
+  }
+  return {handle,open,sweep,reload};
 }
