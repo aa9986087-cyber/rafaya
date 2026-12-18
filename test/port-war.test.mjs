@@ -125,3 +125,9 @@ test("⚓ the owner's panel: a town's ships listed, one sunk with a message, a w
   assert.equal(q.ships.length, 1); assert.equal(q.navy.length, 0); assert.equal(q.base, "done");
   assert.ok(W.war.db.list("note", { k1: String(a.plot), limit: 60 }).some((n) => n.kind === "shipgone" && n.text.includes("مخالفة")));
 });
+
+test("the submarine fires once every 24 hours, upgrades or not (the owner, 18 Dec 2026)", async () => {
+  const { navyReloadMs, navyHoursMs } = await import("../js/port.js");
+  for (const up of [0, 1, 2, 3]) assert.equal(navyReloadMs("kasir", up), navyHoursMs(24));
+  assert.ok(navyReloadMs("toma", 1) < navyReloadMs("toma", 0)); // the battleship's upgrade still loads it faster
+});

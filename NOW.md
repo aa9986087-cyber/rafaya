@@ -15,6 +15,14 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
+**On the work branch `claude/dreamy-noether-thg4kc`, not on main yet (waiting for «ارفع»)** (the owner: «الغواصه ابي
+يستخدمه كل 24 ساعه مره / وفيه كلمه بعباره الغواصه مكتوب ماي غيره واكتب ماء»): «الكاسر» reloads in a fixed 24 h, upgrades
+don't shorten it (they still add power; the battleship's upgrade still loads faster): `NAVY_SHOT.kasir` `hours: 24, fixed`
+and `navyReloadMs` in `js/port.js`; the port sheet's `WPN.kasir`, `reloadOf` and the upgrade line in `js/port-trial.js`.
+A submarine already loading keeps its old ready time. «تحت الماي» → «تحت الماء» (the submarine's card, the launch film's two
+captions in `js/port-launch-scene.js` and `trials/port/launch/flow.js`). Test in `test/port-war.test.mjs`; 279 pass, smoke ok.
+No release note yet (ask the owner).
+
 **Released to main, no note, developer only** (the owner: «ايه سو الاولى وارفع بدون نشره لاني بجرب اني شخص جديد»):
 «دوري أبطال الجوف» inside the real game for the developer's town only (plot `DEV_PLOT`): `enterWorldTown` (`js/main.js`) loads
 `js/cup.js` only for him. Players see nothing. The cup button, «أنشئ تحالفك» (Telegram bot link, his town's name), and the centre

@@ -108,7 +108,7 @@ export const NAVY_UP = [
   { pearl: 10, fish: { hamour: 500, whale: 5 }, money: 2000000 },
   { pearl: 15, fish: { hamour: 800, whale: 10 }, money: 3000000 }
 ];
-export const NAVY_SHOT = { toma: { ship: "bs", pearl: 0.5, money: 150000, hours: 4 }, kasir: { ship: "sub", pearl: 1, money: 300000, hours: 6 } };
+export const NAVY_SHOT = { toma: { ship: "bs", pearl: 0.5, money: 150000, hours: 4 }, kasir: { ship: "sub", pearl: 1, money: 300000, hours: 24, fixed: true } }; // the submarine: once every 24 h, upgrades don't shorten it (the owner, 18 Dec 2026)
 export const navyHoursMs = (h) => h * 60 * PORT_CLOCK.min * (PORT_CLOCK.navy || 1);
 export const navyBoost = (up) => 1 + 0.15 * (up || 0);
-export const navyReloadMs = (w, up) => Math.round(navyHoursMs(NAVY_SHOT[w].hours) * Math.pow(0.8, up || 0));
+export const navyReloadMs = (w, up) => Math.round(navyHoursMs(NAVY_SHOT[w].hours) * (NAVY_SHOT[w].fixed ? 1 : Math.pow(0.8, up || 0)));
