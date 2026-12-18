@@ -183,7 +183,7 @@ async function route(){
   [page,id='']=location.hash.slice(1).split('/');
   if(!nav.some(n=>n[0]===page)&&!['battle','admin','team','ceremony'].includes(page))page='home';
   if(!/^[\w-]{0,50}$/.test(id))id='';
-  if(roomOnly&&!['admin','battle'].includes(page)){page='admin';id=id||'pay'}
+  if(roomOnly&&!['admin','battle','draw'].includes(page)){page='admin';id=id||'pay'}
   window.scrollTo(0,0);
   try{
     if(!s||loadedMatch!==here())await api(null,null,true);

@@ -277,8 +277,9 @@ function freeAgent(s,p) {
       </section>
       <section class="panel stack">
         ${title('shield-check','شروط المشاركة')}
-        ${empty(`قائد وعضو آخر من مرحلة ${era(minEra(s))} فما فوق. عند إغلاق التسجيل يثبّت الخادم الأعضاء والتصنيف حتى انتهاء المشاركة.`)}
-        ${empty(s.phase==='registration'?'التسجيل مفتوح الآن. سجّل تحالفك بعد اكتمال العضوين.':s.phase==='alliances'?'يمكنك تجهيز فريقك قبل فتح التسجيل.':'أُغلق تسجيل هذا الموسم. يمكنك تكوين تحالف استعدادًا للموسم المقبل.')}
+        ${s.real ? empty('تدفع وتسوي تحالفك، ويدخل البطولة على طول. تقدر تدعو صاحبك ينضم لك، وإذا ما دعيت أحد تشارك بروحك. قبل القرعة يقفل التسجيل ويثبت الأعضاء.') :
+          empty(`قائد وعضو آخر من مرحلة ${era(minEra(s))} فما فوق. عند إغلاق التسجيل يثبّت الخادم الأعضاء والتصنيف حتى انتهاء المشاركة.`) +
+        empty(s.phase==='registration'?'التسجيل مفتوح الآن. سجّل تحالفك بعد اكتمال العضوين.':s.phase==='alliances'?'يمكنك تجهيز فريقك قبل فتح التسجيل.':'أُغلق تسجيل هذا الموسم. يمكنك تكوين تحالف استعدادًا للموسم المقبل.')}
       </section>
     </div>
     <section class="panel stack">${title('shield','تأسيس تحالف')}${editor(p)}</section>
@@ -308,7 +309,8 @@ function controls(s,t) {
         </form>` : empty('كل اللاعبين المؤهلين في تحالفات.')}
         ${invitee ? `<div class="ta-join"><span>بانتظار ردّ ${esc(invitee.name)}</span>${s.dev?button('role','تجربة قبول الدعوة',invitee.id,'small'):''}</div>`:''}
       </div>` : ''}
-    ${canRegister && t.excluded ? empty('استبعد المطور التحالف من قائمة الموسم.') : canRegister ?
+    ${s.real ? (t.excluded ? empty('استبعد المطور التحالف من البطولة.') : t.registered ? empty('✓ تحالفك مشارك في البطولة. انتظر القرعة.') : '') :
+      canRegister && t.excluded ? empty('استبعد المطور التحالف من قائمة الموسم.') : canRegister ?
       (t.members.length<2 ? empty('لا يمكن التسجيل قبل اكتمال التحالف.') :
       t.registered ? button('teamWithdraw','سحب التسجيل') : button('teamRegister','التسجيل في الدوري','','gold')) :
       (!lead && !t.registered && s.phase==='registration' ? empty('التسجيل متاح لقائد التحالف.') : '')}

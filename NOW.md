@@ -15,6 +15,20 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
+**On the work branch `claude/ecstatic-davinci-kg0veq` and the branch «دوري-أبطال-الجوف», not on main (waiting for «ارفع»)** (the owner:
+«يشارك اي شخص سوا تحالف يعني دفع وخلص … ومايهم كم عضو … والقرعه … حددنا قبل التصنيفات … تفتح لهم واجهه بعدين انا اختار وقته …
+فوق كل التحالفات … وتحت … الجدول … اضغط الزر … والفريق يروح بانميشن … من فوق الى تحت مكانه … اذا صار الرقم فردي … دور تمهيدي»):
+in the real season (`s.real`) a paid founder's alliance is registered the moment it exists, one member or two, any stage
+(`eligible`, `available`, `teamCreate` in `alliances.mjs`; rating = average of its members); a founder leaving alone ends it.
+Closing registration makes a round whose draw waits for the developer (`openAt`/`drawAt` null in `openRound`, `season.mjs`;
+new action `showDraw` opens the screen to players). The draw screen (`drawRoom` in `public/center.js`): the round's alliances on
+top (by level when seeded), the round's table under it, the developer's «اسحب» on the screen (control panel ← «🏆 البطولة» ←
+«القرعة» ← «شاشة القرعة»); each pick lights over the pool and flies into its seat (`fly`). Seeding and the preliminary are the
+old ones (`planRound`: the strongest go straight, the lowest play a preliminary). Test in `core.test.mjs`; 46 trial + 280 game
+pass, smoke ok; looked at headless (5 towns: preliminary 2, 3 straight through). **Next: the matches** on real towns (the owner:
+«نهايه المواجهه كل شي يرجع طبيعي قبل حربهم الا خسائرهم بالفلوس والدنانير والؤلو»): today a scheduled match would still run the
+trial's simulated combat (`combat.mjs`), so don't do a real draw before that is built.
+
 **Released to main, no note; only the developer's town sees it** (the owner: «اذا صار ما حد يشوفها ممتاز أجل ارفع»; before: «ابيك تشيل التجربه من كل
 الاشياء ابي اشوف شلون اللعبه فعلا عشان اعرف وش ناقص» → option 2, the real server version): «دوري أبطال الجوف» runs on the game's
 server. `src/cup/*.mjs` = the season modules copied by `node trials/jouf/site.mjs` from the branch «دوري-أبطال-الجوف» (change them
