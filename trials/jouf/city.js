@@ -42,7 +42,7 @@ function cupOpen(tab='المواجهة'){
   };
   sheet(`<section id="joufHub"><div class="cupTitle"><strong>النهائي · تدريب</strong><h2>دوري أبطال <em>الجوف</em></h2><small>تحالفان · أربع مدن</small></div>
     <nav>${Object.keys(views).map(name=>`<button aria-pressed="${name===tab}" data-cup="${name}">${name}</button>`).join('')}</nav>
-    ${views[tab]}<div class="cupPair"><button data-room="def">الدفاع والتسليح</button><button data-home>العودة للمدينة</button></div></section>`,'joufCup');
+    ${views[tab]}<div class="cupPair"><button data-stock>الترسانة</button><button data-room="def">الدفاع</button><button data-home>العودة للمدينة</button></div></section>`,'joufCup');
   cupClock();
 }
 function cupClock(){
@@ -90,6 +90,10 @@ $('sheetBody').addEventListener('click',e=>{
   sfx.tap();
   if('start' in button.dataset||button.dataset.aim)return cupAction(button);
   if(button.dataset.cup)cupOpen(button.dataset.cup);
-  if(button.dataset.room)warRoom(button.dataset.room);
+  if("stock" in button.dataset){ROOM.defView="arsenal";warRoom("def")}
+  if(button.dataset.room){
+    if(button.dataset.room==="def")ROOM.defView="mine";
+    warRoom(button.dataset.room);
+  }
   if('home' in button.dataset)closeSheet();
 });
