@@ -1,4 +1,8 @@
 // This runs in the lexical scope of the practice game. No player data leaves it.
+// Keep unrelated B-52, raid and random war scenarios out of the tournament trial.
+pvState.newSeen=PV_NEW.key;
+globalThis.__QUIET=1;
+store.set("rafaya-tg-seen","1");
 NAME_KEEP.add("joufCup");
 const cup=document.createElement('button');
 cup.id='joufCup';
