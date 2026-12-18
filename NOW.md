@@ -24,6 +24,13 @@ not paid); he confirms payment in the centre's «غرفة التحكّم ← ا�
 `globalThis.RAFAYA_CUP` in `api()` (`js/ui-online.js`). `cup/` is built from the branch «دوري-أبطال-الجوف» by
 `node trials/jouf/site.mjs` and copied to the site (`scripts/copy-site.mjs`). The war-room interceptor label stays on that
 branch. Live e48eaea7cb, smoke ok live ×3. Not tried on a real phone. The real server version (for players) is not built.
+**Then, released, no note** (the owner: «غرفه التحكم … انقله كامله للوحه التحكم وابي تكون واضحه / وابي اجرب ديرتي مره ثانيه» → «ارفع»):
+the cup's control room left the town's centre; it is the control panel's group «🏆 البطولة» (`cup()` in `admin.html`): it loads
+`cup/server.js` (`CUP_ROOM = true`) and shows `cup/center.html?embed=1&room=1#admin/pay` (the room alone, payments first). The game
+opens its session with `room: false` (`CUP_ROOM` in `js/cup.js`). Both pages share the season through localStorage (`reload` in the
+core on the `storage` event; the game's «أنشئ تحالفك» updates at once); «العب كأي لاعب» moves `defaultPlayer`, so the game follows.
+The pay tab starts with «تجربتك: <town>»: steps, where he is, «رجوع لديرتي», «ابدأ من جديد كشخص جديد» (the reset keeps
+`s.newcomer`). Works only on the same phone and browser. Live 5eb8c0e663, smoke ok live ×3. Not tried on a real phone.
 
 **On the work branch `claude/dreamy-noether-thg4kc`, not on main yet (waiting for «ارفع»)** (the owner: «حط لي خيار بلوحه
 التحكم اقفل على شخص اللعبه»): «🔒 اقفل اللعبة عليه» / «🔓 افتح اللعبة له» on the player's card in the control panel
