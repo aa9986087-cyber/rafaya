@@ -105,9 +105,13 @@ export class WarServer {
    * How much each side of a war was hurt by the other in it, as a share of its own worth (the owner, 28 Nov 2026):
    * the worth of the damage the other's strikes did (a building's worth × the damage added), over the town's worth.
    * Repairs do not take it back. Returns { [plot]: share 0 … 1 }.
+   * Over what still stood for this war (the owner, 18 Dec 2026, «حارة الماوي ⚔️ الجحيم»: «اصفان» flattened a fifth of الجحيم in
+   * its own war at the same time, and حارة الماوي stopped at 77.4% with the whole town rubble): the damage on the town now that
+   * this war's enemy did not do (an older war, another town, rubble) is left out of the worth, and so are the mosques (never
+   * struck); repairing that old damage puts it back in. Destroying all that is left is 100%. A judged war keeps the old count.
    */
   warHurt(r, line = null) {
-    const from = (r.warStart || 0) - this.cfg.T.warning, out = {};
+    const from = (r.warStart || 0) - this.cfg.T.warning, out = {}, meta = {}, judged = r.judged === r.warStart;
     for (const [me, other] of [[r.a, r.b], [r.b, r.a]]) {
       const info = this.townInfo(me), list = info?.snap.list || [];
       const lvlAt = new Map(list.map((b) => [`${b.x}:${b.y}`, b]));
@@ -118,6 +122,7 @@ export class WarServer {
       // showed 25%, 8 Dec 2026); a hit on what was already rubble adds nothing (while the server read only the newest
       // 500 damage rows, old rubble looked whole and was struck again)
       const ops = this.db.list("op", { k1: String(other), k2: String(me), since: from - 1, limit: DMG_ALL }).sort((p, q) => (p.arriveAt || 0) - (q.arriveAt || 0));
+      const mine = new Map(); // what this war's strikes did to each spot (more than 100 after a repair and a new hit)
       for (const o of ops) {
         if (o.status !== "done" || o.launchAt < from || !(o.result?.dmg > 0)) continue;
         const at = o.arriveAt || o.launchAt || 0;
@@ -131,6 +136,7 @@ export class WarServer {
           if (a.flat) rubble.set(k0, at);
           const b = lvlAt.get(k0), lvl = a.lvl ?? (b && b.id === a.id ? b.lvl : 0), v = worthOf(a.id, lvl);
           hurt += v * Math.min(100, a.dmg || 0) / 100;
+          mine.set(k0, (mine.get(k0) || 0) + (a.dmg || 0));
           const k = `${a.x}:${a.y}:${a.id}`;
           // gone since (its rubble cleared): still part of what the town was, but a building raised there since is not
           // counted on top of it: the spot is worth the bigger of the two
@@ -138,10 +144,27 @@ export class WarServer {
         }
         if (line) (line[me] ||= []).push([at, hurt]);
       }
-      out[me] = total ? Math.min(1, hurt / total) : 0;
-      if (line) line[me] = this.hurtLine(line[me] || [], total, r);
+      let den = total, old = 0;
+      if (!judged) {
+        const dmg = this.damage(me);
+        for (const b of list) {
+          if (b.build > 0) continue;
+          const v = worthOf(b.id, b.lvl);
+          if (!v) continue;
+          if (MOSQUES.has(b.id)) { den -= v; continue; }
+          const d = dmg.get(`${b.x}:${b.y}`); // a strike sees the damage on the spot, whatever stands there
+          if (!d) continue;
+          old += v * Math.max(0, (d.flat ? 100 : d.wd || 0) - Math.min(100, mine.get(`${b.x}:${b.y}`) || 0)) / 100;
+        }
+        den = Math.max(0, den - old);
+      }
+      out[me] = den > 0 ? Math.min(1, hurt / den) : hurt > 0 ? 1 : 0;
+      meta[me] = { hurt, den, old };
+      (this.hurtDen ||= new Map()).set(`${pairId(r.a, r.b)}:${r.warStart}:${me}`, den);
+      if (this.hurtDen.size > 400) this.hurtDen.clear();
+      if (line) line[me] = this.hurtLine(line[me] || [], den, r);
     }
-    return this.hurtPeak(r, out, line);
+    return this.hurtPeak(r, out, line, meta);
   }
   /**
    * A war looked at closely, for the owner's panel (11 Dec 2026, «صفان صواريخه أكثر ونسبته متعادلة»): for each side,
@@ -191,13 +214,19 @@ export class WarServer {
    * that built or upgraded during the war saw its percent fall by itself. Each side keeps its highest percent of the
    * war; once the war is judged its numbers stay as they were.
    */
-  hurtPeak(r, out, line) {
+  hurtPeak(r, out, line, meta = null) {
     if (!r?.warStart || r.a == null || r.b == null) return out;
     const id = `${pairId(r.a, r.b)}:${r.warStart}`, pk = this.db.get("hpeak", id) || {};
     let up = false;
     for (const me of [r.a, r.b]) {
-      const was = pk[me] || 0, now = out[me] || 0;
-      if (now > was && r.judged !== r.warStart) { pk[me] = now; up = true; }
+      const was = pk[me] || 0, now = out[me] || 0, m = meta?.[me], pm = pk.m?.[me];
+      if (now > was && r.judged !== r.warStart) { pk[me] = now; if (m) (pk.m ||= {})[me] = m; up = true; }
+      else if (r.judged !== r.warStart && was > now && m && pm && m.old < pm.old - 0.5) {
+        // old damage (not this war's) repaired since the peak: it is back in the worth, and the peak comes down by it alone
+        // (building more during the war still does not lower it; the owner, 18 Dec 2026)
+        const d = pm.den + (pm.old - m.old), v = Math.max(now, d > 0 ? Math.min(1, pm.hurt / d) : 0);
+        pk[me] = v; pk.m[me] = { hurt: pm.hurt, den: d, old: m.old }; out[me] = v; up = true;
+      }
       else if (was > now || (r.judged === r.warStart && pk[me] != null)) out[me] = was;
       // the line ends on the war's own number (17 Dec 2026, «الجحيم ⚔️ حارة الضبع»: a judged war's line was drawn over
       // the town's worth now and showed 100% while the result was 92.3%): the whole line is scaled to it
@@ -410,6 +439,9 @@ export class WarServer {
     if (!r || r.state !== "war" || !r.warStart || r.judged === r.warStart) return { error: "ما فيه حرب شغالة بينكم" };
     const hurt = this.warHurt(stored)[plot] || 0;
     if (hurt < SURRENDER_AT) return { error: `الاستسلام ينفتح إذا تضررت مدينتك ${nf(Math.round(SURRENDER_AT * 100))}٪ (الحين ${nf(Math.round(hurt * 100))}٪)` };
+    // a town under the administration's penalty can't give up until it is hurt beyond the dinars' line (the owner, 17 Dec 2026)
+    const pn = this.penaltyNow(plot, now), pAt = pn?.P.dinarHurt ?? PENALTY.dinarHurt;
+    if (pn && !(hurt > pAt)) return { error: `⚖️ مدينتك تحت عقوبة الإدارة: ما تقدر تستسلم إلا إذا تجاوز ضررك ${nf(Math.round(pAt * 100))}٪ (الحين ${nf(Math.round(hurt * 100))}٪)` };
     const ended = { ...stored, warEnd: now, surrender: { by: plot, warStart: stored.warStart, at: now, until: stored.warEnd } }; // until: the war's own end
     const out = { ...this.judge(ended, now), state: "hostile", since: now, warCool: now + this.cfg.T.warCool, offer: null };
     this.saveRel(stored.a, stored.b, out);
@@ -429,15 +461,14 @@ export class WarServer {
     this.koCache ||= new Map();
     let c = this.koCache.get(key);
     if (c && now - c.at < 60000 && c.seen !== op.id) {
-      const info = this.townInfo(op.to), list = info?.snap.list || [];
-      const total = c.total || (c.total = list.filter((b) => !(b.build > 0)).reduce((n, b) => n + worthOf(b.id, b.lvl), 0));
+      const total = c.total || (c.total = this.hurtDen?.get(key) || 0); // what still stood for this war (warHurt)
       c.v += total ? (op.result.area || []).reduce((n, x) => n + worthOf(x.id, x.lvl) * Math.min(100, x.dmg || 0) / 100, 0) / total : 0;
       c.seen = op.id;
-    } else { c = { at: now, v: this.warHurt(stored)[op.to] || 0, seen: op.id }; this.koCache.set(key, c); }
+    } else { c = { at: now, v: this.warHurt(stored)[op.to] || 0, seen: op.id, total: this.hurtDen?.get(key) || 0 }; this.koCache.set(key, c); }
     if (this.koCache.size > 400) this.koCache.clear();
     if (c.v < 0.9995) return;
     const exact = this.warHurt(stored)[op.to] || 0;
-    c.at = now; c.v = exact; c.total = 0;
+    c.at = now; c.v = exact; c.total = this.hurtDen?.get(key) || 0;
     if (exact < 0.9995) return;
     this.koEnd(stored, op.to, now);
     this.koCache.delete(key);
@@ -1377,8 +1408,15 @@ export class WarServer {
     if (block) return { error: block };
     if (this.notOpen(now)) return { error: this.notOpen(now) };
     if (this.calm(now)) return { error: this.calm(now) };
-    if (!pass && r.state === "warning") return { error: `الحرب تبدأ بعد ${minutesText(r.warStart - now)}` };
-    if (!pass && r.state !== "war") return { error: r.state === "truce" ? "فيه هدنة: ما يصير تضرب" : "ما فيه حرب مع هالمدينة" };
+    // «B-52» (the owner, 17 Dec 2026): it may hit any town, no war needed, but never one in a war now (nobody steps
+    // between two at war) nor an ally; with a war between them it is an ordinary strike of that war
+    const ghost = !!opt.ghost && !pass && r.state !== "war";
+    if (ghost) {
+      if (this.db.list("rel", { either: String(to) }).some((x) => ["warning", "war"].includes(relNow(this.lapse(x, now), now, this.cfg).state))) return { error: `«${them.town}» في حرب الحين: ما تقدر تضربها لين تخلص حربها` };
+      try { if (this.allyOf?.(to)?.members?.includes(me.plot)) return { error: "هذا حليفك" }; } catch { /* no alliances here */ }
+    }
+    if (!pass && !ghost && r.state === "warning") return { error: `الحرب تبدأ بعد ${minutesText(r.warStart - now)}` };
+    if (!pass && !ghost && r.state !== "war") return { error: r.state === "truce" ? "فيه هدنة: ما يصير تضرب" : "ما فيه حرب مع هالمدينة" };
     // the sea (js/port-navy-server.js): his port, or one of his fishing ships out at sea
     const sea = body.sea == null || body.sea === "" ? null : body.sea === "port" ? "port" : Math.round(Number(body.sea));
     let target;
@@ -1436,7 +1474,7 @@ export class WarServer {
     const readyPads = p.pads.filter((b) => b.wd < 85 && (a.reload[`p${b.x}:${b.y}`] || 0) <= now);
     // مركز الاستخبارات of the target: the attack is seen far out, so it takes longer to arrive (an earlier warning)
     const intelL = this.sovLevel(to, "intel"), slowest = Math.round(Object.keys(load).reduce((n, w) => Math.max(n, flightMs(me.plot, to, w, this.cfg)), 0) * (intelL ? 1 + SOV.intel.warn[intelL - 1] : 1));
-    if (opt.batch) return { now, to, x: target.x, y: target.y, target, load, pass, sea, a, p, mine, them, readyBases, readyPads, drones, missiles, flight: slowest, fee: Math.round(Object.entries(load).reduce((n, [w, k]) => n + weaponFee(w, p.era) * k, 0) * (this.councilOn("sanction", now, me.plot) ? 1.3 : 1)), value: Object.entries(load).reduce((n, [w, k]) => n + weaponPrice(w, p.era) * k, 0) };
+    if (opt.batch) return { now, to, x: target.x, y: target.y, target, load, pass, ghost, sea, a, p, mine, them, readyBases, readyPads, drones, missiles, flight: slowest, fee: Math.round(Object.entries(load).reduce((n, [w, k]) => n + weaponFee(w, p.era) * k, 0) * (this.councilOn("sanction", now, me.plot) ? 1.3 : 1)), value: Object.entries(load).reduce((n, [w, k]) => n + weaponPrice(w, p.era) * k, 0) };
     if (drones) {
       if (!readyBases.length) return { error: `قواعد المسيّرات تتجهز: باقي ${minutesText(Math.min(...p.bases.map((b) => a.reload[`b${b.x}:${b.y}`] || now)) - now)}` };
       const salvo = Math.max(...readyBases.map((b) => milStat("dronebase", b.lvl).salvo));
@@ -1604,7 +1642,7 @@ export class WarServer {
     if (!them) res.blocked = "gone";
     else if (this.shieldUntil(them, now)) res.blocked = "shield";
     else if (this.awayBlock(them, now)) res.blocked = "away";
-    else if (!op.revenge && relNow(this.db.get("rel", pairId(op.from, op.to)), now, this.cfg).state !== "war") res.blocked = "truce";
+    else if (!op.revenge && !op.ghost && relNow(this.db.get("rel", pairId(op.from, op.to)), now, this.cfg).state !== "war") res.blocked = "truce";
     const p = them ? this.profileOf(them, now) : null, half = this.strikeFactor(op.from, op.to), stand = them ? this.besieged(op.to, now) : false, intcPlus = them ? this.allyRadarBonus(op.to) + this.intelBonus(op.to) + (stand ? this.cfg.besieged.intc : 0) : 0;
     // every weapon that gets through bursts on the spot: the buildings in its radius take a share of its damage
     const dmgMap = this.damage(op.to, now), area = new Map(), list = them ? them.snap.list.filter((b) => !(b.build > 0)) : [];
@@ -1619,10 +1657,16 @@ export class WarServer {
         }
         if (!h.intercepted && WEAPONS[w].core && half === 1) { // «الكاسر»: the middle falls, the rest of its wide reach is damaged
           const base = Math.round(hitDamage(w, this.rand()) * (op.boost || 1));
-          for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast)) {
+          const W0 = WEAPONS[w];
+          // «B-52» (fall): a building counts by its nearest tile, so a big tower beside the spot is in the middle too
+          const near = (b) => { const s = B[b.id]?.span || 1, dx = Math.max(b.x - op.x, 0, op.x - (b.x + s - 1)), dy = Math.max(b.y - op.y, 0, op.y - (b.y + s - 1)); return { ...b, d: Math.hypot(dx, dy) }; };
+          const reach = W0.fall ? blastArea(list, op.x, op.y, W0.blast + 3).map(near).filter((b) => b.d <= W0.blast + 0.01) : blastArea(list, op.x, op.y, W0.blast);
+          for (const b of reach) {
             const a = wdOf(b); if (a.guarded || a.flat || a.wasFlat) continue;
-            if (b.d <= WEAPONS[w].core && B[b.id]?.cat !== "road") { a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; continue; }
-            const add = Math.max(0, Math.min(this.cfg.caps.building - a.before - a.dmg, Math.round(base * Math.max(0.6, b.f)))); a.dmg += add; if (add) h.reach++;
+            if (b.d <= W0.core && B[b.id]?.cat !== "road") { a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; continue; }
+            // «B-52» (fall): high just outside the middle, less the farther out (the owner, 17 Dec 2026); «الكاسر»: 60% or more
+            const f = W0.fall ? 1 - 0.6 * Math.min(1, Math.max(0, (b.d - W0.core) / Math.max(0.1, W0.blast - W0.core))) : Math.max(0.6, b.f);
+            const add = Math.max(0, Math.min(this.cfg.caps.building - a.before - a.dmg, Math.round(base * f))); a.dmg += add; if (add) h.reach++;
           }
           h.dmg = base; h.heavy = true;
         } else if (!h.intercepted && (isHeavy(w) || WEAPONS[w].flatAll) && half === 1) { // everything in its reach falls to rubble
@@ -1675,6 +1719,9 @@ export class WarServer {
     res.state = damageState(res.after).name;
     op.status = "done"; op.result = res; op.doneAt = now;
     this.db.put("op", op.id, op, { k1: String(op.from), k2: String(op.to), at: op.launchAt }); this.feedChanged(op.from, op.to);
+    if (op.anon && op.id === `${op.salvo}-0`) { // «B-52» landed: every open game gets «🎬 شوف ضربة الشبح» (the town that sent it stays secret)
+      try { this.world?.ghostHit?.({ id: op.salvo, op: op.id, to: op.to, toTown: op.toTown, blocked: res.blocked || "" }); } catch { /* live hints never stop the war */ }
+    }
     // notifications for both sides
     const intercepted = res.hits.filter((h) => h.intercepted).length, total = res.hits.length;
     if (res.blocked) {

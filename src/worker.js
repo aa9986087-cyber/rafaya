@@ -291,6 +291,8 @@ export class Board extends DurableObject {
       truceEnd: () => truceEndV(),
       ping: (plot) => this.live({ t: "war" }, plot), // a war note for this town: its game asks for the state now
       feed: (plots) => this.feedHint(plots), // the war log changed: every open game hears it at once
+      ghost: (g) => this.live({ t: "ghost", g }), // «B-52» took off: every open game is warned and sees it roam the map
+      ghostHit: (h) => this.live({ t: "ghostHit", h }), // «B-52» landed: every open game can watch the strike
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
     }, { now: vnow, ...(env?.WAR_TEST === "1" ? { cfg: fastWar(30) } : {}) }); // the war's time is the virtual one too // WAR_TEST: local testing only (wrangler dev --var WAR_TEST:1), never set on the live site
@@ -1852,6 +1854,26 @@ export class Board extends DurableObject {
       }
       return json({ list, now });
     }
+    // «🌑 الشبح» (the owner, 17 Dec 2026: «حط لي بلوحه التحكم عن الشبح اللي قصف واللي جابها»): every B-52 sortie of the
+    // last 30 days, who sent it and on whom, and what it did; the owner only sees the sender, players never do
+    if (!post && p[0] === "ghosts") {
+      const since = vnow() - 30 * 86400000, owner = (pl) => one("SELECT owner FROM plots WHERE plot = ?", pl)?.owner || "";
+      const ops = this.sql.exec(`SELECT data FROM war WHERE tbl = 'op' AND at > ? AND data LIKE '%"anon":true%' ORDER BY at DESC LIMIT 400`, since).toArray().map((r) => { try { return JSON.parse(r.data); } catch { return null; } }).filter(Boolean);
+      const by = new Map();
+      for (const o of ops) {
+        const k = o.salvo || o.id, g = by.get(k) || { id: k, at: o.launchAt, arrive: o.arriveAt, from: o.from, fromTown: o.realTown || "", to: o.to, toTown: o.toTown, status: o.status, bombs: 0, hit: 0, flat: 0, stopped: 0, blocked: "" };
+        g.bombs += (o.result?.hits || []).length || Object.values(o.load || {}).reduce((x, y) => x + y, 0);
+        g.hit += (o.result?.area || []).length; g.flat += Number(o.result?.flat) || 0;
+        g.stopped += (o.result?.hits || []).filter((h) => h.intercepted).length;
+        if (o.result?.blocked) g.blocked = o.result.blocked; if (o.status !== "done") g.status = o.status;
+        by.set(k, g);
+      }
+      const list = [...by.values()].sort((a, b) => (b.at || 0) - (a.at || 0)).map((g) => ({ ...g, fromOwner: owner(g.from), toOwner: owner(g.to) }));
+      // who owns one (the owner: «ابي اشوف من عنده الشبح»), and when each can fly again
+      const owners = this.sql.exec(`SELECT id, data FROM war WHERE tbl = 'acct' AND data LIKE '%"b52":%'`).toArray().map((r) => { try { const a = JSON.parse(r.data); return a.air?.planes?.b52 > 0 ? { plot: Number(r.id), n: a.air.planes.b52, ready: Number(a.air.ready?.b52) || 0 } : null; } catch { return null; } }).filter(Boolean)
+        .map((o) => { const t = one("SELECT town, owner FROM plots WHERE plot = ?", o.plot) || {}; return { ...o, town: t.town || "", owner: t.owner || "", last: list.find((g) => g.from === o.plot)?.at || 0 }; });
+      return json({ list, owners, now: vnow() });
+    }
     // «🔬 تفاصيل الحرب»: every operation of a town's wars, read only (warAudit)
     if (!post && p[0] === "waraudit") {
       const q = clean(new URL(request.url).searchParams.get("q"), 30);
@@ -2004,10 +2026,10 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
     }
     if (!post && p[0] === "map") {
       const plots = this.sql.exec("SELECT plot, owner, town, terrain, pop, happy, money, era, updated, renamed, moved >= ? AS moved FROM plots ORDER BY plot LIMIT 3000", MOVE_ROUND_AT).toArray();
-      let fronts = [], flights = [], tags = {}, allies = [], medals = null, wanted = []; try { fronts = this.war.fronts(); flights = this.war.flights(); tags = this.war.mapTags(); allies = this.war.allyBoard(this.hiddenPlots()); medals = this.war.medalBoard(this.hiddenPlots()); wanted = this.war.wantedBoard(this.hiddenPlots()); } catch { /* the map never fails for the war */ }
+      let fronts = [], flights = [], tags = {}, allies = [], medals = null, wanted = [], ghosts = []; try { ghosts = this.war.ghosts(); } catch { /* none */ } try { fronts = this.war.fronts(); flights = this.war.flights(); tags = this.war.mapTags(); allies = this.war.allyBoard(this.hiddenPlots()); medals = this.war.medalBoard(this.hiddenPlots()); wanted = this.war.wantedBoard(this.hiddenPlots()); } catch { /* the map never fails for the war */ }
       const hid = this.hiddenPlots();
-      if (hid.size) return json({ plots: plots.filter((t) => !hid.has(t.plot)), fronts: fronts.filter((f) => !hid.has(f.a) && !hid.has(f.b)), flights: flights.filter((f) => !hid.has(f.from) && !hid.has(f.to)), tags: Object.fromEntries(Object.entries(tags).filter(([k]) => !hid.has(Number(k)))) , allies, medals, wanted });
-      return json({ plots, fronts, flights, tags, allies, medals, wanted });
+      if (hid.size) return json({ plots: plots.filter((t) => !hid.has(t.plot)), fronts: fronts.filter((f) => !hid.has(f.a) && !hid.has(f.b)), flights: flights.filter((f) => !hid.has(f.from) && !hid.has(f.to)), tags: Object.fromEntries(Object.entries(tags).filter(([k]) => !hid.has(Number(k)))) , allies, medals, wanted, ghosts });
+      return json({ plots, fronts, flights, tags, allies, medals, wanted, ghosts });
     }
     if (!post && p[0] === "warscore" && p[1] && p[2]) { // «📊 نتيجة الحرب» from the bulletin: two towns by name (or plot)
       const hid = this.hiddenPlots(), plotOf = (v) => { try { v = decodeURIComponent(v).trim(); } catch { return null; } if (/^\d+$/.test(v)) return int(v); return this.sql.exec("SELECT plot FROM plots WHERE town = ?", v).toArray()[0]?.plot ?? null; };
@@ -2463,7 +2485,7 @@ async function googleBack(request) {
 }
 
 // what the owner's helper may read (GET only, never a change): everything the panel shows
-const HELPER_READ = new Set(["jouf", "arms", "wars", "waraudit", "profile", "pending", "trend", "adminlog", "control", "health", "suspectwars", "samedevice", "playtime", "allychat", "name-rules", "feedbackimg", "citizen", "away"]);
+const HELPER_READ = new Set(["jouf", "arms", "wars", "ghosts", "waraudit", "profile", "pending", "trend", "adminlog", "control", "health", "suspectwars", "samedevice", "playtime", "allychat", "name-rules", "feedbackimg", "citizen", "away"]);
 let MAINT = { at: 0, on: false }; // the owner's «صيانة» switch, asked at most every 15 s
 
 export default {

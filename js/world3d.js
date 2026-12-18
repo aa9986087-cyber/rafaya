@@ -127,6 +127,104 @@ const hash = (x, y, k = 0) => {
 const easeBack = (t) => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
 
 /** Sand with soft wind ripples and grain, drawn once into a small repeating texture. */
+/**
+ * A single mipmapped atlas for the whole street network. One stamp per
+ * neighbourhood (E,S,W,N bits), repeated for six surfaces. Paint markings
+ * in road space, including tangent bends. No line meshes above the street.
+ */
+function streetAtlas() {
+  const size = 128, cell = 120, c = document.createElement("canvas");
+  c.width = size * 16; c.height = size * 6;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  let seed = 413;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const box = (x,y,w,h,k) => { g.fillStyle = k; g.fillRect(x,y,w,h); };
+  const tau = Math.PI*2, white = "#e1decf", gold = "#dba34e";
+  for (let row=0; row<6; ++row) for (let mask=0; mask<16; ++mask) {
+    const dirt = row===0, avenue = row===2||row===3, circle=row===4, signal=row===5;
+    const dirs=[0,1,2,3].filter(i=>mask&(1<<i));
+    const axis = mask&5 ? 0 : 1;
+    const bend = !signal && !circle && [3,6,12,9].indexOf(mask);
+    const curve = typeof bend==="number" && bend>=0;
+    const straight = !circle && !signal && !curve && dirs.length<=2;
+    const asphalt = ["#c29d70","#474c50","#41474d","#383e44","#43494d","#46494f"][row];
+    g.save(); g.translate(mask*size+64,row*size+64); g.scale(cell/120,cell/120);
+    g.beginPath(); g.rect(-64,-64,128,128); g.clip();
+    box(-64,-64,128,128, dirt?"#d6ae7f":"#b5a58d");
+    if(!dirt) for(let i=-6;i<=5;i++) for(let j=-6;j<=5;j++)
+      box(i*12+(j%2)*5,j*12,11.5,11.5,random()<.4?"#cfbea5":"#d7c6ab");
+    const across = (side, fn) => { g.save(); g.rotate(side*tau/4); fn(); g.restore(); };
+    const stripe = (o,w,col,dash=[]) => {
+      g.beginPath(); g.setLineDash(dash); g.strokeStyle=col; g.lineWidth=w;
+      if(curve) g.arc(60,60,60-o,Math.PI,tau*.75);
+      else { g.moveTo(-64,o); g.lineTo(64,o); }
+      g.stroke(); g.setLineDash([]);
+    };
+    if(straight||curve) across(curve?bend:axis,()=>{
+      const edge=dirt?41:avenue?54:48;
+      stripe(0,edge*2+4,dirt?"#c79763":"#8e8576");
+      stripe(0,edge*2,asphalt);
+      if(dirt){
+        for(const side of [-1,1]) for(const off of [10,27]){
+          stripe(side*off,10,"#b39068");stripe(side*off,3,"#aa8761");
+        }
+        return;
+      }
+      for(const side of [-1,1]){
+        stripe((edge-2)*side,4,"#34383e");
+        stripe((edge-5.8)*side,1.45,white);
+        stripe((edge-10)*side,3,"#ffffff0e");
+        for(const o of (avenue?[14,22,34,42]:[15,31])) stripe(o*side,5,"#14192322");
+        if(avenue) {
+          stripe(28*side,1.55,white,[14,16]);
+          stripe(8*side,1.2,gold);
+        }
+        if(!curve && !avenue) {
+          const xx=36*side;
+          box(xx-5,side*45-2.2,10,4.4,"#7a7771");
+          for(let j=-4;j<5;j+=2)box(xx+j,side*45-1.7,.95,3.4,"#262e33");
+        }
+      }
+      if(avenue) {
+        stripe(0,12,"#ded0b4");stripe(0,9,"#6f8051");stripe(0,5,"#4d693d");
+        stripe(0,4,"#8b994b",[2,4]);
+      } else stripe(0,1.75,gold,[14,16]);
+    });
+    else {
+      const w=dirt?41:48;
+      g.beginPath();g.arc(0,0,circle?54:w+4,0,tau);g.fillStyle=asphalt;g.fill();
+      for(const d of dirs) across(d,()=>box(0,-w,65,2*w,asphalt));
+      if(circle){
+        for(const [radius,width,style] of [[38,7,"#212e381f"],[25,1.4,white],[45,1.25,white]]){
+          g.beginPath();g.arc(0,0,radius,0,tau);g.strokeStyle=style;g.lineWidth=width;
+          g.setLineDash(radius===45?[8,10]:[]);g.stroke();g.setLineDash([]);
+        }
+      }
+      if(!dirt) for(const d of dirs) across(d,()=>{
+        if(circle){
+          g.fillStyle=white;
+          for(let i=0;i<4;i++){const y=-34+i*8;g.beginPath();g.moveTo(57,y-2.7);g.lineTo(50,y);g.lineTo(57,y+2.7);g.fill();}
+        } else {
+          box(54,-39,2.3,37,white);
+          box(53,-.8,11,1.6,gold);
+          if(signal)for(let i=-5;i<=5;i++)box(40,i*6.7-1.9,10,3.8,white);
+          else for(let i=-4;i<=4;i++)box(45,i*8-1.5,3,3,"#c2bdb1");
+        }
+      });
+    }
+    g.restore();
+  }
+  const pixels=g.getImageData(0,0,c.width,c.height),data=pixels.data;
+  for(let i=0;i<data.length;i+=4) {
+    const n=(random()-.5)*(data[i]<100?14:10);
+    for(let k=0;k<3;k++) data[i+k]+=n;
+  }
+  g.putImageData(pixels,0,0);
+  const t=new THREE.CanvasTexture(c);
+  t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=4;
+  return t;
+}
+
 function sandTexture(gravel = false) {
   const S = 256, c = document.createElement("canvas");
   c.width = c.height = S;
@@ -318,7 +416,7 @@ export class World {
     const uv = outer.attributes.uv;
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) * 0.3, p.getZ(i) * 0.3);
     this.sand = sandTexture();
-    this.aggregate = sandTexture(true);
+    this.aggregate = null;
     this.groundNormal = this.quality !== "low" ? normalTex("tex/grain-normal.webp", 1) : null;
     const desert = new THREE.Mesh(outer, wetSurface(new THREE.MeshStandardMaterial({ color: "#d3a577", map: this.sand, roughness: 1, normalMap: this.groundNormal, normalScale: new THREE.Vector2(0.25, 0.25) }), this.waterWeather, 0.32));
     addNightLighting(desert.material, this.nightLighting);
@@ -494,6 +592,30 @@ export class World {
     for (const { x, y } of Object.values(signAt)) { const c0 = tileCenter(x, y); signs.push(this.place(c0.x, c0.z, Math.atan2(c0.x, c0.z) + Math.PI / 2, 1.3)); }
     this.fenceMeshes = [...this.addInstances(model("fencePost"), posts), ...this.addInstances(model("saleSign"), signs, true)];
 
+    // Each patch fades over the old blur radius. Filtering one canvas path at a
+    // time stalls mobile/software GPUs on a long wadi. The radial mask also
+    // gives the same soft bank on browsers without CanvasRenderingContext2D.filter.
+    const softBank = (cx, x, z, rx, rz, angle, blur, alpha = 1) => {
+      const radius = Math.sqrt(rx * rz);
+      const edge = radius - blur * blur / (2 * Math.max(radius, blur));
+      const extent = radius + 2.5 * blur;
+      const peak = 1 - Math.exp(-.5 * (radius / blur) ** 2);
+      cx.save();
+      cx.translate(x, z);
+      cx.rotate(angle);
+      cx.scale(rx + 2.5 * blur, rz + 2.5 * blur);
+      const fade = cx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      for (let i = 0; i <= 12; ++i) {
+        const t = i / 12;
+        // Smooth approximation of a Gaussian edge, with small pools fading at the centre too.
+        const falloff = 1 / (1 + Math.exp(1.72 * (extent * t - edge) / blur));
+        const value = i === 12 ? 0 : alpha * Math.min(peak, falloff);
+        fade.addColorStop(t, `rgba(255,255,255,${value})`);
+      }
+      cx.fillStyle = fade;
+      cx.fillRect(-1, -1, 2, 2);
+      cx.restore();
+    };
     // After rain the wadi runs: wet dark sand along the bed, and a stream of water with ragged
     // banks and pools that flows (drawn into a soft mask, not tile squares).
     if (this.flood) { this.scene.remove(this.flood); this.flood.traverse((m) => { m.geometry?.dispose(); m.material?.alphaMap?.dispose(); m.material?.uniforms?.shapeMap?.value?.dispose(); m.material?.dispose(); }); }
@@ -513,15 +635,12 @@ export class World {
         const cv = document.createElement("canvas"); cv.width = W * PX; cv.height = H * PX;
         const cx = cv.getContext("2d");
         cx.fillStyle = "#000"; cx.fillRect(0, 0, cv.width, cv.height);
-        cx.filter = `blur(${blur}px)`; cx.fillStyle = "#fff";
         for (const [x, y] of wadi) {
           const d = depth(x, y), h = hash(x, y, 41);
           if (d < keep) continue;
           const r = PX * size(d, h);
           if (r <= 0) continue;
-          cx.beginPath();
-          cx.ellipse((x - minX + 0.5 + (hash(x, y, 42) - 0.5) * 0.4) * PX, (y - minY + 0.5 + (hash(x, y, 43) - 0.5) * 0.4) * PX, r, r * (0.7 + h * 0.5), h * 6, 0, Math.PI * 2);
-          cx.fill();
+          softBank(cx, (x - minX + 0.5 + (hash(x, y, 42) - 0.5) * 0.4) * PX, (y - minY + 0.5 + (hash(x, y, 43) - 0.5) * 0.4) * PX, r, r * (0.7 + h * 0.5), h * 6, blur);
         }
         return new THREE.CanvasTexture(cv);
       };
@@ -555,18 +674,14 @@ export class World {
       const minX = Math.min(...lakeTiles.map((p) => p[0])) - 1, maxX = Math.max(...lakeTiles.map((p) => p[0])) + 2;
       const minY = Math.min(...lakeTiles.map((p) => p[1])) - 1, maxY = Math.max(...lakeTiles.map((p) => p[1])) + 2;
       const W = maxX - minX, H = maxY - minY, PX = 48;
-      // a mask: soft blobs on every lake tile (bigger when the lake is fuller), drawn blurred
+      // soft blobs on every lake tile, bigger when the lake is fuller
       const mask = (grow, blur, alpha) => {
         const cv = document.createElement("canvas"); cv.width = W * PX; cv.height = H * PX;
         const cx = cv.getContext("2d");
         cx.fillStyle = "#000"; cx.fillRect(0, 0, cv.width, cv.height);
-        cx.filter = `blur(${blur}px)`;
-        cx.fillStyle = `rgba(255,255,255,${alpha})`;
         for (const [x, y] of lakeTiles) {
           const h = hash(x, y, 31);
-          cx.beginPath();
-          cx.ellipse((x - minX + 0.5) * PX, (y - minY + 0.5) * PX, PX * (0.62 + grow + h * 0.18), PX * (0.58 + grow + hash(x, y, 32) * 0.2), h * 3, 0, Math.PI * 2);
-          cx.fill();
+          softBank(cx, (x - minX + 0.5) * PX, (y - minY + 0.5) * PX, PX * (0.62 + grow + h * 0.18), PX * (0.58 + grow + hash(x, y, 32) * 0.2), h * 3, blur, alpha);
         }
         const tex = new THREE.CanvasTexture(cv);
         return tex;
@@ -655,7 +770,7 @@ export class World {
       const p = tileCenter(x, y);
       for (const [dx, dy, a] of [[0, 1, 0], [0, -1, 0], [1, 0, Math.PI / 2], [-1, 0, Math.PI / 2]]) {
         if (inMap(x + dx, y + dy) && roadAt(s.tiles[idx(x + dx, y + dy)])) continue;
-        m.compose(new THREE.Vector3(p.x + dx * 0.465, 0.0225, p.z + dy * 0.465), q.setFromAxisAngle(up, a), one);
+        m.compose(new THREE.Vector3(p.x + dx * 0.461, 0.017, p.z + dy * 0.461), q.setFromAxisAngle(up, a), one);
         list.push(m.clone());
       }
     }
@@ -664,11 +779,11 @@ export class World {
     if (!this.kerbTex) {
       const c = document.createElement("canvas"); c.width = 128; c.height = 8;
       const x = c.getContext("2d");
-      for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? "#2c2b29" : "#e2b52c"; x.fillRect(i * 16, 0, 16, 8); }
+      for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? "#46433e" : "#dbad4d"; x.fillRect(i * 16, 0, 16, 8); }
       x.fillStyle = "rgba(255,255,255,.08)"; x.fillRect(0, 0, 128, 2);                     // the worn top edge
       this.kerbTex = new THREE.CanvasTexture(c); this.kerbTex.colorSpace = THREE.SRGBColorSpace; this.kerbTex.anisotropy = 4;
     }
-    const g = new THREE.BoxGeometry(1, 0.045, 0.07);
+    const g = new THREE.BoxGeometry(1, 0.029, 0.034);
     this.kerbs = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ map: this.kerbTex, roughness: 0.8 }), list.length);
     addNightLighting(this.kerbs.material, this.nightLighting);
     list.forEach((mm, i) => this.kerbs.setMatrixAt(i, mm));
@@ -715,21 +830,25 @@ export class World {
     const lamps = [], medians = [], islands = [], lights = [], epoles = [], monuments = {};
     this.streetLights = [];
     this.roadFountains = [];
-    const pos = [], col = [], c = new THREE.Color();
-    const quad = (x0, z0, x1, z1, y, color) => {
-      c.set(color);
-      for (const [qx, qz] of [[x0, z0], [x0, z1], [x1, z1], [x0, z0], [x1, z1], [x1, z0]]) { pos.push(qx, y, qz); col.push(c.r, c.g, c.b); }
-    };
+    const pos = [], uv = [], faces = [];
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const t = s.tiles[idx(x, y)];
       if (!roadAt(t)) continue;
       const wired = !!B[t.b.id]?.wire, kind = t.b.id === "powerave" ? "avenue" : t.b.id, paved = kind !== "road"; // the powered main street is drawn as the avenue, with its poles
       const cx = x - HALF + 0.5, cz = y - HALF + 0.5;
       const link = (dx, dy) => inMap(x + dx, y + dy) && roadAt(s.tiles[idx(x + dx, y + dy)]);
+      const mask = (link(1,0)?1:0) | (link(0,1)?2:0) | (link(-1,0)?4:0) | (link(0,-1)?8:0);
+      const row = !paved ? 0 : kind === "avenue" ? (t.b.lvl > 0 ? 3 : 2) : kind === "roundabout" ? 4 : kind === "signal" ? 5 : 1;
+      const i = pos.length / 3;
+      for (const [u,v] of [[0,0],[0,1],[1,1],[1,0]]) {
+        pos.push(cx + u - .5,.006,cz + v - .5);
+        uv.push((mask + (4+u*120)/128)/16,1-(row+(4+v*120)/128)/6);
+      }
+      faces.push(i,i+1,i+2,i,i+2,i+3);
+      const junction = (mask&5) && (mask&10);
       if (paved) {
-        quad(cx - 0.5, cz - 0.5, cx + 0.5, cz + 0.5, 0.004, (x + y) % 2 ? "#d9c7a8" : "#cfb896");
-        // Alternate kerbs, with the arm pointing inwards over the street.
-        if ((x + y) % 3 === 0) {
+        // Keep furniture on the pavement even when a side road joins.
+        if (!junction && (x + y) % 3 === 0) {
           const eastWest = link(1, 0) || link(-1, 0), side = ((x + y) / 3) % 2 ? 1 : -1;
           const dx = eastWest ? 0 : -side, dz = eastWest ? -side : 0;
           const poleX = cx - dx * .465, poleZ = cz - dz * .465;
@@ -741,82 +860,20 @@ export class World {
           });
         }
       }
-      const w = paved ? 0.42 : 0.36;
-      quad(cx - w, cz - w, cx + w, cz + w, 0.006, paved ? "#55575b" : "#b39b77");
       if (wired) { // its power poles, one a tile on the edge (the wires are drawn by syncWires)
         const pole = roadPolePose(s, x, y);
         epoles.push(this.place(pole.x, pole.z, pole.angle, pole.scale));
       }
-      if (paved && (kind === "asphalt" || kind === "powerroad")) {
-        if (link(1, 0) && link(-1, 0) && !link(0, 1) && !link(0, -1)) {
-          for (const side of [-1, 1]) quad(cx - 0.49, cz + side * 0.352 - 0.007, cx + 0.49, cz + side * 0.352 + 0.007, 0.008, "#d1c8b2");
-        }
-        if (link(0, 1) && link(0, -1) && !link(1, 0) && !link(-1, 0)) {
-          for (const side of [-1, 1]) quad(cx + side * 0.352 - 0.007, cz - 0.49, cx + side * 0.352 + 0.007, cz + 0.49, 0.008, "#d1c8b2");
-        }
-      }
-      const dirtCol = "#b39b77"; // compacted earth, one colour for the whole track
-      if (link(1, 0)) quad(cx + w, cz - w, cx + 0.5, cz + w, 0.006, paved ? "#4d4f55" : dirtCol);
-      if (link(-1, 0)) quad(cx - 0.5, cz - w, cx - w, cz + w, 0.006, paved ? "#4d4f55" : dirtCol);
-      if (link(0, 1)) quad(cx - w, cz + w, cx + w, cz + 0.5, 0.006, paved ? "#4d4f55" : dirtCol);
-      if (link(0, -1)) quad(cx - w, cz - 0.5, cx + w, cz - w, 0.006, paved ? "#4d4f55" : dirtCol);
-      if (!paved) { // a dirt track: the tyres' two darker ruts along it, and a paler hump of loose dust between them
-        const ew = link(1, 0) || link(-1, 0), ns = link(0, 1) || link(0, -1);
-        const x0 = link(-1, 0) ? -0.5 : -w, x1 = link(1, 0) ? 0.5 : w, z0 = link(0, -1) ? -0.5 : -w, z1 = link(0, 1) ? 0.5 : w;
-        if (ew || !ns) for (const o of [-0.12, 0.12]) quad(cx + x0, cz + o - 0.03, cx + x1, cz + o + 0.03, 0.0066, "#9a8462");
-        if (ns) for (const o of [-0.12, 0.12]) quad(cx + o - 0.03, cz + z0, cx + o + 0.03, cz + z1, 0.0067, "#9a8462");
-        if (ew && !ns) quad(cx + x0, cz - 0.05, cx + x1, cz + 0.05, 0.0068, "#c2ab86");
-        if (ns && !ew) quad(cx - 0.05, cz + z0, cx + 0.05, cz + z1, 0.0068, "#c2ab86");
-      }
-      if (kind === "avenue") {
-        // a full-width avenue: two lanes each way and a palm median along the way it runs
-        quad(cx - 0.5, cz - 0.5, cx + 0.5, cz + 0.5, 0.007, t.b.lvl > 0 ? "#393c44" : "#45474d");
-        const ew = link(1, 0) || link(-1, 0), ns = link(0, 1) || link(0, -1);
-        if (ew && !ns) { quad(cx - 0.5, cz - 0.05, cx + 0.5, cz + 0.05, 0.009, "#cdbf9f"); for (const zz of [-0.25, 0.25]) for (const o of [-0.3, 0.05, 0.3]) quad(cx + o - 0.07, cz + zz - 0.01, cx + o + 0.07, cz + zz + 0.01, 0.01, "#f3efe6"); medians.push(this.place(cx, cz, 0)); }
-        else if (ns && !ew) { quad(cx - 0.05, cz - 0.5, cx + 0.05, cz + 0.5, 0.009, "#cdbf9f"); for (const xx of [-0.25, 0.25]) for (const o of [-0.3, 0.05, 0.3]) quad(cx + xx - 0.01, cz + o - 0.07, cx + xx + 0.01, cz + o + 0.07, 0.01, "#f3efe6"); medians.push(this.place(cx, cz, 0)); }
-        if (t.b.lvl > 0) { // شارع سريع (الحاضرة الكبرى): solid edge lines and a yellow line by the median, so it reads as a highway
-          if (ew && !ns) for (const zz of [-0.44, 0.44, -0.075, 0.075]) quad(cx - 0.5, cz + zz - 0.008, cx + 0.5, cz + zz + 0.008, 0.0105, Math.abs(zz) < .1 ? "#e0b23c" : "#f3efe6");
-          else if (ns && !ew) for (const xx of [-0.44, 0.44, -0.075, 0.075]) quad(cx + xx - 0.008, cz - 0.5, cx + xx + 0.008, cz + 0.5, 0.0105, Math.abs(xx) < .1 ? "#e0b23c" : "#f3efe6");
-        }
-      } else if (kind === "roundabout") {
-        quad(cx - 0.5, cz - 0.5, cx + 0.5, cz + 0.5, 0.007, "#45474d");
+      if (kind === "avenue" && !junction && mask) medians.push(this.place(cx, cz, 0));
+      else if (kind === "roundabout") {
         if (t.b.monument) {
           const scale = .62;
           (monuments[t.b.monument] ||= []).push(this.place(cx, cz, 0, scale));
           if (t.b.monument === "bigfountain") this.roadFountains.push({ x: cx, z: cz, height: .43, ring: true, scale });
         }
         else islands.push(this.place(cx, cz, 0));
-        const ringPoint = (r,a) => [cx + Math.cos(a)*r, cz + Math.sin(a)*r];
-        const mark = (a,b,d) => {
-          c.set("#ded5bb");
-          for (const [x,z] of [a,b,d]) { pos.push(x,0.009,z); col.push(c.r,c.g,c.b); }
-        };
-        for (let i = 0; i < 32; i++) {
-          const a = i*Math.PI/16, b = (i+1)*Math.PI/16;
-          const inner = ISLAND_RADIUS + .008, outer = inner + .012;
-          mark(ringPoint(inner,a),ringPoint(inner,b),ringPoint(outer,b));
-          mark(ringPoint(inner,a),ringPoint(outer,b),ringPoint(outer,a));
-        }
-        for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) if (link(dx,dy)) {
-          const at = (along,across) => [cx + dx*along - dy*across, cz + dy*along + dx*across];
-          for (const o of [-.234,-.168,-.102]) mark(at(.461,o-.022),at(.408,o),at(.461,o+.022));
-        }
       } else if (kind === "signal") {
-        quad(cx - 0.5, cz - 0.5, cx + 0.5, cz + 0.5, 0.007, "#45474d");
-        // zebra crossings on each arm and a light on two corners
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (link(dx, dy)) for (let k = -2; k <= 2; k++) {
-          if (dx) quad(cx + dx * 0.38 - 0.04, cz + k * 0.08 - 0.025, cx + dx * 0.38 + 0.04, cz + k * 0.08 + 0.025, 0.01, "#f3efe6");
-          else quad(cx + k * 0.08 - 0.025, cz + dy * 0.38 - 0.04, cx + k * 0.08 + 0.025, cz + dy * 0.38 + 0.04, 0.01, "#f3efe6");
-        }
         lights.push(this.place(cx + 0.45, cz + 0.45, Math.PI * 0.75), this.place(cx - 0.45, cz - 0.45, -Math.PI * 0.25));
-      } else if (paved) {
-        // dashed centre lines and kerbs
-        if (link(1, 0) || link(-1, 0)) for (const o of [-0.3, 0.05, 0.3]) quad(cx + o - 0.06, cz - 0.012, cx + o + 0.06, cz + 0.012, 0.008, "#f3d77a");
-        if (link(0, 1) || link(0, -1)) for (const o of [-0.3, 0.05, 0.3]) quad(cx - 0.012, cz + o - 0.06, cx + 0.012, cz + o + 0.06, 0.008, "#f3d77a");
-      } else {
-        // wheel ruts
-        if (link(1, 0) || link(-1, 0)) for (const o of [-0.16, 0.16]) quad(cx - 0.5, cz + o - 0.035, cx + 0.5, cz + o + 0.035, 0.007, "#99724f");
-        if (link(0, 1) || link(0, -1)) for (const o of [-0.16, 0.16]) quad(cx + o - 0.035, cz - 0.5, cx + o + 0.035, cz + 0.5, 0.007, "#99724f");
       }
     }
     // in blocks of the map (the owner, 9 Dec 2026: «الايطريه», 1,575 avenue palms and 1,294 lamps, drew 1.9 million
@@ -826,15 +883,10 @@ export class World {
     if (!pos.length) { this.roadMesh = null; return; }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    const uv = new Float32Array(pos.length / 3 * 2);
-    for (let i = 0; i < pos.length / 3; i++) {
-      uv[i * 2] = pos[i * 3] * 0.55;
-      uv[i * 2 + 1] = pos[i * 3 + 2] * 0.55;
-    }
-    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.setIndex(faces);
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
-    const roadMaterial = wetSurface(new THREE.MeshStandardMaterial({ vertexColors: true, map: this.aggregate, roughness: 0.92 }), this.waterWeather, 0.48);
+    const roadMaterial = wetSurface(new THREE.MeshStandardMaterial({ map: (this.aggregate ||= streetAtlas()), roughness: 0.89 }), this.waterWeather, 0.48);
     this.roadMesh = new THREE.Mesh(g, addNightLighting(roadMaterial, this.nightLighting));
     this.roadMesh.receiveShadow = true;
     this.scene.add(this.roadMesh);
@@ -1976,16 +2028,17 @@ export class World {
     const sunAngle = (t - 0.25) * Math.PI * 2; // sunrise at 0.25
     const elev = Math.sin(sunAngle);
     const day = Math.max(0, Math.min(1, elev * 3 + 0.25));
-    const golden = Math.max(0, 1 - Math.abs(elev) * 4) * (elev > -0.1 ? 1 : 0);
+    const golden = THREE.MathUtils.smoothstep(elev, -.08, .05) * (1 - THREE.MathUtils.smoothstep(elev, .05, .57));
     this.night = 1 - day;
     this.waterWeather.day.value = day;
     this.sun.position.set(Math.cos(sunAngle) * 0.86, Math.max(0.22, elev * 0.8 + 0.23), 0.61).normalize().multiplyScalar(40);
     this.sun.intensity = .54 + day * 1.69; // night: enough moonlight to read the town (players found it too dark); the day as before
-    this.sun.color.set(day < 0.3 ? "#92b5ee" : golden > 0.2 ? "#ffc17c" : "#fff2db");
+    this.sun.color.set("#91b6f6").lerp(this.midday ||= new THREE.Color("#fff1d9"),day)
+      .lerp(this.sunset ||= new THREE.Color("#ffaf69"),golden);
     this.hemi.intensity = .86 + day * .04; // night: bright enough to read the town on a phone (iPhone players found it far too dark); the day as before
     this.hemi.groundColor.copy(this.nightGround ||= new THREE.Color("#9aa8c0")).lerp(this.dayGround ||= new THREE.Color("#c4b394"), day);
     const sky = (this.skyColor ||= new THREE.Color()).set("#263a55").lerp(this.daySky ||= new THREE.Color("#ecd2ad"), day);
-    if (golden > 0.2) sky.lerp(new THREE.Color("#f3b77a"), golden * 0.5);
+    sky.lerp(this.afterglow ||= new THREE.Color("#f6ad85"), golden * .64);
     const storm = this.waterWeather.rain.value;
     if (storm > 0.01) {
       const stormSky = (this.stormSky ||= new THREE.Color()).set("#25394b").lerp(this.dayStormSky ||= new THREE.Color("#798c9b"), day);
@@ -2000,7 +2053,7 @@ export class World {
     this.renderer.toneMappingExposure = 1.02 + 0.3 * this.night; // a little brighter by night
     this.scene.background = sky;
     this.scene.fog.color.copy(sky);
-    this.hemi.color.set(day > 0.5 ? (golden > 0.2 ? "#f2d9bd" : "#d6e4f2") : "#a9b8e4");
+    this.hemi.color.set("#a4b9e8").lerp(this.openSky ||= new THREE.Color("#c5ddff"), day).lerp(this.lateSky ||= new THREE.Color("#f6e5d5"), golden * .53);
     const lights = THREE.MathUtils.smoothstep(this.night, .28, .94);
     this.mats.lights.opacity = lights * .93;
     this.mats.lights.visible = lights > .003;
@@ -2040,7 +2093,7 @@ export class World {
     this.camera.top = span / 2; this.camera.bottom = -span / 2;
     this.camera.updateProjectionMatrix();
     // zoomed far out (the 100 × 100 land): the haze moves back with the view, so the far side stays clear
-    if (this.scene.fog) { const extra = Math.max(0, span - 20); this.scene.fog.near = 40 + extra; this.scene.fog.far = 90 + extra * 1.6; }
+    if (this.scene.fog) { const extra = Math.max(0, span - 20); this.scene.fog.near = 40 + extra; this.scene.fog.far = 73 + extra * 1.8; }
     const dist = 40;
     const lift = v.y || 0, sh = this.shakeOff || { x: 0, z: 0 }; // lift: looking up at something in the air (war scenes); shake: an explosion nearby
     this.camera.position.set(v.x + sh.x + Math.sin(v.yaw) * Math.cos(v.pitch) * dist, lift + Math.sin(v.pitch) * dist, v.z + sh.z + Math.cos(v.yaw) * Math.cos(v.pitch) * dist);

@@ -23,17 +23,22 @@ function wallTexture(kind) {
       const block = Math.floor(xShift)%4, w = unit(xShift);
       const joints = Math.min(w*.86,(1-w)*.86,h*.54,(1-h)*.54);
       const wornEdge = joints + erosion*.012;
-      const blockTint = .89 + Math.sin((row+1)*38.11+block*43.73)*.061;
-      shade = wornEdge < .012 ? .51+grain*.12 : blockTint + macro*.031 + erosion*.046 + grain*.16;
+      const vein = Math.sin(pi*(u*2-v*3 + .29*macro + .045*erosion));
+      const blockTint = .91 + Math.sin((row+1)*38.11+block*43.73)*.044
+        - .056*Math.max(0,vein-.71)*3.35;
+      shade = wornEdge < .012 ? .58+grain*.12 : blockTint + macro*.022 + erosion*.034 + grain*.136;
       if (wornEdge < .026 && h < .14) shade -= .09;
       if (wornEdge < .024 && h > .83) shade += .069;
     } else if (kind === "wood") {
-      const seam = unit(u*8 + .07*Math.cos(v*pi*6));
-      const fibre = Math.cos(pi*(u*54+Math.sin(v*pi*2)*.33 + macro*.22));
-      shade = seam < .035 ? .49 + grain*.1 : .82 + fibre*.064 + erosion*.024 + grain*.085;
+      const plank = Math.floor(u*8), seam = unit(u*8);
+      const knot = Math.max(0,macro-.59);
+      const fibre = Math.cos(pi*(u*54 + Math.sin(v*pi*2)*.33 + macro*.22 + knot*1.43));
+      shade = seam < .031 ? .49 + grain*.1 : .846 + Math.sin(plank*47.32)*.054 +
+        fibre*.067 + erosion*.027 + grain*.061 - knot*.187;
     } else {
       const pits = Math.max(0, erosion*.74 + grain*.46 - .37);
-      shade = .92 + macro*.049 + erosion*.023 + grain*.105 - pits*.24;
+      // Fine, lime-washed stucco. Keep the larger ripples out of modern white facades.
+      shade = .94 + macro*.026 + erosion*.015 + grain*.092 - pits*.195;
     }
     rgba.data[index++] = scalar(shade);
     rgba.data[index++] = scalar(shade*(kind === "wood" ? .975 : .991));

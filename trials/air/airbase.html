@@ -44,7 +44,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#e9d3ad;font-family:Ta
 .ico{display:inline-flex;width:34px;height:34px;margin:0 auto 2px;font-style:normal}.ico svg{width:100%;height:100%;fill:currentColor}
 #tools button{border:1px solid #8a6a3a;border-radius:10px;padding:5px 10px;background:#241c15dd;color:#f3e2bd;font:bold 11px Tahoma}
 /* inside the game: the town sends one sortie, so the plane picker and the test buttons step aside */
-body.embed #planes,body.embed #tools,body.embed #credits{display:none}
+body.waiting #stage{visibility:hidden}body.waiting .top,body.waiting #dock,body.embed #planes,body.embed #tools,body.embed #credits{display:none}
 #choice{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 8px);width:min(94vw,420px);background:linear-gradient(#3b3026,#211913);border:1px solid #c9a45c;border-radius:16px;padding:10px 12px;color:#f3e2bd;text-align:center;box-shadow:0 6px 20px #0008}
 #choice b{display:block;font-size:14px;margin-bottom:8px}
 #choice div{display:flex;gap:8px}
@@ -56,7 +56,7 @@ body.embed #planes,body.embed #tools,body.embed #credits{display:none}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
 </head>
 <body>
-<script>if (parent !== window) document.body.classList.add("embed"); // inside the game: the page's own buttons never flash up</script>
+<script>if (parent !== window) document.body.classList.add("embed","waiting"); // inside the game: the page's own buttons never flash up</script>
 <div id="stage"></div>
 <div id="hud"></div>
 <div id="flash"></div>
@@ -74,6 +74,7 @@ body.embed #planes,body.embed #tools,body.embed #credits{display:none}
 <div id="choice" hidden><b>✈️ الطيارة طالعة: تبي تسوقها بنفسك؟</b><div><button id="chMan" type="button">🎮 أسوقها بنفسي</button><button id="chAuto" type="button">🤖 خلها تقصف لحالها</button></div></div>
 <button id="skip" type="button" hidden>تخطّى ⏭</button>
 <div id="ctl" hidden><div id="nav"><span>🎯 المدينة</span><i id="navArrow">⬆</i><span id="navDist"></span><span id="aimHint"></span></div><div id="joy"><i id="knob"></i></div><div id="acts"><button id="fireBtn">💣 ارمِ</button><button id="homeBtn">↩️ رجوع</button></div></div>
+<script src="launch-atmosphere.js"></script>
 <script type="module">
 import * as THREE from "three";
 const $ = (id) => document.getElementById(id);
@@ -91,13 +92,7 @@ $("stage").appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, 1, 0.03, 400);
 scene.fog = new THREE.Fog("#e7d2ae", 16, 75);
-const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 16), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { top: { value: new THREE.Color("#3f78bd") }, mid: { value: new THREE.Color("#a7c6e2") }, bot: { value: new THREE.Color("#ecd4a8") } },
-  vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-  fragmentShader: "uniform vec3 top, mid, bot; varying vec3 vP; void main(){ float h = vP.y; vec3 c = mix(mid, top, smoothstep(0.0, 0.55, h)); c = mix(bot, c, smoothstep(-0.02, 0.14, h)); gl_FragColor = vec4(c, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}"
-}));
-scene.add(sky);
+const atmosphere = launchAtmosphere(THREE, scene, false);
 function noiseTex(n, base, spread, rep) {
   const c = document.createElement("canvas"); c.width = c.height = n; const g = c.getContext("2d");
   g.fillStyle = base; g.fillRect(0, 0, n, n);
@@ -106,6 +101,19 @@ function noiseTex(n, base, spread, rep) {
 }
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), new THREE.MeshStandardMaterial({ map: noiseTex(256, "#dcbf8a", 0.28, 60), roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+// Wind-polished sand. A broad tilted band and fine grains share the same
+// frequency field as the sky and are lit through the standard shadow pass.
+ground.material.onBeforeCompile = shader => {
+  shader.uniforms.field = atmosphere.field;
+  shader.fragmentShader = 'uniform sampler2D field;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    #include <map_fragment>
+    vec2 duneUV = vec2(vMapUv.x * .52 - vMapUv.y*.23, vMapUv.y*.31 + vMapUv.x*.37);
+    vec3 sand = texture2D(field, duneUV*.22).rgb;
+    vec3 wind = texture2D(field, duneUV*vec2(.29,.9)+sand.rr*.18).rgb;
+    diffuseColor.rgb*=mix(vec3(.74,.63,.56),vec3(1.17,1.12,1.02),smoothstep(.24,.78,wind.r*.36+sand.r*.64));
+    diffuseColor.rgb+=vec3(.11,.092,.065)*(wind.g-.5);
+  `);
+};
 for (let i = 0; i < 26; i++) { // dunes far off
   const a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 45;
   const d = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10), new THREE.MeshStandardMaterial({ color: "#d9b77e", roughness: 1 }));
@@ -146,15 +154,59 @@ function paint(g, fn) {
 }
 const camo = (top, top2, bottom, cut = 0) => { const a = new THREE.Color(top), b = new THREE.Color(top2), c = new THREE.Color(bottom); return (x, y, z) => (y < cut ? c : Math.sin(x * 41 + z * 13) + Math.sin(z * 33 - x * 21 + 1.7) + Math.sin((x + z) * 19) > 0.7 ? b : a); };
 const skin = (o = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2, ...o });
-const GLASS = new THREE.MeshStandardMaterial({ color: "#1d2a36", roughness: 0.08, metalness: 0.9, transparent: true, opacity: 0.88 });
+const GLASS = new THREE.MeshStandardMaterial({ color: "#234c68", roughness:.14, metalness:.55, transparent:true, opacity:.92 });
+GLASS.onBeforeCompile = shader => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float edge = 1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+    outgoingLight += vec3(.19,.48,.68)*edge*edge;
+    #include <opaque_fragment>
+  `);
+};
 
 // ---------- the air base: runway, taxiway, three hardened shelters, the tower ----------
 const base = new THREE.Group(); scene.add(base);
 const ASPH = M("#34373c", { roughness: 0.95 }), WHITE = M("#eeeae0"), YEL = M("#e8b52a"), CONC = M("#bdb4a1", { roughness: 0.95 });
-box(3.3, 0.02, 3.3, M("#c9bfaa", { roughness: 1 }), base, 0, 0.01, 0, false);
-box(3.9, 0.012, 0.52, ASPH, base, 0.15, 0.022, -1.2, false);
-for (let x = -1.35; x < 1.95; x += 0.2) box(0.1, 0.002, 0.012, WHITE, base, x, 0.029, -1.2, false);
-for (const ex of [-1.68, 1.98]) for (let i = 0; i < 6; i++) box(0.12, 0.002, 0.028, WHITE, base, ex, 0.029, -1.4 + i * 0.08, false);
+// Baked surface wear. The entire runway and its threshold bars render as
+// one mesh rather than dozens of separate strips.
+function apronMap(runway) {
+  const c = document.createElement("canvas"), g = c.getContext("2d");
+  c.width = runway ? 1024 : 512; c.height = runway ? 128 : 512;
+  let seed=913;
+  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  g.fillStyle = runway ? "#353b44" : "#b7ae9e"; g.fillRect(0,0,c.width,c.height);
+  const s=runway?32:43;
+  for(let y=0;y<c.height;y+=s) for(let x=0;x<c.width;x+=s) {
+    g.fillStyle = rand()<.5 ? "#150c0510" : "#fffbe50b"; g.fillRect(x,y,s,s);
+    g.strokeStyle=runway ? "#14151d42" : "#483c305e";g.lineWidth=.7;g.strokeRect(x,y,s,s);
+  }
+  if(runway) {
+    g.fillStyle="#e9e9d9";
+    for(const y of [5,120]) g.fillRect(4,y,1016,2);
+    for(let x=110;x<920;x+=46) g.fillRect(x,62,25,3);
+    for(let end=0;end<2;end++) {
+      g.save();if(end){g.translate(1024,128);g.rotate(Math.PI);}
+      for(let i=0;i<8;i++)g.fillRect(15,14+i*13,30,7);
+      for(let y of [20,100]){
+        g.fillRect(174,y,46,8);
+        for(let i=0;i<3;i++)g.fillRect(115,y-1+i*4,18,2);
+      }
+      g.translate(76,64);g.rotate(Math.PI/2);g.textAlign="center";g.font="bold 32px sans-serif";
+      g.fillText(end?"27":"09",0,10);g.restore();
+    }
+    for (let i=0;i<120;i++) {
+      g.fillStyle="rgba(10,13,17,"+(.05+rand()*.09)+")";
+      g.fillRect((i%2?80:640)+rand()*130,64+(i%4<2?1:-1)*(7+rand()*14),40+rand()*145,.45+rand()*1.3);
+    }
+  }
+  for(let i=0;i<15000;i++){
+    g.fillStyle=rand()>.5?"#fff5d428":"#2313112a";
+    g.fillRect(rand()*c.width,rand()*c.height,rand()*2,1);
+  }
+  const map = new THREE.CanvasTexture(c); map.colorSpace=THREE.SRGBColorSpace; map.anisotropy=4;
+  return new THREE.MeshStandardMaterial({map,roughness:runway ? .78 : .91});
+}
+box(3.3,.02,3.3,apronMap(false),base,0,.01,0,false);
+box(3.9,.012,.52,apronMap(true),base,.15,.022,-1.2,false);
 const runLights = [];
 for (let x = -1.7; x <= 2.05; x += 0.25) for (const z of [-1.45, -0.95]) { const l = mesh(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: "#ffd27a" }), base, x, 0.034, z, false); runLights.push(l); }
 box(2.95, 0.011, 0.2, ASPH, base, 0, 0.021, -0.7, false); box(2.85, 0.002, 0.012, YEL, base, 0, 0.028, -0.7, false);
@@ -206,7 +258,33 @@ for (const [w, d, x, z] of [[3.3, 0.02, 0, 1.64], [0.02, 1.9, -1.64, 0.7], [0.02
 const T = V(13, 0, 7);
 const town = new THREE.Group(); scene.add(town);
 const blds = [];
-function buildTown() {
+// Used solely by the self-contained practice town. Player towns are still
+// reconstructed from their original geometry and the server's damage report.
+const skylineMaps = new Map();
+function skylineMap(style,floors) {
+  const key=style*24+floors;
+  if(skylineMaps.has(key)) return skylineMaps.get(key);
+  const c=document.createElement("canvas"),g=c.getContext("2d");
+  c.width=128;c.height=24*floors;
+  g.fillStyle=["#caae84","#bfcbd4","#d6d6ca"][style];g.fillRect(0,0,c.width,c.height);
+  for(let i=0;i<floors;i++){
+    const y=i*24;
+    g.fillStyle="#515358";g.fillRect(0,y+2,128,2);
+    for(let j=0;j<8;j++) {
+      const x=5+j*15;
+      const v=(j*19+i*13)%7;
+      g.fillStyle=["#5b7787","#415f72","#384f64","#3d5164","#7893a4","#365469","#547887"][v];
+      g.fillRect(x,y+4,style===0?11:14,style===0?12:18);
+      g.fillStyle="#b5d6e63f";g.fillRect(x,y+5,11,4);
+      if(style===0) {g.fillStyle="#8b6d4f";g.fillRect(x-1,y+16,13,2);}
+    }
+  }
+  g.fillStyle="#eae0d8";g.fillRect(0,0,4,c.height);g.fillRect(124,0,4,c.height);
+  if(style===2){g.fillRect(35,0,3,c.height);g.fillRect(94,0,3,c.height);}
+  const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=2;
+  skylineMaps.set(key,map);return map;
+}
+function buildTown(preview=false) {
   while (town.children.length) town.remove(town.children[0]);
   blds.length = 0;
   box(4.2, 0.01, 4.2, M("#c9b38a", { roughness: 1 }), town, T.x, 0.006, T.z, false);
@@ -214,12 +292,15 @@ function buildTown() {
   const cols = ["#e8dcc4", "#d9c7a4", "#efe7d6", "#cdb38c", "#e2d2b4"]; let k = 0;
   for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
     if (i === 0 || j === 0 || Math.abs(i) + Math.abs(j) > 5) continue;
-    const h = 0.12 + ((i * 7 + j * 13 + 30) % 9) / 9 * 0.32 + (Math.abs(i) + Math.abs(j) < 3 ? 0.15 : 0);
+    const tower=preview && Math.abs(i)+Math.abs(j)<5;
+    const h=tower ? .55+((i*7+j*13+90)%9)*.124 : .12+((i*7+j*13+90)%9)/9*.32+(Math.abs(i)+Math.abs(j)<3?.15:0);
     const w = 0.4 + ((i + j * 3 + 20) % 3) * 0.04;
     const x = T.x + i * 0.56, z = T.z + j * 0.56;
-    const m = new THREE.MeshStandardMaterial({ color: cols[k++ % cols.length], roughness: 0.9 });
+    const style=tower?1+k%2:0;
+    const m = new THREE.MeshStandardMaterial({ color: cols[k++ % cols.length], roughness: tower ? .46 : .83,
+      map:skylineMap(style,Math.max(2,Math.round(h/.103))) });
     const b = box(w, h, w, m, town, x, h / 2, z);
-    for (let f = 0; f < Math.floor(h / 0.1); f++) box(w + 0.004, 0.018, w * 0.7, M("#5b4a36"), b, 0, -h / 2 + 0.06 + f * 0.1, 0, false);
+    if(tower)box(w*.45,.082,w*.45,M("#7d8c91"),b,0,h/2+.05,0,false);
     box(w + 0.02, 0.02, w + 0.02, M("#bfa985"), b, 0, h / 2 + 0.01, 0);
     blds.push({ b, m, h, x, z, w, hp: 1, c0: m.color.clone() });
   }
@@ -256,7 +337,7 @@ function buildReal(R) {
     const h = k === "p" ? 0.55 + 0.1 * l : k === "x" ? 0.12 : k === "u" ? 0.2 : k === "v" ? 0.2 + 0.03 * l : k === "s" ? 0.15 + 0.05 * l : 0.1 + 0.05 * l + hs * 0.06;
     const pal = COL[k] || COL.h, m = new THREE.MeshStandardMaterial({ color: pal[(x + y) % pal.length], roughness: 0.9 });
     const b = box(w, h, w, m, town, px, h / 2, pz);
-    for (let f = 0; f < Math.floor(h / 0.1); f++) box(w + 0.004, 0.018, w * 0.7, M("#5b4a36"), b, 0, -h / 2 + 0.06 + f * 0.1, 0, false);
+    if(k === "h" && l >= 5)box(w*.45,.082,w*.45,M("#7d8c91"),b,0,h/2+.05,0,false);
     box(w + 0.02, 0.02, w + 0.02, M("#bfa985"), b, 0, h / 2 + 0.01, 0);
     blds.push({ b, m, h, x: px, z: pz, w, hp: 1, c0: m.color.clone(), tx: x, ty: y, sp });
   }
@@ -292,7 +373,7 @@ function buildSnap(R) {
     mesh.instanceMatrix.array.set(p.m);
     for (let i = 0; i < n; i++) { // nothing of his town on our runway
       const [fx, fz] = film(p.m[i * 16 + 12], p.m[i * 16 + 14]);
-      if (fx < 3.4 && Math.abs(fz) < 6) { mm.makeScale(0, 0, 0); mesh.setMatrixAt(i, mm); continue; }
+      if (base.visible && fx < 3.4 && Math.abs(fz) < 6) { mm.makeScale(0, 0, 0); mesh.setMatrixAt(i, mm); continue; }
       const t = p.tiles?.[i]; if (t >= 0) { if (!byTile.has(t)) byTile.set(t, []); byTile.get(t).push({ mesh, i, base: p.m.slice(i * 16, i * 16 + 16), hy: Sn.geos[p.geo].hy * Math.hypot(p.m[i * 16 + 4], p.m[i * 16 + 5], p.m[i * 16 + 6]) }); }
     }
     mesh.instanceMatrix.needsUpdate = true; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false;
@@ -329,7 +410,7 @@ const fires = [];
 // ---------- particles: one draw for smoke, one for fire ----------
 class Particles {
   constructor(n, additive) {
-    this.n = n; this.i = 0;
+    this.n = n; this.i = 0; this.limit = 0;
     const A = (k) => new Float32Array(n * k);
     Object.assign(this, { pos: A(3), vel: A(3), col: A(4), size: A(1), age: A(1), life: A(1), s0: A(1), s1: A(1), a0: A(1), a1: A(1), c0: A(3), c1: A(3), drag: A(1), grav: A(1) });
     const g = new THREE.BufferGeometry();
@@ -338,14 +419,40 @@ class Particles {
     g.setAttribute("size", new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { uScale: { value: 500 }, soft: { value: additive ? 1.6 : 1.0 } },
-      vertexShader: "attribute float size; attribute vec4 col; varying vec4 vC; uniform float uScale; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * uScale / max(0.05, -mv.z); gl_Position = projectionMatrix * mv; vC = col; }",
-      fragmentShader: "varying vec4 vC; uniform float soft; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = pow(1.0 - r, soft) ; gl_FragColor = vec4(vC.rgb, vC.a * a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}"
+      uniforms: { uScale: { value: 500 }, plume: atmosphere.plume, lit: { value: additive ? 1 : 0 } },
+      vertexShader: `
+        attribute float size; attribute vec4 col;
+        varying vec4 vC; varying vec2 spin;
+        uniform float uScale;
+        void main(){
+          vec4 mv=modelViewMatrix*vec4(position,1.);
+          gl_PointSize = size*uScale/max(.05,-mv.z);
+          gl_Position = size > 0. ? projectionMatrix*mv : vec4(2.,2.,2.,1.);
+          vC=col;
+          float angle=fract(size*.78+col.g*7.32)*6.283;
+          spin=vec2(cos(angle),sin(angle));
+        }`,
+      fragmentShader: `
+        varying vec4 vC; varying vec2 spin;
+        uniform sampler2D plume; uniform float lit;
+        void main(){
+          vec2 q=gl_PointCoord-.5;
+          float r=dot(q,q)*4.;
+          if(r>1.) discard;
+          vec4 billow=texture2D(plume,mat2(spin.x,-spin.y,spin.y,spin.x)*q+.5);
+          float fade=1.-r;
+          float hot=fade*fade*(.30+.65*fade);
+          vec3 c=vC.rgb*mix(billow.rgb,vec3(.85+.65*fade),lit);
+          float alpha=mix(billow.a*fade,hot*(.35+billow.a*.75),lit);
+          gl_FragColor=vec4(c,alpha*vC.a);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
     });
-    this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; scene.add(this.pts); this.g = g;
+    this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = additive ? 3 : 2; g.setDrawRange(0,0); scene.add(this.pts); this.g = g;
   }
   emit(p, o = {}) {
-    const i = this.i; this.i = (this.i + 1) % this.n;
+    const i = this.i; this.i = (this.i + 1) % this.n; this.limit = Math.max(this.limit,i+1);
     const v = o.v || V();
     this.pos.set([p.x, p.y, p.z], i * 3); this.vel.set([v.x, v.y, v.z], i * 3);
     this.age[i] = 0; this.life[i] = o.life ?? 1; this.s0[i] = o.s ?? 0.2; this.s1[i] = o.s1 ?? (o.s ?? 0.2) * 2;
@@ -354,10 +461,13 @@ class Particles {
     this.c0.set([c0.r, c0.g, c0.b], i * 3); this.c1.set([c1.r, c1.g, c1.b], i * 3);
   }
   step(dt) {
-    for (let i = 0; i < this.n; i++) {
+    if(!this.limit)return;
+    let end = 0;
+    for (let i = 0; i < this.limit; i++) {
       if (this.life[i] <= 0) continue;
       this.age[i] += dt; const t = this.age[i] / this.life[i];
       if (t >= 1) { this.life[i] = 0; this.size[i] = 0; this.col[i * 4 + 3] = 0; continue; }
+      end = i+1;
       const d = Math.exp(-this.drag[i] * dt);
       this.vel[i * 3] *= d; this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * d - this.grav[i] * dt; this.vel[i * 3 + 2] *= d;
       this.pos[i * 3] += this.vel[i * 3] * dt; this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt; this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
@@ -366,13 +476,28 @@ class Particles {
       for (let k = 0; k < 3; k++) this.col[i * 4 + k] = lerp(this.c0[i * 3 + k], this.c1[i * 3 + k], t);
       this.col[i * 4 + 3] = lerp(this.a0[i], this.a1[i], t) * Math.min(1, t * 10);
     }
-    for (const k of ["position", "col", "size"]) this.g.attributes[k].needsUpdate = true;
+    this.limit=end; this.g.setDrawRange(0,end);
+    if(!end){this.i=0;return;}
+    for (const k of ["position", "col", "size"]) {
+      const a=this.g.attributes[k];a.clearUpdateRanges();a.addUpdateRange(0,end*a.itemSize);a.needsUpdate=true;
+    }
   }
 }
 const TCC = new Map(); const TC = (h) => { if (!TCC.has(h)) TCC.set(h, new THREE.Color(h)); return TCC.get(h); };
 const smoke = new Particles(5000, false), fire = new Particles(3000, true);
 const rnd = (a = 1) => (Math.random() - 0.5) * 2 * a;
 const rv = (a, up = 0) => V(rnd(a), up + rnd(a) * 0.5, rnd(a));
+
+// Resample by distance: a trail remains connected on phones drawing 20–30 fps.
+function exhaust(o, back, width, life) {
+  const from=o.lastTail || back, n=Math.min(10,Math.max(1,Math.ceil(from.distanceTo(back)/(width*.84))));
+  for (let i=1;i<=n;i++) {
+    const p=from.clone().lerp(back,i/n);
+    smoke.emit(p, { v:rv(.044), s:width*1.35, s1:width*5.2, life,c:"#ffe8c8",c1:"#cec9c4",a:.58,drag:1.45 });
+    if(i===n || i===Math.ceil(n*.5))fire.emit(p,{s:width*1.8,s1:width*.72,life:.085,c:"#fff7cf",c1:"#ff7712",a:.95});
+  }
+  o.lastTail=back;
+}
 
 // ---------- explosions ----------
 let shakeAmt = 0;
@@ -426,7 +551,40 @@ function hitArea(p, r, power = 1) {
   }
 }
 /** One building takes its damage: hp 1 untouched … 0 or less down to its rubble. */
+// Broken parapets and slabs share one draw call. Their debris is visual
+// only. Bounds and health always come from the actual town / server result.
+const debrisCount=224, fragments=new Array(debrisCount), piece=new THREE.Object3D();
+let pieceIndex=0;
+const rubble = new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial({roughness:1}),debrisCount);
+rubble.frustumCulled=false; rubble.instanceMatrix.setUsage(THREE.DynamicDrawUsage); rubble.count=0;
+rubble.receiveShadow=true; scene.add(rubble);
+function breakSlabs(b) {
+  const scale=Math.max(.07,Math.min(b.w,.65));
+  for(let j=0;j<8;j++){
+    const index=pieceIndex++ % debrisCount;
+    const a=j*Math.PI/4+rnd(.36),r=.24+rnd(.1);
+    const x=Math.cos(a)*scale,z=Math.sin(a)*scale;
+    fragments[index]={x:b.x+x*r,y:Math.max(.05,b.h*(.28+Math.random()*.62)),z:b.z+z*r,
+      vx:x*(.2+Math.random()*.64),vy:.22+Math.random()*.38,vz:z*(.2+Math.random()*.64),
+      w:scale*(.08+Math.random()*.22),h:scale*(.06+.085*Math.random()),yaw:a,age:0};
+    rubble.setColorAt(index,TC(["#97836e","#655f58","#716050","#b9a18a"][j%4]));
+  }
+  rubble.count=Math.min(pieceIndex,debrisCount);rubble.instanceColor.needsUpdate=true;
+}
+function stepSlabs(dt){
+  let dirty=false;
+  for(let i=0;i<rubble.count;i++){
+    const f=fragments[i]; if(f.rest)continue;
+    f.age+=dt;f.vy-=4.9*dt;f.y+=f.vy*dt;f.x+=f.vx*dt;f.z+=f.vz*dt;
+    if(f.y<f.h+.02){f.y=f.h+.02;f.rest=true;}
+    piece.position.set(f.x,f.y,f.z);piece.scale.set(f.w,f.h,f.w*.66);
+    piece.rotation.set(f.rest ? .29 : 4*f.age,f.yaw+f.age*2.3,f.rest ? .12 : f.age*3.6);
+    piece.updateMatrix();rubble.setMatrixAt(i,piece.matrix);dirty=true;
+  }
+  if(dirty)rubble.instanceMatrix.needsUpdate=true;
+}
 function hurt(b, hp) {
+  if (b.hp > 0 && hp <= 0) breakSlabs(b);
   b.hp = hp;
   const k = clamp((1 - hp) / 0.6, 0, 1), fall = hp <= 0 ? 0.18 : lerp(1, 0.62, k), dark = hp <= 0 ? 0.28 : lerp(0.85, 0.6, k);
   const s0 = b.b.scale.y; tween(0.6, (t) => { b.b.scale.y = lerp(s0, fall, ease(t)); if (b.inst) squash(b); else b.b.position.y = b.h * b.b.scale.y / 2; });
@@ -558,7 +716,7 @@ function buildF15() {
     const g = new THREE.Group(); g.position.set(s * 0.033, -0.007, -0.342); body.add(g);
     const outer = new THREE.ConeGeometry(0.021, 0.18, 14, 1, true); outer.rotateX(-Math.PI / 2); outer.translate(0, 0, -0.09);
     const inner = new THREE.ConeGeometry(0.012, 0.1, 12, 1, true); inner.rotateX(-Math.PI / 2); inner.translate(0, 0, -0.05);
-    mesh(outer, glow("#ff8a2a", 0.75), g, 0, 0, 0, false); mesh(inner, glow("#fff0c0", 0.95), g, 0, 0, 0, false);
+    mesh(outer, glow("#ae8cfd", .41), g, 0, 0, 0, false); mesh(inner, glow("#cbe9ff", .9), g, 0, 0, 0, false);
     for (let i = 1; i <= 3; i++) { const d = mesh(new THREE.TorusGeometry(0.012 - i * 0.002, 0.004, 6, 14), glow("#ffd9a0", 0.8), g, 0, 0, -0.03 * i, false); }
     mesh(new THREE.CircleGeometry(0.02, 14), glow("#ff7a2a", 0.9), g, 0, 0, 0.004, false).rotation.y = Math.PI;
     return g;
@@ -784,21 +942,27 @@ function makeRoute(k) {
 
 // ---------- the director ----------
 const camS = { pos: V(2.2, 2.1, -4.8), look: V(0, 0, 0), mode: "overview", k: 2.2, a: 0.6, o: {} };
-const cam = (mode, o = {}) => { if (REAL.hold > clock && mode !== "orbitT" && mode !== "fixed") return; if (mode === "orbitT" && run?.segs[run.i]?.phase === "manual") setTimeoutG(2.6, () => { if (run?.segs[run.i]?.phase === "manual" && camS.mode === "orbitT") cam("chase"); }); camS.mode = mode; camS.o = o; camS.k = { chase: 5, missile: 6, bomb: 4, orbitT: 3.5, overview: 1.4 }[mode] || 2.4; };
+const cam = (mode, o = {}) => { if (REAL.hold > clock && mode !== "orbitT" && mode !== "fixed") return; if (mode === "orbitT" && run?.segs[run.i]?.phase === "manual") setTimeoutG(2.6, () => { if (run?.segs[run.i]?.phase === "manual" && camS.mode === "orbitT") cam("chase"); }); camS.mode = mode; camS.o = o; camS.k = { side:8, chase: 6.8, missile: 8, bomb: 4, orbitT: 3.5, overview: 1.4 }[mode] || 2.4; };
 let run = null, ovYaw = 0.45, dragging = null;
 function camTarget(dt) {
   const P = run ? run.P.root.getWorldPosition(V()) : V();
   const F = run ? run.P.root.getWorldDirection(V()) : V(0, 0, 1);
   const hx = run ? AIRCRAFT[run.k].hx : 0;
+  const wide = run?.k === "b2", portrait = clamp(.82/camera.aspect, 1, 2.0);
+  const pull = (wide ? 1.22 : 1) * portrait;
   switch (camS.mode) {
-    case "hangar": return [V(hx + 0.25, 0.24, -1.05), V(hx, 0.1, 0.1)];
-    case "taxi": return [P.clone().add(V(1.15, 0.85, -1.3)), P];
-    case "side": return [V(P.x - 0.55, run?.k === "b2" ? 0.24 : 0.16, run?.k === "b2" ? -2.5 : -2.0), P.clone().add(V(0.25, 0.06, 0))];
-    case "chase": { const f = F.clone().setY(F.y * 0.4).normalize(), r = V(-f.z, 0, f.x); return [P.clone().addScaledVector(f, -1.15).add(V(0, 0.3, 0)).addScaledVector(r, 0.25), P.clone().addScaledVector(f, 0.9)]; }
+    case "hangar": return [V(hx + .19, .20, -.5-.63*pull), V(hx, .14, .16)];
+    case "taxi": return [P.clone().add(V(1.1, .73, -1.36).multiplyScalar(Math.sqrt(pull))), P];
+    case "side": return [V(P.x-.16, wide ? .175 : .135, -1.2-1.22*pull), P.clone().add(V(.09,.052,0))];
+    case "chase": { const f = F.clone().setY(F.y * 0.4).normalize(), r = V(-f.z, 0, f.x); // A long lens over the wings. Leave manual steering centred and unobstructed.
+      const auto = run?.segs[run.i]?.phase !== "manual";
+      const offset = auto ? .36+.18*Math.sin(clock*.54) : .15;
+      return [P.clone().addScaledVector(f, -(auto?1.52:1.2)*pull).add(V(0, .34+.10*pull, 0)).addScaledVector(r,offset),
+              P.clone().addScaledVector(f, .67)]; }
     case "dive": { const f = F.clone().normalize(), r = V(-f.z, 0, f.x).normalize(); return [P.clone().addScaledVector(f, -0.7).addScaledVector(r, 0.75).add(V(0, 0.25, 0)), P.clone().lerp(T, 0.45)]; }
-    case "stealth": return [T.clone().add(V(-0.9, 0.22, -0.4)), P];
+    case "stealth": return [T.clone().add(V(-.8, .50, 0)), P];
     case "orbitT": camS.a += dt * 0.35; return [T.clone().add(V(Math.sin(camS.a) * 3.6, 1.9, Math.cos(camS.a) * 3.6)), T.clone().add(V(0, 0.4, 0))];
-    case "missile": { const m = camS.o.m; if (!m?.alive) return [camS.pos, T]; const d = m.vel.clone().normalize(); return [m.p.clone().addScaledVector(d, -1.2).add(V(0, 0.45, 0)), m.p.clone().addScaledVector(d, 1.4)]; }
+    case "missile": { const m = camS.o.m; if (!m?.alive) return [camS.pos, T]; const d = m.vel.clone().normalize(); return [m.p.clone().addScaledVector(d, -1.7).add(V(.1, .40, -.18)), m.p.clone().addScaledVector(d, .85)]; }
     case "bomb": { const b = camS.o.b; return [T.clone().add(run?.k === "b2" ? V(4.6, 2.6, -3.6) : V(3.4, 1.5, -2.4)), b?.alive ? b.p.clone().lerp(T, 0.35) : T.clone().add(V(0, 0.4, 0))]; }
     case "landing": return [V(0.7, 0.24, -1.85), P];
     case "fixed": return [camS.o.pos, camS.o.look];
@@ -887,8 +1051,7 @@ function stepOrdnance(dt) {
         const sp = Math.min(7, o.vel.length() + dt * 9);
         o.vel.lerp(want.multiplyScalar(sp), Math.min(1, dt * (2 + o.t * 4)));
         const back = o.p.clone().addScaledVector(o.vel.clone().normalize(), -0.06);
-        fire.emit(back, { s: 0.09, s1: 0.04, life: 0.08, c: "#fff0c0", c1: "#ff8a2a" });
-        smoke.emit(back, { v: rv(0.05), s: 0.05, s1: 0.32, life: 2.4, c: "#f3efe6", c1: "#d9d3c7", a: 0.75, drag: 1.5 });
+        exhaust(o,back,.052,2.4);
         if ((dist < 0.12 || o.t > 5) && !o.icp) { o.alive = false; scene.remove(o.m); o.motor?.stop(); explode(o.to, 0.85); hitArea(o.to, 0.5, 1.1); REAL.flushAt = clock + 1.2; if (camS.mode === "missile") setTimeoutG(0.6, () => cam("orbitT")); continue; }
       } else o.vel.y -= 3 * dt;
       o.p.addScaledVector(o.vel, dt); o.m.position.copy(o.p); o.m.lookAt(o.p.clone().add(o.vel));
@@ -1102,7 +1265,7 @@ function stepPlaneFx(dt) {
   const d = camera.position.distanceTo(wp), vr = run.prevD == null ? 0 : (d - run.prevD) / Math.max(dt, 0.001); run.prevD = d;
   sfx.set(P.throttle, d, vr, alt < 0.06);
   if (P.prop) { P.prop.rotation.z += dt * (8 + P.throttle * 60); P.disc.material.opacity = clamp((P.throttle - 0.25) * 0.12, 0, 0.06); P.prop.visible = P.throttle < 0.6; }
-  if (P.burners) for (const b of P.burners) { const t = P.throttle; b.scale.set(1, 1, 0.25 + t * (0.9 + Math.random() * 0.25)); b.visible = t > 0.2; }
+  if (P.burners) for (const b of P.burners) { const t = P.throttle; b.scale.set(1, 1, 0.24 + t*(.96+.07*Math.sin(clock*51)+.05*Math.sin(clock*87))); b.visible = t > 0.2; }
   if (P.lights) { const on = (clock * 1.3) % 1 < 0.5; P.lights.forEach((l) => (l.visible = true)); if (P.strobe) P.strobe.visible = (clock * 1.1) % 1 < 0.08; }
   const g = run.segs[run.i];
   if (g && (g.phase === "roll" || g.phase === "hold") && Math.random() < 0.7) { // dust and heat on the runway
@@ -1131,7 +1294,7 @@ function frame(now) {
   for (const f of fires) if (clock < f.until && Math.random() < 0.5 * f.big) { fire.emit(f.p.clone().add(rv(0.06, 0)), { v: V(rnd(0.1), 0.5, rnd(0.1)), s: 0.1 * f.big + 0.05, s1: 0.04, life: 0.5, c: "#ffb347", c1: "#ff3a0a" }); smoke.emit(f.p.clone().add(V(0, 0.1, 0)), { v: V(0.15 + rnd(0.05), 0.55, rnd(0.08)), s: 0.15, s1: 0.7 * f.big + 0.3, life: 4, c: "#2e2620", c1: "#8f8477", a: 0.7, drag: 0.6 }); }
   for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; r.m.scale.setScalar(0.05 + r.R * ease(Math.min(1, k))); r.m.material.opacity = (r.a ?? 0.9) * (1 - k); if (k >= 1) { scene.remove(r.m); rings.splice(i, 1); } }
   boomLight.intensity *= Math.exp(-dt * 5);
-  smoke.step(dt); fire.step(dt);
+  smoke.step(dt); fire.step(dt); stepSlabs(dt);
   // the base breathes: the runway lights run, the radar turns, the beacons blink
   dish.rotation.y += raw * 1.6; beacon.visible = (clock % 1.2) < 0.25;
   runLights.forEach((l, i) => { l.material.color.setHex(((clock * 6 - i * 0.5) % 7 + 7) % 7 < 1 ? 0xffffff : 0xffc35a); });
@@ -1141,11 +1304,14 @@ function frame(now) {
   const kk = 1 - Math.exp(-camS.k * raw);
   camS.pos.lerp(dp, kk); camS.look.lerp(dl, kk);
   camera.position.copy(camS.pos);
-  if (shakeAmt > 0.001) { camera.position.add(rv(shakeAmt)); shakeAmt *= Math.exp(-raw * 4); }
+  if (shakeAmt > 0.001) { camera.position.x += shakeAmt*.35*Math.sin(clock*47);
+    camera.position.y += shakeAmt*.40*Math.cos(clock*52);
+    camera.position.z += shakeAmt*.17*Math.sin(clock*37); shakeAmt *= Math.exp(-raw * 4.4); }
   camera.position.y = Math.max(0.06, camera.position.y);
   camera.lookAt(camS.look);
-  sunFollow(run ? run.P.root.getWorldPosition(V()).lerp(camS.look, 0.5) : V(0, 0, 0));
+  sunFollow(run ? run.P.root.getWorldPosition(V()).lerp(camS.look, 0.5) : base.visible ? V() : T);
   for (const l of locks) { const p = V(l.b.x, l.b.h * l.b.b.scale.y + 0.05, l.b.z).project(camera); l.d.style.left = ((p.x + 1) / 2) * innerWidth + "px"; l.d.style.top = ((1 - p.y) / 2) * innerHeight + "px"; l.d.style.display = p.z < 1 && l.b.hp > 0 ? "" : "none"; }
+  atmosphere.time.value = clock;
   renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
@@ -1153,7 +1319,7 @@ requestAnimationFrame(frame);
 // ---------- controls ----------
 document.querySelectorAll("#planes button").forEach((b) => b.addEventListener("click", () => launch(b.dataset.p)));
 $("speed").addEventListener("click", () => { speedMul = speedMul === 1 ? 2 : speedMul === 2 ? 3 : 1; $("speed").textContent = "⏩ السرعة ×" + ar(speedMul); });
-$("reset").addEventListener("click", () => { buildTown(); while (decals.children.length) decals.remove(decals.children[0]); fires.length = 0; clearLocks(); banner("↺ رجعت المدينة مثل ما كانت", "ok"); });
+$("reset").addEventListener("click", () => { buildTown(); pieceIndex=rubble.count=0; while (decals.children.length) decals.remove(decals.children[0]); fires.length = 0; clearLocks(); banner("↺ رجعت المدينة مثل ما كانت", "ok"); });
 renderer.domElement.addEventListener("pointerdown", (e) => { dragging = { x: e.clientX, y0: ovYaw }; });
 addEventListener("pointermove", (e) => { if (dragging && !run) ovYaw = dragging.y0 - (e.clientX - dragging.x) * 0.008; });
 addEventListener("pointerup", () => (dragging = null));
@@ -1190,12 +1356,32 @@ window.__air = { sfx, get real() { return REAL; }, get ord() { return ordnance.m
     const g = run.segs[run.i]; if (run.gated || (g?.phase === "air" && g.events?.[2]?.done)) choice.hidden = true;
   }, 200);
   // ---------- «توماهوك» from the battleship, «الكاسر» from the submarine: the missile reaches his real town ----------
+  // Keep the silhouette and markings of the launch vehicle in the inbound shot.
+  // Build along +Z, the forward axis of Object3D.lookAt.
+  function inboundModel(kasir) {
+    const m = new THREE.Group();
+    const shell = M("#eceee9", { roughness: .46, metalness: .2 }), trim = M("#202932");
+    const r = kasir ? .019 : .013, tail = kasir ? -.114 : -.105;
+    mesh(lathe([[tail,r*.81],[tail+.012,r],[.072,r],[.099,r*.90],[.121,r*.56],[kasir ? .164 : .139,.001]],16),shell,m);
+    if(kasir){
+      for(const z of [.057,-.048])mesh(lathe([[z-.008,r*1.014],[z+.008,r*1.014]],16),trim,m);
+    } else {
+      box(.164,.004,.019,shell,m,0,0,.015);
+      box(.009,.018,.041,trim,m,0,-.011,-.025);
+    }
+    for(let i=0;i<4;i++){
+      const f = new THREE.Group(); f.rotation.z=i*Math.PI/2; m.add(f);
+      box(.002,.029,.03,kasir ? trim : shell,f,0,.019,tail+.021);
+    }
+    mesh(lathe([[tail-.009,r*.8],[tail,r*.72]],12),trim,m);
+    return m;
+  }
   function navyStrike(w, foe) {
     const kasir = w === "kasir", to = (realSpots[0] || T).clone().setY(0.02), tile = TOWN_S;
     document.querySelector(".top b").textContent = `${kasir ? "🌊 الكاسر" : "🚀 توماهوك"} على «${foe || "المدينة"}»`;
     document.querySelector(".top small").textContent = kasir ? "من الغواصة" : "من البارجة";
     choice.hidden = true; $("ctl").hidden = true;
-    const m = planes.f15.missiles[0].clone(); m.visible = true; m.scale.multiplyScalar(kasir ? 2.4 : 1.8); scene.add(m);
+    const m = inboundModel(kasir); scene.add(m);
     const out = V(1, 0, 0.7).normalize(); // it comes in from the far side, away from our airfield
     // Tomahawk: it comes in over the roofs (never through a building), then pops up and dives onto the target.
     // Kasir: it comes from high up and falls nearly straight down on it.
@@ -1206,7 +1392,11 @@ window.__air = { sfx, get real() { return REAL; }, get ord() { return ordnance.m
     const side = V(-out.z, 0, out.x), o = { m, p: start.clone(), vel: V(), alive: true };
     const dur = kasir ? 5.2 : 6.4;
     const high = (s) => cam("fixed", { pos: to.clone().addScaledVector(out, 3.2 * s).add(V(-out.z * 2.4 * s, 3.6 * s, out.x * 2.4 * s)), look: to.clone() }); // above the towers
-    high(1.2);
+    const snapShot = () => {
+      const [pos,look] = camTarget(0);
+      camS.pos.copy(pos); camS.look.copy(look);
+    };
+    high(1.2); snapShot();
     if (!realReady()) { // inside the game: it reaches his town when it really does (the server's flight time)
       REAL.wait = "navy"; m.visible = false;
       const hold = () => { if (realReady()) { REAL.wait = ""; m.visible = true; fly(); } else setTimeoutG(0.4, hold); };
@@ -1217,9 +1407,13 @@ window.__air = { sfx, get real() { return REAL; }, get ord() { return ordnance.m
     if (REAL.on) o.down = realShotDown(0, 0), o.strike = 0;
     banner(kasir ? "🌊 الغواصة أطلقت «الكاسر»… جاي من البحر" : "🚀 البارجة أطلقت «توماهوك»… جاي من البحر فوق السطوح", "bad");
     const mo = sfx.motor(); o.motor = mo; // its roar all the way in
-    setTimeoutG(1.4, () => cam("missile", { m: o }));
+    m.position.copy(start); o.vel.copy(curve.getTangentAt(0)); m.lookAt(start.clone().add(o.vel));
+    // Match the outgoing shot immediately; the camera must never drift from
+    // the idle airfield into the target town on a naval launch.
+    cam("missile", {m:o}); snapShot();
     const prev = start.clone();
     tween(dur, (k) => {
+      if(!o.alive) return;
       const q = curve.getPointAt(Math.min(1, k));
       if (!kasir && k < 0.55) q.addScaledVector(side, Math.sin(k * 14) * 0.3 * (1 - k / 0.55)); // it weaves a little over the roofs
       if (!o.dive && k > (kasir ? 0.72 : 0.78)) { o.dive = true; if (!o.down) { sfx.incoming(1); // its last seconds: the rush of it coming down, seen from a little way off so the whole blast is in the picture
@@ -1227,8 +1421,7 @@ window.__air = { sfx, get real() { return REAL; }, get ord() { return ordnance.m
       o.vel.copy(q).sub(prev).multiplyScalar(60); prev.copy(q); o.p.copy(q);
       m.position.copy(q); if (o.vel.lengthSq() > 1e-6) m.lookAt(q.clone().add(o.vel));
       const back = q.clone().addScaledVector(o.vel.clone().normalize(), -0.1 * m.scale.x);
-      fire.emit(back, { s: 0.12, s1: 0.05, life: 0.09, c: "#fff0c0", c1: "#ff8a2a" });
-      smoke.emit(back, { v: rv(0.05), s: 0.07, s1: 0.4, life: kasir ? 3.2 : 2.2, c: "#f3efe6", c1: "#d9d3c7", a: 0.7, drag: 1.4 });
+      exhaust(o,back,.073,kasir?3.2:2.2);
       mo?.set(camera.position.distanceTo(q));
       if (o.down && !o.icp && k > 0.66) airBurst(o); // his defence shoots it down before it gets there
     }).then(() => {
@@ -1263,7 +1456,12 @@ window.__air = { sfx, get real() { return REAL; }, get ord() { return ordnance.m
     addEventListener("message", (e) => {
       const d = e.data; if (e.source !== parent || !d?.airLaunch) return;
       if (d.t === "result") { REAL.res = Array.isArray(d.res) ? d.res : null; REAL.lost = !REAL.res; return; } // the server's result, when it lands
-      if (d.t !== "go" || run) return;
+      if (d.t !== "go" || run || going || ended) return;
+      const naval = d.missile === "toma" || d.missile === "kasir";
+      if (naval) {
+        base.visible = false;
+        if (!d.town?.b?.length || !d.town.p?.length || !d.town.c) { end(); return; }
+      }
       const k = PMAP[d.plane] || "prop", foe = String(d.foe || "").slice(0, 40);
       document.querySelector(".top b").textContent = foe ? `✈️ طلعة على «${foe}»` : "✈️ طلعة جوية";
       document.querySelector(".top small").textContent = k === "b2" ? "B-52" : k === "f15" ? "F-15" : "سبيتفاير";
@@ -1271,9 +1469,10 @@ window.__air = { sfx, get real() { return REAL; }, get ord() { return ordnance.m
       // short: a strike already landed (watched again, or on our own town): no hangar, it ends after the sum.
       if (d.real) Object.assign(REAL, { on: true, at: performance.now() + Math.max(0, Number(d.eta) || 0), res: Array.isArray(d.res) ? d.res : null, foe, after: d.short || d.missile ? end : null }); // our own sortie flies home and lands first
       if (d.town?.b?.length) { try { if (d.town.snap?.parts?.length) buildSnap(d.town); else buildReal(d.town); } catch (err) { console.warn("town", err); buildReal(d.town); } document.querySelector("#nav span").textContent = foe ? `🎯 «${foe}»` : "🎯 المدينة"; }
+      else if (d.demo && !d.real && !naval) buildTown(true);
       manualOn = false; if (going) return; going = true;
-      const shown = () => requestAnimationFrame(() => requestAnimationFrame(() => post({ t: "shown" }))); // the game uncovers the film only now
-      if (d.missile === "toma" || d.missile === "kasir") { Promise.race([sfx.start(), new Promise((r) => setTimeout(r, 2500))]).then(() => { navyStrike(d.missile, foe); shown(); if (d.title) document.querySelector(".top b").textContent = String(d.title).slice(0, 60); }); return; } // a warship's missile: no plane, it comes in from the sea
+      const shown = () => requestAnimationFrame(() => requestAnimationFrame(() => { document.body.classList.remove("waiting"); post({ t: "shown" }); })); // the game uncovers the film only now
+      if (naval) { navyStrike(d.missile, foe); shown(); if (d.title) document.querySelector(".top b").textContent = String(d.title).slice(0, 60); return; } // a warship's missile: no plane, it comes in from the sea
       if (d.title) document.querySelector(".top b").textContent = String(d.title).slice(0, 60);
       // the engine's recordings ready first (at most 2.5 s), so it is heard from the first second in the hangar
       Promise.race([sfx.start(), new Promise((r) => setTimeout(r, 2500))]).then(() => { launch(k); if (d.short) airborne(); shown(); });

@@ -110,7 +110,7 @@ export const WEAPONS = {
   // on each sortie (PLANES below). kind "jet": their own flight times and never counted with the drones or missiles.
   spitb: { name: "قنبلة سبيتفاير", kind: "jet", plane: "spit", price: 0, fee: 15000, power: 40, evade: 0.75, blast: 1.3, speed: 1.3, needs: ["airbase", 0], icon: "💣", text: "ثلاث قنابل ثقيلة تنزل متفرقة على المكان وحوله." },
   f15m: { name: "صاروخ F-15", kind: "jet", plane: "f15", price: 0, fee: 30000, power: 58, evade: 0.5, blast: 1.2, speed: 0.6, needs: ["airbase", 0], icon: "🎯", text: "صاروخ موجّه: تقفل الطيارة على لين ٣ أهداف وتضربهم مرة وحدة." },
-  b52b: { name: "قنبلة B-52 الخارقة", kind: "jet", plane: "b52", price: 0, fee: 100000, power: 78, evade: 0.35, blast: 2.2, speed: 1, stealth: true, needs: ["airbase", 0], icon: "🌑", text: "تخترق السقف والأرض ثم تنفجر: انفجار ضخم، والرادار ما يشوف الطيارة، واسم المهاجم ما يطلع." },
+  b52b: { name: "قنبلة B-52 الخارقة", kind: "jet", plane: "b52", price: 0, fee: 100000, power: 85, evade: 0.35, blast: 5.5, core: 3, fall: true, stopMax: 0, speed: 1, stealth: true, needs: ["airbase", 0], icon: "🌑", text: "تخترق السقف والأرض ثم تنفجر: اللي بنص الانفجار يطيح ركام، واللي حوله ضرره عالي ويقل كل ما بعد. الرادار ما يشوف الطيارة، ولا تنصد، واسم المهاجم ما يطلع." },
   // «الميناء الحربي»'s missiles (the owner, 6 Dec 2026; docs/PORT_PLAN.md): never sold or stored; the battleship and the
   // submarine fire them from «القيادة» (js/port-navy-server.js), one at a time, each with its own reload and its price in
   // pearls and riyals. intc: [least, most] chance the enemy's defence stops it (by its strength), never above stopMax.
@@ -139,7 +139,7 @@ export const AIRBASE_PRICE = { money: 5000000, dinar: 3 };
 export const PLANES = {
   spit: { name: "سبيتفاير", bomb: "spitb", per: 3, targets: 1, money: 6000000, dinar: 5, pearl: 5, rest: 2, text: "مقاتلة من أيام الحرب العالمية: تنقض على الهدف وترمي ٣ قنابل ثقيلة متفرقة." },
   f15: { name: "\u2068F-15\u2069", bomb: "f15m", per: 1, targets: 3, money: 8000000, dinar: 10, pearl: 10, rest: 3, text: "سريعة ومهيبة: تقفل على لين ٣ أهداف وتضربهم بصواريخ موجّهة بضربة وحدة." },
-  b52: { name: "\u2068B-52\u2069", bomb: "b52b", per: 2, targets: 1, money: 10000000, dinar: 15, pearl: 20, rest: 6, anon: true, text: "الشبح: الرادار ما يشوفها، واسمك ما يطلع لاللي تضربه. قنبلتين خارقة تهز الأرض." }
+  b52: { name: "\u2068B-52\u2069", bomb: "b52b", per: 2, targets: 1, money: 10000000, dinar: 15, pearl: 20, rest: 24, every: 24, anon: true, text: "الشبح: تضرب أي مدينة بدون حرب (إلا اللي في حرب)، الرادار ما يشوفها، واسمك ما يطلع لأحد. قنبلتين خارقة تهز الأرض، وتطير مرة كل ٢٤ ساعة." }
 };
 export const PLANE_IDS = Object.keys(PLANES);
 /** What the defender and everyone else see instead of the town that sent «B-52». */

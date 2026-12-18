@@ -14,6 +14,7 @@
     emit(kind, p, o = {}) {
       const K = KIND[kind], s = this.pool.pop() || new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, transparent: true, depthWrite: false, fog: true }));
       if (this.live.length > 900) return; const m = s.material;
+      m.map = K.add ? soft : atmosphere.plume.value;
       m.blending = K.add ? THREE.AdditiveBlending : THREE.NormalBlending; m.color.set(o.color || K.color); s.renderOrder = K.add ? 3 : 2;
       s.userData = { t: 0, life: o.life ?? K.life, size: o.size ?? 0.4, alpha: o.alpha ?? K.alpha, grow: o.grow ?? K.grow, v: o.v ? o.v.clone() : V(0, 0, 0), g: o.gravity ?? K.gravity ?? 0, drag: o.drag,
         c0: new THREE.Color(o.color || K.color), c1: o.to || K.to ? new THREE.Color(o.to || K.to) : null, add: K.add, spin: (Math.random() - 0.5) * 1.5 };
@@ -24,7 +25,7 @@
         const s = this.live[i], u = s.userData; u.t += dt; const k = u.t / u.life;
         if (k >= 1) { scene.remove(s); this.live.splice(i, 1); this.pool.push(s); continue; }
         u.v.y += u.g * dt; if (u.drag != null) u.v.multiplyScalar(Math.pow(u.drag, dt)); s.position.addScaledVector(u.v, dt);
-        s.scale.setScalar(u.size * (1 + u.grow * k)); s.material.rotation += u.spin * dt;
+        s.scale.setScalar(u.size * (1 + u.grow * (u.add ? k : k*(1.65-.65*k)))); s.material.rotation += u.spin * dt;
         s.material.opacity = u.alpha * (u.add ? 1 - k : Math.min(1, k * 8) * Math.pow(1 - k, 1.3)); if (u.c1) s.material.color.copy(u.c0).lerp(u.c1, Math.min(1, k * 1.6));
       }
       if (this.lightT > 0) { this.lightT -= dt; this.light.intensity = Math.max(0, this.lightT / 0.6) * this.peak; } else this.light.intensity = 0;

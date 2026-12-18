@@ -154,7 +154,7 @@ import { helpButton } from "./ui-help.js";
   const seen = new WeakMap(); // an instanced mesh is looked at again only when its places change (no work on the phone otherwise)
   function drown() {
     world.scene.traverse((o) => {
-      if (!o.isInstancedMesh || o.parent === root || seen.get(o) === o.instanceMatrix.version) return; let hit = false;
+      if (!o.isInstancedMesh || o.parent === root || o.userData.harbor || seen.get(o) === o.instanceMatrix.version) return; let hit = false;
       for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); v3.setFromMatrixPosition(m4).applyMatrix4(o.matrixWorld); if (v3.z < SHORE - 0.2 && v3.z > -150) { o.setMatrixAt(i, zero); hit = true; } }
       if (hit) o.instanceMatrix.needsUpdate = true;
       seen.set(o, o.instanceMatrix.version);
@@ -199,16 +199,17 @@ import { helpButton } from "./ui-help.js";
     g.rotateX(Math.PI / 2); g.translate(0, y0 + h, 0); return mesh(g, mat, 0, 0, 0, p);
   };
   function labelPlane(text, w, h, color = "#f2f4f6") {
-    const c = document.createElement("canvas"); c.width = 256; c.height = 128; const x = c.getContext("2d");
-    x.fillStyle = color; x.font = "bold 92px Tajawal, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, 128, 70);
+    const c = document.createElement("canvas"); c.width = Math.max(256, Math.round(128*w/h)); c.height = 128; const x = c.getContext("2d");
+    x.fillStyle = color; x.font = "bold 92px Tajawal, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, c.width / 2, 68, c.width - 6);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
   }
   function vls(rows, cols, x, y, z, p) { // a deck of missile cells: the lids the Tomahawks leave from
     const g = new THREE.Group(); g.position.set(x, y, z); p.add(g);
     box(rows * 0.075 + 0.04, 0.03, cols * 0.075 + 0.04, NM.dark, 0, 0, 0, g);
-    const lid = new THREE.BoxGeometry(0.06, 0.012, 0.06);
-    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) mesh(lid, NM.panel, (i - (rows - 1) / 2) * 0.075, 0.02, (j - (cols - 1) / 2) * 0.075, g);
+    const lid = new THREE.BoxGeometry(0.06, 0.012, 0.06), positions = [];
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) positions.push([(i - (rows - 1) / 2) * 0.075, 0.02, (j - (cols - 1) / 2) * 0.075]);
+    hatchBank(g, lid, NM.panel, positions);
     return g;
   }
   function turret(x, y, p, back = false) {
@@ -236,7 +237,7 @@ import { helpButton } from "./ui-help.js";
     // the bow: a raised forecastle and the anchors
     for (const z of [-1, 1]) box(0.07, 0.05, 0.02, NM.dark, -L / 2 + 0.5, 0.2, z * W * 0.42, g);
     // hull number on both bows
-    for (const z of [-1, 1]) { const n = labelPlane("٩١", 0.34, 0.17); n.position.set(-L / 2 + 1.0, 0.16, z * (W / 2 + 0.035)); n.rotation.y = z > 0 ? 0 : Math.PI; g.add(n); }
+    for (const z of [-1, 1]) { const n = labelPlane("٩١", 0.34, 0.14); n.position.set(-L / 2 + 1.0, 0.19, z * (W / 2 + 0.035)); n.rotation.y = z > 0 ? 0 : Math.PI; g.add(n); }
     // the guns and the missile cells
     g.userData.gun = turret(-1.5, 0.33, g);
     g.userData.vls = [vls(4, 6, -0.95, 0.31, 0, g), vls(4, 6, 1.38, 0.31, 0, g)];
@@ -262,6 +263,7 @@ import { helpButton } from "./ui-help.js";
     // the ensign: a plain green pennant at the stern
     cyl(0.008, 0.008, 0.5, NM.white, 2.33, 0.55, 0, g, 6);
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.17), NM.green); flag.position.set(2.48, 0.7, 0); g.add(flag); g.userData.flag = flag;
+    shipTrim(g, false);
     g.userData.L = L; g.userData.h = 1.6; return g;
   }
   /** «الغواصة»: a long black attack submarine; surfaced, half her hull shows. */
@@ -277,8 +279,9 @@ import { helpButton } from "./ui-help.js";
     for (const [x, h] of [[-0.82, 0.22], [-0.72, 0.3], [-0.62, 0.16]]) cyl(0.012, 0.016, h, NM.subLine, x, R + 0.4 + h / 2, 0, g, 8);
     mesh(new THREE.SphereGeometry(0.018, 8, 6), NM.redL, -0.72, R + 0.72, 0, g);
     // the missile hatches before the sail
-    const hatch = new THREE.CylinderGeometry(0.035, 0.035, 0.01, 16);
-    for (let i = 0; i < 6; i++) for (const z of [-0.05, 0.05]) mesh(hatch, NM.subLine, -1.25 + i * 0.07, R + 0.012, z, g);
+    const hatch = new THREE.CylinderGeometry(0.035, 0.035, 0.01, 16), hatches = [];
+    for (let i = 0; i < 6; i++) for (const z of [-0.05, 0.05]) hatches.push([-1.25 + i * 0.07, R + 0.012, z]);
+    hatchBank(g, hatch, NM.subLine, hatches);
     // the tail: a cross of fins and a shrouded propeller
     const tail = new THREE.Group(); tail.position.x = L / 2 - 0.42; g.add(tail);
     const fin = new THREE.Shape(); fin.moveTo(0, 0); fin.lineTo(0.28, 0); fin.lineTo(0.3, 0.26); fin.lineTo(0.12, 0.26); fin.lineTo(0, 0);
@@ -286,6 +289,7 @@ import { helpButton } from "./ui-help.js";
     const prop = new THREE.Group(); prop.position.x = L / 2 - 0.02; g.add(prop);
     mesh(new THREE.TorusGeometry(0.11, 0.018, 8, 28).rotateY(Math.PI / 2), NM.sub, 0, 0, 0, prop);
     for (let k = 0; k < 7; k++) { const b = box(0.012, 0.09, 0.03, NM.dark, 0, 0.05, 0, null); const piv = new THREE.Group(); piv.rotation.x = k * Math.PI * 2 / 7; b.rotation.y = 0.5; piv.add(b); prop.add(piv); }
+    shipTrim(g, true);
     g.userData.prop = prop; g.userData.L = L; g.userData.h = 0.75; g.userData.R = R;
     return g;
   }
@@ -310,7 +314,7 @@ import { helpButton } from "./ui-help.js";
     const rad = new THREE.Group(); rad.position.y = 0.52; rm.add(rad); box(0.06, 0.1, 0.6, NM.dark, 0, 0, 0, rad); g.userData.radar = rad;
     cyl(0.015, 0.015, 1.3, NM.white, 1.1, 0.65, -0.5, hq, 6);
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.28), NM.green); flag.position.set(1.33, 1.15, -0.5); hq.add(flag); g.userData.flag = flag;
-    const sign = labelPlane("الميناء الحربي", 1.8, 0.45, "#1d2a35"); sign.position.set(0, 0.78, -0.72); sign.rotation.y = Math.PI; hq.add(sign);
+    const sign = labelPlane("الميناء الحربي", 1.62, 0.21, "#fbdb9a"); sign.position.set(0, 0.74, -0.79); sign.rotation.y = Math.PI; hq.add(sign);
     // the hangar with a round roof
     const hg = new THREE.Group(); hg.position.set(2.8, q, 1.15); g.add(hg);
     box(2.2, 0.5, 1.3, NM.build, 0, 0.25, 0, hg);
@@ -320,18 +324,306 @@ import { helpButton } from "./ui-help.js";
     const bat = new THREE.Group(); bat.position.set(-4.3, q, -0.8); g.add(bat);
     box(0.7, 0.18, 0.4, NM.gun, 0, 0.09, 0, bat); for (const z of [-0.1, 0.1]) { const t = cyl(0.07, 0.07, 0.7, NM.panel, 0, 0.3, z, bat, 12); t.rotation.z = -Math.PI / 2 + 0.5; }
     for (const x of [-4.6, -1, 2, 4.6]) { cyl(0.025, 0.035, 1.3, NM.dark, x, q + 0.65, -1.3, g, 8); box(0.2, 0.08, 0.12, NM.dark, x, q + 1.32, -1.25, g); box(0.16, 0.05, 0.02, NM.lamp, x, q + 1.3, -1.32, g); }
+    navalTrim(g);
     return g;
+  }
+  // Details sharing one material and draw call, in the parent's local coordinates.
+  function harborTrim(parent) {
+    const parts = [];
+    function add(x,y,z,w,h,d,color,rz=0,ry=0,rx=0) {
+      parts.push({ x,y,z,w,h,d,color,rz,ry,rx });
+    }
+    add.bake = () => {
+      const geo = new THREE.BoxGeometry(), mat = new THREE.MeshStandardMaterial({ roughness: .72, metalness: .14 });
+      const batch = new THREE.InstancedMesh(geo, mat, parts.length), ob = new THREE.Object3D(), c = new THREE.Color();
+      for (let i=0; i<parts.length; i++) {
+        const p = parts[i]; ob.position.set(p.x,p.y,p.z); ob.scale.set(p.w,p.h,p.d);
+        ob.rotation.set(p.rx,p.ry,p.rz); ob.updateMatrix();
+        batch.setMatrixAt(i,ob.matrix); batch.setColorAt(i,c.set(p.color));
+      }
+      batch.castShadow = batch.receiveShadow = true;
+      batch.userData.harbor = true;
+      parent.add(batch);
+    };
+    return add;
+  }
+  const brass = "#ecaa46", ice = "#dce9e7", steel = "#324856", navyTrim = "#1c303d";
+  // Optical glow only. No shadow maps, reflection passes or dynamic lights.
+  let beaconLight;
+  const harborLamps = new THREE.SpriteMaterial({ color: "#ffbc66", transparent:true, depthWrite:false, blending: THREE.AdditiveBlending });
+  function softLamp(g,x,y,z,size) {
+    if (!harborLamps.map) {
+      const c = document.createElement("canvas"); c.width = c.height = 96;
+      const ctx = c.getContext("2d"), grad = ctx.createRadialGradient(48,48,0,48,48,48);
+      for (const [d,a] of [[0,1],[.08,.86],[.22,.4],[.55,.10],[1,0]]) grad.addColorStop(d,"rgba(255,255,255,"+a+")");
+      ctx.fillStyle = grad; ctx.fillRect(0,0,96,96);
+      harborLamps.map = new THREE.CanvasTexture(c);
+    }
+    const sp = new THREE.Sprite(harborLamps); sp.position.set(x,y,z); sp.scale.setScalar(size);
+    sp.raycast = () => {}; g.add(sp); return sp;
+  }
+  function finishHarbor(port,h) {
+    const b = harborTrim(port);
+    const top = Math.max(quayTop,.36/K);
+    // Alternating capped pilings, lamp posts and safety strips.
+    for (const x of PIERS) {
+      for (let i=0; i<5; i++) for (const side of [-1,1]) {
+        const z = -1.58 - i*1.83;
+        b(x+side*.52,.45,z,.15,.98,.16,"#674539");
+        b(x+side*.52,.98,z,.19,.12,.19,i%2?ice:brass);
+        b(x+side*.52,.79,z,.165,.08,.17,steel);
+      }
+      b(x,top+.014,-8.7,.9,.026,.14,brass);
+      b(x,top+.014,-8.45,.9,.026,.09,ice);
+      b(x,top+.58,-8.8,.074,1.2,.074,steel);
+      b(x,top+1.28,-8.8,.19,.25,.19,"#ffd98d");
+      b(x,top+1.43,-8.8,.27,.055,.27,navyTrim);
+      softLamp(port,x,top+1.3,-8.83,2.35);
+    }
+    // Striped canvas over the old fish market.
+    for (let i=0; i<20; i++) {
+      const color = i%2 ? "#ffecbf" : "#177c84";
+      b(-14.14+i*.24,1.65,.04,.241,.055,1,color,0,0,-.29);
+      b(-14.14+i*.24,1.42,-.43,.241,.18,.06,color);
+    }
+    for (const x of [-14.24,-12.66,-11.05,-9.48]) b(x,1,-.42,.055,1.1,.055,steel);
+    for (const x of [-18,-6.5,-.15,4.4]) {
+      b(x,1.22,-1,.078,1.68,.078,steel);
+      b(x,2.08,-1,.28,.11,.25,"#ffe1ad");
+      b(x,2.2,-1,.32,.07,.3,navyTrim);
+      softLamp(port,x,2.06,-1.1,2.6);
+    }
+    // Cargo apron and gantry alongside the lighthouse.
+    b(11.3,.12,.15,7.2,.91,3.95,"#968b78");
+    b(11.3,.602,-1.72,7.2,.07,.15,brass);
+    for (let i=0; i<10; i++) b(7.95+i*.73,.605,-1.725,.36,.076,.16,steel);
+    for (let i=0; i<8; i++) {
+      const x = 8.8+i%3*2.07, y=.99+(i>=6?.83:0), z=i<3 || i>=6 ? .93 : -.04;
+      const color=["#b5492a","#187775","#dca352","#375572","#b65832","#e3d8b8","#385875","#d78241"][i];
+      b(x,y,z,1.96,.78,.81,color);
+      b(x,y+.38,z,1.94,.04,.8,"#8897a1");
+      for (let j=0;j<8;j++) b(x-.87+j*.245,y,z-.41,.042,.7,.047,color);
+    }
+    for (const x of [12.35,14.15]) {
+      for (const z of [-1.13,1.49]) {
+        b(x,.74,z,.39,.35,.41,steel); b(x,2.11,z,.19,2.6,.2,brass);
+      }
+      b(x,3.52,-1.26,.21,.33,6.72,brass);
+      b(x,4.1,.37,.15,1.21,.18,brass);
+      b(x,4.1,-2.1,.038,.038,5.12,steel,0,0,-.238);
+      b(x,4.1,1.22,.038,.038,2.11,steel,0,0,.59);
+    }
+    for (const z of [-1.18,1.48,-4.52]) b(13.24,3.56,z,1.92,.3,.21,brass);
+    for (const x of [12.75,13.75]) b(x,2.84,-3.75,.034,1.45,.038,steel);
+    b(13.24,2.12,-3.75,1.46,.17,.26,brass);
+    b(13.23,3.28,-1.91,.65,.62,.62,ice); b(13.23,3.31,-1.95,.7,.34,.68,steel);
+    // A red gallery and glass lantern room on the navigation tower.
+    const x=10.2,z=-11.2;
+    cyl(1.03,.97,.19,NM.red,x,h,z,port,12);
+    cyl(.64,.82,.41,NM.white,x,h+.31,z,port,12);
+    cyl(.78,.85,.12,NM.red,x,h+.54,z,port,12);
+    cyl(.13,.82,.44,NM.red,x,h+1.45,z,port,12);
+    for(let i=0; i<8; i++) b(x+Math.cos(i*Math.PI/4)*.57,h+.9,z+Math.sin(i*Math.PI/4)*.57,.07,.77,.07,steel);
+    b(x,h+1.85,z,.062,.56,.062,navyTrim);
+    lamp.position.y=h+.91; beam.position.copy(lamp.position);
+    beaconLight = softLamp(port,x,h+.92,z,4.7);
+    b.bake();
+  }
+  function navalTrim(g) {
+    const b = harborTrim(g);
+    for (const z of [-3.9,-7.9]) softLamp(g,.4,1.22,z,1.42);
+    // Joint lines, mooring fenders and high-visibility markings.
+    for (let i=0; i<13; i++) {
+      const z = -1.74-.622*i;
+      b(.4,.303,z,1.14,.007,.012,"#847f76");
+      b(.4,.307,z,.036,.008,.22,ice);
+      for (const side of [-1,1]) {
+        b(.4+side*.60,.344,z,.056,.01,.25,steel);
+        if (i%2===0) b(.4+side*.66,.238,z,.09,.2,.21,navyTrim);
+      }
+    }
+    for(let i=0;i<21;i++) {
+      b(-4.95+i*.48,.347,-1.42,.21,.014,.069,steel);
+      b(-4.95+i*.48,.304,-.46,.24,.008,.062,ice);
+    }
+    // Watch room frames, air vents, hangar doors and maritime colors.
+    for(let i=0;i<9;i++) b(-3.78+i*.296,.73,.37,.033,.75,.047,steel);
+    b(-2.6,1.22,.36,2.76,.064,.17,navyTrim);
+    b(-2.6,1.04,.352,2.52,.22,.06,navyTrim);
+    b(-2.6,.39,.363,2.62,.13,.073,steel);
+    for (let i=0;i<5;i++) b(2.8,.33+.076*i,.476,1.17,.024,.027,steel);
+    for(const x of [1.85,3.75]) {
+      b(x,.58,.48,.086,.56,.088,brass);
+      b(x,.8,.48,.122,.12,.11,navyTrim);
+    }
+    for(let i=0;i<3;i++) {
+      b(-.64+i*.62,.55,.63,.56,.5,.56,["#226985","#cb5a44","#b6bdbb"][i]);
+      b(-.64+i*.62,.81,.63,.58,.055,.57,steel);
+    }
+    b.bake();
+  }
+  function shipTrim(g,sub) {
+    const b = harborTrim(g);
+    if (sub) {
+      for (let i=0;i<12;i++) b(-.38+i*.117,.268,0,.089,.02,.156,i%2?"#3c505b":steel);
+      for (const side of [-1,1]) {
+        b(-.71,.57,side*.084,.29,.064,.046,steel);
+        b(-.81,.503,side*.3,.14,.027,.035,brass);
+      }
+      b(-.72,.944,0,.032,.035,.032,ice);
+      b(.87,.27,0,.115,.013,.112,brass);
+    } else {
+      for (const side of [-1,1]) {
+        for(let i=0;i<14;i++) b(-.89+i*.24,.318,side*.346,.011,.064,.011,ice);
+        b(.13,.332,side*.328,2.17,.01,.016,brass);
+        for(let i=0;i<9;i++) b(-.374+.158*i,.534,side*.304,.102,.057,.037,navyTrim);
+        b(.812,.84,side*.226,.45,.114,.058,steel);
+        b(.052,1.05,side*.234,.45,.069,.03,"#355c73");
+        for(let i=0;i<4;i++) b(-.089+.1*i,1.05,side*.251,.011,.081,.013,ice);
+      }
+      for(let i=0;i<4;i++) b(.72+i*.076,1.217,0,.023,.041,.2,navyTrim);
+      b(.12,1.56,0,.022,.54,.022,steel,.37);
+      b(.39,1.56,0,.022,.54,.022,steel,-.37);
+      softLamp(g,.25,2.07,0,.46);
+    }
+    b.bake();
+  }
+  // Keels cast soft contact shadows even on low quality. Follow exactly the
+  // same swell as the sea; the underside of the deck stays visible at bow-up.
+  let contactMaterial;
+  function underHull(g,len,width) {
+    if (!contactMaterial) {
+      contactMaterial = new THREE.ShaderMaterial({
+        transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1,
+        uniforms: { uSeaA: seaA, uSeaB: seaB, uHarbor: { value: new THREE.Vector2(CX,SHORE - 45) } },
+        vertexShader:`
+          varying vec2 keel;
+          uniform vec2 uHarbor;
+          uniform float uSeaA, uSeaB;
+          void main() {
+            vec4 w = modelMatrix*vec4(position,1.);
+            vec2 p = w.xz-uHarbor;
+            w.y = .174 + sin(p.x*.66-p.y*.32+uSeaA)*.035 + cos(p.y*.92+p.x*.22+uSeaB)*.027;
+            keel = uv*2.-1.;
+            gl_Position = projectionMatrix*viewMatrix*w;
+          }
+        `,
+        fragmentShader:`
+          varying vec2 keel;
+          void main() {
+            vec2 p = keel*vec2(.95,1.);
+            p.x *= abs(p.x);
+            float fall = 1.-smoothstep(.05,.94,dot(p,p));
+            gl_FragColor = vec4(.003,.021,.039,fall*.68);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }
+        `
+      });
+    }
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(len*1.37,width*2.1,6,2).rotateX(-Math.PI/2),contactMaterial);
+    shadow.raycast = () => {};
+    shadow.renderOrder = -2;
+    g.add(shadow); return shadow;
+  }
+  // The many small hatch covers on each ship share a single draw.
+  function hatchBank(g,geo,mat,positions) {
+    const m = new THREE.InstancedMesh(geo, mat, positions.length);
+    const local = new THREE.Matrix4();
+    positions.forEach(([x,y,z],i)=>m.setMatrixAt(i,local.makeTranslation(x,y,z)));
+    m.userData.harbor = true; m.receiveShadow = true; g.add(m);
+  }
+  // One seamless, mipmapped texture serves both swells and capillary ripples.
+  // RG = slope, B = wave height, A = soft shoal contours. Generated only once.
+  function harborSwells() {
+    const N = 256, h = new Float32Array(N*N), p = new Uint8Array(N*N*4);
+    let state = 781127;
+    const rnd = () => ((state = Math.imul(state, 1664525) + 1013904223 >>> 0) / 4294967296) - .5;
+    const smooth = a => a*a*(3-2*a);
+    for (let n = 4; n <= 128; n *= 2) {
+      const values = Float32Array.from({length: n*n}, rnd);
+      const w = n / N, k = .84 * Math.pow(4 / n, .74);
+      for (let y = 0; y < N; y++) {
+        const j = Math.floor(y*w), a = j*n, b = (j+1)%n*n, f = smooth(y*w-j);
+        for (let x = 0; x < N; x++) {
+          const i = Math.floor(x*w), m = (i+1)%n, g = smooth(x*w-i);
+          h[y*N+x] += k*((values[a+i]*(1-g)+values[a+m]*g)*(1-f)+(values[b+i]*(1-g)+values[b+m]*g)*f);
+        }
+      }
+      if (n === 8) for (let i = 0; i < N*N; i++) p[i*4+3] = Math.round((.5+.72*h[i])*255);
+    }
+    const encode = a => Math.round(Math.min(1, Math.max(0, a+.5))*255);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = y*N+x;
+      p[i*4] = encode(4.8*(h[y*N+(x+1)%N]-h[y*N+(x+N-1)%N]));
+      p[i*4+1] = encode(4.8*(h[(i+N)%h.length]-h[(i+h.length-N)%h.length]));
+      p[i*4+2] = encode(h[i]*.88);
+    }
+    const tex = new THREE.DataTexture(p, N, N);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.generateMipmaps = true;
+    tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  }
+  const tide = { value: 0 }, harborNight = { value: 0 };
+  function harborWater() {
+    const swell = harborSwells();
+    const mat = new THREE.MeshStandardMaterial({ roughness: .31, metalness: .03 });
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, { uSeaA: seaA, uSeaB: seaB, uTide: tide, uNight: harborNight,
+        uSwell: { value: swell }, uRain: world.waterWeather?.rain || { value: 0 } });
+      sh.vertexShader = 'uniform float uSeaA, uSeaB; varying vec2 vCoast;\n' +
+        sh.vertexShader.replace("#include <begin_vertex>", `
+          #include <begin_vertex>
+          vCoast = vec2(position.x, 45.0 - position.z);
+          transformed.y += sin(position.x*.66 - position.z*.32 + uSeaA)*.035 +
+                           cos(position.z*.92 + position.x*.22 + uSeaB)*.027;
+        `);
+      sh.fragmentShader = `uniform sampler2D uSwell;
+        uniform float uTide, uNight, uRain, uSeaB;
+        varying vec2 vCoast;
+      ` + sh.fragmentShader.replace("#include <color_fragment>", `
+        vec2 p = vCoast;
+        vec4 longWave = texture2D(uSwell, p*vec2(.089,.17)+vec2(1.,2.)*uTide);
+        vec4 crossWave = texture2D(uSwell, mat2(.21,.18,-.17,.39)*p+vec2(-2.,5.)*uTide);
+        float bank = texture2D(uSwell, p*vec2(.025,.037)).a;
+        float depth = smoothstep(.2,18.,p.y + (bank-.5)*8.);
+        vec2 swell = longWave.rg-.5 + (crossWave.rg-.5)*(.65+uRain*.7);
+        float crest = longWave.b*.63 + crossWave.b*.37;
+        float swash = p.y + (crest-.5)*.44 + .13*sin(uSeaB+bank*14.);
+        float surf = (1.-smoothstep(.015,.15,abs(swash-.24)))*.84 +
+                     (1.-smoothstep(.03,.27,abs(swash-.73)))*smoothstep(.33,.68,crest)*.47;
+        float caps = smoothstep(.70,.85,crest) * (.10+.27*uRain);
+        float foam = saturate(surf + caps);
+        vec3 water = mix(vec3(.048,.55,.55), vec3(.0025,.072,.146), depth);
+        water += vec3(.052,.095,.04)*(bank-.5)*(1.-depth);
+        water *= (1.+(crest-.5)*.28) * mix(vec3(1.),vec3(.12,.145,.32),uNight);
+        water = mix(water, vec3(.038,.122,.158), uRain*.59);
+        diffuseColor.rgb = mix(water, vec3(.83,.99,1.), foam);
+        // Diving sun, moon track, and broken reflections from the three pier heads.
+        vec3 waveN = normalize(vec3(-swell.x*.44,1.,swell.y*.58));
+        vec3 viewN = (viewMatrix * vec4(waveN,0.)).xyz;
+        float glitter = pow(max(0., .887*viewN.z+.461*viewN.y), 92.);
+        float fresnel = pow(saturate(1.-viewN.z), 3.);
+        float poleX = abs(mod(p.x+8.55+1.65+swell.x*.47,3.3)-1.65);
+        float reflection = (1.-smoothstep(.02,.44,poleX)) * (1.-smoothstep(3.,4.55,abs(p.x+8.55)))
+                         * (1.-smoothstep(.05,2.3,abs(p.y-5.26))) * smoothstep(.39,.69,crest);
+        totalEmissiveRadiance += mix(vec3(.097,.28,.4),vec3(.023,.063,.14),uNight)*fresnel
+            + vec3(1.,.54,.155)*reflection*uNight*.64
+            + mix(vec3(1.45,1.32,.98),vec3(.14,.35,.65),uNight)*glitter*(1.-uRain*.8);
+      `).replace("#include <normal_fragment_maps>", `
+        normal = viewN;
+        roughnessFactor = .255 + .43 * foam + uRain*.11;
+      `);
+    };
+    return mat;
   }
   async function build() {
     root = new THREE.Group(); root.position.x = CX; world.scene.add(root); sinkDesert();
     // the sea: deep blue out, turquoise along the shore
     seaG = new THREE.PlaneGeometry(220, 90, 110, 45); seaG.rotateX(-Math.PI / 2);
-    const col = [], p = seaG.attributes.position;
-    for (let i = 0; i < p.count; i++) { const d = Math.max(0, Math.min(1, -p.getZ(i) / 30 + 0.5)); const c = new THREE.Color("#4fc3d9").lerp(new THREE.Color("#0b5f8f"), d); col.push(c.r, c.g, c.b); }
-    seaG.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    const seaMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.15, flatShading: true });
-    // the small waves move on the graphics card (nothing per frame on the phone's processor); flat shading takes its light from the moved faces
-    seaMat.onBeforeCompile = (sh) => { sh.uniforms.uSeaA = seaA; sh.uniforms.uSeaB = seaB; sh.vertexShader = "uniform float uSeaA, uSeaB;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.y = sin(position.x * 0.5 + uSeaA) * 0.035 + cos(position.z * 0.45 + uSeaB) * 0.03;"); };
+    const seaMat = harborWater();
     sea = new THREE.Mesh(seaG, seaMat);
     sea.position.set(0, 0.16, SHORE - 45); sea.receiveShadow = true; root.add(sea);
     const beach = new THREE.Mesh(new THREE.PlaneGeometry(220, 2.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#efdcae", roughness: 1 }));
@@ -352,6 +644,11 @@ import { helpButton } from "./ui-help.js";
     const lh = await stack(10.2, SHORE - 11.2, [["m/castle/tower-hexagon-base.glb", 2.1], ["m/castle/tower-hexagon-mid.glb", 1.8], ["m/castle/tower-hexagon-mid.glb", 1.8], ["m/castle/tower-hexagon-top.glb", 2]]);
     lamp = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), glow); lamp.position.set(10.2, lh + 0.1, SHORE - 11.2); root.add(lamp);
     beam = new THREE.Mesh(new THREE.ConeGeometry(1.4, 9, 20, 1, true).translate(0, -4.5, 0).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#fff3c4", transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }));
+    beam.material.onBeforeCompile = sh => {
+      sh.vertexShader = "varying float vRay;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvRay = position.x / 9.;");
+      sh.fragmentShader = "varying float vRay;\n" + sh.fragmentShader.replace("#include <opaque_fragment>", "diffuseColor.a *= 1.0 - smoothstep(.05,1.,vRay);\n#include <opaque_fragment>");
+    };
+    beam.material.blending = THREE.AdditiveBlending; beam.material.forceSinglePass = true;
     beam.position.copy(lamp.position); root.add(beam);
     // the fish market (two stone arcades), the warehouses and the cargo
     for (const x of [-13.4, -11.8, -10.2]) place("m/castle/tower-square-arch.glb", 1.55, x, SHORE + 0.95);
@@ -377,16 +674,19 @@ import { helpButton } from "./ui-help.js";
     // shrink every building of the harbour to the city's scale (the sea, the beach and the ships stay as they are)
     const port = new THREE.Group(); port.position.set(PX, 0, SHORE); port.scale.setScalar(K); root.add(port);
     for (const o of [...root.children]) if (o !== sea && o !== beach && o !== yard && o !== port) { port.add(o); o.position.x -= PX; o.position.z -= SHORE; }
+    const harborDetails = new THREE.Group(); harborDetails.position.x = -PX; port.add(harborDetails);
+    finishHarbor(harborDetails, lh);
     yard.position.set(sx(yard.position.x), 0, SHORE + (yard.position.z - SHORE) * K); yard.scale.setScalar(K); yard.userData.top *= K;
     // the ships at their berths
     for (const s of SHIPS) {
       s.g = await place(s.file, s.len, s.berth[0], s.berth[1], { water: true, ry: BERTH_RY, y: 0.14 });
+      s.contact = underHull(s.g,s.len,[.47,.59,.74,.95,.93,1.06][s.i]);
       s.g.visible = s.owned; s.tag = tag(); s.net = net(s);
     }
     // the trial opens with one ship already out fishing
     patrol = await place("m/watercraft/boat-speed-a.glb", 1.4, -2, SHORE - 14, { water: true, y: 0.14 }); patrol.visible = false;
     await buildNavy();
-    await thumbs();
+    if (!globalThis.RAFAYA_CINEMA) await thumbs();
     pinAt = new THREE.Object3D(); pinAt.position.set(-9, quayTop + 0.6, SHORE - 0.8); root.add(pinAt);
     ready = true;
   }
@@ -529,9 +829,9 @@ import { helpButton } from "./ui-help.js";
   const anim = (dur, fn, end) => { const a = { t: 0, dur, fn, end }; anims.push(a); return a; };
   function wake(g, len, k = 1) { // the white foam a moving hull leaves behind it
     const fx = FXo(); if (!fx) return;
-    const a = g.rotation.y, back = V(-Math.sin(a), 0, -Math.cos(a)).multiplyScalar(len * 0.45);
-    for (const side of [-1, 1]) { const s = V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(side * len * 0.12);
-      fx.emit("dust", W(g.position.clone().add(back).add(s)).setY(0.17), { color: "#f4fbff", size: 0.28 * k, life: 1.8, alpha: 0.75, grow: 1.6, v: V(s.x * 0.6, 0.02, s.z * 0.6) }); }
+    const a = g.rotation.y, back = V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(len * .42);
+    for (const side of [-1, 1]) { const s = V(Math.sin(a), 0, Math.cos(a)).multiplyScalar(side * len * .13);
+      fx.emit("dust", W(g.position.clone().add(back).add(s)).setY(.204), { color: "#f4fbff", size: (.10 + len*.047)*k, life: 1.9, alpha: .61, grow: 1.75, v: V(s.x*.9,.005,s.z*.9) }); }
   }
   function missileMesh() {
     const fx = FXo(); let m = fx?.mesh?.("wMissile");
@@ -697,11 +997,12 @@ import { helpButton } from "./ui-help.js";
     say(`${w.n} ضرب مدينة «${bot.name}»!`);
   }
   const fireToma = () => launchScene("bs"), fireKasir = () => launchScene("sub");
-  const goNavy = () => { if (WARX.targeting) return; Object.assign(world.view, { x: NB.x + CX + 0.4, z: SHORE - 4, zoom: innerWidth < 560 ? 0.42 : 0.55 }); world.updateCamera(); };
+  const goNavy = () => { if (WARX.targeting) return; Object.assign(world.view, { x: NB.x + CX + 0.4, z: SHORE - 4, zoom: Math.min(.92, world.aspect * .93), yaw: -2.61, yawTarget: -2.61 }); world.updateCamera(); };
   async function buildNavy() {
     nbase = makeNavalBase(); nbase.position.set(NB.x, 0, SHORE); root.add(nbase); nbase.visible = false;
-    nbs = makeBattleship(); nbs.position.set(NB.x + 0.4 + 1.3, 0.02, SHORE - 6.2); nbs.rotation.y = BERTH_RY; root.add(nbs); nbs.visible = false;
+    nbs = makeBattleship(); nbs.position.set(NB.x + 0.4 + 1.3, 0.084, SHORE - 6.2); nbs.rotation.y = BERTH_RY; root.add(nbs); nbs.visible = false;
     nsub = makeSubmarine(); nsub.position.set(NB.x + 0.4 - 1.15, 0.06, SHORE - 5.6); nsub.rotation.y = BERTH_RY; root.add(nsub); nsub.visible = false;
+    underHull(nbs,4.8,.78); underHull(nsub,3.9,.52);
     nbs.userData.h = 1.6; nsub.userData.h = 0.8;
     navAt = new THREE.Object3D(); navAt.position.set(NB.x - 2.6, 1.6, SHORE + 1.1); root.add(navAt);
     for (const [k, g] of [["bs", nbs], ["sub", nsub]]) g.userData.tag = tagBox();
@@ -719,7 +1020,7 @@ import { helpButton } from "./ui-help.js";
       }
     }
     if (nbase.visible) { nbase.userData.radar.rotation.y = T * 1.2; nbase.userData.flag.rotation.y = Math.sin(T * 2.2) * 0.25; }
-    if (nbs.visible) { nbs.userData.radar.rotation.y = T * 2; nbs.userData.flag.rotation.y = Math.sin(T * 2.6) * 0.3; if (NV.build?.k !== "bs") { nbs.position.y = 0.02 + Math.sin(T * 1.1) * 0.025; nbs.rotation.x = Math.sin(T * 0.9) * 0.012; } }
+    if (nbs.visible) { nbs.userData.radar.rotation.y = T * 2; nbs.userData.flag.rotation.y = Math.sin(T * 2.6) * 0.3; if (NV.build?.k !== "bs") { nbs.position.y = 0.084 + Math.sin(T * 1.1) * 0.025; nbs.rotation.x = Math.sin(T * 0.9) * 0.012; } }
     if (nsub.visible) { nsub.userData.prop.rotation.x += dt * 0.6; if (NV.build?.k !== "sub" && !navBusy) nsub.position.y = 0.06 + Math.sin(T * 1.3 + 1) * 0.02; }
     for (const [k, g] of [["bs", nbs], ["sub", nsub]]) { const t = g.userData.tag; if (g.visible && NV[k].own && !visiting && !navBusy) { const left = Math.max(0, Math.ceil(NV[k].cd - P.now)); t.className = "pt-tag" + (left ? "" : " ok"); t.innerHTML = `${NAVY[k].name}: ${left ? `يتعبّى <bdi>${dur(left)}</bdi>` : `${WPN[NAVY[k].wpn].n} جاهز`}`; pin(t, g, g.userData.h); } else t.style.display = "none"; }
     if (myEra() >= 5 && !visiting && !open && !navBusy) pin(navPin, navAt, 0); else navPin.style.display = "none";
@@ -1069,7 +1370,14 @@ import { helpButton } from "./ui-help.js";
     body.scrollTop = top;
   }
   function dyn() { for (const s of SHIPS) { const st = $p("ptSt" + s.i), pb = $p("ptPb" + s.i); if (st) st.textContent = statusText(s); if (pb) pb.style.width = progress(s) + "%"; } }
-  function openPort(focus) { popClose(); open = true; psheet.style.transform = ""; if (focus != null) tab = "fleet"; draw(true, true); psheet.classList.add("on"); if (focus != null) setTimeout(() => $p("ptShip" + focus)?.scrollIntoView({ block: "center", behavior: "smooth" }), 250); }
+  let cinemaThumbsStarted = false;
+  function loadFleetPictures() {
+    if (globalThis.RAFAYA_CINEMA && !cinemaThumbsStarted) {
+      cinemaThumbsStarted = true;
+      requestAnimationFrame(() => { thumbs().then(() => { if (open) draw(true); }); });
+    }
+  }
+  function openPort(focus) { loadFleetPictures(); popClose(); open = true; psheet.style.transform = ""; if (focus != null) tab = "fleet"; draw(true, true); psheet.classList.add("on"); if (focus != null) setTimeout(() => $p("ptShip" + focus)?.scrollIntoView({ block: "center", behavior: "smooth" }), 250); }
   function closePort() { open = false; psheet.classList.remove("on"); dimSync(); }
   // like the game's sheets (js/ui-lux.js luxPull): no ✕; pull it down from the top, or tap outside it
   function pullClose(box, scroller, close) {
@@ -1206,9 +1514,9 @@ body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
     const x = local.x + CX, z = local.z;
     Object.assign(world.view, { x, z: Math.max(-68, z), zoom: zoom ?? world.view.zoom }); world.updateCamera();
   }
-  const goPort = () => { if (WARX.targeting) return; Object.assign(world.view, { x: -9, z: -40.5, zoom: innerWidth < 560 ? 0.34 : 0.45, yaw: -3 * Math.PI / 4, yawTarget: -3 * Math.PI / 4 }); world.updateCamera(); };
+  const goPort = () => { if (WARX.targeting) return; Object.assign(world.view, { x: CX - 6.35, z: SHORE - 2.9, zoom: Math.min(.64, world.aspect * .435), yaw: -2.72, yawTarget: -2.72 }); world.updateCamera(); };
   let opened = false;
-  const wait = setInterval(() => { if (!document.body.classList.contains("at-menu") && ready) { clearInterval(wait); if (!opened) { opened = true; if (TRIAL) setTimeout(goPort, 600); } } }, 300);
+  const wait = setInterval(() => { if (!document.body.classList.contains("at-menu") && ready) { clearInterval(wait); if (!opened) { opened = true; if (TRIAL && !globalThis.RAFAYA_CINEMA) setTimeout(goPort, 600); } } }, 300);
 
   // tap: a thief first, then (visiting) the other player's ships, then your ships, then anything of the harbour
   const rc = new THREE.Raycaster(); let down = null;
@@ -1298,12 +1606,21 @@ body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
     for (let i = anims.length - 1; i >= 0; i--) { const a = anims[i]; a.t += dt; const k = Math.min(1, a.t / a.dur); try { a.fn(k, dt); } catch (e) { console.warn("port fx", e); } if (k >= 1) { anims.splice(i, 1); try { a.end?.(); } catch (e) { console.warn("port fx", e); } } }
     if (P.portDown && (step.pd = (step.pd || 0) - dt) <= 0 && FXo()) { step.pd = 0.22; const p = W(harbour()).add(V((Math.random() - 0.5) * 9, 0.5, (Math.random() - 0.5) * 2)); FXo().emit("smoke", p, { keep: true, size: 1.3, life: 4, color: "#2a2622", alpha: 0.9, grow: 2, v: V(0.25, 1.3, 0.05) }); if (Math.random() < 0.6) FXo().emit("fire", p, { size: 0.9, life: 0.8 }); }
     seaA.value = (T * 1.3) % (Math.PI * 2); seaB.value = T % (Math.PI * 2);
+    tide.value = (T / 48) % 1;
+    harborNight.value = world.night || 0;
+    const night = harborNight.value;
+    harborLamps.opacity = .09 + .9*night;
+    NM.glass.emissive.setRGB(.012+.34*night, .035+.26*night, .056+.16*night);
+    beam.visible = night > .08;
+    beam.material.opacity = .145*night;
+    beaconLight.scale.setScalar(4.25+Math.sin(T*3)*.19);
     beam.rotation.y = T * 0.9; lamp.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
     let wash = 0; // the sea heard along the ships that sail (soft; the nearer to the camera, the more)
     for (const s of SHIPS) if (s.g?.visible && (s.state === "out" || s.state === "back" || s.state === "launch")) { const d = world.camera.position.distanceTo(W(s.g.position)); wash = Math.min(1, wash + Math.min(1, 22 / Math.max(1, d)) * 0.7); }
     seaWash.update(wash);
     for (const s of SHIPS) {
       const g = s.g; if (!g?.visible) continue;
+      s.contact.visible = s.state !== "building" && s.state !== "sinking";
       if (s.state === "sinking") continue;
       if (["out", "back", "launch"].includes(s.state) && (s.wk = (s.wk || 0) - dt) <= 0) { s.wk = 0.07; wake(g, s.len); }
       if (s.dmg && (s.sm = (s.sm || 0) - dt) <= 0 && FXo()) { s.sm = 0.3; FXo().emit("smoke", W(g.position).setY(0.45 + Math.random() * 0.2), { keep: true, size: 0.7, life: 3, color: "#33302b", alpha: 0.85, grow: 1.8, v: V(0.15, 0.6, 0.04) }); if (Math.random() < 0.4) FXo().emit("fire", W(g.position).setY(0.4), { size: 0.5, life: 0.6 }); }
@@ -1360,7 +1677,7 @@ body.pt-room .pt-demo,body.targeting .pt-demo{display:none}
   const frame0 = world.frame.bind(world);
   world.frame = (dt, tod) => { try { step(dt); } catch (e) { console.warn("port", e); } return frame0(dt, tod); };
   build().catch((e) => console.error("port", e));
-  if (TRIAL) globalThis.RAFAYA_PREVIEW_LIGHT = () => 0.42; // the trial: daylight, to see the harbour
+  if (TRIAL && !globalThis.RAFAYA_CINEMA) globalThis.RAFAYA_PREVIEW_LIGHT = () => 0.42; // the trial: daylight, to see the harbour
   globalThis.RAFAYA_NAVY = { port: () => { if (sheetFor) closeSheet(); tab = "navy"; openPort(); goNavy(); }, sea: navRoom }; // «القيادة ← 🚢 البحرية» opens these
   if (TRIAL) globalThis.RAFAYA_W = world; if (TRIAL) globalThis.PORT_TRIAL = { closePort, goPort, NV, fireToma, fireKasir, navStart, goNavy, get nbs() { return nbs; }, get nsub() { return nsub; }, hitMine, hitHis, sinkHis, jump, THREE, SHIPS, P, BOTS, openPort, visit, goHome, missile, raidPop, botSea, get root() { return root; }, get thief() { return thief; }, catchThief, set nextThief(v) { nextThief = v; }, set ptT(v) { ptT = v; } };
 }

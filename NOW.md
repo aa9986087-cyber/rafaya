@@ -15,33 +15,115 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
-**On the side branch only; nothing in the game:** the teaser for «دوري أبطال الجوف». The tournament itself is not
-built, and the owner's prompt says it must not be announced in the game before he approves it.
+**«دوري أبطال الجوف» teaser in the game** (the owner, after v4: «طيب ممتاز ابي ياجت نزل المقطع باللعبه زي القاطع اللي قبل
+يا فتح قريته يبدا المقطع بدون تخطي»): like «صراع الجو والبحر», once per player on entering their own town, no skip.
+`FILMS` in `js/ui-zero.js` (newest first, one film an entry; a player who has seen neither gets the teaser now and the
+air-sea film next entry). Two halves under 25 MB: `media/league-teaser-1.mp4` (0–39.23 s) and `-2.mp4` (to 79.63 s),
+1080×1920 30 fps ~4.4 Mbps, cut on the F2 card's hit; the QR in half 2 read 60/60. No release note (as the air-sea film,
+and the tournament prompt forbids a bulletin note before he approves the tournament). The tournament itself is not built.
+Teaser tools: `docs/cinematic/league-teaser/` (frames only in the session's scratchpad).
 
-**v4 (79.6 s, 2389 frames) sent to the owner; waiting for his word.**
-- After v3 he said: «شفت اخر كلمه جهز تحالفك ثم تتاخر كلمه قريبا بالحيل قلله الوقت اللي تجي به الكلمه».
-- The end card is now 2 bars instead of 4, so «قريبًا» comes about 1.9 s after «جهّز تحالفك» (it was about 5 s).
-- The music skips two of its repeating Am bars at the end card's hit (`SH2` in `comp/main.js` and `mix/*.py`). The
-  join lands on the hit's boom; there is no click, and the hits are on time.
-- «جهّز تحالفك» is 1 dB louder (+3.5 dB), because the bar under it is fuller now.
-- Everything after the end card is 3.16 s earlier. The QR is held still from 68.2 to 78.2 s.
-- Checks: the QR was read 60/60 (two readers, 3 sizes); loudness is −14 LUFS; the file is 94 MB.
+**Released to main, no note** (the owner: «ارفع»; before, after the map release: «ليه … يختفي اسم الرافعيه!!! الرافعيه هي الاساس»):
+الرافعية's name was hidden under دومة الجندل (the bigger region won). Now الرافعية is placed first among the region names
+(`regions` sort in `wmAtlasLayer`, `js/main.js`), so it always shows. 276 pass; live f6144325f0, smoke ok live ×3.
 
-v3 is what the owner asked for in five changes, all still in v4:
-- day scenes;
-- a jets and warships montage (`MONT`): the F-15, the Tomahawk, the submarine;
-- the owner's own cup picture (`comp/cupimg.js` and `cupimg/prep.py`; the picture is not in the repo);
-- «قُرْعَة» said with a damma (take `l6a`);
-- «المطوّر إبراهيم Vamos» on the QR card.
+**Released to main, no note** (the owner: «ارفع»; before: «بخريطه الجوف … اختفت اسامي
+المناطق بسبب كثره الناس» → «ورني شكل الخريطه مع نفس الناس»): the region names of «عالم الجوف» are their own layer over the
+map (`.wm-lands` in `css/style.css`, `lands` in `wmAtlasLayer`, `js/main.js`), shown, 10–16 px by the region's size (the owner: «اصغر … متداخله»), two regions never on each other (the bigger stays);
+the towns' name tags make room for them (their boxes go in `reserved` after the dots). Shown to the owner as before/after
+pictures from the live map's towns. 276 pass; live 969ba2e549, smoke ok live ×3. Not looked at on a real phone. The war room's maps (`js/ui-war.js`, `js/ui-warroom.js`) are unchanged.
 
-Tools and README: `docs/cinematic/league-teaser/`. Frames and films stay in the session's scratchpad and are gone with
-it. To change something, edit `comp/main.js` or `mix/*.py` and run `build.sh`. Serve the page only for the length of a
-render: a background server is stopped after 2 h. ElevenLabs has about 200 credits left.
+**Released to main, no note** (the owner: «مو افضل … تقيس 100 على الخمسين الباقيه من المدينه؟ ولو صلح الخمسين اللي ماضربها ترجع
+النسبه» → «سوه وطبقه على الحروب الشغالة وارفع بدون نشره»): a war's harm is now over what still stood for it (`warHurt` in
+`js/warserver.js`): damage on the town now that this war's enemy did not do (another war, an older one, rubble; per spot: now
+minus what this war's strikes did there, `mine`) and the mosques are left out of the worth; repairing that old damage puts it
+back and the peak comes down by it alone (`hurtPeak` keeps `pk.m` {hurt, den, old}; building more still never lowers it). A
+judged war keeps the old count. The knockout's quick count uses the same worth (`hurtDen`). Running wars get it at once (the
+knockout comes on the next strike or the next read of the war's score). Test in `test/war.test.mjs`; 276 pass, smoke ok.
+Live ba1fc3e459, smoke ok live ×3: حارة الماوي ⚔️ الجحيم ended at once by knockout (الجحيم 100%, حارة الماوي won).
 
-**Paused** (the owner asked first, then switched to the teaser): «نطور اللعبه كجرافيكس ومباني وطرق … الا القوائم
-وطريقه التحكم». I looked through the renderer; nothing is changed yet.
+**Looked into first** (the owner: «حاره الماوي والجحيم … ديره الجحيم صارت ركام كله ليه
+ما انتصر حاره الماوي 100؟»): حارة الماوي (67) declared on الجحيم (133). الجحيم's harm has been stuck at 77.4% for ~7 h; it fired
+nothing. Not a bug: harm counts only what this war's enemy destroyed (`warHurt` adds `a.dmg`, nothing for rubble), over the
+town's whole worth (50.0M). **The cause is a second war at the same time** (first told the owner «old rubble from حارة الضبع»: wrong,
+he pushed back: الجحيم had cleared it): «اصفان» (1136) declared on الجحيم 25 min before حارة الماوي (public «نشرة الجوف»: «صامدة قدام
+مدينتين»); in ~3 h it fired 2,128 and flattened 1,013 (الجحيم 80.6% in that war), then الجحيم surrendered to اصفان. What اصفان
+flattened counts in اصفان's war and is rubble for حارة الماوي (1,088 flattened). 1,013 + 1,088 − ~600 cleared and rebuilt during the
+wars (the save's `war.razed`) ≈ the 1,503 rubble now. So حارة الماوي can reach ~78% at most. It still wins at the war's end (real
+18 Dec ~17:51 UTC): a knockout and a time win pay the same (`koEnd` calls `judge`). Also found: mosques count in the worth
+(`total` in `warHurt` and `knockout`) but are never struck (`blastArea`), here 0.16%, so a town that never repairs stays under the
+99.95% knockout even when all of it falls. The owner chose the fix above instead.
 
-## (2026-12-17, Claude)
+**Released to main with two notes** (the owner, after a summary of the whole update: «حلو ارفع»). The work branch
+`claude/ecstatic-davinci-kg0veq` = branch `جرافيكس` (Codex: cd4b2c5, 93c3a14) + Claude's work (04b1987) + main efd571e.
+Looks only: no change to saves, combat numbers, prices or progression.
+- Codex: building models (facades on every side, towers with lit rooms and glass lanterns, arches, roof terraces,
+  tents), wall textures (`js/building-surfaces.js`), one street atlas (`streetAtlas` in `js/world3d.js`), wadi and lake
+  banks without canvas blur, water waves (`js/world-weather.js`), sunrise and sunset colours, war smoke and fire
+  (`plumeBatch` in `js/warfx.js`), each missile its own look, launches off the rails, battery levels, the harbour
+  (`js/port-trial.js` is the live port module, loaded from «محافظة»; its port camera `goPort` opens wider), the Jouf
+  map atlas (`wmAtlasLayer`, `wmSkylineDefs` in `js/main.js`, `.wm-atlas` in `css/style.css`).
+- Claude: rooftop flicker (`crownLantern`, `glassWall`, `tent0` in `js/models.js`), radar by level, a salvo of up to 3
+  different missiles (`salvoIds` in `js/ui-war.js`), new rubble (`addFlat`/`buildRubble`) and the collapse (`collapse()`,
+  at most 10 at once, 3 on «خفيفة»), thinner heavy smoke.
+- Notes «حلة جديدة للمدينة» (both) and «حلة جديدة للحرب والميناء والخريطة» (world); `WHATS_NEW.v` «2026-12-18-look».
+- Tested: 275 pass, smoke ok; every trial scenario headless with no error; performance against main with a fixed camera
+  (the same cost at rest, ~20% fewer triangles zoomed out, strikes that flatten buildings ~3 s longer with more dust
+  under the same particle cap, no leak over 6 strikes, +9 MB textures for the street atlas). Live: 9f74b92d4a,
+  both notes and the new code served, smoke ok live ×3. This session now runs on the personal environment «rafaya»
+  (allows rafaya.vamosx.workers.dev for live checks).
+- Not tested: the frame rate on a real phone. Waiting for the owner: «ركام» instead of «متعطل مؤقتًا» in the operation
+  report (`res.state` in `js/warserver.js`). Private artifacts: tour 3f386362…, trial 9b057cac…, report 994b7495….
+- Tools on this branch: `node scripts/cinema.mjs` (the tour) and `--game` (the trial copy without the tour).
+
+## (2026-12-17, main: B-52) Claude
+
+**Released to main, no note** (the owner: «ابي تشيل سالفه ان اللي يجيب الشبح تصير بالنشره وابيك تحط لي بلوحه التحكم عن الشبح
+اللي قصف واللي جابها وارفع»). The whole B-52 package:
+- A launch roams 3 min over the map (`GHOST_ROAM` in `js/airforce-server.js`, `roam` rows, `ghosts()`), then lands. Every open
+  game gets a red banner + siren (live `{t:"ghost"}`, `ghostLive` in `js/ui-air.js`), and the flying wing wanders on both maps
+  (`ghostSvg`, `ghostWing`). When it lands, every open game but the town hit and the sender gets «💥 الشبح ضرب «X»» with
+  «🎬 شوف ضربة الشبح» (`ghostHit` from `resolve` in `js/warserver.js`, `ghostHitLive` → `replayFeed`).
+- **No lines in نشرة الجوف any more** for the launch or the strike (the owner's ask; both `news("ghost", …)` removed).
+- The bomb `b52b` (`js/war.js`): `stopMax: 0` (never intercepted), `core: 3` (rubble, measured from a building's nearest tile),
+  `blast: 5.5` with `fall` (power 85 → 40% at the edge), in the `core` branch of `resolve`.
+- Control panel «🌑 الشبح» (group «الحروب والدول»): `GET /api/admin/ghosts` in `src/worker.js` lists the last 30 days' sorties
+  by salvo: sender town + owner (`realTown`), target town + owner, buildings hit, rubble, bombs. Helper key reads it too.
+  Test in `test/admin-panel.test.mjs`.
+- **Released (the owner: «ارفع»)** (the owner: «بلوحه التحكم بعد ابي اشوف من عنده الشبح»): the same tab lists every town
+  that owns a B-52 (`owners` in `/api/admin/ghosts`, from `acct` rows with `air.planes.b52 > 0`): town, owner, ready or hours
+  left, last sortie. Test in `test/admin-panel.test.mjs`. Live: answers, 0 owners and 0 sorties on release.
+- Trial (artifact 7y9Qcq…): `jb52see` packs the target's land (`pvDense`) and strikes it; `jb52`. Trial roams 45 s.
+- Also released with it: the war-explanation box (below, «earlier 2»).
+- 275 pass, smoke ok; live b034cc417d, smoke ok live ×3 (one more run caught mid-deploy, healed); `/api/admin/ghosts` answers live. Not tried with two real phones.
+
+## (2026-12-17, earlier 4) Claude
+
+**Released to main, no note** (the owner: «اللي عنده طياره الشبح … مايدرى من ضربه … ومو لازم حرب بينهم» + «سوه والدرع يحمي»
++ «كل 24 ساعه يقدر يطلق»): «B-52» hits any town with no war (`opt.ghost` in `plan`, `op.ghost` passes `resolve`'s war
+check), never a town in a war or warning now, never an ally; shields, away, calm, era gap, new player and the developer's
+town still protect. Its damage outside a war counts in no war. Once every 24 h from launch (`PLANES.b52.every`,
+`airSortie`). Client: `ghostPick` in `js/ui-air.js` lists every town (wars first), `startTargeting` lets it in.
+Released alone from main (the war-explanation box stays on the branch). Test in `test/airforce.test.mjs`; 275 pass,
+smoke ok live ×3. Not tried by hand on a phone.
+
+## (2026-12-17, earlier 3) Claude
+
+**Released to main, no note** (the owner: «اللي عليهم العقوبات … الخاسر مايقدر ينسحب ابد بما ان عليه عقاب الا فوق نسبه
+الدنانير اللي هي 45»): a punished town can't surrender until its harm is over 45% (`surrender` in `js/warserver.js`,
+`P.dinarHurt`). Released alone from main (the war-explanation box below stays on the branch). Test in
+`test/jouf.test.mjs`; 274 pass, smoke ok live ×3. Looked into الجحيم (133) money: no bug (534 malls over the shops'
+customer cap; prayer hours cut shop income 40%: hours swing +5k / −18k).
+
+## (2026-12-17, earlier 2) Claude
+
+**On the work branch, not on main yet (waiting for «ارفع»)** (the owner: «ياجاء شخص يعلن حرب … يجيه توضيح بسيط ان الحرب
+مايحسب بعدد الصواريخ … وبعده يجيه خيار اعلن الحرب» → «سوه وبدون نشره»): the «قبل لا تعلن الحرب» form (`ROOM.form === "war"`
+in `js/ui-warroom.js`) has a gold box «📊 الحرب ما تنحسب بعدد الصواريخ» (`.dp-how` in `css/style.css`) above the rules.
+No release note. Smoke ok. Asked after a war review: السريحة (1200) ⚔️ مملكة النخيل (206), no bug (السريحة worth 105M
+vs 34M, 55% in level-7 houses; re-hits 46% of its harm).
+
+## (2026-12-17, earlier) Claude
 
 **Released to main, no note** (the owner: «صلح رسم مجرى الحرب وارفعه بدون نشره»): «📈 مجرى الحرب» ends on the war's own
 number; the whole line is scaled to it (`hurtPeak` in `js/warserver.js`). Test in `test/war.test.mjs`; 273 pass, smoke ok.
