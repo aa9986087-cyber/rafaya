@@ -30,7 +30,7 @@ in-phone season (`cup/server.js`, localStorage) is gone. Not built yet: registra
 match broke (as `finish` in the trial's `combat.mjs` removes its overlay), but what was spent stays spent (money, interceptors,
 weapons, planes' sorties). Next: build that (match ↔ the war server's damage on real towns, the repair at the end). Test `test/cup.test.mjs`; 279 pass, smoke ok; checked
 headless with the real Worker code (newcomer locked → paid from the room → «✓ دفعت»). Not tried on a real phone.
-To show it to players later, the owner does it himself: control panel ← «🏆 البطولة» ← «كل اللاعبين» (or names).
+Live d50b2485dc, smoke ok live ×3. To show it to players later, the owner does it himself: control panel ← «🏆 البطولة» ← «كل اللاعبين» (or names).
 
 **On the work branch `claude/dreamy-noether-thg4kc`, not on main yet (waiting for «ارفع»)** (the owner: «الغواصه ابي
 يستخدمه كل 24 ساعه مره / وفيه كلمه بعباره الغواصه مكتوب ماي غيره واكتب ماء»): «الكاسر» reloads in a fixed 24 h, upgrades
