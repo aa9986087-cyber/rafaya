@@ -233,5 +233,5 @@ async function poll(){
   finally{loading=false}
 }
 document.addEventListener('visibilitychange',poll);
-setInterval(poll,1250);
+setInterval(poll,inGame&&parent.CUP_POLL||1250); // the game's server is asked less often
 route();

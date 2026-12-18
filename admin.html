@@ -375,23 +375,34 @@ async function wars(q = warsQ) {
         ${s.top.length ? `<small class="muted">أقوى الضربات: ${s.top.map((o) => `${o.w.map(([k, v]) => `${W_NAME[k] || k}×${n(v)}`).join("+") || "؟"} = ${n(o.pct)}٪`).join(" · ")}</small>` : ""}</div>`; }).join("");
   }));
 }
-// «دوري أبطال الجوف» (a trial, the owner, 18 Dec 2026: «غرفه التحكم … انقله كامله للوحه التحكم وابي تكون واضحه»): the cup's
-// control room, for the season the developer tries in his town (js/cup.js). That season lives in this phone's browser
-// (localStorage rafaya-cup-dev), not on the server: this page runs the same season server (cup/server.js) and shows the
-// room alone (cup/center.html?room=1). Nothing here reaches the game's server or any player.
-let cupLoading = null;
+// «دوري أبطال الجوف» on the game's server (the owner, 18 Dec 2026: «غرفه التحكم … انقله كامله للوحه التحكم وابي تكون واضحه», then
+// «ابي اشوف شلون اللعبه فعلا»): real towns only. Who sees the cup, and its control room (cup/center.html?room=1) answered by
+// POST /api/admin/cup (the room's fetches go through cupServe below).
+globalThis.CUP_POLL = 4000;
+globalThis.cupServe = async (input, init = {}) => {
+  const url = new URL(typeof input === "string" ? input : input.url, location.href);
+  const req = { method: (init.method || "GET").toUpperCase(), path: url.pathname.slice(url.pathname.indexOf("/api/")), query: url.search.slice(1), text: init.body || "" };
+  const r = await api("cup", { req }).catch((e) => ({ status: 503, reply: { error: e.message } }));
+  return new Response(JSON.stringify(r.reply ?? { error: r.error || "ما زبط" }), { status: r.status || 500, headers: { "content-type": "application/json" } });
+};
 async function cup() {
-  if (!localStorage.getItem("rafaya-cup-dev")) {
-    frame(`<div class="card"><b>🏆 دوري أبطال الجوف (تجربة)</b><p class="muted">التجربة تبدأ من ديرتك: ادخل ديرتك في اللعبة من هذا الجوال، وبعدها ارجع هنا.</p>
-      <p class="muted">التجربة محفوظة في الجوال اللي تلعب فيه بس، وما يشوفها أي لاعب.</p></div>`);
-    return;
-  }
-  globalThis.CUP_KEY = "rafaya-cup-dev"; globalThis.CUP_ROOM = true; globalThis.CUP_INITIAL = { scenario: "live" };
-  cupLoading ||= new Promise((ok, fail) => { const s = document.createElement("script"); s.src = "cup/server.js"; s.onload = ok; s.onerror = () => { cupLoading = null; fail(Error("ما قدرت أفتح البطولة")); }; document.head.append(s); });
-  await cupLoading;
+  const { access, error } = await api("cup", { req: { method: "GET", path: "/api/live" } });
   if (tab !== "cup") return;
-  frame(`<div class="card"><b>🏆 غرفة تحكّم البطولة (تجربة)</b><p class="muted">من هنا تأكد الدفع وتعتمد الشعارات وتبدأ تجربتك من جديد. التجربة محفوظة في هذا الجوال بس: لا تفتح اللعبة ولوحة التحكم مع بعض بنفس اللحظة وانت تغيّر.</p></div>
-    <iframe id="cupRoom" title="غرفة تحكّم البطولة" src="cup/center.html?embed=1&room=1#admin/pay" style="width:100%;height:calc(100dvh - 230px);min-height:520px;border:1px solid var(--line, #5a4630);border-radius:16px;background:#0d1626"></iframe>`);
+  if (error) throw new Error(error);
+  const modes = [["dev", "🔒 ديرتي بس (المطور)"], ["list", "👥 ديرتي وأسماء أختارها"], ["all", "🌍 كل اللاعبين"]];
+  frame(`<div class="card"><b>🏆 دوري أبطال الجوف</b><p class="muted">على اللعبة الحقيقية: المدن واللاعبين الحقيقيين، ومحفوظة في السيرفر. اللاعب يشوف زر البطولة في ديرته بس إذا فتحتها له هنا.</p>
+      <b>مين يشوف البطولة؟</b>
+      <div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">${modes.map(([k, t]) => `<button class="btn${access.mode === k ? " go" : ""}" data-cupmode="${k}">${t}</button>`).join("")}</div>
+      <div id="cupNames" ${access.mode === "list" ? "" : "hidden"}><small class="muted">أسماء اللاعبين (اسم بكل سطر):</small>
+        <textarea id="cupNamesIn" rows="3" style="width:100%">${esc(access.names.join("\n"))}</textarea><button class="btn" id="cupNamesSave">حفظ الأسماء</button></div></div>
+    <iframe id="cupRoom" title="غرفة تحكّم البطولة" src="cup/center.html?embed=1&room=1#admin/pay" style="width:100%;height:calc(100dvh - 230px);min-height:520px;border:1px solid var(--line);border-radius:16px;background:#0d1626"></iframe>`);
+  const save = async (mode, names) => { const r = await api("cup", { access: { mode, names } }); if (r.error) return alert(r.error); show(); };
+  document.querySelectorAll("[data-cupmode]").forEach((b) => (b.onclick = () => {
+    const mode = b.dataset.cupmode;
+    if (mode === "all" && !confirm("تفتح البطولة لكل اللاعبين؟ بيشوفون زرها في ديرهم.")) return;
+    save(mode, access.names);
+  }));
+  $("cupNamesSave")?.addEventListener("click", () => save("list", $("cupNamesIn").value.split("\n").map((x) => x.trim()).filter(Boolean)));
 }
 async function ghosts() {
   const { list, owners = [], now, error } = await api("ghosts");

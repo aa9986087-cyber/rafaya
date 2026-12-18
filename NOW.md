@@ -15,6 +15,19 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
+**On the work branch `claude/ecstatic-davinci-kg0veq`, not on main yet (waiting for «ارفع»)** (the owner: «ابيك تشيل التجربه من كل
+الاشياء ابي اشوف شلون اللعبه فعلا عشان اعرف وش ناقص» → option 2, the real server version): «دوري أبطال الجوف» runs on the game's
+server. `src/cup/*.mjs` = the season modules copied by `node trials/jouf/site.mjs` from the branch «دوري-أبطال-الجوف» (change them
+there). `cupCore()` in `src/worker.js` keeps the season in the table `cup` (row `season`), real mode (`realSeed`: no made-up towns
+or alliances). `POST /api/world/cup {name, secret, req}`: `{open}` without req; with req the centre's `/api/state|action|live` as
+that player (`handleAs` with `play`: only `PLAYER_ACTIONS`), his town refreshed every 10 min (`cupRecord`: owner, numbers, military
+buildings + 200 biggest others, war account). `POST /api/admin/cup {req}` = the control room; `{access:{mode,names}}` = who sees it
+(meta `cup_access`: `dev` = only `DEV_PLOT` (default), `list` = names, `all`). Game: `enterWorldTown` asks `/world/cup` and loads
+`js/cup.js` only when open; `cupServe` in `js/cup.js` and in `admin.html` (`cup()`: the access buttons + the room iframe). The game's
+in-phone season (`cup/server.js`, localStorage) is gone. Not built yet: registration rules for real towns, the draw and real matches
+(a match on real towns needs the owner's decisions: real damage or not). Test `test/cup.test.mjs`; 279 pass, smoke ok; checked
+headless with the real Worker code (newcomer locked → paid from the room → «✓ دفعت»). Not tried on a real phone.
+
 **Released to main, no note, developer only** (the owner: «ايه سو الاولى وارفع بدون نشره لاني بجرب اني شخص جديد»):
 «دوري أبطال الجوف» inside the real game for the developer's town only (plot `DEV_PLOT`): `enterWorldTown` (`js/main.js`) loads
 `js/cup.js` only for him. Players see nothing. The cup button, «أنشئ تحالفك» (Telegram bot link, his town's name), and the centre
