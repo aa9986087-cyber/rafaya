@@ -1,6 +1,7 @@
 // Run only on a private development computer. All users with access to the
 // preview are trusted reviewers. /watch issues a separate, spectator-only session.
 import http from 'node:http';
+import {practiceMenu} from './game.mjs';
 import {randomBytes,createHash} from 'node:crypto';
 import {existsSync, readFileSync, mkdirSync, renameSync, writeFileSync, createReadStream} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -178,6 +179,15 @@ export function trial({dir=join(here,'.data'),initial={},ownerKey=process.env.JO
       }else res.end(data);
     };
     try{
+      if(req.method==='GET'&&path==='/game'){
+        res.setHeader('Content-Type','text/html; charset=utf-8');
+        res.setHeader('Content-Security-Policy',"default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:");
+        return res.end(practiceMenu());
+      }
+      if(req.method==='GET'&&path==='/api/live'){
+        if(!s){s=seed(initial);save()}
+        return send({live:!!active(s)||s.phase==='draw'&&!s.rounds.at(-1).paused});
+      }
       if(req.method==='GET'&&(privateRoutes.includes(path)||path==='/watch')){
         const admin=path!=='/watch'&&(!ownerKey||url.searchParams.get('key')===ownerKey);
         const token=key();
@@ -190,7 +200,7 @@ export function trial({dir=join(here,'.data'),initial={},ownerKey=process.env.JO
       if(req.method==='GET'&&!path.startsWith('/api/')){
         const type=types[extname(path)];
         if(!type||!/^\/[a-zA-Z0-9._/-]+$/.test(path)||path.includes('..'))return send({},404);
-        const allowed=/^\/(js\/[\w-]+\.js|vendor\/(three\.module\.min\.js|jsm\/[\w/-]+\.js))$/.test(path);
+        const allowed=/^\/(js\/[\w-]+\.js|vendor\/(three\.module\.min\.js|jsm\/[\w/.-]+\.js))$/.test(path);
         const src=join(allowed?root:join(here,'public'),path);
         if(!existsSync(src))return send({},404);
         res.setHeader('content-type',type);
@@ -236,5 +246,9 @@ export function trial({dir=join(here,'.data'),initial={},ownerKey=process.env.JO
   return server;
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
+  if(!existsSync(join(root,'dist/rafaya-trial.html'))){
+    process.argv.push('--preview');
+    await import('../../scripts/bundle.mjs');
+  }
   trial().listen(3000,'0.0.0.0',()=>console.log('Jouf development trial listening on 3000'));
 }

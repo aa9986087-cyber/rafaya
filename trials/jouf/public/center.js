@@ -73,7 +73,8 @@ function home(s){
   <div class="lower">
     <section>${heading('المواجهات القادمة','calendar-days','matches')}<div class="board">${upcoming.slice(0,4).map(m=>fixture(s,m)).join('')||'<p>تُعلن المواعيد بعد القرعة</p>'}</div></section>
     ${leaderboard(s)}
-  </div>`;
+  </div>
+  ${s.admin?'<a href="/game" class="trial-game btn">قائمة الرافعية التجريبية</a>':''}`;
 }
 function matches(s,page,id){
   const filter=page==='live'?'live':id||'all';
@@ -140,7 +141,7 @@ function ceremony(s){
   const t=team(s,s.champion),m=s.matches.at(-1);
   return `<div class="stack"><div class="ceremony">
     <div class="confetti">${Array.from({length:45},(_,i)=>`<i style="--i:${i}"></i>`).join('')}</div>
-    <img src="/cup.webp" alt="كأس البطولة"><div class="season">بطل الجوف · ${esc(s.name)}</div>
+    <div class="pedestal"><img src="/cup.webp" alt="كأس البطولة"></div><div class="season">بطل الجوف · ${esc(s.name)}</div>
     <h1>${crest(t,62)} ${esc(t.name)}</h1>
     <div>${heroes(s,t).map(p=>esc(p.name+' · '+p.city)).join('　|　')}</div>
     <p>${esc(team(s,m.a).name)} ${pct(m.loss[0])}　–　${pct(m.loss[1])} ${esc(team(s,m.b).name)}</p>
@@ -167,9 +168,13 @@ export function render(s,page,id){
     default:return home(s);
   }
 }
-let last,cycle,cheered;
-export function cleanup(){clearTimeout(cycle)}
+let last,cycle,cheered,releaseCup;
+export function cleanup(){clearTimeout(cycle);releaseCup?.();releaseCup=null}
 export function mount(s,page){
+  const stage=document.querySelector('.pedestal');
+  if(stage)import('./cup.js').then(({present})=>{
+    if(stage.isConnected)releaseCup=present(stage);
+  }).catch(()=>stage.classList.remove('ready'));
   if(page==='ceremony'&&s.champion&&cheered!==s.epoch){cheered=s.epoch;sound('win')}
   if(page!=='draw'||!current(s))return;
   const r=current(s),key=s.epoch+r.id,n=r.picks.length;

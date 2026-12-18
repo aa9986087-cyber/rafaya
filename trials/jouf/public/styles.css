@@ -209,3 +209,10 @@ input,select,textarea{font-size:16px}.draw-cap{font-size:17px}.tree{max-height:6
 .hero{min-height:268px}.hero:before{background-position:0 0,-67px top}.hero h1{font-size:25px}.facts button{font-size:10px}.fighter strong{font-size:12px}.rivals .middle{font-size:12px}.top-title{gap:4px}.hero-buttons>.btn{font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.pedestal{margin:0 auto;width:min(61vw,245px);height:min(66.3vw,266px)}
+.pedestal img{height:100%;width:auto}.pedestal.ready img{display:none}
+.pedestal canvas{width:100%;height:100%;touch-action:pan-y;cursor:grab;animation:rise .8s ease-out both;filter:drop-shadow(0 8px 18px #ffc95b48)}
+.pedestal canvas:active{cursor:grabbing}
+@media(max-height:480px){.hero{min-height:220px}.hero-text{padding-block:14px}.side>.brand{min-height:64px}.navitem{height:38px}}
+.trial-game{margin-top:18px}
+.ceremony:before{background:linear-gradient(to top,#030916cc,transparent 60%,#0b1423 98%),url(/hero.webp) right 62%/auto 100% no-repeat;opacity:.43}
