@@ -72,7 +72,16 @@ const townReply=c=>{
 };
 globalThis.RAFAYA_PREVIEW=async(path,body)=>{
   if(watch&&!raid){ // following: the strikes on that city and its town come from the match; the rest is the game's own
-    if(path==='/world/war/watch'&&body?.plot===watch.plot)return timed(await cupCall('watch',{city:watch.city},watch));
+    if(path==='/world/war/watch'&&body?.plot===watch.plot){
+      const r=timed(await cupCall('watch',{city:watch.city},watch));
+      // the first answer leaves out the last strike that landed, so the next one plays it at once: something to see right away
+      if(watch.first&&!r.error){
+        watch.first=false;
+        const done=r.ops.filter(o=>o.status==='done'), lastAt=Math.max(0,...done.map(o=>o.doneAt||0)), last=done.find(o=>(o.doneAt||0)===lastAt);
+        if(last){r.ops=r.ops.filter(o=>!(o===last||last.salvo&&o.salvo===last.salvo));watch.soon=setTimeout(()=>WARX.follow?.plot===watch?.plot&&feedLive([watch.plot]),1500)}
+      }
+      return r;
+    }
     const town=/^\/world\/town\/(\d+)$/.exec(path), c=town&&watch.cities.find(c=>c.plot===+town[1]);
     if(c)return townReply(await cupCall('town',{city:c.id,watch:true},watch));
   }
@@ -97,7 +106,7 @@ async function startWatch({match,city,token}){
     const st=await cupCall('state',{},on);
     const c=st.cup.cities.find(c=>c.id===city);
     if(!c)throw new Error('ما لقيت المدينة');
-    watch={...on,plot:c.plot,cities:st.cup.cities};
+    watch={...on,plot:c.plot,cities:st.cup.cities,first:true};
     if(WARX.follow)stopFollow(true);
     followTown(c.plot,c.city);
   }catch(e){watch=null;toast(e.message,'bad')}

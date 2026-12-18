@@ -15,6 +15,11 @@
 
 ## وين وقفنا — دوري أبطال الجوف
 
+**18 Dec (Claude), آخر نسخة** (the owner: «سو تجربه من اخر نسخه باللعبه ثم ادمج اللي سويناه بالتجربه»): main (8d91214) merged
+into this branch; the trial is rebuilt from it (`node scripts/bundle.mjs --preview`, then `static.mjs`), artifact v3. Following a
+city now plays its latest strike at once (`watch.first` in `city.js`), then each new one. 41 + 277 pass; raid, follow and the
+whole tree checked headless at 412 px.
+
 **18 Dec (Claude), ملاحظات التجربة** (the owner: «خريطه المواجهه … زر يختار حرب … يشوف الضربات وهي جايه عليه بديرته» + «الشجره
 ابيها تظهر كامله»), on the artifact (v2): under the battle map, inside the game, «تابع الضربات بالمدينة» lists the match's cities
 («ديرتي» first); one tap → the game's own «تابع» (`followTown`) on that city: each strike plays in its town as it lands, who fired
