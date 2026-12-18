@@ -29,6 +29,9 @@
 - Test in `combat.test.mjs`; 42 pass. Headless at Pixel 7: raid starts 3/3; a spit sortie and a submarine strike (its film
   to the end) counted in the match and the game went back into the enemy town. Artifact v5 (1797616201-14af).
   Not tried on a real phone.
+- (the owner: «صلح عدد الاعتراضية وكمل») A struck battery holds fewer interceptors (`capacity` in `js/war.js`), so the war
+  room showed «عبّي الاعتراضية (٣١/٣٠)». Now a full store reads «✓ الاعتراضية مليانة (٣١)» (`js/ui-warroom.js`, a game
+  file: the real game does the same, so it reaches main only with the cup). 277 + 42 pass. Artifact v6.
 
 **18 Dec (Claude), غرفة التحكم + الشاشة** (the owner, with a screenshot of the game zoomed in and cut off: «وانا … ادخل واطلع
 … صغرت الشاشه … ضبط كل الاياوت» + «الاشياء اللي تخص المطور ابيها تكون بلوحه التحكم … بتصميم فخم … يشوف نفس اللي يشوفون

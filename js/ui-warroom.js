@@ -416,7 +416,9 @@ function defTab(st) {
       ${WEAPON_IDS.filter((w) => !WEAPONS[w].plane && !WEAPONS[w].navy && (!WEAPONS[w].state || st.jouf?.fac?.makes?.includes(w))).map((w) => line(w, WEAPONS[w].name, weaponIcon(w), weaponPrice(w, home.era), weaponBlocker(p, w))).join("")}</div>
     <button class="btn block arms-market-btn" type="button" data-armsmarket>🏭 سوق صواريخ الدول: الطوفان، البرق، الشبح، الرعد، الحرّة</button>`;
   return `${subTabs("def", "mine", DEF_VIEWS)}${guardHtml(st)}
-    <div class="sheet-actions keep"><button class="btn go block" type="button" id="wrFillAll">${caps.open ? `⚡ عبّي الاعتراضية (${ar(ars.intc)}/${ar(caps.intc)})` : "⚡ عبّي كل شي مرة وحدة"}</button></div>
+    <div class="sheet-actions keep">${caps.open && ars.intc >= caps.intc /* a struck battery holds less: what was bought stays, never «٣١/٣٠» */
+      ? `<button class="btn block" type="button" disabled>✓ الاعتراضية مليانة (${ar(ars.intc)})</button>`
+      : `<button class="btn go block" type="button" id="wrFillAll">${caps.open ? `⚡ عبّي الاعتراضية (${ar(ars.intc)}/${ar(caps.intc)})` : "⚡ عبّي كل شي مرة وحدة"}</button>`}</div>
     ${shieldCard(st)}
     <div class="rows">${row(`📡 الرادار ${p.radars.some((r) => r.wd < 85) ? "✓" : "✕"} · 🛡️ البطاريات ${ar(p.airdefs.length)}${HEAVY_ON ? ` · 🏰 الحصن ${ar((p.forts || []).length)}` : ""}`, "")}
       ${row("🧑‍💼 النائب", st.settings.refill || st.settings.repair ? `✓ لين ${money(st.settings.budget)} باليوم` : "✕ موقف")}</div>
