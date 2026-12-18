@@ -72,10 +72,12 @@ test("a cup match: strikes with no war, protection, the repair at its end and th
   war.handle("buy", { req: "mc", kind: "missile", n: 1 }, c);
   assert.match(war.handle("launch", { op: "o9", to: 30, x: 30, y: 30, load: { missile: 1 } }, c).error, /دوري أبطال الجوف/);
   // the end: the developer ends it now; the less hurt side wins
+  // rubble صفان started clearing in the match stays cleared (his choice); the rest comes back whole
+  war.db.put("dmg", "30:40:40", { x: 40, y: 40, bid: "house", wd: 100, flat: true, cup: m.id, at: now, clr: { start: now, end: now + 60000 } }, { k1: "30", at: now });
   const dinars = war.acct(10).dinar || 0;
   assert.equal(act(panel, "finishMatch", { match: m.id })[0], 200);
   sweep();
-  assert.equal(war.publicDamage(30).length, 0); // صفان is whole again
+  assert.deepEqual(war.db.list("dmg", { k1: "30" }).map((d) => `${d.x}:${d.y}`), ["40:40"]); // صفان is whole again, but for the rubble it chose to clear
   assert.equal(war.acct(10).dinar, dinars + CUP_DINARS); // the winner's dinars
   assert.equal(war.acct(10).arsenal.missile, 1); // the missile used stays used
   s = get(panel);

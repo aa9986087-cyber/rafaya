@@ -2,7 +2,8 @@
 // «نهايه المواجهه كل شي يرجع طبيعي قبل حربهم الا خسائرهم بالفلوس والدنانير والؤلو», and the missiles and interceptors they
 // used stay used («ماترجع»); «يافزو على تيم معين يجيهم 3 دنانير من فوزهم».
 // A match's strikes are ordinary strikes of the war server (plan/resolve in js/warserver.js), let through by the cup
-// (world.cupGate): no war declared, no shield or «غايب» in the way. When a match starts, each of its towns' war damage rows
+// (world.cupGate): no war declared, no shield or «غايب» in the way. Inside the match all is as in a war: repairs, clearing
+// rubble and building (the owner: «خله طبيعي يقدر يشيل ركام ويبني اللي يبي واذا انتهت الحرب وعنده ركام اللعبه ترجع الركام»). When a match starts, each of its towns' war damage rows
 // are kept (cupBegin); the score is each town's harm from this match's strikes over what stood at the start (cupScore);
 // when it ends the damage rows are put back as they were (cupEnd) and each winning town gets its dinars.
 import { worthOf, MOSQUES } from "./war.js";
@@ -68,11 +69,14 @@ export const cupWarMixin = {
       for (const p of [...snap.a, ...snap.b]) {
         const before = snap.towns[p] || [], keep = new Set(before.map((d) => `${d.x}:${d.y}`));
         let fixed = 0;
+        // rubble its town started clearing in the match stays its town's choice: the clearing goes on and the spot is his to build
+        const clearing = new Set();
         for (const d of this.db.list("dmg", { k1: String(p), limit: DMG_ALL })) {
+          if (d.flat && d.clr) { clearing.add(`${d.x}:${d.y}`); continue; }
           if (keep.has(`${d.x}:${d.y}`)) continue;
           this.db.del("dmg", `${p}:${d.x}:${d.y}`); fixed++;
         }
-        for (const d of before) this.db.put("dmg", `${p}:${d.x}:${d.y}`, d, { k1: String(p), at: d.at || snap.at });
+        for (const d of before) if (!clearing.has(`${d.x}:${d.y}`)) this.db.put("dmg", `${p}:${d.x}:${d.y}`, d, { k1: String(p), at: d.at || snap.at });
         restored.push({ plot: p, city: this.townInfo(p)?.town || "مدينة", buildings: fixed, pop: 0 });
         this.note(p, "repair", `🏆 انتهت مواجهة «دوري أبطال الجوف»: رجعت مدينتك مثل ما كانت قبلها (${fixed} مبنى تصلّح). المصاريف والصواريخ اللي استخدمتها ما ترجع.`);
       }
@@ -82,10 +86,6 @@ export const cupWarMixin = {
     for (const p of won) this.addDinar(p, CUP_DINARS, `فوز في «دوري أبطال الجوف»`);
     this.feedChanged?.(...[...m.a, ...m.b]);
     return { restored, prize: won.length ? { dinars: CUP_DINARS, towns: won } : null };
-  },
-  /** Rubble left by a running match can't be cleared: the match puts it back whole at its end. */
-  cupRubble(r) {
-    return r?.cup ? "ركام مواجهة البطولة: يرجع المبنى مثل ما كان أول ما تخلص المواجهة" : "";
   },
   /** Live cup opponents shown to the war room as wars (so their towns can be aimed at). */
   cupRels(plot) {

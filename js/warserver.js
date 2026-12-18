@@ -1813,7 +1813,6 @@ export class WarServer {
     const x = Math.round(Number(body.x)), y = Math.round(Number(body.y)), now = this.now();
     const info = this.townInfo(me.plot), key = `${me.plot}:${x}:${y}`, r = this.db.get("dmg", key);
     if (!r?.flat) return { error: "ما فيه ركام هنا" };
-    if (this.cupRubble(r)) return { error: this.cupRubble(r) };
     if (r.clr) return { error: now >= r.clr.end ? "انشال الركام" : "يتشال الحين" };
     const a = this.acct(me.plot), cost = Math.round(rubbleCostOf(r.bid, r.lvl, this.cfg, info?.snap.era || info?.era || 0) * this.repairFactor(me.plot)), name = r.bid === "house" ? "مبنى سكني" : B[r.bid]?.name || "مبنى";
     if (!info || this.available(info, a) < cost) return { error: "ما يكفي المال" };

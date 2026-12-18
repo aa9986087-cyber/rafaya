@@ -27,11 +27,11 @@ preliminary: the old `planRound`.
 بالفلوس والدنانير والؤلو», the weapons used «ماترجع», «يافزو على تيم معين يجيهم 3 دنانير من فوزهم لان مايقدرون يهجمون على احد اذا
 بالبطوله او احد يهجم عليهم»): `js/cup-war.js` (mixin of the war server). The cup core answers `cupGate(from,to)` (`core.mjs`): a live
 match pair → `plan`/`resolve` in `js/warserver.js` let the strike through with no war, shield or «غايب» (`op.cup`, the dmg rows
-tagged `cup`); a registered town not in its match → blocked from every strike and war (`relAct` too) until 6 h after it leaves.
+tagged `cup`; inside the match clearing rubble and building are as in any war — the owner: «خله طبيعي يقدر يشيل ركام ويبني» — and at the end what is still rubble comes back, a spot he started clearing stays his); a registered town not in its match → blocked from every strike and war (`relAct` too) until 6 h after it leaves.
 The war room lists the opponents as wars (`cupRels` in `state`). Score: each town's harm from the match's strikes over its worth
 less the damage it had at the start (`cupScore`, snapshot `cupsnap` at the first look), side = average; 100 ends it, else the less
 hurt side at the end of time; tie → 15 min, interceptions, draw (`realTick` in `season.mjs`). The end (`cupEnd`): every town's dmg
-rows put back as they were, each town of the winner gets `CUP_DINARS` 3. Match rubble can't be cleared (`cupRubble`). The worker:
+rows put back as they were (but rubble being cleared), each town of the winner gets `CUP_DINARS` 3 (the owner: «لكل ديرة ٣ دنانير»). The worker:
 `cupSweep` (alarm every minute while a match runs, cup requests, after each match strike), world hooks `cupGate`/`cupMatches`/`cupScored`.
 The developer can start a match now («startMatch») or end it now («finishMatch»: the less hurt wins); no clock jumps in the real season.
 Tests: `test/cup-war.test.mjs` (a whole match with the war server), `core.test.mjs`; 46 trial + 281 game pass, smoke ok.
