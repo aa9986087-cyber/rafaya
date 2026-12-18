@@ -247,10 +247,15 @@ function trailerNow() {
   const ended = config.truceLeft && t0 && performance.now() - t0 >= Number(config.truceLeft);
   return trailerMedia(ended ? "open" : config.truceTrailer);
 }
-// «صراع الجو والبحر» (the owner, 11 Dec 2026): once per player on entering one's own town, no skip, before the truce
-// trailer (which waits for the next entry). Two halves (the site serves files up to 25 MB), played back to back.
-const AIRSEA_SEEN = "rafaya-airsea-trailer-seen", AIRSEA = ["media/air-sea-1.mp4", "media/air-sea-2.mp4"];
-const airseaOff = () => globalThis.RAFAYA_PREVIEW || location.protocol === "file:" || !!store.get(AIRSEA_SEEN) || document.body.dataset.truceTrailer === "off";
+// «صراع الجو والبحر» (the owner, 11 Dec 2026) and «دوري أبطال الجوف» (the owner, 18 Dec 2026): each once per player
+// on entering one's own town, no skip, before the truce trailer (which waits for the next entry). The newest first;
+// one film an entry. Two halves each (the site serves files up to 25 MB), played back to back.
+const FILMS = [
+  { seen: "rafaya-league-teaser-seen", files: ["media/league-teaser-1.mp4", "media/league-teaser-2.mp4"] },
+  { seen: "rafaya-airsea-trailer-seen", files: ["media/air-sea-1.mp4", "media/air-sea-2.mp4"] },
+];
+const filmNow = () => globalThis.RAFAYA_PREVIEW || location.protocol === "file:" || document.body.dataset.truceTrailer === "off" ? null : FILMS.find((f) => !store.get(f.seen)) || null;
+const airseaOff = () => !filmNow();
 const primeVideo = (src) => {
   const v = document.createElement("video");
   v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", ""); v.preload = "auto";
@@ -261,7 +266,7 @@ const primeVideo = (src) => {
 let primedAir = null;
 /** Call in the tap that enters the town: a phone lets a video play with sound only after a tap. */
 export function primeTrailer() {
-  if (!airseaOff()) { if (!primedAir) primedAir = AIRSEA.map(primeVideo); return; } // both halves, so the second plays with its sound too
+  if (!airseaOff()) { if (!primedAir) primedAir = filmNow().files.map(primeVideo); return; } // both halves, so the second plays with its sound too
   if (primed || trailerOff()) return;
   const v = document.createElement("video");
   v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", ""); v.preload = "auto";
@@ -273,9 +278,9 @@ export function primeTrailer() {
 /** After entering one's own town: the trailer once, then `done`. */
 export function playTruceTrailer(done) {
   if (!airseaOff()) {
-    const [first, second] = primedAir || [];
+    const film = filmNow(), [first, second] = primedAir || [];
     primedAir = null;
-    playIntro(done, { portrait: true, video: first || null, next: second || AIRSEA[1], seen: () => store.set(AIRSEA_SEEN, "1"), load: () => AIRSEA[0] });
+    playIntro(done, { portrait: true, video: first || null, next: second || film.files[1], seen: () => store.set(film.seen, "1"), load: () => film.files[0] });
     return;
   }
   if (trailerOff()) { done?.(); return; }

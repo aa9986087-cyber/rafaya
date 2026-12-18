@@ -30,6 +30,14 @@ save it holds (`only: "version"` on the owner's `POST /world/town/:plot`, `src/w
 takes the server's (`keepDeviceSave` is a backup only if there is room; the same in `recoverWorldSave`, `js/main.js`).
 Test added in `test/world-save.test.mjs`. Next: `npm test`, smoke, then wait for «ارفع».
 
+**«دوري أبطال الجوف» teaser in the game** (the owner, after v4: «طيب ممتاز ابي ياجت نزل المقطع باللعبه زي القاطع اللي قبل
+يا فتح قريته يبدا المقطع بدون تخطي»): like «صراع الجو والبحر», once per player on entering their own town, no skip.
+`FILMS` in `js/ui-zero.js` (newest first, one film an entry; a player who has seen neither gets the teaser now and the
+air-sea film next entry). Two halves under 25 MB: `media/league-teaser-1.mp4` (0–39.23 s) and `-2.mp4` (to 79.63 s),
+1080×1920 30 fps ~4.4 Mbps, cut on the F2 card's hit; the QR in half 2 read 60/60. No release note (as the air-sea film,
+and the tournament prompt forbids a bulletin note before he approves the tournament). The tournament itself is not built.
+Teaser tools: `docs/cinematic/league-teaser/` (frames only in the session's scratchpad).
+
 **Released to main, no note** (the owner: «ارفع»; before, after the map release: «ليه … يختفي اسم الرافعيه!!! الرافعيه هي الاساس»):
 الرافعية's name was hidden under دومة الجندل (the bigger region won). Now الرافعية is placed first among the region names
 (`regions` sort in `wmAtlasLayer`, `js/main.js`), so it always shows. 276 pass; live f6144325f0, smoke ok live ×3.
