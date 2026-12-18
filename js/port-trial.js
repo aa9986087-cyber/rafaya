@@ -883,7 +883,7 @@ import { helpButton } from "./ui-help.js";
     { n: "الزلزال، الإعصار، الطوفان، النيزك", lvl: "متعطل", h: 8, big: 2.5 }
   ];
   const FIXH = 60 * PORT_CLOCK.min / 1000;
-  const hrs = (h) => h < 1 ? "نص ساعة" : h === 1 ? "ساعة" : h === 2 ? "ساعتين" : `${ar(h)} ساعات`;
+  const hrs = (h) => h < 1 ? "نص ساعة" : h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h === 24 ? "٢٤ ساعة" : h > 10 ? `${ar(h)} ساعة` : `${ar(h)} ساعات`;
   function repairShip(s) { if (!s.dmg || s.fixEnd) return; srv("fix", { ship: s.i }, `بدأ تصليح «${s.name}»: ياخذ ${hrs(WAR_HIT[s.dmg.w].h)}`); }
   function repairPort() { if (!P.portDown || P.portFixEnd) return; srv("fixPort", {}, `بدأ تصليح الميناء: ياخذ ${hrs(WAR_HIT[SV?.down?.tier ?? 1].h)}`); }
 

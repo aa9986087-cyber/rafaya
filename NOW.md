@@ -19,7 +19,7 @@
 يستخدمه كل 24 ساعه مره / وفيه كلمه بعباره الغواصه مكتوب ماي غيره واكتب ماء»): «الكاسر» reloads in a fixed 24 h, upgrades
 don't shorten it (they still add power; the battleship's upgrade still loads faster): `NAVY_SHOT.kasir` `hours: 24, fixed`
 and `navyReloadMs` in `js/port.js`; the port sheet's `WPN.kasir`, `reloadOf` and the upgrade line in `js/port-trial.js`.
-A submarine already loading keeps its old ready time. «تحت الماي» → «تحت الماء» (the submarine's card, the launch film's two
+A submarine already loading keeps its old ready time. The texts: the port sheet and the aim card say «يتعبّى كل ٢٤ ساعة» (`hrs` in `js/port-trial.js`), the war guide line in `js/ui-help.js` says the submarine fires once every 24 h. «تحت الماي» → «تحت الماء» (the submarine's card, the launch film's two
 captions in `js/port-launch-scene.js` and `trials/port/launch/flow.js`). Test in `test/port-war.test.mjs`; 279 pass, smoke ok.
 No release note yet (ask the owner).
 
