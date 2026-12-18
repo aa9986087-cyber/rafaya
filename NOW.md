@@ -40,6 +40,15 @@ Then (the owner: «ابيك تحط الشغل هذا على تجربه من ال
   1797538561-e13a): per scenario its result, what it showed and its scenes (phone screen, picture density 2).
   Made with a scratch harness (not kept in the repo): enter the game, tap each scenario, land the strikes at once
   (`pvLandAll`), step the scene (`world.fx.step`), photograph, read page errors and console warnings.
+- Performance check (the owner: «اداء اللعبه كامل ممتاز عقب التعديلات كل شي حلو؟»), nothing changed: the trial copy
+  of main (efd571e) against this branch, same steps, same camera (`focusTown`, zoom 0.9 and 0.34), seeded
+  `Math.random`, headless phone screen, «متوازنة» and «خفيفة», picture density 1 and 2. The town at rest costs the same
+  (~460 draw calls a frame in both; JS ~6 ms); zoomed out ~20% fewer triangles; strikes that flatten buildings have
+  more dust (the same particle cap as before) and last ~3 s longer (the collapse), ~15–25% more pixel work in those
+  seconds; no leak over 6 strikes (main leaves ~45 sprites in `fx.flyers`, the branch none); the town opens far
+  faster on the software renderer (~21 s → ~4 s, the canvas blur in the wadi masks is gone); +9 MB texture memory
+  (the 2048×768 street atlas), −15% geometry memory. Careful: the trial's harbour camera (`goPort` in
+  js/port-trial.js) opens wider on the branch, so compare only with a fixed camera.
 - Left: the owner's review; frame rate on real phones (collapse stand-ins: at most 10 at once, 3 on low); merging
   into `جرافيكس`/`main` only when the owner says so; «ركام» in the operation report if the owner wants it.
 
