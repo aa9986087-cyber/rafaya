@@ -15,7 +15,7 @@
 
 ## وين وقفنا — دوري أبطال الجوف
 
-**18 Dec (Claude), الهجوم من داخل اللعبة** (the owner: «طيب كمل»), on this branch, artifact not updated yet:
+**18 Dec (Claude), الهجوم من داخل اللعبة** (the owner: «طيب كمل»), on this branch, artifact v5:
 - The enemy town drawn in a raid had the new map's own lane, tents, well and palms (`newGame`): targets the cup never knew, so a
   plane refused «حدّد موقعًا داخل مدينة الخصم». `townOf` in `city.js` now clears the map and lays only the cup city (spans too).
 - A strike's scene waited ~30 s for its result: the game's `op` poll went to the game's own server. Now `gameRead('op')`
@@ -24,8 +24,11 @@
   Repair stays in the centre («بالبطولة: إصلاح مدينتك من مركز البطولة»).
 - A cup refusal shows its own reason (was «ما قدرت أوصل للسيرفر»); every match city's town comes from the cup (`raid.cities`),
   so the war room no longer says «ما لقيت المدينة».
-- Test in `combat.test.mjs`; 42 pass. Headless: spit sortie launched, scored and scene returned; ship strike started.
-  Still checking: the ship scene to its end; a raid that sometimes did not start in the headless runs.
+- A raid sometimes never started: the 1.5 s «left the enemy town?» check ran while the town was still loading and ended it.
+  Now `raid.entering` holds it while entering and while going back in after a scene (`city.js`).
+- Test in `combat.test.mjs`; 42 pass. Headless at Pixel 7: raid starts 3/3; a spit sortie and a submarine strike (its film
+  to the end) counted in the match and the game went back into the enemy town. Artifact v5 (1797616201-14af).
+  Not tried on a real phone.
 
 **18 Dec (Claude), غرفة التحكم + الشاشة** (the owner, with a screenshot of the game zoomed in and cut off: «وانا … ادخل واطلع
 … صغرت الشاشه … ضبط كل الاياوت» + «الاشياء اللي تخص المطور ابيها تكون بلوحه التحكم … بتصميم فخم … يشوف نفس اللي يشوفون

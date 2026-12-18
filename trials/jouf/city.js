@@ -136,8 +136,10 @@ async function startRaid({match,city,token}){
     if(!enemy)throw new Error('هذي مو مدينة خصمك');
     raid.plot=enemy.plot; raid.cities=st.cup.cities;
     WARX.st=null;
+    raid.entering=true; // the town is still on its way: the check below must not take it for leaving
     await warPoll(true);
     await startTargeting(enemy.plot);
+    if(raid)raid.entering=false;
     if(!visiting)throw new Error('ما قدرنا ندخل ديرة الخصم');
     toast(`⚔️ بطولة الجوف: أنت بديرة «${enemy.city}». حدد المباني واطلق`,'');
   }catch(e){endRaid();toast(e.message,'bad')}
@@ -152,10 +154,15 @@ async function endRaid(){
 // back home (the raid is over when the game leaves the enemy's town): the game's own war again.
 // A strike's scene (on the match's cities) plays at home and leaves the enemy's town: then go back in.
 setInterval(()=>{
-  if(!raid||!raid.plot)return;
+  if(!raid||!raid.plot||raid.entering)return;
   if(WARX.scene||document.body.classList.contains('war-scene')){raid.scene=true;return}
   if(visiting||document.body.classList.contains('targeting'))return;
-  if(raid.scene){raid.scene=false;startTargeting(raid.plot).catch(()=>endRaid());return}
+  if(raid.scene){
+    raid.scene=false; raid.entering=true;
+    const r=raid;
+    startTargeting(raid.plot).catch(()=>{}).finally(()=>{r.entering=false});
+    return;
+  }
   endRaid();
 },1500);
 globalThis.visualViewport?.addEventListener('resize',()=>{if(!center.hidden||raid||watch)return;unzoom()});
