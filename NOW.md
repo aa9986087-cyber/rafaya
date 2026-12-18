@@ -48,6 +48,85 @@ the match. 41 pass. Not tried on a real phone. Each phone has its own season (no
 - طريقة التشغيل والفحوص في `trials/jouf/README.md` و`REVIEW.md`. نجح 41 اختبارًا للبطولة بينها 100 مشاهد محلي واختبارا النهائي داخل اللعبة. نجح 275 اختبارًا للعبة الأصلية قبل هذه الخطوة. لم يُختبر موسم متصل داخل المدينة ولا أجهزة حقيقية. المقترحات في `economy.md` للمراجعة فقط.
 
 ## آخر وضع للعبة المنشورة (2026-12-17)
+## وين وقفنا (2026-12-18, Claude)
+
+**Looked into, waiting for the owner** (the owner: «الساطي مختفي عنده العملات وكان دوله ورجع حاضره كبرى» + his screenshot):
+the server is fine: الساطي (27) is still a state (`acct.state`, its flag on the map) and its dinars live on the server.
+His phone shows another copy: pop 72,308 and 2.52M, while the server's last save (~16 h of world time old) has 46,795
+and 4.0M; «١٢ متصل» shows the phone is online, but its food row is empty (no war state). So his saves don't land:
+most likely the server refuses them as a conflict (`conflict()` in the save route, `src/worker.js`), and the phone never
+takes the server's copy: `recoverWorldSave` (`js/main.js`) first keeps a device copy with `keepDeviceSave`
+(`js/ui-online.js`), and `store.set` drops a full-storage error silently, so for a big town it returns false and the phone
+stays stuck on its own copy for good. Not proven (no admin key). Offered the owner: which copy to keep, and a fix so a
+stuck phone says so and asks.
+The owner: «ابي على نسخه السيرفر واي شخص يادخل اللعبه يصير على نسخه السيرفر». **Released to main, no note** (the owner: «ايه كمل وارفع»): on entry `readOwnTown` (`js/ui-account.js`) asks the server which
+save it holds (`only: "version"` on the owner's `POST /world/town/:plot`, `src/worker.js`); another copy → the phone
+takes the server's (`keepDeviceSave` is a backup only if there is room; the same in `recoverWorldSave`, `js/main.js`).
+Test in `test/world-save.test.mjs`; 277 pass; live 3184c3934b, smoke ok live ×3. الساطي gets the server's copy (state,
+dinars, 46,795 pop) the next time he opens the game; his phone's copy stays as a backup only if it fits. Not tried on a real phone.
+
+**«دوري أبطال الجوف» teaser in the game** (the owner, after v4: «طيب ممتاز ابي ياجت نزل المقطع باللعبه زي القاطع اللي قبل
+يا فتح قريته يبدا المقطع بدون تخطي»): like «صراع الجو والبحر», once per player on entering their own town, no skip.
+`FILMS` in `js/ui-zero.js` (newest first, one film an entry; a player who has seen neither gets the teaser now and the
+air-sea film next entry). Two halves under 25 MB: `media/league-teaser-1.mp4` (0–39.23 s) and `-2.mp4` (to 79.63 s),
+1080×1920 30 fps ~4.4 Mbps, cut on the F2 card's hit; the QR in half 2 read 60/60. No release note (as the air-sea film,
+and the tournament prompt forbids a bulletin note before he approves the tournament). The tournament itself is not built.
+Teaser tools: `docs/cinematic/league-teaser/` (frames only in the session's scratchpad).
+
+**Released to main, no note** (the owner: «ارفع»; before, after the map release: «ليه … يختفي اسم الرافعيه!!! الرافعيه هي الاساس»):
+الرافعية's name was hidden under دومة الجندل (the bigger region won). Now الرافعية is placed first among the region names
+(`regions` sort in `wmAtlasLayer`, `js/main.js`), so it always shows. 276 pass; live f6144325f0, smoke ok live ×3.
+
+**Released to main, no note** (the owner: «ارفع»; before: «بخريطه الجوف … اختفت اسامي
+المناطق بسبب كثره الناس» → «ورني شكل الخريطه مع نفس الناس»): the region names of «عالم الجوف» are their own layer over the
+map (`.wm-lands` in `css/style.css`, `lands` in `wmAtlasLayer`, `js/main.js`), shown, 10–16 px by the region's size (the owner: «اصغر … متداخله»), two regions never on each other (the bigger stays);
+the towns' name tags make room for them (their boxes go in `reserved` after the dots). Shown to the owner as before/after
+pictures from the live map's towns. 276 pass; live 969ba2e549, smoke ok live ×3. Not looked at on a real phone. The war room's maps (`js/ui-war.js`, `js/ui-warroom.js`) are unchanged.
+
+**Released to main, no note** (the owner: «مو افضل … تقيس 100 على الخمسين الباقيه من المدينه؟ ولو صلح الخمسين اللي ماضربها ترجع
+النسبه» → «سوه وطبقه على الحروب الشغالة وارفع بدون نشره»): a war's harm is now over what still stood for it (`warHurt` in
+`js/warserver.js`): damage on the town now that this war's enemy did not do (another war, an older one, rubble; per spot: now
+minus what this war's strikes did there, `mine`) and the mosques are left out of the worth; repairing that old damage puts it
+back and the peak comes down by it alone (`hurtPeak` keeps `pk.m` {hurt, den, old}; building more still never lowers it). A
+judged war keeps the old count. The knockout's quick count uses the same worth (`hurtDen`). Running wars get it at once (the
+knockout comes on the next strike or the next read of the war's score). Test in `test/war.test.mjs`; 276 pass, smoke ok.
+Live ba1fc3e459, smoke ok live ×3: حارة الماوي ⚔️ الجحيم ended at once by knockout (الجحيم 100%, حارة الماوي won).
+
+**Looked into first** (the owner: «حاره الماوي والجحيم … ديره الجحيم صارت ركام كله ليه
+ما انتصر حاره الماوي 100؟»): حارة الماوي (67) declared on الجحيم (133). الجحيم's harm has been stuck at 77.4% for ~7 h; it fired
+nothing. Not a bug: harm counts only what this war's enemy destroyed (`warHurt` adds `a.dmg`, nothing for rubble), over the
+town's whole worth (50.0M). **The cause is a second war at the same time** (first told the owner «old rubble from حارة الضبع»: wrong,
+he pushed back: الجحيم had cleared it): «اصفان» (1136) declared on الجحيم 25 min before حارة الماوي (public «نشرة الجوف»: «صامدة قدام
+مدينتين»); in ~3 h it fired 2,128 and flattened 1,013 (الجحيم 80.6% in that war), then الجحيم surrendered to اصفان. What اصفان
+flattened counts in اصفان's war and is rubble for حارة الماوي (1,088 flattened). 1,013 + 1,088 − ~600 cleared and rebuilt during the
+wars (the save's `war.razed`) ≈ the 1,503 rubble now. So حارة الماوي can reach ~78% at most. It still wins at the war's end (real
+18 Dec ~17:51 UTC): a knockout and a time win pay the same (`koEnd` calls `judge`). Also found: mosques count in the worth
+(`total` in `warHurt` and `knockout`) but are never struck (`blastArea`), here 0.16%, so a town that never repairs stays under the
+99.95% knockout even when all of it falls. The owner chose the fix above instead.
+
+**Released to main with two notes** (the owner, after a summary of the whole update: «حلو ارفع»). The work branch
+`claude/ecstatic-davinci-kg0veq` = branch `جرافيكس` (Codex: cd4b2c5, 93c3a14) + Claude's work (04b1987) + main efd571e.
+Looks only: no change to saves, combat numbers, prices or progression.
+- Codex: building models (facades on every side, towers with lit rooms and glass lanterns, arches, roof terraces,
+  tents), wall textures (`js/building-surfaces.js`), one street atlas (`streetAtlas` in `js/world3d.js`), wadi and lake
+  banks without canvas blur, water waves (`js/world-weather.js`), sunrise and sunset colours, war smoke and fire
+  (`plumeBatch` in `js/warfx.js`), each missile its own look, launches off the rails, battery levels, the harbour
+  (`js/port-trial.js` is the live port module, loaded from «محافظة»; its port camera `goPort` opens wider), the Jouf
+  map atlas (`wmAtlasLayer`, `wmSkylineDefs` in `js/main.js`, `.wm-atlas` in `css/style.css`).
+- Claude: rooftop flicker (`crownLantern`, `glassWall`, `tent0` in `js/models.js`), radar by level, a salvo of up to 3
+  different missiles (`salvoIds` in `js/ui-war.js`), new rubble (`addFlat`/`buildRubble`) and the collapse (`collapse()`,
+  at most 10 at once, 3 on «خفيفة»), thinner heavy smoke.
+- Notes «حلة جديدة للمدينة» (both) and «حلة جديدة للحرب والميناء والخريطة» (world); `WHATS_NEW.v` «2026-12-18-look».
+- Tested: 275 pass, smoke ok; every trial scenario headless with no error; performance against main with a fixed camera
+  (the same cost at rest, ~20% fewer triangles zoomed out, strikes that flatten buildings ~3 s longer with more dust
+  under the same particle cap, no leak over 6 strikes, +9 MB textures for the street atlas). Live: 9f74b92d4a,
+  both notes and the new code served, smoke ok live ×3. This session now runs on the personal environment «rafaya»
+  (allows rafaya.vamosx.workers.dev for live checks).
+- Not tested: the frame rate on a real phone. Waiting for the owner: «ركام» instead of «متعطل مؤقتًا» in the operation
+  report (`res.state` in `js/warserver.js`). Private artifacts: tour 3f386362…, trial 9b057cac…, report 994b7495….
+- Tools on this branch: `node scripts/cinema.mjs` (the tour) and `--game` (the trial copy without the tour).
+
+## (2026-12-17, main: B-52) Claude
 
 **Released to main, no note** (the owner: «ابي تشيل سالفه ان اللي يجيب الشبح تصير بالنشره وابيك تحط لي بلوحه التحكم عن الشبح
 اللي قصف واللي جابها وارفع»). The whole B-52 package:

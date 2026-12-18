@@ -2040,6 +2040,54 @@ body.visiting .spy-hit { display: none; }
 .ws-when{font-size:11px;opacity:.7;margin:-4px 0 6px;text-align:center}
 .ws-old{background:rgba(214,160,60,.14);border:1px solid rgba(214,160,60,.45);border-radius:10px;padding:6px 10px;margin:0 0 8px;font-size:12px;line-height:1.5}
 
+/* Al-Jouf atlas. Terrain and captions follow wmMap but can't intercept a tap. */
+.sheet.wm-full .wm-wrap.wm-atlas {
+  isolation: isolate; width: 100%; max-width: none; margin-inline: auto;
+  background-color: #263f3b;
+  background-image: linear-gradient(#e8dbb610 1px,transparent 1px),linear-gradient(90deg,#e8dbb610 1px,transparent 1px),radial-gradient(ellipse at center,#415f53,#152c30);
+  background-size: 26px 26px,26px 26px,cover;
+  box-shadow: 0 0 0 1px #97703961,0 3px 14px #72582f26;
+}
+.wm-atlas .wm-relief, .wm-atlas .wm-captions, .wm-atlas .wm-captions span {
+  position:absolute; top:0; left:0; pointer-events:none; transform-origin: 0 0; user-select:none;
+}
+.wm-atlas .wm-relief { max-width:none; max-height:none; }
+.wm-atlas .wm-map { position:relative; touch-action:none; }
+.wm-atlas .wm-cell { stroke:#66431928; stroke-width:.85; }
+.wm-atlas .wm-cell.on { fill:#fff4ac61; stroke:#392a20; stroke-width:2.5; }
+.wm-atlas .wm-town { stroke:#ffffe7; stroke-width:.18; fill:#086e64; }
+.wm-atlas .wm-town.mine { stroke:#fff4ba; stroke-width:.3; fill:#e49c14; }
+.wm-atlas .wm-ally { stroke-width:.32; stroke-dasharray:.4 .64; stroke-linecap:round; }
+.wm-atlas .wm-war { stroke:#ba2b1f; stroke-width:.34; }
+.wm-atlas .wm-war.ours { stroke:#ed2715; stroke-width:.5; stroke-dasharray:1.5 .45; }
+.wm-atlas .wm-war.warning { stroke:#d56608; stroke-dasharray:.5 .64; }
+.wm-atlas .wm-war.truce { stroke:#fffbe5; stroke-dasharray:.8 .65; }
+.wm-atlas .wm-state { stroke-width:.36; filter:none; }
+.wm-atlas .wm-wanted { fill:none; filter:none; stroke-width:.42; }
+.wm-atlas .wm-wanted-pulse { stroke-width:.3; }
+.wm-atlas .wm-north { position:absolute; top:7px; right:7px; pointer-events:none; }
+.wm-atlas .wm-zoom { z-index:1; }
+.wm-atlas .wm-zoom button {
+  background:#162f34ef; color:#fff3cd; border:1px solid #f7e3af; width:38px; height:38px;
+  display:grid; place-items:center; line-height:1; font-size:21px;
+}
+.wm-atlas .wm-captions span {
+  text-align:center; font-size:11px; font-weight:800; line-height:22px; white-space:nowrap;
+  color:#fff5da; background:#153f3ada; padding-inline:7px; border-radius:7px;
+  box-shadow:0 1px 2px #6a50242f;
+}
+.wm-atlas .wm-captions .region {
+  font-size:13px; color:#543724; text-shadow:0 0 3px #fff3d7,0 1px #fff3d7,1px 0 #fff3d7,-1px 0 #fff3d7,0 -1px #fff3d7;
+  padding-inline:0; background:none; box-shadow:none;
+}
+.wm-atlas .wm-lands { position:absolute; inset:0; overflow:hidden; pointer-events:none; user-select:none; }
+.wm-atlas .wm-lands span {
+  position:absolute; top:0; left:0; white-space:nowrap; font-weight:900; line-height:1.15; color:#4a2e18; letter-spacing:.5px;
+  text-shadow:0 0 3px #fff3d7,0 1px #fff3d7,1px 0 #fff3d7,-1px 0 #fff3d7,0 -1px #fff3d7,0 0 8px #fff3d7cc;
+}
+.wm-atlas .wm-captions .home { background:#ffdc7a; box-shadow:inset 0 0 0 1px #88632f; color:#39260e; }
+.wm-atlas .wm-captions .chosen { background:#133f38; box-shadow:inset 0 0 0 1px #fffbe2; }
+
 /* «B-52» over al-Jouf (17 Dec 2026): the warning everyone gets, and the plane roaming the map */
 .ghost-alert { position: fixed; z-index: 450; top: calc(env(safe-area-inset-top) + 10px); left: 50%; transform: translateX(-50%); width: min(92vw, 420px);
   display: grid; gap: 4px; justify-items: center; text-align: center; padding: 12px 14px; border-radius: 16px; color: #fff;

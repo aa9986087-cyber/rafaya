@@ -858,6 +858,14 @@ function landedOnUs(op) {
 /** The operations launched with this one (a salvo), or just it. */
 export const salvoOf = (op) => (op.salvo ? (WARX.st?.ops || []).filter((o) => o.salvo === op.salvo) : [op]);
 /** Townsfolk' view of the defending town's defence, for the scene (radars and batteries are on the map). */
+/** The missiles the pad's scene fires: up to three, each kind in the load before any repeats, so a mixed salvo shows
+ *  its different missiles (the owner, 17 Dec 2026: «تطلق اكثر من صاروخ بالمنصه 3 صواريخ والصواريخ مو وحده اشكال مختلفه»). */
+export function salvoIds(load) {
+  const kinds = Object.keys(load || {}).filter((w) => WEAPONS[w]?.kind === "missile" && !WEAPONS[w].plane && !WEAPONS[w].navy && load[w] > 0);
+  const left = Object.fromEntries(kinds.map((w) => [w, load[w]])), out = [];
+  while (out.length < 3 && kinds.some((w) => left[w] > 0)) for (const w of kinds) if (left[w] > 0 && out.length < 3) { out.push(w); left[w]--; }
+  return out;
+}
 export function defenceOf(s) {
   const out = { airdefs: [], radars: [] };
   // only a working battery fires in the scene (17 Dec 2026: interceptors rose from a battery that was rubble; the server
@@ -881,7 +889,7 @@ export async function warOpScene(op, launch) {
       const wid = Object.keys(op.load).find((w) => WEAPONS[w].kind === (missile ? "missile" : "drone"));
       const at = (missile ? op.pads?.[0] : op.bases?.[0]) || [N / 2, N / 2];
       const d = dirFrom(op.to, op.from);
-      await world.fx.playLaunch({ x: at[0], y: at[1], kind: missile ? "missile" : "drone", wid, n: op.load[wid], dir: { x: d.x, z: d.z }, sfx: fxSfx() });
+      await world.fx.playLaunch({ x: at[0], y: at[1], kind: missile ? "missile" : "drone", wid, n: op.load[wid], wids: missile ? salvoIds(op.load) : null, dir: { x: d.x, z: d.z }, sfx: fxSfx() });
       world.fx.clear();
     }
     const arrived = await mapFlight(op, !launch);
@@ -992,7 +1000,7 @@ export async function warSalvoScene(ops, launch) {
       else if (visiting) { leaveVisit(); await breath(); }
       crumb({ phase: "launch" });
       const d = dirFrom(ops[0].to, ops[0].from);
-      await world.fx.playLaunch({ x: at[0], y: at[1], kind: missile ? "missile" : "drone", wid, n: Math.min(4, load[wid]), dir: { x: d.x, z: d.z }, sfx: fxSfx() });
+      await world.fx.playLaunch({ x: at[0], y: at[1], kind: missile ? "missile" : "drone", wid, n: Math.min(4, load[wid]), wids: missile ? salvoIds(load) : null, dir: { x: d.x, z: d.z }, sfx: fxSfx() });
       world.fx.clear();
     }
     const last = ops.slice().sort((a, b) => b.arriveAt - a.arriveAt)[0];

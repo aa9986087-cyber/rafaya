@@ -105,9 +105,13 @@ export class WarServer {
    * How much each side of a war was hurt by the other in it, as a share of its own worth (the owner, 28 Nov 2026):
    * the worth of the damage the other's strikes did (a building's worth × the damage added), over the town's worth.
    * Repairs do not take it back. Returns { [plot]: share 0 … 1 }.
+   * Over what still stood for this war (the owner, 18 Dec 2026, «حارة الماوي ⚔️ الجحيم»: «اصفان» flattened a fifth of الجحيم in
+   * its own war at the same time, and حارة الماوي stopped at 77.4% with the whole town rubble): the damage on the town now that
+   * this war's enemy did not do (an older war, another town, rubble) is left out of the worth, and so are the mosques (never
+   * struck); repairing that old damage puts it back in. Destroying all that is left is 100%. A judged war keeps the old count.
    */
   warHurt(r, line = null) {
-    const from = (r.warStart || 0) - this.cfg.T.warning, out = {};
+    const from = (r.warStart || 0) - this.cfg.T.warning, out = {}, meta = {}, judged = r.judged === r.warStart;
     for (const [me, other] of [[r.a, r.b], [r.b, r.a]]) {
       const info = this.townInfo(me), list = info?.snap.list || [];
       const lvlAt = new Map(list.map((b) => [`${b.x}:${b.y}`, b]));
@@ -118,6 +122,7 @@ export class WarServer {
       // showed 25%, 8 Dec 2026); a hit on what was already rubble adds nothing (while the server read only the newest
       // 500 damage rows, old rubble looked whole and was struck again)
       const ops = this.db.list("op", { k1: String(other), k2: String(me), since: from - 1, limit: DMG_ALL }).sort((p, q) => (p.arriveAt || 0) - (q.arriveAt || 0));
+      const mine = new Map(); // what this war's strikes did to each spot (more than 100 after a repair and a new hit)
       for (const o of ops) {
         if (o.status !== "done" || o.launchAt < from || !(o.result?.dmg > 0)) continue;
         const at = o.arriveAt || o.launchAt || 0;
@@ -131,6 +136,7 @@ export class WarServer {
           if (a.flat) rubble.set(k0, at);
           const b = lvlAt.get(k0), lvl = a.lvl ?? (b && b.id === a.id ? b.lvl : 0), v = worthOf(a.id, lvl);
           hurt += v * Math.min(100, a.dmg || 0) / 100;
+          mine.set(k0, (mine.get(k0) || 0) + (a.dmg || 0));
           const k = `${a.x}:${a.y}:${a.id}`;
           // gone since (its rubble cleared): still part of what the town was, but a building raised there since is not
           // counted on top of it: the spot is worth the bigger of the two
@@ -138,10 +144,27 @@ export class WarServer {
         }
         if (line) (line[me] ||= []).push([at, hurt]);
       }
-      out[me] = total ? Math.min(1, hurt / total) : 0;
-      if (line) line[me] = this.hurtLine(line[me] || [], total, r);
+      let den = total, old = 0;
+      if (!judged) {
+        const dmg = this.damage(me);
+        for (const b of list) {
+          if (b.build > 0) continue;
+          const v = worthOf(b.id, b.lvl);
+          if (!v) continue;
+          if (MOSQUES.has(b.id)) { den -= v; continue; }
+          const d = dmg.get(`${b.x}:${b.y}`); // a strike sees the damage on the spot, whatever stands there
+          if (!d) continue;
+          old += v * Math.max(0, (d.flat ? 100 : d.wd || 0) - Math.min(100, mine.get(`${b.x}:${b.y}`) || 0)) / 100;
+        }
+        den = Math.max(0, den - old);
+      }
+      out[me] = den > 0 ? Math.min(1, hurt / den) : hurt > 0 ? 1 : 0;
+      meta[me] = { hurt, den, old };
+      (this.hurtDen ||= new Map()).set(`${pairId(r.a, r.b)}:${r.warStart}:${me}`, den);
+      if (this.hurtDen.size > 400) this.hurtDen.clear();
+      if (line) line[me] = this.hurtLine(line[me] || [], den, r);
     }
-    return this.hurtPeak(r, out, line);
+    return this.hurtPeak(r, out, line, meta);
   }
   /**
    * A war looked at closely, for the owner's panel (11 Dec 2026, «صفان صواريخه أكثر ونسبته متعادلة»): for each side,
@@ -191,13 +214,19 @@ export class WarServer {
    * that built or upgraded during the war saw its percent fall by itself. Each side keeps its highest percent of the
    * war; once the war is judged its numbers stay as they were.
    */
-  hurtPeak(r, out, line) {
+  hurtPeak(r, out, line, meta = null) {
     if (!r?.warStart || r.a == null || r.b == null) return out;
     const id = `${pairId(r.a, r.b)}:${r.warStart}`, pk = this.db.get("hpeak", id) || {};
     let up = false;
     for (const me of [r.a, r.b]) {
-      const was = pk[me] || 0, now = out[me] || 0;
-      if (now > was && r.judged !== r.warStart) { pk[me] = now; up = true; }
+      const was = pk[me] || 0, now = out[me] || 0, m = meta?.[me], pm = pk.m?.[me];
+      if (now > was && r.judged !== r.warStart) { pk[me] = now; if (m) (pk.m ||= {})[me] = m; up = true; }
+      else if (r.judged !== r.warStart && was > now && m && pm && m.old < pm.old - 0.5) {
+        // old damage (not this war's) repaired since the peak: it is back in the worth, and the peak comes down by it alone
+        // (building more during the war still does not lower it; the owner, 18 Dec 2026)
+        const d = pm.den + (pm.old - m.old), v = Math.max(now, d > 0 ? Math.min(1, pm.hurt / d) : 0);
+        pk[me] = v; pk.m[me] = { hurt: pm.hurt, den: d, old: m.old }; out[me] = v; up = true;
+      }
       else if (was > now || (r.judged === r.warStart && pk[me] != null)) out[me] = was;
       // the line ends on the war's own number (17 Dec 2026, «الجحيم ⚔️ حارة الضبع»: a judged war's line was drawn over
       // the town's worth now and showed 100% while the result was 92.3%): the whole line is scaled to it
@@ -432,15 +461,14 @@ export class WarServer {
     this.koCache ||= new Map();
     let c = this.koCache.get(key);
     if (c && now - c.at < 60000 && c.seen !== op.id) {
-      const info = this.townInfo(op.to), list = info?.snap.list || [];
-      const total = c.total || (c.total = list.filter((b) => !(b.build > 0)).reduce((n, b) => n + worthOf(b.id, b.lvl), 0));
+      const total = c.total || (c.total = this.hurtDen?.get(key) || 0); // what still stood for this war (warHurt)
       c.v += total ? (op.result.area || []).reduce((n, x) => n + worthOf(x.id, x.lvl) * Math.min(100, x.dmg || 0) / 100, 0) / total : 0;
       c.seen = op.id;
-    } else { c = { at: now, v: this.warHurt(stored)[op.to] || 0, seen: op.id }; this.koCache.set(key, c); }
+    } else { c = { at: now, v: this.warHurt(stored)[op.to] || 0, seen: op.id, total: this.hurtDen?.get(key) || 0 }; this.koCache.set(key, c); }
     if (this.koCache.size > 400) this.koCache.clear();
     if (c.v < 0.9995) return;
     const exact = this.warHurt(stored)[op.to] || 0;
-    c.at = now; c.v = exact; c.total = 0;
+    c.at = now; c.v = exact; c.total = this.hurtDen?.get(key) || 0;
     if (exact < 0.9995) return;
     this.koEnd(stored, op.to, now);
     this.koCache.delete(key);

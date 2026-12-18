@@ -144,7 +144,7 @@ function pvBots() {
       const last = pvState.lastStrike || 0;
       if (Date.now() - last < 150000 || Date.now() - PV_LOADED < 240000) continue; // the owner (7 Dec 2026): a calm start to try things
       if (WARX.targeting || globalThis.RAFAYA_FILM || WARX.scene) continue; // not while he aims or watches
-      const targets = mine.list.filter((b) => canTarget(b.id) && !(b.build > 0));
+      const targets = mine.list.filter((b) => canTarget(b.id) && !(b.build > 0)).filter(pvFree(me.plot));
       if (!targets.length) continue;
       const pref = targets.filter((b) => ["generator", "powerplant", "factory", "airdef", "radar", "dronebase", "missilepad", "milhq"].includes(b.id));
       const t = (pref.length ? pref : targets)[Math.floor(Math.random() * (pref.length || targets.length))];
@@ -223,7 +223,7 @@ function pvFill(me) {
 function pvSalvo(bot, n, w = "missile", to = null) {
   pvLandAll();
   const me = to || pvMe(), mine = snapBuildings(pvState.plots[me.plot].snapshot);
-  const spots = mine.list.filter((b) => canTarget(b.id) && !(b.build > 0) && b.id !== "asphalt" && b.id !== "road").sort(() => Math.random() - .5).slice(0, n);
+  const spots = mine.list.filter((b) => canTarget(b.id) && !(b.build > 0) && b.id !== "asphalt" && b.id !== "road").filter(pvFree(me.plot)).sort(() => Math.random() - .5).slice(0, n);
   const a = pvWar.acct(bot.plot); a.arsenal = { drone: 8, drone2: 6, missile: 8, missile2: 6, intc: 6 }; a.reload = {}; pvWar.saveAcct(bot.plot, a);
   // its launchers grow for the scenario so the whole salvo can go at once
   const t = pvState.plots[bot.plot];
@@ -233,7 +233,7 @@ function pvSalvo(bot, n, w = "missile", to = null) {
 /** The bot fires one destructive weapon at the thickest block of the owner's town (where most buildings stand). */
 function pvHeavy(bot, w = "quake") {
   pvLandAll();
-  const me = pvMe(), mine = snapBuildings(pvState.plots[me.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id));
+  const me = pvMe(), mine = snapBuildings(pvState.plots[me.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id)).filter(pvFree(me.plot));
   const near = (b) => mine.filter((o) => Math.hypot(o.x - b.x, o.y - b.y) <= WEAPONS[w].blast).length + (b.id === "house" ? 0.5 : 0);
   const spot = mine.filter((b) => !(b.id === "house" && !b.lvl)).sort((p, q) => near(q) - near(p))[0];
   pvArm(bot.plot, { [w]: 2 });
@@ -242,13 +242,15 @@ function pvHeavy(bot, w = "quake") {
   return spot ? pvWar.handle("launch", { op: `hv${Date.now()}${Math.random()}`, to: me.plot, x: spot.x, y: spot.y, load: { [w]: 1 } }, bot) : { error: "no target" };
 }
 /** Everything still in the air lands now (so a new scenario never waits on the last one's flights). */
+/** A spot the server takes now: not a building under repair (protected until its repair is done, js/warserver.js). */
+const pvFree = (plot) => { const now = pvWar.now(); return (b) => { const r = pvDb.get("dmg", `${plot}:${b.x}:${b.y}`); return !(r?.rep && now < r.rep.end && r.bid === b.id); }; };
 function pvLandAll() {
   for (const f of pvDb.list("fly", {})) { const op = pvDb.get("op", f.id); if (op?.status === "flying") { op.arriveAt = Date.now() - 1; pvDb.put("op", op.id, op, { k1: String(op.from), k2: String(op.to), at: op.launchAt }); } pvDb.put("fly", f.id, { id: f.id, at: Date.now() - 1 }, { at: Date.now() - 1 }); }
   pvWar.settle();
 }
 function pvLaunchFrom(bot, load) {
   const me = pvMe(), mine = snapBuildings(pvState.plots[me.plot].snapshot);
-  const t = mine.list.filter((b) => canTarget(b.id) && !(b.build > 0)).sort(() => Math.random() - .5)[0];
+  const t = mine.list.filter((b) => canTarget(b.id) && !(b.build > 0)).filter(pvFree(me.plot)).sort(() => Math.random() - .5)[0];
   pvArm(bot.plot, { drone: 6, drone2: 4, missile: 4, missile2: 2 });
   return t ? pvWar.handle("launch", { op: `sc${Date.now()}${Math.random()}`, to: me.plot, x: t.x, y: t.y, load }, bot) : { error: "no target" };
 }
@@ -256,7 +258,7 @@ function pvLaunchFrom(bot, load) {
 function pvStrike(bot, n, load) {
   pvLandAll();
   const me = pvMe(), mine = snapBuildings(pvState.plots[me.plot].snapshot);
-  const targets = mine.list.filter((b) => canTarget(b.id) && !(b.build > 0)).sort(() => Math.random() - .5);
+  const targets = mine.list.filter((b) => canTarget(b.id) && !(b.build > 0)).filter(pvFree(me.plot)).sort(() => Math.random() - .5);
   let sent = 0, why = "";
   for (const t of targets) {
     if (sent >= n) break;
@@ -329,7 +331,7 @@ const PV_SCENARIOS = [
     pvSetRel(me, calm, "war");
     pvArm(me.plot, { missile: 6, missile2: 3 });
     setTimeout(() => { WNEWS.tab = "records"; recordsSheet(); }, 400);
-    return { msg: "🎯 على راسك مكافأة! و«" + calm.town + "» مطلوب بـ١٥٠ دينار: اهزمه بالحرب واقبضها", room: "none" };
+    return { msg: "🎯 على راسك مكافأة! و«" + (pvState.plots[calm.plot]?.town || "") + "» مطلوب بـ١٥٠ دينار: اهزمه بالحرب واقبضها", room: "none" };
   }],
   ["jmedals", "🏅 سجل الأوسمة وأبطال الدورة", "تخلص دورة الأوسمة الحين: يطلع لك مين فاز، وبعدها تشوف بالنشرة «سجل الأوسمة»: مين ماسك كل وسام للحين بالدورة الجديدة.", () => {
     const me = pvMe(), en = pvBot("enemy"), calm = pvBot("calm"), give = (plot, st) => { const a = pvWar.acct(plot); for (const [k, n] of Object.entries(st)) pvWar.stat(a, k, n); pvWar.saveAcct(plot, a); };
@@ -343,7 +345,7 @@ const PV_SCENARIOS = [
     const me = pvMe(), en = pvBot("enemy");
     pvSetRel(me, en, "war");
     pvArm(me.plot, { missile: 6, missile2: 4, drone2: 4 });
-    const theirs = snapBuildings(pvState.plots[en.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id)).slice(0, 6);
+    const theirs = snapBuildings(pvState.plots[en.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id)).filter(pvFree(en.plot)).slice(0, 6);
     const errs = [];
     theirs.forEach((b, i) => { const ac = pvWar.acct(me.plot); ac.reload = {}; pvWar.saveAcct(me.plot, ac); const r = pvWar.handle("launch", { op: `wc${Date.now()}${i}`, to: en.plot, x: b.x, y: b.y, load: { [["missile", "missile2", "drone2"][i % 3]]: 1 } }, me); if (r.error) errs.push(r.error); pvLandAll(); });
     pvSalvo(en, 2, "drone");
@@ -507,7 +509,7 @@ const PV_SCENARIOS = [
   ["j4missiles", "🚀 الصواريخ الأربعة الجديدة عليك", "«هجرة الشعيب» تطلق عليك دفعة: ⚡ البرق، 👻 الشبح، 💥 الرعد، 🎯 الحرّة. كل واحد بشكله وصوته وطيرانه.", () => {
     pvLandAll();
     const me = pvMe(), bot = pvBot("enemy"); pvSetEra(bot, 4); pvSetRel(bot, me, "war");
-    const spots = snapBuildings(pvState.plots[me.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id)).sort(() => Math.random() - .5).slice(0, 4);
+    const spots = snapBuildings(pvState.plots[me.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && !["asphalt", "road"].includes(b.id)).filter(pvFree(me.plot)).sort(() => Math.random() - .5).slice(0, 4);
     pvArm(bot.plot, { hyper: 1, ghost: 1, thunder: 1, cruise: 1 });
     const t = pvState.plots[bot.plot];
     try { const o = JSON.parse(t.snapshot); o.tiles = o.tiles.map((str) => { const q = String(str).split(":"); if (q[1] === "missilepad") q[2] = "2"; return q.join(":"); }); t.snapshot = JSON.stringify(o); } catch { /* as it is */ }
@@ -630,7 +632,7 @@ const PV_SCENARIOS = [
   }],
   ["flat", "🧱 مبنى معطّل ينضرب مرة ثانية فينهدم", "مبنى عندك معطّل (٩٠٪)، و«هجرة الشعيب» تضربه مرة ثانية ودفاعك بلا ذخيرة: ينهدم ويصير ركام. اضغطه واختر «🧹 شيل الركام».", () => {
     const me = pvMe(), bot = pvBot("enemy"); pvSetEra(bot, 4); pvSetRel(bot, me, "war"); pvLandAll();
-    const now = Date.now(), t = snapBuildings(pvState.plots[me.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && B[b.id]?.cat !== "road" && b.id !== "house" && B[b.id]?.cat !== "mil").sort((p, q) => worthOf(q.id, q.lvl) - worthOf(p.id, p.lvl))[0];
+    const now = Date.now(), t = snapBuildings(pvState.plots[me.plot].snapshot).list.filter((b) => canTarget(b.id) && !(b.build > 0) && B[b.id]?.cat !== "road" && b.id !== "house" && B[b.id]?.cat !== "mil").filter(pvFree(me.plot)).sort((p, q) => worthOf(q.id, q.lvl) - worthOf(p.id, p.lvl))[0];
     if (!t) return { plot: null, msg: "ما لقيت مبنى" };
     pvDb.put("dmg", `${me.plot}:${t.x}:${t.y}`, { x: t.x, y: t.y, bid: t.id, wd: 90, by: bot.plot, at: now }, { k1: String(me.plot), at: now });
     pvArm(me.plot, { intc: 0 }); { const a = pvWar.acct(me.plot); a.settings = { ...a.settings, repair: false, refill: false }; pvWar.saveAcct(me.plot, a); }
@@ -1029,6 +1031,18 @@ function pvSample() {
   state.world = { plot, owner: name, start: state.day };
   pvState.players[name] = { name, plot, secret, created: Date.now() };
   pvState.plots[plot] = { plot, owner: name, town, terrain: state.terrain, pop: state.pop, happy: state.happy, money: state.money, era: state.era, updated: Date.now(), snapshot: pack(state) };
+  // Graphics preview only. Seed the isolated sample through the same in-memory
+  // account as the port scenarios, before its first poll. Never reset a voyage.
+  if (globalThis.RAFAYA_CINEMA && !pvState.cinemaFleet) {
+    const a = pvWar.acct(plot), port = pvWar.portOf(a);
+    port.built = true; port.lvl = 4; delete port.building;
+    port.ships = { 2: { up: 2, state: "dock" }, 4: { up: 2, state: "dock" }, 5: { up: 3, state: "dock" } };
+    port.navy = { base: { state: "done", up: 0 }, bs: { state: "done", up: 1, ready: 0 }, sub: { state: "done", up: 1, ready: 0 } };
+    Object.assign(port.wh, { sardine: 500, salmon: 500, tuna: 400, flat: 270, safi: 270, clown: 300, hamour: 380, whale: 20 });
+    a.pearl = Math.max(a.pearl || 0, 45);
+    pvWar.saveAcct(plot, a);
+    pvState.cinemaFleet = true;
+  }
   pvSave();
   return { id: { name, secret, plot }, town: state };
 }
