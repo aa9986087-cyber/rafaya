@@ -23,9 +23,9 @@ const pulse = (t, at, w) => Math.exp(-Math.pow((t - at) / w, 2));
 const decay = (t, at, d) => (t < at ? 0 : Math.exp(-(t - at) / d));
 
 // ---------- footage ----------
-let COUNT = { city_push: 170, city_b: 130, sunset: 130, wide_night: 130, launch: 300, incoming: 300, incoming2: 300 };
+let COUNT = { city_push: 170, city_b: 130, sunset: 130, wide_night: 130, launch: 330, salvo_a: 300, salvo_b: 300 };
 try { COUNT = { ...COUNT, ...(await (await fetch("/scratch/teaser/game/manifest.json", { cache: "no-store" })).json()) }; } catch {}
-const CLIP = (window.CLIP = { launch: 0, incoming: 0, incoming2: 0, ...(window.CLIP_OVERRIDE || {}) });
+const CLIP = (window.CLIP = { salvoA: 80, salvoB: 100, ...(window.CLIP_OVERRIDE || {}) });
 try { Object.assign(CLIP, await (await fetch("/scratch/teaser/comp/clips.json", { cache: "no-store" })).json()); } catch {}
 const texCache = new Map();
 async function foot(shot, i) {
@@ -127,15 +127,15 @@ ov.cap2 = el(`<div class="cap glow" style="top:1470px"><div>${words("واليو�
 ov.cap3 = el(`<div class="cap glow" style="top:790px"><div class="kicker" style="font-size:44px;margin-bottom:6px"><span class="kick-line"></span>لأوّل مرّة<span class="kick-line"></span></div><div style="font-size:92px">${words("في تاريخ الرافعية").replace(/class="w"/g, 'class="w gold"')}</div></div>`);
 ov.logo = el(`<div id="logo"><span class="t0">الرافعية تقدّم</span><span class="t1 glow" style="position:relative"><span class="gold">دوري أبطال الجوف</span><span class="shn" style="position:absolute;inset:0;background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.95) 50%,transparent 58%);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent">دوري أبطال الجوف</span></span><span class="rule"></span><span class="t2">الموسم الأول</span></div>`);
 ov.ready = el(`<div class="title glow" style="top:1600px"><div class="mid gold" style="font-size:76px">جهّز تحالفك</div></div>`);
-ov.soon = el(`<div class="title glow" style="top:1720px"><div class="big gold" style="font-size:96px;font-family:Reem">قريبًا</div></div>`);
+ov.soon = el(`<div class="title glow" style="top:1720px"><div class="big gold" style="font-size:104px;font-family:Aref">قريبًا</div></div>`);
 // card A: two towns, one alliance
 const cityA = furl("city_push", 150), cityB = furl("city_b", 70);
 ov.A = el(`<div class="card"><div class="title" style="top:300px"><div class="kicker"><span class="kick-line"></span>نظام التحالفات<span class="kick-line"></span></div></div>
   <div class="title glow" style="top:370px"><div class="big">${words("تحالفٌ من مدينتين").replace(/class="w"/g, 'class="w gold"')}</div></div>
-  <div class="medal mA" style="top:760px;left:110px;background-image:url(${cityA})"></div><div class="medal mB" style="top:760px;left:640px;background-image:url(${cityB})"></div>
-  <div class="medal-l lA" style="top:1130px;left:95px">مدينتك</div><div class="medal-l lB" style="top:1130px;left:625px">مدينة حليفك</div>
-  <div class="link" style="position:absolute;left:390px;top:775px;width:300px;height:300px">${shield("falcon", 300)}</div>
-  <div class="title glow sub" style="top:1290px"><div class="mid" style="color:#f3e6c6">${words("أنت وحليفك… جبهة واحدة")}</div></div></div>`);
+  <div class="medal mA" style="top:760px;left:95px;background-image:url(${cityA})"></div><div class="medal mB" style="top:760px;left:625px;background-image:url(${cityB})"></div>
+  <div class="medal-l lA" style="top:1150px;left:95px">مدينتك</div><div class="medal-l lB" style="top:1150px;left:625px">مدينة حليفك</div>
+  <div class="link" style="position:absolute;left:390px;top:766px;width:300px;height:348px">${shield("falcon", 300)}</div>
+  <div class="title glow sub" style="top:1260px"><div class="mid" style="color:#f3e6c6">${words("أنت وحليفك… جبهة واحدة")}</div></div></div>`);
 // card B: one war meter for the two
 ov.B = el(`<div class="card"><div class="title" style="top:300px"><div class="kicker"><span class="kick-line"></span>مؤشر الخسارة المشترك<span class="kick-line"></span></div></div>
   <div class="title glow" style="top:370px"><div class="big">${words("مؤشر حربٍ واحد").replace(/class="w"/g, 'class="w gold"')}</div></div>
@@ -150,7 +150,7 @@ const reel = (side) => { const order = side ? [1, 4, 7, 2, 5, 0, 3, 6, 1, 4, 7, 
 ov.C = el(`<div class="card"><div class="title" style="top:300px"><div class="kicker"><span class="kick-line"></span>قرعة البطولة<span class="kick-line"></span></div></div>
   <div class="title glow" style="top:370px"><div class="big">${words("قرعة على الهواء").replace(/class="w"/g, 'class="w gold"')}</div></div>
   ${reel(0)}${reel(1)}<div class="vs title glow" style="top:930px"><div class="mid gold" style="font-size:80px">ضد</div></div>
-  <div class="title sub" style="top:1330px"><div class="small">المطوّر يسحب الأسماء… مباشرة قدّام الكل</div></div></div>`);
+  <div class="title sub" style="top:1330px"><div class="small">المطوّر يسحب القرعة مباشرة أمام الجميع</div></div></div>`);
 // card D: the whole of al-Jouf watching
 ov.D = el(`<div class="card"><div class="score"><span class="gold" style="font-family:Messiri;font-weight:700;font-size:44px">صقور الجوف</span><span class="sA" style="color:#ffe3a0">٤١٪</span><span style="font-family:AlmaraiB;font-size:30px;color:#e6c375">ربع النهائي</span><span class="sB" style="color:#ffb3a0">٦٣٪</span><span class="gold" style="font-family:Messiri;font-weight:700;font-size:44px">ملوك الشمال</span></div>
   <div class="live" style="top:120px;right:60px"><div class="dot"></div><span>مباشر</span></div>
@@ -177,12 +177,13 @@ ov.K = el(`<div class="card"><div class="title" style="top:250px"><div class="ki
 // the final: three hours
 ov.F = el(`<div class="card"><div class="title glow" style="top:560px"><div class="big" style="font-size:210px;line-height:1"><span class="gold">النهائي</span></div></div>
   <div class="ring" style="position:absolute;left:390px;top:900px;width:300px;height:300px"><svg viewBox="0 0 300 300" width="300" height="300"><circle cx="150" cy="150" r="130" fill="rgba(6,10,24,.7)" stroke="#3a2e14" stroke-width="10"/><circle class="rg" cx="150" cy="150" r="130" fill="none" stroke="#f0c25e" stroke-width="10" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" transform="rotate(-90 150 150)" style="filter:drop-shadow(0 0 10px #ffb440)"/></svg>
-  <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><div class="gold" style="font-family:Reem;font-weight:700;font-size:130px;line-height:1">٣</div><div style="font-family:AlmaraiB;font-size:38px;color:#f1e2bd;margin-top:6px">ساعات</div></div></div>
+  <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><div class="gold" style="font-family:Aref;font-weight:700;font-size:130px;line-height:1">٣</div><div style="font-family:AlmaraiB;font-size:38px;color:#f1e2bd;margin-top:6px">ساعات</div></div></div>
   <div class="title glow" style="top:1270px"><div class="mid" style="color:#f6e8c8">${words("حرب حتى آخر صاروخ")}</div></div></div>`);
 // the champion
 ov.CH = el(`<div class="card"><div class="lau" style="position:absolute;left:120px;top:1300px">${laurel(false)}</div><div class="lau2" style="position:absolute;left:810px;top:1300px">${laurel(true)}</div>
   <div class="title glow" style="top:1330px"><div class="small" style="color:#e9cf8f;font-size:40px">اللقب الأغلى</div><div class="big" style="font-size:150px"><span class="gold">بطل الجوف</span></div></div>
   <div class="title sub" style="top:1650px"><div class="mid" style="color:#f1e3c3;font-size:52px">${words("اسمك يُكتب في سجل الأبطال")}</div></div></div>`);
+for (const c of [ov.A, ov.B, ov.C]) c.style.top = "150px"; ov.K.style.top = "70px";
 const $flash = document.getElementById("flash"), $fade = document.getElementById("fade");
 
 // set a block's look: o opacity, y/x offset px, s scale, b blur px
@@ -203,7 +204,7 @@ window.renderAt = async function renderAt(t) {
   const f = Math.round(t * FPS);
   // defaults: no stage, mild film look
   let stage = false, cupOn = false, raysK = 0, dustK = 0, floorK = 0, envK = 1, keyK = 1, rimK = 1, sweepK = 0, fwOn = false;
-  let flash = 0, fade = 0, chroma = 0, grain = 0.04, vign = 0.5, expo = 1.0;
+  let flash = 0, fade = 0, chroma = 0, grain = 0.016, vign = 0.5, expo = 1.0;
   bloom.strength = 0.55; bloom.radius = 0.55; bloom.threshold = 0.85;
   cup.position.set(0, 0, 0); cup.rotation.set(0, 0, 0); fw.userData.bursts = [];
   let A = null, B = null;
@@ -215,8 +216,12 @@ window.renderAt = async function renderAt(t) {
       split: sp > 0 ? L(1.0, 0.5, sp) : 1, lineK: sp, hot: 0.35 });
     flash = pulse(t, 4.5, 0.06) * 0.9; chroma = 0.006 * pulse(t, 4.45, 0.12);
   } else if (t < T.GAP) { // war: a launch, then a salvo and the air defence
-    if (t < 9.0) { A = { shot: "launch", i: t < 5.4 ? 95 + (t - T.P1) * FPS * 1.67 : 140 + (t - 5.4) * FPS }; G({ night: 0.55, sat: 1.0, con: 1.12, warm: 0.85, hot: 0.5, zoomA: L(1.0, 1.05, seg(t, T.P1, 9)) }); }
-    else { A = { shot: "incoming", i: CLIP.incoming + (t - 9.0) * FPS * (CLIP.incSp || 1) }; G({ night: 0.55, sat: 1.0, con: 1.14, warm: 0.85, hot: 0.55, zoomA: L(1.0, 1.06, seg(t, 9, T.GAP)), expo: L(1, 0, E.in(seg(t, 15.25, T.GAP))) }); }
+    if (t < 9.0) { // the launch: tame the white smoke so the cloud keeps its shape and the flame stays the brightest thing
+      const sm = seg(t, 5.3, 5.6) * (1 - 0.55 * seg(t, 7.4, 8.8));
+      A = { shot: "launch", i: t < 5.4 ? 95 + (t - T.P1) * FPS * 1.67 : 140 + (t - 5.4) * FPS };
+      G({ night: 0.55, sat: 1.0, con: L(1.12, 1.24, sm), warm: 0.85, hot: L(0.5, 0.12, sm), expo: L(1.0, 0.72, sm), zoomA: L(1.0, 1.05, seg(t, T.P1, 9)) });
+      bloom.threshold = L(0.85, 1.08, sm); bloom.strength = L(0.55, 0.38, sm); }
+    else { A = { shot: "salvo_a", i: CLIP.salvoA + (t - 9.0) * FPS }; G({ night: 0.55, sat: 1.0, con: 1.14, warm: 0.85, hot: 0.55, zoomA: L(1.0, 1.06, seg(t, 9, T.GAP)), expo: L(1, 0, E.in(seg(t, 15.25, T.GAP))) }); }
     flash = pulse(t, 4.5, 0.07) * 0.8 + pulse(t, 9.0, 0.05) * 0.6; chroma = 0.004 * (pulse(t, 9.0, 0.1) + pulse(t, 4.5, 0.12));
   } else if (t < T.HIT) { // the gap: darkness, the cup's outline, two glimpses
     stage = cupOn = true; G({ studio: 1, glowK: L(0, 0.45, seg(t, T.GAP, T.HIT)) });
@@ -236,7 +241,7 @@ window.renderAt = async function renderAt(t) {
   } else if (t < T.F1) { // the name
     stage = cupOn = true; G({ studio: 1, glowK: 1, glowC: [0.5, 0.68] }); raysK = 1; dustK = 1; floorK = 1;
     const k = seg(t, T.TITLE, T.F1); camOrbit(L(-0.12, 0.12, k), 0.12, L(17.5, 16.5, k), 0.15, 28);
-    cup.rotation.y = 0.5 + (t - T.TITLE) * 0.12; cup.position.y = 0.55;
+    cup.rotation.y = -0.35 + (t - T.TITLE) * 0.11; cup.position.y = 0.55;
     flash = decay(t, T.TITLE, 0.1) * 0.9; chroma = 0.006 * decay(t, T.TITLE, 0.12);
     sweepK = pulse(t, T.TITLE + 0.9, 0.6);
     bloom.strength = 0.55; bloom.threshold = 1.7; expo = 0.88;
@@ -244,19 +249,19 @@ window.renderAt = async function renderAt(t) {
     A = { shot: "sunset", i: (t - T.F1) * FPS + 10 }; G({ blurA: 3.2, expo: 0.5, night: 0.6, sat: 0.9, warm: 0.6 }); stage = true; dustK = 0.8;
     camOrbit(0, 0.1, 9, 2); flash = pulse(t, T.F1, 0.05) * 0.5;
   } else if (t < T.F3) { // card B over the war
-    A = { shot: "incoming", i: CLIP.incoming + 60 + (t - T.F2) * FPS }; G({ blurA: 3.0, expo: 0.45, night: 0.6, sat: 0.9, con: 1.1 }); stage = true; dustK = 0.6; camOrbit(0, 0.1, 9, 2);
+    A = { shot: "salvo_a", i: CLIP.salvoA + 150 + (t - T.F2) * FPS }; G({ blurA: 3.0, expo: 0.45, night: 0.6, sat: 0.9, con: 1.1 }); stage = true; dustK = 0.6; camOrbit(0, 0.1, 9, 2);
     flash = pulse(t, T.F2, 0.05) * 0.4;
   } else if (t < T.F4) { // card C: the draw, in the studio
     G({ studio: 1, glowK: 0.85, glowC: [0.5, 0.5] }); stage = true; dustK = 1; raysK = 0.45; camOrbit(0, 0.1, 9, 2); rays.position.set(0, 9.5, -6);
     flash = pulse(t, T.F3, 0.05) * 0.4 + pulse(t, T.F3 + 4 * BEAT, 0.04) * 0.25 + pulse(t, T.F3 + 6 * BEAT, 0.04) * 0.3;
   } else if (t < T.CL) { // card D: live
-    A = { shot: "incoming2", i: CLIP.incoming2 + (t - T.F4) * FPS }; G({ night: 0.45, sat: 1.0, con: 1.1, warm: 0.8, hot: 0.45, zoomA: L(1.04, 1.0, seg(t, T.F4, T.CL)) });
+    A = { shot: "salvo_b", i: CLIP.salvoB + (t - T.F4) * FPS }; G({ night: 0.45, sat: 1.0, con: 1.1, warm: 0.8, hot: 0.45, zoomA: L(1.04, 1.0, seg(t, T.F4, T.CL)) });
     flash = pulse(t, T.F4, 0.05) * 0.5;
   } else if (t < T.FIN) { // the bracket
     G({ studio: 1, glowK: 0.8, glowC: [0.5, 0.48] }); stage = true; dustK = 0.9; camOrbit(0, 0.1, 9, 2);
     flash = decay(t, T.CL, 0.1) * 0.85; chroma = 0.006 * decay(t, T.CL, 0.12);
   } else if (t < T.CH) { // the final: cuts on the beat
-    const n = Math.floor((t - T.FIN) / BEAT), cuts = CLIP.strobe || [["launch", 200], ["incoming", 150], ["incoming2", 140], ["incoming", 200], ["launch", 240], ["incoming2", 190], ["incoming", 120], ["incoming2", 230]];
+    const n = Math.floor((t - T.FIN) / BEAT), cuts = CLIP.strobe || [["launch", 150], ["salvo_a", 150], ["salvo_b", 140], ["salvo_a", 200], ["launch", 200], ["salvo_b", 190], ["salvo_a", 120], ["salvo_b", 230]];
     const c = cuts[Math.min(cuts.length - 1, n)], lt = (t - T.FIN) - n * BEAT;
     A = { shot: c[0], i: c[1] + lt * FPS }; G({ expo: 0.55, night: 0.6, con: 1.2, sat: 0.9, hot: 0.6, blurA: 1.2, zoomA: 1.04 + lt * 0.12 });
     flash = 0.35 * decay(t, T.FIN + n * BEAT, 0.06) + decay(t, T.FIN, 0.1) * 0.5; chroma = 0.004 * decay(t, T.FIN + n * BEAT, 0.08);
@@ -264,7 +269,7 @@ window.renderAt = async function renderAt(t) {
     A = { shot: "wide_night", i: (t - T.CH) * FPS * 0.7 }; G({ blurA: 1.6, expo: 0.62, night: 0.85, sat: 0.8, con: 1.1, warm: 0.7, hot: 0.3 });
     stage = cupOn = true; raysK = 0.7; dustK = 1; fwOn = true;
     const k = E.out(seg(t, T.CH, T.CH + 1.6)); cup.position.y = L(-6.5, 0, k) + Math.sin((t - T.CH) * 1.3) * 0.04;
-    cup.rotation.y = 0.2 + (t - T.CH) * 0.22;
+    cup.rotation.y = -0.5 + (t - T.CH) * 0.16;
     camOrbit(L(0.25, -0.15, seg(t, T.CH, T.END)), 0.0, 13.5, 0.9, 30, 0);
     const bt = [0, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15];
     fw.userData.bursts = bt.map((b, i) => ({ t0: T.CH + 0.9 + b * BEAT * 1.0, x: (rnd(i + 2) - 0.5) * 9, y: 4.2 + rnd(i + 7) * 3.4, z: -7 - rnd(i + 4) * 7, v: 2.4 + rnd(i) * 1.4, col: i, life: 2.4, s: 1 + rnd(i + 1) * 0.5 }));
@@ -274,7 +279,7 @@ window.renderAt = async function renderAt(t) {
   } else { // the end card
     stage = cupOn = true; G({ studio: 1, glowK: 1, glowC: [0.5, 0.68] }); raysK = 1; dustK = 1; floorK = 1;
     const k = seg(t, T.END, T.TOTAL); camOrbit(L(0.18, -0.1, k), 0.12, L(17, 18.2, k), 0.15, 28);
-    cup.rotation.y = 1.2 + (t - T.END) * 0.1; cup.position.y = 0.55;
+    cup.rotation.y = -0.45 + (t - T.END) * 0.085; cup.position.y = 0.55;
     if (t > T.LAST - 0.6) { fwOn = true; fw.userData.bursts = [0, 1, 2, 3, 4, 5].map((i) => ({ t0: T.LAST + i * 0.42, x: (rnd(i + 40) - 0.5) * 10, y: 5.5 + rnd(i + 47) * 3, z: -9 - rnd(i + 44) * 6, v: 2.6 + rnd(i + 3) * 1.2, col: i + 2, life: 2.6, s: 1.2 })); }
     flash = decay(t, T.END, 0.12) * 0.9 + decay(t, T.LAST, 0.1) * 0.8; chroma = 0.006 * (decay(t, T.END, 0.12) + decay(t, T.LAST, 0.12));
     sweepK = pulse(t, T.END + 1.0, 0.6) + pulse(t, T.LAST + 0.4, 0.5);

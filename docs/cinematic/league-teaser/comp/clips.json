@@ -1,0 +1,2 @@
+{ "salvoA": 92, "salvoB": 100,
+  "strobe": [["salvo_b", 119], ["salvo_a", 122], ["launch", 148], ["salvo_b", 137], ["salvo_a", 141], ["launch", 194], ["salvo_b", 155], ["salvo_a", 254]] }

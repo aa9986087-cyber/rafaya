@@ -2,6 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from dsp import *
+DUCK, CARVE, SFXDUCK, VGAIN = (float(os.environ.get(k, v)) for k, v in (("DUCK", 0.5), ("CARVE", 0.55), ("SFXDUCK", 0.4), ("VGAIN", 3.5)))
 D = os.path.dirname(os.path.abspath(__file__)); A = D + "/../audio/"; VO = D + "/../vo/"
 TOTAL = 65.5; N = int(TOTAL * SR)
 BEAT = 60 / 152; BAR = 4 * BEAT
@@ -32,14 +33,25 @@ gain = np.where(env > thr, (env / thr) ** (1 / 3 - 1), 1.0); vbus *= gain[:, Non
 vbus /= np.percentile(np.abs(vbus[np.abs(vbus) > 1e-3]), 99.5); vbus *= db(-7)
 vwet = conv(vbus, ir(1.8, 1.4, 200, 7000, seed=21))[:N]
 voice = vbus + vwet * 0.16
+# the two calls (the tournament's name, «جهّز تحالفك») stand a little prouder
+lg = np.ones(N)
+for name, a, b, at in CUTS:
+    if name in ("l4", "l9"): lg[int(at * SR):min(N, int((at + b - a + 0.4) * SR))] = db(2.5)
+voice *= lp(lg, 8, 1)[:, None]
 # the music bows under the voice
 venv = lp(np.abs(vbus).max(1), 6, 1); venv = np.clip(venv / (np.percentile(venv[venv > 1e-4], 70) + 1e-9), 0, 1)
-duck = 1 - 0.5 * venv
-mbus *= duck[:, None]
+# a held envelope (no pumping between words, a little look-ahead), a broad duck and a carve in the speech band
+dec = 480; e = venv[: len(venv) // dec * dec].reshape(-1, dec).max(1)
+eh = np.array([e[max(0, i - 22): i + 1].max() for i in range(len(e))]); eh = np.maximum(eh, np.r_[e[3:], np.zeros(3)])
+hold = lp(np.interp(np.arange(len(venv)), np.arange(len(eh)) * dec + dec / 2, eh), 5, 1).clip(0, 1)
+mbus *= (1 - DUCK * hold)[:, None]
+mbus -= CARVE * hold[:, None] * bp(mbus, 900, 3800)
 sfx = load(D + "/sfx.wav")[:N]
 sfx = np.pad(sfx, ((0, max(0, N - len(sfx))), (0, 0)))
 sfx = sfx * db(-11.0)
 sfx = np.tanh(sfx / db(-5)) * db(-5)          # the booms punch, they don't swamp
-pre = mbus + voice * db(2.5) + sfx
+sfx *= (1 - SFXDUCK * hold)[:, None]          # and step aside for the voice
+pre = mbus + voice * db(VGAIN) + sfx
 save(D + "/premaster.wav", pre)
 for nm, x in (("music", mbus), ("voice", voice), ("sfx", sfx)): print(nm, "peak", round(20 * np.log10(np.abs(x).max() + 1e-9), 1), "rms", round(20 * np.log10(np.sqrt((x ** 2).mean()) + 1e-9), 1))
+if os.environ.get("STEMS"): save(D + "/stem_voice.wav", voice * db(VGAIN)); save(D + "/stem_bed.wav", mbus + sfx)
