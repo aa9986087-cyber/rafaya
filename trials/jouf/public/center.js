@@ -90,7 +90,7 @@ function matches(s,page,id){
     ${page==='live'?action('كل المواجهات','matches','calendar-days'):''}
   </div>`;
 }
-function bracket(s){
+function bracket(s,view){
   if(!current(s))return empty(s);
   const rounds=[...s.rounds];
   const last=rounds.at(-1);
@@ -106,11 +106,30 @@ function bracket(s){
       return `<span class="between ${m?.winner&&m.winner===tid?'qualified':''}">${pair(t,30)} <small>${m?.winner&&m.winner===tid?icon('trophy',14):''} ${m&&m.status!=='scheduled'?pct(m.loss[j]):t?.rating||''}</small></span>`;
     }).join('')}<span class="br-link">${label} ${icon('chevron-left',13)}</span></button></div>`;
   };
-  return `<div class="stack"><div class="between"><h2 class="page-head">شجرة البطولة</h2>${action('القرعة','draw','shuffle','small')}</div>
+  // the whole tree on one screen (the owner, 18 Dec 2026: «الشجره ابيها تظهر كامله»): every round side by side, crests and
+  // names; the preliminary sits in its own box above; «التفاصيل» shows the wide tree with scores and times
+  const full=view!=='details', main=rounds.filter(r=>!r.preliminary);
+  const mini=(r,i)=>{
+    const m=s.matches.filter(m=>m.round===r.id)[i];
+    const ids=[0,1].map(j=>r.picks[2*i+j]?.team);
+    return `<div class="mslot"><button class="mtie ${m?.status==='live'?'live':''}" data-go="${m?'battle/'+m.id:'draw'}">${ids.map(tid=>{
+      const t=team(s,tid), won=m?.winner&&m.winner===tid, lost=m?.winner&&tid&&m.winner!==tid;
+      return `<span class="mt ${won?'won':''} ${lost?'lost':''}">${crest(t,20)}<small>${esc(t?.name||"—")}</small></span>`;
+    }).join('')}</button></div>`;
+  };
+  const col=r=>{
+    const n=r.teams.length/2, slots=Array.from({length:n},(_,i)=>mini(r,i));
+    const body=n===1?slots[0]:Array.from({length:n/2},(_,k)=>`<div class="mpair">${slots[2*k]}${slots[2*k+1]||''}</div>`).join('');
+    return `<div class="mcol"><h4>${esc(r.name.replace('دور الـ','دور '))}</h4><div class="mties">${body}</div></div>`;
+  };
+  const whole=`<div class="mini-tree">${main.map(col).join('')}
+    <div class="mcol mcup"><h4>البطل</h4><div class="mties"><button class="mslot" data-go="${s.champion?'ceremony':'awards'}"><img src="/cup.webp" alt="كأس الجوف">${s.champion?`<span class="mt won">${crest(team(s,s.champion),26)}<small>${esc(team(s,s.champion)?.name)}</small></span>`:''}</button></div></div></div>`;
+  const prelim=rounds[0].preliminary?rounds[0]:null;
+  return `<div class="stack"><div class="between"><h2 class="page-head">شجرة البطولة</h2><div class="row">${action(full?'التفاصيل':'الشجرة كاملة',full?'bracket/details':'bracket',full?'list':'network','small')}${action('القرعة','draw','shuffle','small')}</div></div>
     <div class="muted">تُحدَّد المواجهات بقرعة جديدة في كل دور. اختر مواجهة لمتابعتها أو لقراءة تقريرها.</div>
-    ${rounds[0].preliminary?`<details class="panel"><summary>التمهيدي · ${rounds[0].byes.length} تأهلوا مباشرة</summary><div class="pre-chips">${rounds[0].byes.map(t=>pair(team(s,t),28)).join('')}</div></details>`:''}
-    <div class="tree">${rounds.map(r=>`<div class="branch ${r.preliminary?'prelim':''}"><h3>${r.name}</h3><div>${Array.from({length:r.teams.length/2},(_,i)=>box(r,i)).join('')}</div></div>`).join('')}
-    <button class="tree-cup" data-go="${s.champion?'ceremony':'awards'}"><img loading="lazy" src="/cup.webp" width="115" alt="كأس الجوف">${s.champion?pair(team(s,s.champion)):'بطل الجوف'}</button></div></div>`;
+    ${prelim?`<details class="panel"><summary>التمهيدي · ${prelim.byes.length} تأهلوا مباشرة</summary>${full?`<div class="pre-ties">${Array.from({length:prelim.teams.length/2},(_,i)=>mini(prelim,i)).join('')}</div>`:''}<div class="pre-chips">${prelim.byes.map(t=>pair(team(s,t),28)).join('')}</div></details>`:''}
+    ${full?whole+'</div>':`<div class="tree">${rounds.map(r=>`<div class="branch ${r.preliminary?'prelim':''}"><h3>${r.name}</h3><div>${Array.from({length:r.teams.length/2},(_,i)=>box(r,i)).join('')}</div></div>`).join('')}
+    <button class="tree-cup" data-go="${s.champion?'ceremony':'awards'}"><img loading="lazy" src="/cup.webp" width="115" alt="كأس الجوف">${s.champion?pair(team(s,s.champion)):'بطل الجوف'}</button></div></div>`}`;
 }
 function drawRoom(s){
   const r=current(s);
@@ -161,7 +180,7 @@ const rules=[
 export function render(s,page,id){
   switch(page){
     case 'matches':case 'live':return matches(s,page,id);
-    case 'bracket':return bracket(s);
+    case 'bracket':return bracket(s,id);
     case 'draw':return drawRoom(s);
     case 'ceremony':return ceremony(s);
     case 'rules':return `<div class="stack rules"><h2 class="page-head">قوانين البطولة</h2>${rules.map(([name,text],i)=>`<details class="panel" ${!i?'open':''}><summary>${name}</summary><p>${text}</p></details>`).join('')}</div>`;

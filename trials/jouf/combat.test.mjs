@@ -302,4 +302,9 @@ test('The game inside the town: the enemy town on the game map, the war as my ci
   const after=gameRead(s,'state',{match:'m'},s.now,me);
   assert.ok(after.ops.some(o=>o.side==='out'&&o.result&&o.x>=GAME_OFF)); // its scene plays in the game
   assert.ok(m.loss[1]>0);
+  // «تابع الضربات بالمدينة»: the strikes on a city of the match (an ally's town too), shifted onto the game's map
+  const seen=gameRead(s,'watch',{match:'m',city:'b1'},s.now,me);
+  assert.equal(seen.war,true); assert.equal(seen.mine,false);
+  assert.ok(seen.ops.some(o=>o.status==='done'&&o.side==='watch'&&o.result&&o.x>=GAME_OFF&&o.to===town.plot));
+  assert.equal(gameRead(s,'town',{match:'m',city:'a2',watch:true},s.now,me).plot,player(s,'a2').plot);
 });

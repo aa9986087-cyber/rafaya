@@ -15,6 +15,14 @@
 
 ## وين وقفنا — دوري أبطال الجوف
 
+**18 Dec (Claude), ملاحظات التجربة** (the owner: «خريطه المواجهه … زر يختار حرب … يشوف الضربات وهي جايه عليه بديرته» + «الشجره
+ابيها تظهر كامله»), on the artifact (v2): under the battle map, inside the game, «تابع الضربات بالمدينة» lists the match's cities
+(«ديرتي» first); one tap → the game's own «تابع» (`followTown`) on that city: each strike plays in its town as it lands, who fired
+and with what (`watch` in `gameRead`, `combat.mjs`; `startWatch` in `city.js`; also «تابع الضربات عليها» on a picked city). The
+tree («شجرة البطولة», `bracket` in `public/center.js`) shows whole on one screen (rounds side by side, crests and names, the
+preliminary in its box); «التفاصيل» shows the old wide tree. 41 pass; tested headless at 412 px (the tree fits 384×726, a followed
+city played «القريات» تضرب «شرق النفود الكبير»). Not tried on a real phone.
+
 **18 Dec (Claude), تجربة الجوال** (the owner: «ارسلي تجربه بشوف»): a phone-only copy with no server, private artifact
 fa4049e7… («دوري أبطال الجوف داخل اللعبة»). Build: `node trials/jouf/static.mjs` (needs esbuild: `ESBUILD=path` or npx) →
 `dist/cup-static/` (index.html = the game + cup, center.html = the centre). The season logic moved into `trials/jouf/core.mjs`

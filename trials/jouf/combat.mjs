@@ -251,7 +251,7 @@ function impact(s,m,server,flight) {
   w.changes.push({at,to:to.id,lost,damage,port:!!op.sea,portBefore,
     before:(r.area||[]).map(a=>({key:location(a),wd:a.before}))});
   // the game's own strike scene (the cup inside the town, 18 Dec 2026) reads the landed op once
-  (w.done ||= []).push(structuredClone({...op,status:'done'}));
+  (w.done ||= []).push(structuredClone({...op,status:'done',doneAt:op.doneAt||at}));
   if (w.done.length > 40) w.done.shift();
   // Keep launch/target/airspace limits; landed op results are already in the
   // match score, statistics and log. Avoid retaining a city-sized payload per op.
@@ -582,10 +582,23 @@ export function gameRead(s,what,body,now,ctx) {
   const {m,c}=gameMatch(s,ctx,body), w=m._war, server=engine(s,m,now);
   if(what==='town') {
     const t=w.cities.find(t=>t.id===body.city);
-    is(t && t.team!==c.team,'هذي مو مدينة خصمك');
+    is(t && (body.watch || t.team!==c.team),'هذي مو مدينة خصمك'); // watch: any city of the match, yours too
     const p=player(s,t.id), dmg=new Map(server.db.list('dmg',{k1:String(t.plot),limit:10000}).map(d=>[d.x+':'+d.y,d]));
     return {plot:t.plot,town:t.city,owner:t.name,era:t.era,pop:p.pop,
       list:p.buildings.map(b=>{const d=dmg.get(location(b));return {...b,x:b.x+GAME_OFF,y:b.y+GAME_OFF,wd:d?.wd||0,flat:!!d?.flat}})};
+  }
+  // «تابع»: the strikes landing on one city of the match, as the game's watch gives them (the last half hour, and those flying)
+  if(what==='watch') {
+    const t=w.cities.find(t=>t.id===body.city);
+    is(t,'ما لقيت المدينة');
+    const pub=o=>shift({id:o.id,salvo:o.salvo||null,from:o.from,to:o.to,fromTown:o.fromTown,toTown:o.toTown,x:o.x,y:o.y,bname:o.bname,load:o.load,
+      launchAt:o.launchAt,arriveAt:o.arriveAt,doneAt:o.doneAt||0,status:o.status,detected:o.detected,side:'watch',
+      result:o.status==='done'&&o.result?structuredClone({hits:o.result.hits,area:o.result.area,dmg:o.result.dmg,blocked:o.result.blocked,
+        displaced:o.result.displaced||0,dead:o.result.dead||0,hurt:o.result.hurt||0,airdef:o.result.airdef||0}):null},GAME_OFF);
+    const flying=server.db.list('op',{k2:String(t.plot),limit:60}).filter(o=>o.status==='flying');
+    const landed=(w.done||[]).filter(o=>o.to===t.plot&&now-(o.doneAt||o.arriveAt||0)<30*60000);
+    const ops=[...flying,...landed].map(o=>pub(server.anonOp(structuredClone(o),c.plot)));
+    return {town:t.city,war:true,ops,now,mine:false};
   }
   // the war state of the player's city, for the attack only: its damage and bills stay off the game's town
   // the town's side parts (Jouf, port, spy) are not the cup's: the game keeps its own for them

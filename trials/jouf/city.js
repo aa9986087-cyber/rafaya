@@ -32,9 +32,10 @@ cup.onclick=()=>{sfx.tap();openCenter()};
 
 // ---------- the raid: the match's war, answered by the tournament server as the player's own city ----------
 let raid=null; // {match, token, plot, delta}
+let watch=null; // «تابع» a city of the match: {match, token, city, plot, cities}
 const plain=globalThis.RAFAYA_PREVIEW;
-const cupCall=async(what,body)=>{
-  const r=await fetch('/api/game',{method:'POST',headers:{'content-type':'application/json','x-jouf-session':raid.token},body:JSON.stringify({what,body:{match:raid.match,...body}})});
+const cupCall=async(what,body,on=raid)=>{
+  const r=await fetch('/api/game',{method:'POST',headers:{'content-type':'application/json','x-jouf-session':on.token},body:JSON.stringify({what,body:{match:on.match,...body}})});
   const data=await r.json();
   if(data.error)throw new Error(data.error);
   return data;
@@ -51,7 +52,7 @@ function onClock(o,d){
   }
   return o;
 }
-const timed=r=>{if(Number.isFinite(r.now)){const d=worldNow()-r.now;raid.delta=d;onClock(r,d);r.now=worldNow()}return r};
+const timed=r=>{if(Number.isFinite(r.now)){const d=worldNow()-r.now;if(raid)raid.delta=d;onClock(r,d);r.now=worldNow()}return r};
 function townOf(c){
   const s=newGame(c.plot,{name:c.town,site:'world',terrain:'plain'});
   s.world={plot:c.plot,owner:c.owner,start:s.day};
@@ -64,25 +65,49 @@ function townOf(c){
   }
   return s;
 }
+const townReply=c=>{
+  const snap=townOf(c);
+  return {town:{plot:c.plot,owner:c.owner,town:c.town,terrain:'plain',pop:c.pop,happy:60,money:0,era:c.era,updated:Date.now(),snapshot:pack(snap)},comments:[],
+    damage:c.list.filter(b=>b.wd||b.flat).map(b=>({x:b.x,y:b.y,wd:b.flat?100:b.wd,flat:b.flat,bid:b.id}))};
+};
 globalThis.RAFAYA_PREVIEW=async(path,body)=>{
+  if(watch&&!raid){ // following: the strikes on that city and its town come from the match; the rest is the game's own
+    if(path==='/world/war/watch'&&body?.plot===watch.plot)return timed(await cupCall('watch',{city:watch.city},watch));
+    const town=/^\/world\/town\/(\d+)$/.exec(path), c=town&&watch.cities.find(c=>c.plot===+town[1]);
+    if(c)return townReply(await cupCall('town',{city:c.id,watch:true},watch));
+  }
   if(raid){
     const war=/^\/world\/war\/(\w+)/.exec(path)?.[1];
     if(war==='state')return timed(await cupCall('state',{}));
     if(['salvo','air','navy'].includes(war))return timed(await cupCall(war,body));
     if(war&&!['op','settings'].includes(war))return {error:'بالبطولة: التسليح والإصلاح من مركز البطولة'};
     const town=/^\/world\/town\/(\d+)$/.exec(path);
-    if(town&&+town[1]===raid.plot){
-      const c=await cupCall('town',{city:raid.city});
-      const snap=townOf(c);
-      return {town:{plot:c.plot,owner:c.owner,town:c.town,terrain:'plain',pop:c.pop,happy:60,money:0,era:c.era,updated:Date.now(),snapshot:pack(snap)},comments:[],
-        damage:c.list.filter(b=>b.wd||b.flat).map(b=>({x:b.x,y:b.y,wd:b.flat?100:b.wd,flat:b.flat,bid:b.id}))};
-    }
+    if(town&&+town[1]===raid.plot)return townReply(await cupCall('town',{city:raid.city}));
   }
   return plain(path,body);
 };
+// «تابع الضربات بالمدينة» (the owner, 18 Dec 2026): the game's own follow, on a city of the match
+async function startWatch({match,city,token}){
+  if(!worldMode||!playing)return;
+  closeCenter();
+  if(raid)await endRaid();
+  if(visiting)leaveVisit();
+  const on={match,token,city};
+  try{
+    const st=await cupCall('state',{},on);
+    const c=st.cup.cities.find(c=>c.id===city);
+    if(!c)throw new Error('ما لقيت المدينة');
+    watch={...on,plot:c.plot,cities:st.cup.cities};
+    if(WARX.follow)stopFollow(true);
+    followTown(c.plot,c.city);
+  }catch(e){watch=null;toast(e.message,'bad')}
+}
+setInterval(()=>{ if(watch&&WARX.follow?.plot!==watch.plot)watch=null; },1500); // the pill's ✕ stops it
+
 async function startRaid({match,city,token}){
   if(!worldMode||!playing)return;
   closeCenter();
+  if(WARX.follow)stopFollow(true);
   if(visiting)leaveVisit();
   raid={match,city,token,plot:null,delta:0};
   try{
@@ -117,4 +142,6 @@ addEventListener('message',e=>{
   if(e.data?.cupClose){sfx.tap();closeCenter();return}
   const r=e.data?.cupRaid;
   if(r&&typeof r.match==='string'&&typeof r.city==='string'&&typeof r.token==='string')startRaid(r);
+  const w=e.data?.cupWatch;
+  if(w&&typeof w.match==='string'&&typeof w.city==='string'&&typeof w.token==='string')startWatch(w);
 });

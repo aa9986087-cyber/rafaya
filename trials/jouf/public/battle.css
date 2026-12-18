@@ -254,3 +254,10 @@
 @media (prefers-reduced-motion:reduce) {
   .bt-film * {animation:none!important}
 }
+/* the cup inside the town: follow the strikes on a city in the game */
+.bt-watch {display:grid;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.bt-watch>b {display:flex;align-items:center;gap:7px;color:var(--gold);font-size:14px}
+.bt-watch>div {display:flex;flex-wrap:wrap;gap:6px}
+.bt-watch .btn {min-height:40px;padding:8px 12px;font-size:13px}
+.bt-watch [style]:before {content:"";width:7px;height:7px;border-radius:50%;background:var(--side);flex:none}
+.bt-watch small {font-size:12px}

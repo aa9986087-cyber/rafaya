@@ -153,8 +153,19 @@ function mapPanel(s,m) {
       </div>
     </div>
     <div class="bt-city-nav">${action("all","الكل",active(!view.focus.length))}${stageButtons}</div>
+    ${inGame&&live(m)?watchRow(s,m):""}
     ${view.focus.length===1&&focus?inspectDistrict(s,m,focus):""}
   </section>`;
+}
+
+// the cup inside the town (the owner, 18 Dec 2026: «تتبع الضربات وتشوفها بالمدينه … يشوف الضربات وهي جايه عليه بديرته»):
+// pick a city of the match and the game shows each strike on it in the town as it lands, who fired it and with what
+function watchRow(s,m) {
+  const me=myCity(s,m), order=c=>c===me?0:me&&c.team===me.team?1:2;
+  const cities=[...m.battle.cities].sort((a,b)=>order(a)-order(b));
+  return `<div class="bt-watch"><b>${icon("eye",15)} تابع الضربات بالمدينة</b><div>${cities.map(c=>
+    action("watch-"+c.id,c===me?"ديرتي «"+esc(c.city)+"»":esc(c.city),c===me?"gold":"","",`style="--side:${tint(m,c)}"`)).join("")}</div>
+    <small class="muted">ترجع للعبة وتشوف كل ضربة تنزل على المدينة لحظتها: مين ضربها وبأي سلاح</small></div>`;
 }
 
 function inspectDistrict(s,m,c) {
@@ -165,6 +176,7 @@ function inspectDistrict(s,m,c) {
   return `<div class="bt-inspect">
     <div>${hint}</div>
     ${tile&&safe(tile)&&isEnemy&&live(m)?(inGame?action("raid-"+c.id,"ادخل ديرتها وهاجم","gold","swords"):action("choose-tile","حدّد الهدف","gold","target")):""}
+    ${inGame&&live(m)?action("watch-"+c.id,"تابع الضربات عليها","","eye"):""}
     ${tile&&safe(tile)&&isEnemy&&live(m)&&tile.x>=0?action("ping","اقترح لزميلك","","messages-square"):""}
     ${tile&&me===c&&tile.wd&&live(m)?action("repairs","الإصلاح","","wrench"):""}
   </div>`;
@@ -500,6 +512,10 @@ async function click(s,m,button) {
   const me=myCity(s,m), match=m.id, from=s.me;
   const focused=city(m,view.focus[0]), tile=focused&&tileAt(focused,view.inspect);
   let dest;
+  if(cmd==="watch" && inGame) { // the game shows the strikes on that city (city.js)
+    parent.postMessage({cupWatch:{match,city:key.slice(6),token:document.querySelector("meta[name=session]").content}},location.origin);
+    return;
+  }
   if(cmd==="raid" && inGame) { // the game takes it from here (city.js in /game)
     parent.postMessage({cupRaid:{match,city:key.slice(5),token:document.querySelector("meta[name=session]").content}},location.origin);
     return;
