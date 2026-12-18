@@ -17,6 +17,7 @@ rmSync(out,{recursive:true,force:true}); mkdirSync(join(out,'js'),{recursive:tru
 const esb=process.env.ESBUILD?[process.env.ESBUILD]:['npx','-y','esbuild@0.24.0'];
 const server=execFileSync(esb[0],[...esb.slice(1),'static-server.mjs','--bundle','--format=iife','--platform=browser',
   '--alias:node:crypto=./crypto-web.mjs','--log-level=warning'],{cwd:here,maxBuffer:64<<20}).toString().replace(/<\/script/gi,'<\\/script');
+writeFileSync(join(out,'server.js'),server); // the real game's copy (site.mjs) loads it on its own
 // any /api/ call in this page or the centre's frame is answered by it
 const shim=`{const real=globalThis.fetch.bind(globalThis);globalThis.fetch=(i,o)=>/\\/api\\//.test(new URL(typeof i==='string'?i:i.url,location.href).pathname)?SERVE(i,o):real(i,o)}`;
 

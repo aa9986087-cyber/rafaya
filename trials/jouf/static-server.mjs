@@ -1,8 +1,8 @@
 // The season server inside the page (static.mjs): the same core as server.mjs, kept in this browser.
 // Each phone has its own season; nothing leaves it.
 import {createCore} from './core.mjs';
-const KEY='jouf-cup-trial';
-const core=createCore({initial:{scenario:'live'},
+const KEY=globalThis.CUP_KEY||'jouf-cup-trial';
+const core=createCore({initial:globalThis.CUP_INITIAL||{scenario:'live'},
   load:()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}},
   persist:json=>{try{localStorage.setItem(KEY,json)}catch{}}});
 core.open(true,'static-viewer','static');

@@ -11,7 +11,7 @@ function check(ok,text){if(!ok) throw new Error(text)}
 const actions=[alliancesAction,seasonAction,combatAction,extrasAction];
 const speeds=[0,1,10,60,300,1800];
 const active=(s)=>s.matches.find(m=>m.status==='live');
-function seed({count=17,scenario='live',name='الموسم الأول'},prev,renew=false){
+function seed({count=17,scenario='live',name='الموسم الأول',newcomer=null},prev,renew=false){
   check(Number.isInteger(count)&&count>=2&&count<=35,'اختر من تحالفين حتى 35 تحالفًا');
   check(['registration','draw','live','final','ceremony'].includes(scenario),'تجربة غير معروفة');
   const now=renew?prev.now:Date.now();
@@ -23,6 +23,14 @@ function seed({count=17,scenario='live',name='الموسم الأول'},prev,ren
   }
   s.defaultPlayer=scenario==='registration'?s.players.find(p=>!s.teams.some(t=>t.members.includes(p.id)))?.id
     :s.teams.find(t=>t.id===active(s)?.a)?.members[0]||s.teams[0]?.members[0];
+  // the developer inside the real game tries it as a newcomer (the owner, 18 Dec 2026: «بجرب اني شخص جديد»): a free player
+  // with his own name and town, no alliance and no payment yet
+  const fresh=newcomer&&s.players.find(p=>!s.teams.some(t=>t.members.includes(p.id)));
+  if(fresh){
+    if(typeof newcomer.name==='string'&&newcomer.name.trim())fresh.name=newcomer.name.trim().slice(0,24);
+    if(typeof newcomer.city==='string'&&newcomer.city.trim())fresh.city=newcomer.city.trim().slice(0,24);
+    s.defaultPlayer=fresh.id;
+  }
   return s;
 }
 // Cache only fingerprints of already-projected data, never another viewer's view.
@@ -128,7 +136,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
       }else{
         const renew=action==='newSeason';
         if(renew) check(s.phase==='ceremony','لم ينته الموسم');
-        s=seed(renew?{name:b.name,scenario:'registration',count:Math.min(35,s.teams.length)}:b,s,renew);
+        s=seed(renew?{name:b.name,scenario:'registration',count:Math.min(35,s.teams.length)}:{...b,newcomer:initial.newcomer},s,renew);
         context(ctx,ctx.match);
       }
     }else{
