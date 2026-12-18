@@ -208,14 +208,41 @@ function resume(s,m,now) {
   m.pausedAt = m.resumeAt = null;
   m.status = 'live';
   m.reason = '';
-  resumeCombat(s,m,now,elapsed);
+  if (!m.real) resumeCombat(s,m,now,elapsed);
   updateNotice(s,now,'استؤنفت المواجهة · '+fixture(s,m));
 }
 function start(s,m) {
   m.status = 'live';
   m.startedAt = m.startAt;
-  startCombat(s,m,m.startAt);
+  // the real season: the towns fight in the game's own war (the game's server keeps the score in m.loss; see realTick)
+  if (s.real) Object.assign(m,{real:true,loss:[0,0],stops:[0,0]});
+  else startCombat(s,m,m.startAt);
   updateNotice(s,m.startAt,'انطلقت مواجهة '+current(s).name+' · '+fixture(s,m));
+}
+
+// «تخرب مدنهم فعلا … بعد نهايه الحرب النظام يصلحها» (the owner, 18 Dec 2026): a real match is fought with the game's
+// own war; the game's server writes each side's loss (0–100, the average of its towns' harm) and its successful
+// interceptions into the match (setLoss in core.mjs). 100 ends it at once; at the end of time the less hurt side
+// wins; a tie gets 15 more minutes, then the interceptions, then the server's draw.
+const OVERTIME = 15 * MIN;
+export function realEnd(s,m,at,winner,reason) {
+  m.status = 'finished'; m.endedAt = at; m.winner = winner; m.reason = reason;
+}
+function realTick(s,m,now) {
+  if (m.status !== 'live' || m.winner) return false;
+  const [a,b] = m.loss || [0,0];
+  const at = Math.min(now, m.endAt);
+  if (a >= 100 && b >= 100) realTie(s,m,at);
+  else if (a >= 100 || b >= 100) realEnd(s,m,at,a >= 100 ? m.b : m.a,'اكتمال مؤشر الخسارة');
+  else if (now < m.endAt) return false;
+  else if (a !== b) realEnd(s,m,m.endAt,a < b ? m.a : m.b,m.overtime ? 'نهاية الوقت الإضافي' : 'نهاية الوقت');
+  else if (m.overtime) realTie(s,m,m.endAt);
+  else { m.overtime = true; m.endAt += OVERTIME; updateNotice(s,now,'تعادل · وقت إضافي 15 دقيقة · '+fixture(s,m)); }
+  return true;
+}
+function realTie(s,m,at) {
+  const [x,y] = m.stops || [0,0];
+  realEnd(s,m,at,x === y ? [m.a,m.b][randomInt(2)] : x > y ? m.a : m.b, x === y ? 'تعادل · قرعة فاصلة' : 'تعادل · أكثر اعتراضات ناجحة');
 }
 
 // Process shared event boundaries in time order. The same procedure is used on
@@ -232,7 +259,7 @@ function tickMatches(s,now) {
     const next = Math.min(now,...due.map(m=>m.startAt),...active.map(m=>m.endAt),
       ...paused.map(m=>m.resumeAt || Infinity));
     for (const m of active) {
-      if (tickCombat(s,m,next)) changed = true;
+      if (m.real ? realTick(s,m,next) : tickCombat(s,m,next)) changed = true;
       if (m.status === 'paused') {
         updateNotice(s,m.pausedAt,'توقفت المواجهة · '+m.reason+' · '+fixture(s,m));
         changed = true;
@@ -376,6 +403,13 @@ function matchAction(s,m,action,body,now) {
   check(s.phase === 'matches' && m && m.status !== 'finished','اختر مواجهة من الدور الجاري');
   if (action === 'pauseMatch') return pause(s,m,now);
   if (action === 'resumeMatch') return resume(s,m,now);
+  if (s.real && action === 'finishMatch') { // the developer ends it now: the less hurt side wins
+    check(m.status === 'live','المواجهة ليست جارية');
+    const [a,b] = m.loss || [0,0];
+    if (a === b) realTie(s,m,now); else realEnd(s,m,now,a < b ? m.a : m.b,'أنهاها المطور');
+    tickSeason(s,now);
+    return;
+  }
   if (action === 'finishMatch') return finish(s,m);
   if (action === 'scheduleMatch' && m.status === 'paused') {
     m.resumeAt = date(body.startAt,now);
@@ -383,7 +417,7 @@ function matchAction(s,m,action,body,now) {
     return;
   }
   check(m.status === 'scheduled','لا يمكن تغيير موعد مواجهة بدأت');
-  const minimum = Math.max(now,current(s).earliestStart);
+  const minimum = s.real ? now : Math.max(now,current(s).earliestStart); // the real season: the developer's time is the rule
   const matches = roundMatches(s);
   if (action === 'scheduleMatch') {
     const startAt = date(body.startAt,minimum);
@@ -403,7 +437,7 @@ function matchAction(s,m,action,body,now) {
   }
   setStart(m,at);
   if (at > minimum) updateNotice(s,minimum,'تبدأ خلال دقيقة · '+fixture(s,m));
-  jump(s,minimum);
+  if (s.real) tickSeason(s,now); else jump(s,minimum);
 }
 
 const matchActions = new Set(['startMatch','introMatch','finishMatch','pauseMatch','resumeMatch','scheduleMatch']);
@@ -450,8 +484,8 @@ export function seasonAction(s,action,body,now,ctx) {
       return;
     case 'draw': return selectTeam(s,now,body);
     case 'autoDraw': return autoDraw(s,now);
-    case 'finishRound': return finishRound(s);
-    case 'toFinal': return toFinal(s);
+    case 'finishRound': check(!s.real,'في البطولة الحقيقية تنتهي المواجهات بحربها'); return finishRound(s);
+    case 'toFinal': check(!s.real,'في البطولة الحقيقية تنتهي المواجهات بحربها'); return toFinal(s);
   }
 }
 
@@ -514,9 +548,9 @@ export function seasonView(s,now,ctx) {
   const {name,phase,settings,rounds,champion,runnerUp,notifications} = s;
   const matches = s.matches.map(m => {
     const {id,round,a,b,startAt,duration,endAt,status,winner,endedAt,reason,loss,pausedAt,
-      pausedMs,resumeAt,overtime,restoredAt,maxLead} = m;
+      pausedMs,resumeAt,overtime,restoredAt,maxLead,real,stops,prize} = m;
     const out = {id,round,a,b,startAt,duration,endAt,status,winner,endedAt,reason,loss,pausedAt,
-      pausedMs,resumeAt,overtime,restoredAt,maxLead};
+      pausedMs,resumeAt,overtime,restoredAt,maxLead,real,stops,prize};
     if (ctx.admin) {
       out.restored = m.restored;
       if (status === 'finished' || m._war?.cities?.some(c => c.id === ctx.player)) out.stats = m.stats;

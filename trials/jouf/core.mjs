@@ -271,7 +271,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
     ensure(); if(!s.real)return null; safeTick();
     const now=s.now, a=idOf(from), b=idOf(to);
     const m=s.matches.find(m=>m.real&&m.status==='live'&&now>=m.startAt&&now<m.endAt&&(()=>{const [x,y]=sideOf(m);return x.includes(from)&&y.includes(to)||y.includes(from)&&x.includes(to)})());
-    if(m)return {match:m.id};
+    if(m){const [x,y]=sideOf(m);return {match:m.id,a:x,b:y,teams:[m.a,m.b]}}
     if(conflictAllowed(s,a,b,now))return null;
     const mine=s.protections[a]==='active'||s.protections[a]>now;
     return {block:mine?'أنت في «دوري أبطال الجوف»: ما تحارب ولا تنضرب إلا في مواجهتك':'هالمدينة في «دوري أبطال الجوف»: محمية لين تطلع من البطولة'};
@@ -295,7 +295,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
   // The game's server repaired the towns and paid the winners.
   function markRepaired(id,info={}){
     ensure(); const m=s.matches.find(x=>x.id===id); if(!m)return;
-    m.repaired=true; m.repairedAt=s.now; m.restored=info.restored||[]; m.prize=info.prize||null;
+    m.repaired=true; m.restoredAt=s.now; m.restored=info.restored||[]; m.prize=info.prize||null;
     save();
   }
   const realSeason=()=>{ensure();return !!s.real};

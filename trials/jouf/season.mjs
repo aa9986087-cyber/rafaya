@@ -547,9 +547,9 @@ export function seasonView(s,now,ctx) {
   const {name,phase,settings,rounds,champion,runnerUp,notifications} = s;
   const matches = s.matches.map(m => {
     const {id,round,a,b,startAt,duration,endAt,status,winner,endedAt,reason,loss,pausedAt,
-      pausedMs,resumeAt,overtime,restoredAt,maxLead} = m;
+      pausedMs,resumeAt,overtime,restoredAt,maxLead,real,stops,prize} = m;
     const out = {id,round,a,b,startAt,duration,endAt,status,winner,endedAt,reason,loss,pausedAt,
-      pausedMs,resumeAt,overtime,restoredAt,maxLead};
+      pausedMs,resumeAt,overtime,restoredAt,maxLead,real,stops,prize};
     if (ctx.admin) {
       out.restored = m.restored;
       if (status === 'finished' || m._war?.cities?.some(c => c.id === ctx.player)) out.stats = m.stats;
