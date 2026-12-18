@@ -15,7 +15,7 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
-**«دوري أبطال الجوف» teaser in the game** (the owner, after v4: «طيب ممتاز ابي ياجت نزل المقطع باللعبه زي القاطع اللي قبل
+**Released to main, no note: «دوري أبطال الجوف» teaser in the game** (live, both halves served, smoke ok live ×3; not watched on a real phone) (the owner, after v4: «طيب ممتاز ابي ياجت نزل المقطع باللعبه زي القاطع اللي قبل
 يا فتح قريته يبدا المقطع بدون تخطي»): like «صراع الجو والبحر», once per player on entering their own town, no skip.
 `FILMS` in `js/ui-zero.js` (newest first, one film an entry; a player who has seen neither gets the teaser now and the
 air-sea film next entry). Two halves under 25 MB: `media/league-teaser-1.mp4` (0–39.23 s) and `-2.mp4` (to 79.63 s),
