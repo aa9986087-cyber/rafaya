@@ -1567,7 +1567,7 @@ function wmAtlasLayer(svg, towns, mine, selected, unit, W, H) {
   // بسبب كثره الناس»): a town's dot may lie under one, and the towns' names make room for them; bigger for a bigger region
   const lands=document.createElement("div");
   lands.className="wm-lands";
-  const regions=WORLD.places.map(p=>{ const el=document.createElement("span"); el.textContent=p.name; lands.appendChild(el); return {...p,el}; });
+  const regions=[...WORLD.places].sort((a,b)=>b.r-a.r).map(p=>{ const el=document.createElement("span"); el.textContent=p.name; lands.appendChild(el); return {...p,el}; });
   wrapper.appendChild(lands);
   const captions=document.createElement("div");
   captions.className="wm-captions";
@@ -1587,14 +1587,15 @@ function wmAtlasLayer(svg, towns, mine, selected, unit, W, H) {
     const r=size*.46;
     const landBoxes=[];
     for(const p of regions) {
-      const [x,y]=point(p), px=Math.round(Math.max(12,Math.min(24,p.r*size*.2)));
-      const on=x>-200 && x<box.width+200 && y>-60 && y<box.height+60;
+      const [x,y]=point(p), px=Math.round(Math.max(10,Math.min(16,p.r*size*.13)));
+      let on=x>-200 && x<box.width+200 && y>-60 && y<box.height+60;
+      if(on) {
+        p.el.style.fontSize=px+"px"; p.el.hidden=false; // measured shown
+        const w=p.el.offsetWidth/2+3, h=p.el.offsetHeight/2, b=[x-w,y-h,x+w,y+h];
+        on=!landBoxes.some(o=>o[0]<b[2] && o[2]>b[0] && o[1]<b[3] && o[3]>b[1]); // two regions never on each other: the bigger stays
+        if(on) { landBoxes.push(b); p.el.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-50%)`; }
+      }
       if(p.el.hidden===on) p.el.hidden=!on;
-      if(!on) continue;
-      p.el.style.fontSize=px+"px";
-      p.el.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-50%)`;
-      const w=p.el.offsetWidth/2+3, h=p.el.offsetHeight/2;
-      landBoxes.push([x-w,y-h,x+w,y+h]);
     }
     const reserved=[[0,box.height-136,52,box.height],[box.width-51,0,box.width,54]];
     for(const p of locations) {

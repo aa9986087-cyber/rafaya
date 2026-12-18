@@ -17,7 +17,7 @@
 
 **On the work branch, not on main (waiting for the owner to look and say «ارفع»)** (the owner: «بخريطه الجوف … اختفت اسامي
 المناطق بسبب كثره الناس» → «ورني شكل الخريطه مع نفس الناس»): the region names of «عالم الجوف» are their own layer over the
-map (`.wm-lands` in `css/style.css`, `lands` in `wmAtlasLayer`, `js/main.js`), always shown, 12–24 px by the region's size;
+map (`.wm-lands` in `css/style.css`, `lands` in `wmAtlasLayer`, `js/main.js`), shown, 10–16 px by the region's size (the owner: «اصغر … متداخله»), two regions never on each other (the bigger stays);
 the towns' name tags make room for them (their boxes go in `reserved` after the dots). Shown to the owner as before/after
 pictures from the live map's towns. Smoke ok. The war room's maps (`js/ui-war.js`, `js/ui-warroom.js`) are unchanged.
 
