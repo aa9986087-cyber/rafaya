@@ -23,6 +23,7 @@ export function deviceId() {
   return d;
 }
 export async function api(path, body, { readError = false } = {}) {
+  if (globalThis.RAFAYA_CUP) { const r = await globalThis.RAFAYA_CUP(path, body); if (r !== undefined) return r; } // the developer's cup trial answers its own raids (js/cup.js)
   if (globalThis.RAFAYA_PREVIEW) return globalThis.RAFAYA_PREVIEW(path, body); // the trial copy answers by itself (js/preview.js)
   if (body && typeof body === "object" && path.startsWith("/world/")) body = { ...body, device: deviceId() }; // so a ban from the owner keeps this phone out
   const options = body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {};
