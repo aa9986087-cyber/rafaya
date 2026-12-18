@@ -13,44 +13,27 @@
 
 ---
 
-## وين وقفنا (2026-12-17, Claude)
+## وين وقفنا (2026-12-18, Claude)
 
-**Private visual review only, nothing on `main`.** Work branch `claude/ecstatic-davinci-kg0veq`: branch `جرافيكس` (93c3a14) plus this work, **with main (efd571e) merged in** (conflicts kept both sides: the world-map atlas now draws the roaming B-52 too; both css blocks; this file keeps main's sections below). Owner reviewed the trial and asked: «الصواريخ احيانا تطلق اكثر من صاروخ بالمنصه 3 صواريخ والصواريخ مو وحده اشكال مختلفه / وبطاريات الدفاع اشكالهم مختلفه / بعض المباني فيها اعلى شي انعكاس يخرب او يتحرك بشكل غلط واشكال المباني الدفاعيه غيره ... خله على حسب التطويرات / وابيك تضبط الركام ... ابي يا صار انفجار وركام يصير فخم».
-
-Done (looks only, no change to saves, combat numbers, prices or progression):
-- Rooftop flicker: z-fighting in `crownLantern`, `glassWall` and `tent0` seams (js/models.js).
-- Air defence and radar: each level has its own shape (radar trailer, then radar tower with launch cells; guyed mast, then concrete tower with radomes).
-- The pad fires up to 3 missiles, each kind its own model: `salvoIds()` in js/ui-war.js passes `wids` to `playLaunch`.
-- Rubble (js/warfx.js `addFlat`/`buildRubble`): pancaked floors, a standing broken corner with a window, angular chunks in the building's own colours (`heapLook`), steel bars. Roughly the same piece count as before.
-- A flattened building now comes down: `collapse()` uses a stand-in model that shudders, then sinks into its dust. `playIncoming` waits for it. The heavy smoke column is thinner and rises faster.
-- Tour (trials/cinema): «إطلاق» fires the mixed salvo; «انهيار» is a quake strike on the towers, and its rubble stays until another scene; «دفاعات» is a yard with each defence at levels 1–3.
-
-Tests: `npm test`, `node scripts/smoke-load.cjs`, and the headless tour (buttons, war-state poll keeps the rubble, restore). The private trial artifact «الرافعية • جولة في الجوف» is updated (version 1797535357-1d0f).
-
-Then (the owner: «ابيك تحط الشغل هذا على تجربه من اللعبه وتختبر هل فيه اخطا او لا وورني مع السناريوهات»):
-- Trial copy of the game with this work: `node scripts/cinema.mjs --game` → `dist/trial/` (no tour; the
-  «🧪 سيناريوهات الحرب» button). Private artifact «الرافعية • تجربة اللعبة» (slug 9b057cac…, version 1797538286-df77).
-- Every scenario (47 + our own mixed salvo) run headless on a phone screen: tap, land the strikes, play the scene,
-  photograph. No page error and no console warning in any. Fixed on the way: a three.js warning on each rubble heap
-  (`ruinGeometry` in js/warfx.js); trial only (js/preview.js): «دفعة» and «بطاقة الحرب» failed when a spot was under repair (`pvFree`),
-  «صيد الرؤوس» said «undefined» for the wanted town.
-- Seen, not changed (told the owner): the operation report says «متعطل مؤقتًا» for a building that became rubble
-  (`res.state` in js/warserver.js, live text); alliances are off, so «عرض تحالف» stops with that message.
-- Report with the pictures: private artifact «اختبار الجرافيكس على تجربة اللعبة» (slug 994b7495…, version
-  1797538561-e13a): per scenario its result, what it showed and its scenes (phone screen, picture density 2).
-  Made with a scratch harness (not kept in the repo): enter the game, tap each scenario, land the strikes at once
-  (`pvLandAll`), step the scene (`world.fx.step`), photograph, read page errors and console warnings.
-- Performance check (the owner: «اداء اللعبه كامل ممتاز عقب التعديلات كل شي حلو؟»), nothing changed: the trial copy
-  of main (efd571e) against this branch, same steps, same camera (`focusTown`, zoom 0.9 and 0.34), seeded
-  `Math.random`, headless phone screen, «متوازنة» and «خفيفة», picture density 1 and 2. The town at rest costs the same
-  (~460 draw calls a frame in both; JS ~6 ms); zoomed out ~20% fewer triangles; strikes that flatten buildings have
-  more dust (the same particle cap as before) and last ~3 s longer (the collapse), ~15–25% more pixel work in those
-  seconds; no leak over 6 strikes (main leaves ~45 sprites in `fx.flyers`, the branch none); the town opens far
-  faster on the software renderer (~21 s → ~4 s, the canvas blur in the wadi masks is gone); +9 MB texture memory
-  (the 2048×768 street atlas), −15% geometry memory. Careful: the trial's harbour camera (`goPort` in
-  js/port-trial.js) opens wider on the branch, so compare only with a fixed camera.
-- Left: the owner's review; frame rate on real phones (collapse stand-ins: at most 10 at once, 3 on low); merging
-  into `جرافيكس`/`main` only when the owner says so; «ركام» in the operation report if the owner wants it.
+**Released to main with two notes** (the owner, after a summary of the whole update: «حلو ارفع»). The work branch
+`claude/ecstatic-davinci-kg0veq` = branch `جرافيكس` (Codex: cd4b2c5, 93c3a14) + Claude's work (04b1987) + main efd571e.
+Looks only: no change to saves, combat numbers, prices or progression.
+- Codex: building models (facades on every side, towers with lit rooms and glass lanterns, arches, roof terraces,
+  tents), wall textures (`js/building-surfaces.js`), one street atlas (`streetAtlas` in `js/world3d.js`), wadi and lake
+  banks without canvas blur, water waves (`js/world-weather.js`), sunrise and sunset colours, war smoke and fire
+  (`plumeBatch` in `js/warfx.js`), each missile its own look, launches off the rails, battery levels, the harbour
+  (`js/port-trial.js` is the live port module, loaded from «محافظة»; its port camera `goPort` opens wider), the Jouf
+  map atlas (`wmAtlasLayer`, `wmSkylineDefs` in `js/main.js`, `.wm-atlas` in `css/style.css`).
+- Claude: rooftop flicker (`crownLantern`, `glassWall`, `tent0` in `js/models.js`), radar by level, a salvo of up to 3
+  different missiles (`salvoIds` in `js/ui-war.js`), new rubble (`addFlat`/`buildRubble`) and the collapse (`collapse()`,
+  at most 10 at once, 3 on «خفيفة»), thinner heavy smoke.
+- Notes «حلة جديدة للمدينة» (both) and «حلة جديدة للحرب والميناء والخريطة» (world); `WHATS_NEW.v` «2026-12-18-look».
+- Tested: 275 pass, smoke ok; every trial scenario headless with no error; performance against main with a fixed camera
+  (the same cost at rest, ~20% fewer triangles zoomed out, strikes that flatten buildings ~3 s longer with more dust
+  under the same particle cap, no leak over 6 strikes, +9 MB textures for the street atlas). Live: being checked.
+- Not tested: the frame rate on a real phone. Waiting for the owner: «ركام» instead of «متعطل مؤقتًا» in the operation
+  report (`res.state` in `js/warserver.js`). Private artifacts: tour 3f386362…, trial 9b057cac…, report 994b7495….
+- Tools on this branch: `node scripts/cinema.mjs` (the tour) and `--game` (the trial copy without the tour).
 
 ## (2026-12-17, main: B-52) Claude
 
