@@ -1305,3 +1305,27 @@ test("«وقت الهجوم» in the game: military buildings can't be moved or 
   } finally { WAR_LOCK.until = 0; }
   assert.equal(warLocked(s.tiles[idx(20, 20)].b), "");
 });
+
+test("the harm is over what still stood for this war: another war's rubble is left out, so all that is left destroyed is 100%; old damage repaired comes back in (the owner, 18 Dec 2026)", () => {
+  const W = makeWorld(), a = W.addTown(10, "حارة الماوي", { mil: BASE }), b = W.addTown(30, "الجحيم", { mil: [...BASE, [30, 20, "mosque"]] });
+  atWar(W, a, b);
+  const r = () => W.war.db.get("rel", "10:30"), now = W.now();
+  const list = W.war.townInfo(30).snap.list.filter((x) => !(x.build > 0) && worthOf(x.id, x.lvl) > 0 && x.id !== "mosque");
+  assert.ok(list.length >= 4);
+  const [X, Y, ...rest] = list, v = (x) => worthOf(x.id, x.lvl), row = (x, extra) => W.war.db.put("dmg", `30:${x.x}:${x.y}`, { x: x.x, y: x.y, bid: x.id, by: 40, at: now - HOUR, ...extra }, { k1: "30", at: now - HOUR });
+  row(X, { wd: 100, flat: true, lvl: X.lvl }); // rubble from another town's war
+  row(Y, { wd: 50 });                          // damaged in it, not repaired
+  W.war.db.put("op", "k1", { id: "k1", from: 10, to: 30, status: "done", launchAt: now, arriveAt: now, result: { dmg: 100, area: rest.map((x) => ({ x: x.x, y: x.y, id: x.id, lvl: x.lvl, dmg: 100, flat: true })) } }, { k1: "10", k2: "30", at: now });
+  for (const x of rest) W.war.db.put("dmg", `30:${x.x}:${x.y}`, { x: x.x, y: x.y, bid: x.id, wd: 100, flat: true, lvl: x.lvl, by: 10, at: now }, { k1: "30", at: now });
+  const hit = rest.reduce((n, x) => n + v(x), 0);
+  const first = W.war.warHurt(r())[30];
+  assert.ok(Math.abs(first - hit / (hit + v(Y) * 0.5)) < 1e-9, `${first}`);
+  // Y repaired: it is whole again and back in the worth, so the share goes down
+  W.war.db.del("dmg", `30:${Y.x}:${Y.y}`);
+  const after = W.war.warHurt(r())[30];
+  assert.ok(Math.abs(after - hit / (hit + v(Y))) < 1e-9, `${after}`);
+  assert.ok(after < first);
+  // the old rubble alone left: destroying Y too is the whole of what stood, 100%
+  W.war.db.put("op", "k2", { id: "k2", from: 10, to: 30, status: "done", launchAt: now + 1, arriveAt: now + 1, result: { dmg: 100, area: [{ x: Y.x, y: Y.y, id: Y.id, lvl: Y.lvl, dmg: 100, flat: true }] } }, { k1: "10", k2: "30", at: now + 1 });
+  assert.equal(W.war.warHurt(r())[30], 1);
+});

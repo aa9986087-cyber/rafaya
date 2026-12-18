@@ -15,7 +15,15 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
-**Looked into, nothing changed, waiting for the owner** (the owner: «حاره الماوي والجحيم … ديره الجحيم صارت ركام كله ليه
+**Released to main, no note** (the owner: «مو افضل … تقيس 100 على الخمسين الباقيه من المدينه؟ ولو صلح الخمسين اللي ماضربها ترجع
+النسبه» → «سوه وطبقه على الحروب الشغالة وارفع بدون نشره»): a war's harm is now over what still stood for it (`warHurt` in
+`js/warserver.js`): damage on the town now that this war's enemy did not do (another war, an older one, rubble; per spot: now
+minus what this war's strikes did there, `mine`) and the mosques are left out of the worth; repairing that old damage puts it
+back and the peak comes down by it alone (`hurtPeak` keeps `pk.m` {hurt, den, old}; building more still never lowers it). A
+judged war keeps the old count. The knockout's quick count uses the same worth (`hurtDen`). Running wars get it at once (the
+knockout comes on the next strike or the next read of the war's score). Test in `test/war.test.mjs`; 276 pass, smoke ok.
+
+**Looked into first** (the owner: «حاره الماوي والجحيم … ديره الجحيم صارت ركام كله ليه
 ما انتصر حاره الماوي 100؟»): حارة الماوي (67) declared on الجحيم (133). الجحيم's harm has been stuck at 77.4% for ~7 h; it fired
 nothing. Not a bug: harm counts only what this war's enemy destroyed (`warHurt` adds `a.dmg`, nothing for rubble), over the
 town's whole worth (50.0M). **The cause is a second war at the same time** (first told the owner «old rubble from حارة الضبع»: wrong,
@@ -25,8 +33,7 @@ flattened counts in اصفان's war and is rubble for حارة الماوي (1,
 wars (the save's `war.razed`) ≈ the 1,503 rubble now. So حارة الماوي can reach ~78% at most. It still wins at the war's end (real
 18 Dec ~17:51 UTC): a knockout and a time win pay the same (`koEnd` calls `judge`). Also found: mosques count in the worth
 (`total` in `warHurt` and `knockout`) but are never struck (`blastArea`), here 0.16%, so a town that never repairs stays under the
-99.95% knockout even when all of it falls. **Offered (recommended), not done:** a knockout when 99%+ of a town's worth (mosques
-left out) is rubble or out of action, with its own card text like the restart one; it would end this war at once.
+99.95% knockout even when all of it falls. The owner chose the fix above instead.
 
 **Released to main with two notes** (the owner, after a summary of the whole update: «حلو ارفع»). The work branch
 `claude/ecstatic-davinci-kg0veq` = branch `جرافيكس` (Codex: cd4b2c5, 93c3a14) + Claude's work (04b1987) + main efd571e.
