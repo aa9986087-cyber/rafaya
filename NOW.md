@@ -23,7 +23,7 @@
 not paid); he confirms payment in the centre's «غرفة التحكّم ← الدفع والشعارات». The raid into a match city goes through
 `globalThis.RAFAYA_CUP` in `api()` (`js/ui-online.js`). `cup/` is built from the branch «دوري-أبطال-الجوف» by
 `node trials/jouf/site.mjs` and copied to the site (`scripts/copy-site.mjs`). The war-room interceptor label stays on that
-branch. Not tried on a real phone. The real server version (for players) is not built.
+branch. Live e48eaea7cb, smoke ok live ×3. Not tried on a real phone. The real server version (for players) is not built.
 
 **On the work branch `claude/dreamy-noether-thg4kc`, not on main yet (waiting for «ارفع»)** (the owner: «حط لي خيار بلوحه
 التحكم اقفل على شخص اللعبه»): «🔒 اقفل اللعبة عليه» / «🔓 افتح اللعبة له» on the player's card in the control panel
