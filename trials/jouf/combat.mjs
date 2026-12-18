@@ -293,7 +293,8 @@ function bots(s,m,server) {
   if(!c.online) return;
   const enemies=w.cities.filter(t=>t.team!==c.team);
   const target=w.turn<=4 ? enemies[w.turn<=2 ? 0 : 1] : select(enemies);
-  const available=b=>!MOSQUES.has(b.id) && worthOf(b.id,b.lvl)>0 && (target.peak[location(b)]||0)<100;
+  const available=b=>!MOSQUES.has(b.id) && worthOf(b.id,b.lvl)>0 &&
+    (target.peak[location(b)]||0)<100 && (w.turn<=4 || w.turn>=32 || b.y>=4);
   const spots=target.base.filter(available);
   if(!spots.length) return;
   // In the opening wave choose valuable sites. Keep the initial command

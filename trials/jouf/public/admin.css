@@ -1,0 +1,174 @@
+/* Control room. Keep the player's game and the spectator board independent. */
+.ja, .ja-dialog {
+  --ja-faint: #a7b4cd;
+  --ja-gold: var(--gold, #edc877);
+  --ja-line: #91a2ca32;
+  --ja-wash: #adc6f60a;
+  --ja-green: #66deb4;
+  --ja-red: #ff9b90;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.ja, .ja-grid, .ja-stack {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ja-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); align-items: start }
+.ja-stack { gap: 10px }
+.ja-full { grid-column: 1 / -1 }
+.ja .ja-row, .ja-dialog .ja-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.ja .ja-apart { justify-content: space-between }
+.ja h2, .ja-dialog h2 { margin: 0; font-size: 21px; font-weight: 800 }
+.ja h3 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 17px; font-weight: 750 }
+.ja h3 svg { color: var(--ja-gold) }
+.ja h4 { margin: 0; font-size: 15px }
+.ja-panel { padding: clamp(15px, 2vw, 23px); display: grid; gap: 16px; min-width: 0 }
+.ja-panel, .ja-dialog { line-height: 1.75; font-size: 14px }
+.ja-note { margin: 0; color: var(--ja-faint); font-size: 13px; line-height: 1.8 }
+.ja-gold { color: var(--ja-gold) }
+.ja-green { color: var(--ja-green) }
+.ja-red { color: var(--ja-red) }
+.ja .ja-state {
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 100px;
+  font-weight: 700;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.ja-tabs {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  padding: 4px;
+  border: 1px solid var(--ja-line);
+  background: #03071361;
+  border-radius: 14px;
+  gap: 4px;
+}
+.ja .ja-tab {
+  display: flex;
+  min-height: 43px;
+  font-size: 13px;
+  font-weight: 650;
+  align-items: center;
+  justify-content: center;
+  color: var(--ja-faint);
+  border-radius: 10px;
+  padding: 4px;
+  margin: 0;
+  background: none;
+  border: 1px solid transparent;
+}
+.ja .ja-tab:hover { color: #fff; background: var(--ja-wash) }
+.ja .ja-tab[aria-pressed="true"] { color: var(--ja-gold); border-color: #e7b24b45; background: #e7b24b18 }
+.ja-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 14px }
+.ja-field { display: grid; gap: 6px; color: var(--ja-faint); font-size: 13px; min-width: 0 }
+.ja-field :is(input, select, textarea) {
+  font: inherit;
+  font-size: 15px;
+  border: 1px solid #8ea7cc4d;
+  background: #060c18a6;
+  padding: 8px 12px;
+  color: #f1f5ff;
+  color-scheme: dark;
+  min-height: 44px;
+  line-height: 1.5;
+  border-radius: 9px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.ja-field textarea { resize: vertical }
+.ja-field input[type=datetime-local] { direction: ltr }
+.ja-field select option { background: #0e1727 }
+.ja .ja-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.ja .ja-rule { border-top: 1px solid var(--ja-line); padding-top: 15px }
+.ja-segment { display: flex; flex-wrap: wrap; gap: 6px; direction: ltr }
+.ja .ja-segment button { min-height: 42px; flex: 1 0 50px; font-size: 14px; padding-inline: 9px }
+.ja .ja-segment button[aria-pressed="true"] { color: var(--ja-gold); background: #e7b24b18; border-color: #e7b24b6b }
+.ja-name { display: inline-flex; gap: 9px; align-items: center; min-width: 0 }
+.ja-list { display: grid; gap: 0 }
+.ja-item { padding: 13px 0; border-top: 1px solid var(--ja-line) }
+.ja-item:first-child { padding-top: 0; border-top: 0 }
+.ja-item:last-child { padding-bottom: 0 }
+.ja-item summary { cursor: pointer; list-style: none }
+.ja-item summary::-webkit-details-marker { display: none }
+.ja-item summary::after { color: var(--ja-faint); content: '＋'; font-size: 18px; line-height: 1 }
+.ja-item[open] summary::after { content: '−' }
+.ja-item[open] summary { margin-bottom: 14px }
+.ja-item summary .ja-rank { margin-inline-start: auto }
+.ja-box { padding: 13px; border: 1px solid var(--ja-line); border-radius: 10px; background: var(--ja-wash) }
+.ja-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr)); gap: 9px }
+.ja-metrics .ja-box { padding: 9px 12px }
+.ja-metrics strong { display: block; color: var(--ja-gold); font-size: 20px; font-variant-numeric: tabular-nums }
+.ja-meter { height: 5px; border-radius: 9px; background: #99b2e029; overflow: hidden }
+.ja-meter i { display: block; background: var(--ja-gold); border-radius: inherit; height: 100% }
+.ja-side { display: grid; gap: 9px; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.ja-side .ja-name { line-height: 1.4 }
+.ja-side .ja-stack:nth-child(2) .ja-meter i { background: #85b7ff }
+.ja-dialog {
+  width: min(400px, calc(100% - 30px));
+  box-sizing: border-box;
+  background: #10192b;
+  border: 1px solid var(--ja-line);
+  border-radius: 18px;
+  color: #fff;
+  padding: clamp(16px,4vw,26px);
+  box-shadow: 0 32px 80px #0008;
+  direction: rtl;
+}
+.ja-dialog form { display: grid; gap: 18px }
+.ja-dialog::backdrop { background: #02050ed9 }
+.ja :focus-visible, .ja-dialog :focus-visible { outline-offset: 2px; outline: 2px solid var(--ja-gold) }
+@media (max-width: 940px) {
+  .ja-tabs { grid-template-columns: repeat(4, 1fr) }
+}
+@media (max-width: 650px) {
+  .ja, .ja-grid { gap: 12px }
+  .ja h2 { font-size: 18px }
+  .ja .ja-tab { font-size: 12px; padding: 1px; letter-spacing: 0 }
+  .ja-field :is(input,select,textarea) { font-size: 16px }
+  .ja .ja-actions > button { flex: 1 0 auto }
+  .ja-state { font-size: 11px }
+}
+.ja .ja-scenario {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 13px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  text-align: start;
+  color: inherit;
+  font-size: 14px;
+}
+.ja .ja-scenario .ja-note { display: block; font-size: 12px; margin-top: 3px }
+.ja .ja-scenario > svg, .ja .ja-scenario:is(:hover,:focus-visible) { color: var(--ja-gold) }
+.ja .ja-mark {
+  display: grid;
+  place-items: center;
+  color: var(--ja-gold);
+  background: #e7b24b14;
+  border: 1px solid #e7b24b2e;
+  width: 41px;
+  height: 41px;
+  border-radius: 12px;
+}
+.ja .ja-list { padding: 0; margin: 0 }
+.ja .ja-rank { margin-inline-start: auto }
+.ja-panel { grid-template-columns: minmax(0, 1fr) }
+.ja-panel > .ja-state { justify-self: start }
+.ja .ja-actions .btn { max-width: 100%; white-space: normal }
+@media (max-width: 410px) {
+  .ja .ja-side .ja-name { flex-wrap: wrap; font-size: 13px }
+  .ja .ja-tab { font-size: 11px }
+}
+.ja .ja-side .btn { min-height: 40px; max-width: 100%; white-space: normal }
+.ja .ja-side .ja-stack { align-content: start }
+.ja .ja-side .ja-state { padding-inline: 7px }

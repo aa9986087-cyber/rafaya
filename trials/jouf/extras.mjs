@@ -167,9 +167,22 @@ export function archive(s, now) {
   const rounds = s.rounds.map(r => ({
     name:r.name, id:r.id, byes:[...r.byes], picks:r.picks.map(p => ({team:p.team, at:p.at}))
   }));
+  // Keep only the public result of the strongest logged strike and interception.
+  // The attacker's identity, coordinates and weapon are excluded even for old seasons.
+  const highlights = ['hit','intercept'].flatMap(type => {
+    const field = type === 'hit' ? 'damage' : 'count';
+    let best;
+    for (const m of s.matches) {
+      for (const e of m._war?.events || []) {
+        if (e.type !== type || !(e[field] > (best?.value || 0))) continue;
+        best = {match:m.id,at:e.at,type,value:e[field]};
+      }
+    }
+    return best ? [best] : [];
+  });
   x.archiveId = randomUUID();
   (s.history ||= []).unshift({ id:x.archiveId, name:s.name, at:now, champion:s.champion,
-    runnerUp:s.runnerUp, teams, rounds, matches, awards:awards(s,stats,predictors), totals:stats.totals });
+    runnerUp:s.runnerUp, teams, rounds, matches, highlights, awards:awards(s,stats,predictors), totals:stats.totals });
   const t = find(s.teams,s.champion);
   for (const recipient of [t,...roster(t).map(id => find(s.players,id))])
     recipient.trophies = (recipient.trophies || 0) + 1;
@@ -201,6 +214,10 @@ function pay(s, x, body, now) {
     p.dinar = (p.dinar || 0) + o.dinar;
     x.payouts.push(o);
   }
+  const season = find(s.history,x.archiveId);
+  season.paidAt = now;
+  season.rewards = structuredClone(x.rewards);
+  season.places = structuredClone(x.places);
   s.notifications.unshift({ id:'paid-' + x.archiveId, at:now, text:'استلم الفائزون جوائز ' + s.name + ' التجريبية' });
   return 'تم الصرف مرة واحدة في حسابات التجربة';
 }
@@ -309,7 +326,10 @@ export function extrasView(s,now,ctx) {
   const lines = x.messages.filter(m => ctx.match && m.match === ctx.match).slice(0,50);
   const view = {
     ...polls, stats, awards:awards(s,stats,polls.predictors),
-    history:s.history || [], rewards:x.rewards, places:x.places || [], paid:!!x.payouts.length,
+    history:(s.history || []).map(h => {
+      if (ctx.admin || h.at <= now - 20_000 || !h.highlights?.length) return h;
+      return {...h,highlights:h.highlights.filter(e => e.at <= now - 20_000)};
+    }), rewards:x.rewards, places:x.places || [], paid:!!x.payouts.length,
     chatState:{
       appeal:appeal ? appeal.decision || 'waiting' : null,
       paused:!!x.paused[ctx.match], mutedUntil:x.muted[actor?.key] || 0,

@@ -1,0 +1,687 @@
+// Tournament host tools for the isolated trial. The server enforces permissions,
+// draw order, ownership, time and scores. No command targets the live game.
+import {go, act, toast, esc, icon, crest, team, player, fmt, time, date, clock} from './ui.js';
+import {moderation, rewards} from './extras.js';
+
+const tabs = {
+  room:'التجربة', season:'الموسم', teams:'الفرق', draw:'القرعة',
+  matches:'المواجهات', awards:'الجوائز', audience:'الجمهور', audit:'السجل'
+};
+const phases = {
+  alliances:'تكوين التحالفات', registration:'التسجيل', waiting:'انتظار القرعة',
+  draw:'القرعة', matches:'المواجهات', ceremony:'التتويج'
+};
+const statuses = {scheduled:'مجدولة', live:'مباشر', paused:'متوقفة', finished:'انتهت'};
+const criteria = {
+  attack:'الهجوم', defense:'الدفاع', economy:'الاقتصاد',
+  civil:'الحضارة والسكان', stock:'المخزون', wins:'الانتصارات'
+};
+const scenarios = {
+  registration:['التسجيل','تكوين التحالفات واعتماد المشاركين','users'],
+  draw:['القرعة','اسحب الفرق بنفسك بعد التمهيدي','shuffle'],
+  live:['البث المباشر','شغّل مواجهتين وراقب المدن','radio'],
+  final:['النهائي','ابدأ المواجهة الأخيرة','swords'],
+  ceremony:['التتويج','ارفع الكأس وراجع المستحقين','trophy']
+};
+const unlocked = s => ['alliances','registration'].includes(s.phase);
+const current = s => s.rounds.at(-1);
+const stageMatches = s => s.matches.filter(m => m.round === current(s)?.id);
+const ongoing = m => m.status === 'live' || m.status === 'paused';
+const marked = (value, expected) => value === expected ? ' selected' : '';
+const stamp = at => at ? date(at) + ' · ' + time(at) : 'لم يحدّد';
+const state = (text, color = 'gold') => '<span class="ja-state ja-' + color + '">' + esc(text) + '</span>';
+const note = text => '<p class="ja-note">' + text + '</p>';
+const meter = value => '<div class="ja-meter"><i style="width:' + Math.max(0,Math.min(100,value)) + '%"></i></div>';
+const link = (label, path, style = '') =>
+  '<button type="button" class="btn ' + style + '" data-go="' + esc(path) + '">' + esc(label) + '</button>';
+const command = (label, key, style = '', attrs = '') =>
+  '<button type="button" class="btn ' + style + '" data-ja="' + key + '" ' + attrs + '>' + esc(label) + '</button>';
+const submit = label => '<button type="submit" class="btn gold">' + esc(label) + '</button>';
+const panel = (symbol, title, body, extra = '') =>
+  '<section class="panel ja-panel ' + extra + '"><h3>' + icon(symbol,19) + esc(title) + '</h3>' + body + '</section>';
+const metrics = items => '<div class="ja-metrics">' + items.map(([k,v]) =>
+  '<div class="ja-box"><span class="ja-note">' + esc(k) + '</span><strong' +
+    (k === 'المتابعون' ? ' data-audience' : '') + '>' + esc(v) + '</strong></div>'
+).join('') + '</div>';
+const field = (name, control, extra = '') =>
+  '<label class="ja-field ' + extra + '">' + esc(name) + control + '</label>';
+const number = (label,key,v,min,max) => field(label,
+  '<input id="ja-' + key + '" type="number" inputmode="numeric" name="' + key + '" min="' + min +
+  '" max="' + max + '" required value="' + v + '">');
+// datetime-local reads and writes wall clock numbers. Never use the phone's zone.
+function dateField(label, name, at, id = name, required = true) {
+  const value = at ? new Date(at + 10_800_000).toISOString().slice(0,16) : '';
+  return field(label, '<input id="ja-' + esc(id) + '" name="' + name + '" type="datetime-local" value="' +
+    value + '"' + (required ? ' required' : '') + '>');
+}
+const ksa = value => value ? Date.parse(value + '+03:00') : null;
+function nextMonth(now) {
+  const local = new Date(now + 10_800_000);
+  const day = local.getUTCDate();
+  local.setUTCMonth(local.getUTCMonth() + 2,0);
+  local.setUTCDate(Math.min(day,local.getUTCDate()));
+  return local.toISOString().slice(0,16);
+}
+const labelTeam = t => t ? '<span class="ja-name">' + crest(t,32) + '<b>' + esc(t.name) +
+  '</b></span>' : 'بانتظار القرعة';
+
+
+function nextActions(s) {
+  const r = current(s);
+  if (s.phase === 'alliances') return command('فتح التسجيل','registerOpen','gold') + link('الشروط والمواعيد','admin/season');
+  if (s.phase === 'registration') return command('إغلاق التسجيل واعتماد الفرق','registerClose','gold') + link('مراجعة التصنيف','admin/teams');
+  if (s.phase === 'ceremony') return link('عرض التتويج','ceremony','gold') + link('مراجعة المكافآت','admin/awards');
+  if (s.phase === 'waiting') return command('بدء البث الآن','startDraw','gold') + link('جدولة القرعة','admin/draw');
+  if (s.phase === 'draw') return link('دخول القرعة','draw','gold') +
+    (r.paused ? command('استكمال القرعة','resumeDraw') : command('إكمال السحب تلقائيًا','autoDraw'));
+  const matches = stageMatches(s);
+  const active = matches.find(ongoing);
+  const next = matches.find(m => m.status === 'scheduled');
+  return (active ? link('متابعة المواجهة','battle/' + active.id,'gold') :
+    next ? command('بدء المواجهة','startMatch','gold',`data-match="${esc(next.id)}"`) : '') +
+    link('إدارة المواجهات','admin/matches') + command('محاكاة نهاية الدور','finishRound');
+}
+function clockControls(s) {
+  const delay = s.speed ? 'كل ثانية تمر تعادل ' + clock(s.speed * 1000) + ' من وقت التجربة.' :
+    'الوقت متوقف. اختر سرعة للتشغيل.';
+  return panel('timer','سرعة الوقت',`
+    <div class="ja-segment" aria-label="سرعة الوقت">
+      ${[0,1,10,60,300,1800].map(n => `<button class="btn" type="button" data-ja="speed"
+        data-speed="${n}" aria-pressed="${s.speed === n}">${n ? n + '×' : 'إيقاف'}</button>`).join('')}
+    </div>
+    ${note(delay + ' يتغيّر الوقت لكل المواجهات والمشاهدين معًا.')}
+  `);
+}
+function shortcuts(s) {
+  return panel('flask-conical','بدء تجربة جديدة',`
+    ${note('اختر نقطة البداية. تُستبدل بيانات التجربة الحالية بعد تأكيدك.')}
+    <div class="ja-fields">
+      ${field('اسم الموسم', '<input id="ja-new-name" name="name" maxlength="30" required value="' + esc(s.name) + '">')}
+      ${number('عدد التحالفات','count',17,2,35)}
+    </div>
+    <div class="ja-list">
+      ${Object.entries(scenarios).map(([key,[label,detail,symbol]]) => `
+        <button class="ja-scenario ja-item" type="button" data-ja="reset" data-scenario="${key}">
+          <span class="ja-mark">${icon(symbol,20)}</span>
+          <span><strong>${label}</strong><span class="ja-note">${detail}</span></span>
+          ${icon('chevron-left',17)}
+        </button>`).join('')}
+    </div>
+  `);
+}
+function newSeason(s) {
+  if (s.phase !== 'ceremony') return '';
+  return panel('calendar-days','الموسم التالي',`
+    <form class="ja-stack" data-ja-form="newSeason">
+      ${field('اسم الموسم الجديد','<input id="ja-next-name" name="name" required maxlength="48" placeholder="مثلاً الموسم الثاني">')}
+      ${note('تبقى التحالفات واللاعبون وأرصدتهم ومخزونهم وسجلاتهم من هذا الموسم.')}
+      <div class="ja-actions">${submit('فتح الموسم التالي')}</div>
+    </form>
+  `);
+}
+function room(s) {
+  const r = current(s);
+  const draw = s.phase === 'draw' || s.phase === 'waiting';
+  const canSkip = r && s.phase !== 'ceremony' && (r.preliminary || r.teams.length > 2);
+  return `<div class="ja-grid">
+    <div class="ja-stack">
+      ${panel('activity',s.name,`
+        <div class="ja-row ja-apart">
+          <strong>${r ? esc(r.name) : phases[s.phase]}</strong>
+          <span class="ja-note">${stamp(s.now)} · الرياض</span>
+        </div>
+        ${metrics([
+          ['المسجّلون',s.teams.filter(t=>t.registered).length],
+          draw ? ['السحب',r.picks.length + ' / ' + r.teams.length] : ['على الهواء',s.matches.filter(m=>m.status==='live').length],
+          ['المتابعون',s.viewers]
+        ])}
+        <div class="ja-actions">${nextActions(s)}</div>
+        ${canSkip ? `<div class="ja-actions ja-rule">
+          ${command('محاكاة الأدوار حتى النهائي','toFinal','small')}
+          ${note('تستمر النتائج والإنفاق في هذا الموسم.')}
+        </div>` : ''}
+      `)}
+      ${newSeason(s)}
+      ${clockControls(s)}
+      ${note('هذه غرفة خاصة ببيانات افتراضية. كل التغييرات والإعلانات والجوائز تظل داخل التجربة.')}
+    </div>
+    ${shortcuts(s)}
+  </div>`;
+}
+function season(s) {
+  const c = s.settings;
+  const open = unlocked(s);
+  return `<div class="ja-grid">
+    <div class="ja-stack">
+      ${newSeason(s)}
+      ${panel('calendar-days','إعدادات الموسم',open ? `
+        <form data-ja-form="settings" class="ja-stack">
+          <div class="ja-fields">
+            ${field('اسم الموسم', '<input id="ja-name" name="name" maxlength="30" required value="' + esc(s.name) + '">', 'ja-full')}
+            ${field('المرحلة المطلوبة', `<select id="ja-era" name="minEra">
+              <option value="4"${marked(c.minEra,4)}>حاضرة فما فوق</option>
+              <option value="5"${marked(c.minEra,5)}>الحاضرة الكبرى</option></select>`)}
+            ${field('أعضاء التحالف','<input value="2 · القائد وعضو" readonly>')}
+            ${number('مدة المواجهة بالدقائق','normal',c.normal,1,360)}
+            ${number('مدة النهائي بالدقائق','final',c.final,1,360)}
+            ${field('نظام القرعة', `<select id="ja-seeded" name="seeded">
+              <option value="1"${marked(c.seeded,true)}>مستويان في التمهيدي وأول دور كامل</option>
+              <option value="0"${marked(c.seeded,false)}>قرعة مفتوحة</option></select>`, 'ja-full')}
+            ${dateField('فتح التسجيل', 'registrationAt', c.registrationAt > s.now ? c.registrationAt : null, 'reg-start', false)}
+            ${dateField('إغلاق التسجيل', 'deadline', c.deadline, 'reg-end', false)}
+          </div>
+          ${note('بتوقيت الرياض. اترك التاريخ فارغًا للتحكم اليدوي. موعد فتح مستقبلي يوقف التسجيل حتى يحين وقته.')}
+          <div class="ja-actions">
+            ${submit('حفظ الإعدادات')}
+            ${command('اقتراح فتح بعد شهر','nextMonth','small')}
+          </div>
+        </form>` : `
+        ${metrics([['أعضاء الفريق',2],['المواجهة',c.normal + ' د'],['النهائي',c.final + ' د']])}
+        <div class="ja-stack">
+          <b>${esc(s.name)}</b>
+          ${note([c.minEra === 5 ? 'الحاضرة الكبرى' : 'حاضرة فما فوق',c.seeded ? 'قرعة بمستويين' : 'قرعة مفتوحة'].join(' · '))}
+          ${note('ثُبّتت الشروط بإغلاق التسجيل. لتهيئة موسم آخر، ابدأ من التسجيل في تبويب التجربة.')}
+        </div>
+        <div class="ja-actions">${link('تجربة جديدة','admin/room')}</div>
+      `)}
+    </div>
+    <div class="ja-stack">
+      ${panel('users','المشاركة',`
+        <div class="ja-row ja-apart">
+          <strong>تكوين التحالفات</strong>
+          ${state(c.alliancesOpen ? 'مفتوح' : 'مغلق', c.alliancesOpen ? 'green' : 'gold')}
+        </div>
+        <div class="ja-actions">
+          ${c.alliancesOpen ? command('إغلاق التحالفات','allianceClose') : command('فتح التحالفات','allianceOpen')}
+          ${link('استعراض الفرق','admin/teams')}
+        </div>
+        <div class="ja-row ja-apart ja-rule">
+          <strong>تسجيل البطولة</strong>
+          ${state(s.phase === 'registration' ? 'مفتوح' : 'مغلق', s.phase === 'registration' ? 'green' : 'gold')}
+        </div>
+        ${note('عدد التحالفات المسجّلة ' + s.teams.filter(t => t.registered).length + ' من ' + s.teams.length)}
+        <div class="ja-actions">${open ? nextActions(s) : link('القرعة وسجل السحب','admin/draw')}</div>
+      `)}
+      ${clockControls(s)}
+    </div>
+  </div>`;
+}
+
+function scores(p) {
+  if (!p) return '';
+  return `<div class="ja-stack ja-box">
+    <div class="ja-row ja-apart"><strong>${esc(p.name)} · ${esc(p.city)}</strong>${state(p.rating + ' / 100')}</div>
+    ${note((p.era === 5 ? 'الحاضرة الكبرى' : 'حاضرة') + ' · ' + fmt(p.pop) + ' نسمة')}
+    <div class="ja-metrics">
+      ${Object.entries(criteria).map(([key,label]) => `<div>
+        <div class="ja-row ja-apart ja-note"><span>${label}</span><b>${p.scores?.[key] ?? '—'}</b></div>
+        ${meter(p.scores?.[key] ?? 0)}
+      </div>`).join('')}
+    </div>
+    ${note('الدرجة الآن ' + p.current + ' · أعلى درجة خلال أسبوع ' + p.historic)}
+  </div>`;
+}
+const expanded = new Set();
+function teams(s) {
+  const editable = unlocked(s);
+  return `<div class="ja-stack">
+    ${panel('sliders-horizontal','أوزان التصنيف',`
+      <form class="ja-stack" data-ja-form="teamWeights">
+        <div class="ja-metrics">
+          ${Object.entries(criteria).map(([key,label]) => editable ?
+            number(label + ' %',key,s.weights[key],0,100) :
+            `<div><span class="ja-note">${label}</span><h4>${s.weights[key]}%</h4></div>`).join('')}
+        </div>
+        ${note('نعتمد أعلى درجة للاعب خلال سبعة أيام ثم نحسب متوسط العضوين. تفاصيل القوة ظاهرة للمطوّر فقط.')}
+        ${editable ? `<div class="ja-row">
+          ${submit('تحديث التصنيف')}
+          <output class="ja-note" id="ja-weight-total">المجموع 100%</output>
+        </div>` : state('التصنيف مثبت')}
+      </form>
+    `)}
+    ${panel('users','التحالفات واللاعبون',`
+      <div class="ja-list">
+        ${[...s.teams].sort((a,b) => (a.rank || 999) - (b.rank || 999)).map(t => `
+          <details class="ja-item" data-ja-expand="${esc(t.id)}" ${expanded.has(t.id) ? 'open' : ''}>
+            <summary class="ja-row">
+              ${labelTeam(t)}
+              ${state(t.locked ? 'مثبّت' : t.registered ? 'مسجّل' : t.excluded ? 'مستبعد' : 'غير مسجّل', t.registered ? 'green' : 'gold')}
+              <b class="ja-rank ja-gold">${t.rating} / 100</b>
+            </summary>
+            <div class="ja-stack">
+              <div class="ja-grid">${(t.frozen || t.members).map(id => scores(player(s,id))).join('')}</div>
+              <div class="ja-actions">
+                ${t.rank ? state('الترتيب ' + t.rank) : ''}
+                ${link('صفحة التحالف','team/' + t.id,'small')}
+                ${editable ? command(t.registered ? 'استبعاد من الموسم' : 'تسجيل في الموسم',
+                  'teamEligibility','small',`data-team="${esc(t.id)}"`) : ''}
+              </div>
+            </div>
+          </details>`).join('')}
+      </div>
+    `)}
+  </div>`;
+}
+
+
+function draw(s) {
+  const r = current(s);
+  if (!r) return panel('shuffle','القرعة',
+    note('تُفتح القرعة بعد إغلاق التسجيل واعتماد التحالفات.') + link('إدارة التسجيل','admin/season'));
+  const pending = s.phase === 'waiting', live = s.phase === 'draw';
+  const log = [...s.rounds].reverse().map(round => `
+    <div class="ja-stack">
+      <h4>${esc(round.name)} · ${round.picks.length} / ${round.teams.length}</h4>
+      ${round.picks.length ? `<ol class="ja-list">
+        ${round.picks.map((pick, i) => `<li class="ja-item ja-row">
+          <b class="ja-gold">${i+1}</b>
+          ${labelTeam(team(s,pick.team))}
+          <span class="ja-note ja-rank">${stamp(pick.at)}</span>
+        </li>`).join('')}
+      </ol>` : note('لم يُسحب أي تحالف بعد.')}
+      ${round.byes?.length ? note('تأهل مباشر · ' + round.byes.length + ' تحالفًا') : ''}
+    </div>`).join('');
+  return `<div class="ja-grid">
+    <div class="ja-stack">
+      ${panel('shuffle',r.name,`
+        <div class="ja-row ja-apart">
+          ${state(pending ? 'انتظار البث' : live ? r.paused ? 'متوقفة' : 'مباشر' : 'نُشرت النتائج')}
+          ${note(r.seeded ? 'مستويان حسب القوة' : 'قرعة مفتوحة')}
+        </div>
+        <div class="ja-stack">
+          <b>${r.picks.length} من ${r.teams.length} تحالفًا</b>
+          ${meter(100*r.picks.length/r.teams.length)}
+        </div>
+        ${pending ? `
+          <form data-ja-form="scheduleDraw" class="ja-stack ja-rule">
+            ${dateField('فتح الشاشة · الرياض','openAt',r.openAt>s.now ? r.openAt : null,'open-' + r.id,false)}
+            ${dateField('بداية البث · الرياض','drawAt',r.drawAt,'draw-' + r.id)}
+            ${note('اترك موعد فتح الشاشة فارغًا للسماح بالمشاهدة الآن.')}
+            <div class="ja-actions">${submit('حفظ الموعد')}${command('بدء البث الآن','startDraw')}</div>
+          </form>` : ''}
+        ${live ? `
+          ${r.picks.length ? `<div class="ja-row ja-apart ja-box">
+            ${labelTeam(team(s,r.picks.at(-1).team))}
+            ${note('آخر سحبة')}
+          </div>` : ''}
+          <div class="ja-actions">
+            ${r.paused ? command('استكمال القرعة','resumeDraw','gold') :
+            command(r.picks.length % 2 ? 'اسحب المنافس' : 'اسحب الفريق','draw','gold') + command('إيقاف مؤقت','pauseDraw')}
+          </div>
+          ${!r.paused ? command('إكمال السحب تلقائيًا','autoDraw') : ''}
+        ` : ''}
+        <div class="ja-actions ja-rule">
+          ${link('شاشة القرعة','draw')}
+          ${link('شجرة البطولة','bracket')}
+        </div>
+        ${note('ينشر الخادم الجدول داخل التجربة تلقائيًا بعد السحبة الأخيرة.')}
+      `)}
+      ${clockControls(s)}
+    </div>
+    ${panel('history','سجل السحب',log)}
+  </div>`;
+}
+
+function side(s,m,id,i) {
+  const t = team(s,id);
+  const amount = Math.round((m.loss[i] || 0)*10) / 10;
+  const list = (t.frozen || t.members).map(pid => {
+    const present = m.presence?.find(p => p.id === pid);
+    const person = player(s,pid);
+    return `<div class="ja-stack ja-note">
+      <div class="ja-row ja-apart">
+        ${esc(person?.city || '—')}
+        ${present && ongoing(m) ? state(present.online ? 'متصل' : 'غائب',present.online ? 'green' : 'red') : ''}
+      </div>
+      ${present && m.status==='live' ? command(present.online ? 'محاكاة الغياب' : 'إعادة الاتصال','presence','small',
+        `data-match="${esc(m.id)}" data-from="${esc(pid)}" data-next="${!present.online}"
+         aria-label="${esc((present.online ? 'محاكاة غياب ' : 'إعادة اتصال ') + person.name)}"`) : ''}
+    </div>`;
+  }).join('');
+  return `<div class="ja-stack">
+    ${labelTeam(t)}
+    <div>
+      <span class="ja-note">الخسارة ${amount}%</span>
+      ${meter(amount)}
+    </div>
+    ${list}
+  </div>`;
+}
+
+function controls(s,m) {
+  const id = esc(m.id), finished = m.status === 'finished';
+  const attrs = `data-match="${id}"`;
+  const active = s.phase === 'matches' && !finished;
+  const scheduled = m.status === 'scheduled', paused = m.status === 'paused';
+  const at = paused ? m.resumeAt : m.startAt;
+  const restoration = finished && m.restoredAt ? `<div class="ja-stack ja-rule">
+    <div class="ja-row ja-apart">
+      ${state('استُعيدت المدن','green')}
+      ${note(stamp(m.restoredAt))}
+    </div>
+    ${(m.restored || []).map(p => `<div class="ja-row ja-apart ja-note">
+      <span>${esc(p.city)}</span><span>${fmt(p.buildings)} مبنى · ${fmt(p.pop)} نسمة</span>
+    </div>`).join('')}
+  </div>` : '';
+  return `
+    <div class="ja-actions ja-rule">
+      ${link(finished ? 'تقرير المواجهة' : 'فتح المواجهة','battle/' + id,finished ? '' : 'gold')}
+      ${active && scheduled ? command('تقديم سينمائي','introMatch','',attrs) + command('بدء الآن','startMatch','',attrs) : ''}
+      ${active && paused ? command('استئناف','resumeMatch','',attrs) : ''}
+      ${active && m.status === 'live' ? command('إيقاف مؤقت','pauseMatch','',attrs) + command('محاكاة النهاية','finishMatch','',attrs) : ''}
+    </div>
+    ${active && (scheduled || paused) ? `
+      <form class="ja-stack" data-ja-form="scheduleMatch" ${attrs}>
+        ${dateField(paused ? 'الاستئناف التلقائي · الرياض' : 'بداية المواجهة · الرياض','startAt',at,'start-' + id + '-' + m.status)}
+        <div class="ja-actions">${submit(paused ? 'تأجيل تقني' : 'حفظ الموعد')}</div>
+      </form>` : ''}
+    ${restoration}
+  `;
+}
+
+function match(s,m) {
+  const round = s.rounds.find(r=>r.id===m.round);
+  const winner = m.winner ? team(s,m.winner) : null;
+  const status = m.status === 'live' ?
+    `<b dir="ltr" data-until="${m.endAt}">${clock(Math.max(0,m.endAt-s.now))}</b>` :
+    m.status === 'paused' ? (m.resumeAt ? 'الاستئناف ' + stamp(m.resumeAt) : 'بانتظار الاستئناف') : stamp(m.endedAt || m.startAt);
+  return `<section class="panel ja-panel">
+    <div class="ja-row ja-apart">
+      <strong>${esc(round.name)}</strong>
+      <span class="ja-row">
+        ${ongoing(m) ? `<span class="ja-row ja-note">${icon('eye',15)}<span data-audience="${esc(m.id)}">${m.viewers || 0}</span></span>` : ''}
+        ${state(statuses[m.status],m.status === 'live' ? 'green' : m.status === 'paused' ? 'red' : 'gold')}
+      </span>
+    </div>
+    <div class="ja-row ja-apart ja-note">
+      ${status}
+      <span>${m.overtime ? 'وقت إضافي' : clock(m.duration)}</span>
+    </div>
+    <div class="ja-side">${side(s,m,m.a,0)}${side(s,m,m.b,1)}</div>
+    ${m.status === 'live' ? note('يخسر التحالف إذا غاب العضوان 10 دقائق وكان المنافس حاضرًا.') : ''}
+    ${m.status === 'paused' && m.reason ? note('سبب التوقف · ' + esc(m.reason)) : ''}
+    ${winner ? `<div class="ja-row ja-apart">
+      <b class="ja-green">فاز ${esc(winner.name)}</b>
+      ${note(esc(m.reason))}
+    </div>` : ''}
+    ${controls(s,m)}
+  </section>`;
+}
+function matches(s) {
+  const selected = stageMatches(s);
+  const previous = s.matches.filter(m => !selected.includes(m)).reverse();
+  const list = [...selected.filter(ongoing), ...selected.filter(m=>m.status==='scheduled'), ...selected.filter(m=>m.status==='finished'), ...previous];
+  return `<div class="ja-stack">
+    ${panel('swords','متابعة المواجهات',`
+      <div class="ja-row ja-apart">
+        ${link('البلاغات والاعتراضات','admin/audience','small')}
+        ${s.phase === 'matches' ? command('محاكاة نهاية الدور','finishRound') :
+          s.phase === 'ceremony' ? link('التتويج','ceremony','gold') : link('الانتقال إلى القرعة','admin/draw','gold')}
+      </div>
+      ${note('الحد الأقصى مواجهتان في الوقت نفسه. الأوقات بتوقيت الرياض.')}
+      ${!list.length ? note('تظهر المواجهات بعد سحب أول تحالفين.') : ''}
+    `)}
+    <div class="ja-grid">${list.map(m=>match(s,m)).join('')}</div>
+  </div>`;
+}
+function audience(s) {
+  return `<div class="ja-stack">
+    <div class="ja-grid">
+      ${panel('megaphone','إعلان داخل التجربة',`
+        <form data-ja-form="announce" class="ja-stack">
+          ${field('نص الإعلان','<input id="ja-announcement" name="text" required maxlength="120" placeholder="اكتب تنبيهًا للمتابعين">')}
+          <div class="ja-actions">${submit('إرسال التنبيه')}</div>
+          ${note('يظهر في تنبيهات التجربة فقط.')}
+        </form>
+      `)}
+      ${panel('eye','حالة البث',`
+        ${metrics([['المتابعون',s.viewers],['مواجهات مباشرة',s.matches.filter(m=>m.status==='live').length]])}
+        <div class="ja-actions">
+          ${link('البث المباشر','live')}
+          ${link('الإحصائيات','stats')}
+        </div>
+      `)}
+    </div>
+    ${moderation(s)}
+  </div>`;
+}
+const labels = {
+  reset:'بدء تجربة جديدة', newSeason:'الموسم التالي', role:'تبديل الدور', speed:'سرعة الوقت',
+  settings:'إعدادات الموسم', allianceOpen:'فتح التحالفات', allianceClose:'إغلاق التحالفات',
+  registerOpen:'فتح التسجيل', registerClose:'اعتماد الفرق', teamWeights:'تحديث التصنيف',
+  teamEligibility:'المشاركة', scheduleDraw:'جدولة القرعة', startDraw:'بدء القرعة', draw:'سحب تحالف',
+  pauseDraw:'إيقاف القرعة', resumeDraw:'استكمال القرعة', autoDraw:'إكمال القرعة',
+  scheduleMatch:'تغيير الموعد', introMatch:'التقديم السينمائي', startMatch:'بداية المواجهة', pauseMatch:'إيقاف المواجهة',
+  resumeMatch:'استئناف المواجهة', finishMatch:'محاكاة المواجهة', finishRound:'محاكاة الدور', toFinal:'محاكاة حتى النهائي',
+  announce:'إرسال إعلان', payRewards:'توزيع الجوائز', configureRewards:'تعديل الجوائز',
+  moderate:'إدارة الجمهور', predict:'توقع', chat:'تشجيع', report:'بلاغ', teamChat:'رسالة تحالف',
+  teamCreate:'إنشاء تحالف', teamEdit:'تعديل تحالف', teamJoin:'الانضمام', teamRequest:'طلب الانضمام',
+  teamAccept:'قبول طلب', teamRegister:'تسجيل في الموسم', teamInvite:'دعوة عضو', teamLeave:'مغادرة التحالف',
+  teamKick:'إبعاد عضو', teamWithdraw:'سحب التسجيل', teamReject:'رفض طلب', teamCancel:'إلغاء طلب',
+  teamDecline:'رفض دعوة', attack:'إطلاق', repair:'إصلاح', buy:'شراء', presence:'الاتصال',
+  surrender:'تصويت على الاستسلام', auto:'التحكم التلقائي'
+};
+function audit(s) {
+  return panel('history','سجل الإجراءات',`
+    ${note('الإجراءات الإدارية وأسبابها بتوقيت الرياض.')}
+    ${s.audit.length ? `<div class="ja-list">
+      ${s.audit.map(row => `<div class="ja-item ja-stack">
+        <div class="ja-row ja-apart">
+          <b>${esc(labels[row.action] || row.action)}</b>
+          ${note(stamp(row.at))}
+        </div>
+        ${note(esc(row.reason || '—'))}
+      </div>`).join('')}
+    </div>` : note('لا توجد إجراءات مسجّلة حتى الآن.')}
+  `);
+}
+const pages = {room,season,teams,draw,matches,awards:rewards,audience,audit};
+export function render(s,page,id) {
+  if (!s.admin) return panel('shield-check','إدارة دوري أبطال الجوف', note('هذه الصفحة مخصصة للمطوّر.') + link('العودة','home'));
+  const active = Object.hasOwn(tabs,id) ? id : 'room';
+  return `<section class="ja">
+    <div class="ja-row ja-apart">
+      <h2>إدارة دوري أبطال الجوف</h2>
+      ${state(phases[s.phase])}
+    </div>
+    <div class="ja-tabs" role="group" aria-label="أقسام الإدارة">
+      ${Object.entries(tabs).map(([key,label]) => `<button type="button" class="ja-tab" data-go="admin/${key}"
+        aria-pressed="${active === key}">${label}</button>`).join('')}
+    </div>
+    ${pages[active](s)}
+  </section>`;
+}
+
+
+// Create the confirmation outside the frequently refreshed match list. Do not
+// carry a pending command into a different season or a later stage.
+function confirmAction(title, detail, needReason) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'ja-dialog';
+  dialog.setAttribute('aria-labelledby','ja-confirm-title');
+  dialog.innerHTML = `<form method="dialog">
+    <h2 id="ja-confirm-title">${esc(title)}</h2>
+    ${note(esc(detail))}
+    ${needReason ? field('سبب الإجراء','<input name="reason" required maxlength="120" pattern=".*\\S.*" autofocus>') : ''}
+    <div class="ja-row">
+      <button class="btn gold" type="submit" value="yes">تأكيد</button>
+      <button class="btn" type="submit" value="no" formnovalidate>إلغاء</button>
+    </div>
+  </form>`;
+  document.body.appendChild(dialog);
+  return new Promise(resolve => {
+    const cancel = () => dialog.close('no');
+    window.addEventListener('hashchange',cancel);
+    dialog.addEventListener('close', () => {
+      window.removeEventListener('hashchange',cancel);
+      const reason = dialog.querySelector('input')?.value.trim() || '';
+      dialog.remove();
+      resolve(dialog.returnValue === 'yes' ? reason : null);
+    },{once:true});
+    dialog.showModal();
+  });
+}
+
+const cautions = {
+  registerClose:'سيُثبّت التصنيف والعضوان في كل تحالف مسجّل، وتبدأ حماية المشاركين فورًا.',
+  newSeason:'ستنتقل الفرق ومخزونها وسجلها إلى الموسم التالي. تأكّد من توزيع الجوائز المستحقة قبل الانتقال.',
+  autoDraw:'سيختار الخادم بقية التحالفات وينشر المواجهات داخل التجربة.',
+  finishMatch:'سيتقدّم وقت التجربة لجميع المشاركين والمواجهات حتى نهاية هذه المواجهة.',
+  finishRound:'سيتقدّم وقت التجربة حتى تنتهي كل مواجهات الدور الحالي.',
+  toFinal:'سيحاكي الخادم القرعة والمواجهات حتى يتأهل طرفا النهائي.'
+};
+function payload(form, action) {
+  const fields = Object.fromEntries(new FormData(form));
+  if (action === 'settings') return {
+    ...fields, normal:+fields.normal, final:+fields.final, minEra:+fields.minEra, seeded:fields.seeded==='1',
+    registrationAt:ksa(fields.registrationAt), deadline:ksa(fields.deadline)
+  };
+  if (action === 'teamWeights') return {
+    weights:Object.fromEntries(Object.entries(fields).map(([k,v]) => [k,+v]))
+  };
+  if (action === 'scheduleDraw') return {drawAt:ksa(fields.drawAt),openAt:ksa(fields.openAt)};
+  if (action === 'scheduleMatch') return {match:form.dataset.match,startAt:ksa(fields.startAt)};
+  return fields;
+}
+function navigateScene(s,scenario) {
+  expanded.clear();
+  if (scenario==='registration') return go('admin','season');
+  if (scenario==='final') return go('battle',stageMatches(s)[0].id);
+  go(scenario);
+}
+let busy = false, latest, drawReady = 0, drawTimer;
+function guardDraw() {
+  clearTimeout(drawTimer);
+  const button = document.querySelector('.ja [data-ja="draw"]');
+  if (!button) return;
+  const delay = drawReady - Date.now();
+  button.disabled = delay > 0;
+  if (delay > 0) drawTimer = setTimeout(guardDraw, delay);
+}
+export function cleanup() {
+  clearTimeout(drawTimer);
+}
+async function execute(s,key,el) {
+  if (busy) return;
+  if (key==='nextMonth') {
+    const input = document.getElementById('ja-reg-start');
+    input.value = nextMonth(s.now);
+    input.focus();
+    return;
+  }
+  if (key==='draw' && drawReady>Date.now()) return;
+  let body = el.dataset.jaForm ? payload(el,key) : el.dataset.match ? {match:el.dataset.match} : {};
+  let detail = cautions[key], reason = '', required = false;
+  let title = labels[key];
+  const m = body.match && s.matches.find(row=>row.id===body.match);
+  const fixture = m ? [team(s,m.a).name,team(s,m.b).name].join(' × ') : '';
+  if (key==='draw') body = {round:current(s).id,count:current(s).picks.length};
+  if (key==='presence') {
+    body.from = el.dataset.from;
+    body.online = el.dataset.next === 'true';
+    reason = (body.online ? 'إعادة اتصال ' : 'محاكاة غياب ') + player(s,body.from).name;
+  }
+  if (key==='speed') {
+    body.speed = +el.dataset.speed;
+    reason = body.speed ? 'تشغيل بسرعة ' + body.speed + '×' : 'تجميد وقت التجربة';
+  }
+  if (key==='reset') {
+    const count = document.getElementById('ja-count');
+    const name = document.getElementById('ja-new-name');
+    if (!count.reportValidity() || !name.reportValidity()) return;
+    if (!name.value.trim()) return toast('اكتب اسم الموسم');
+    body = {count:+count.value,name:name.value.trim(),scenario:el.dataset.scenario};
+    title = 'تجربة ' + scenarios[body.scenario][0];
+    reason = [title,body.name,body.count + ' تحالفًا'].join(' · ');
+    detail = 'تُستبدل بيانات التجربة الجارية وتبدأ ' + reason + '.';
+  } else if (key==='teamEligibility') {
+    const t = team(s,el.dataset.team);
+    body = {team:t.id,registered:!t.registered};
+    title = (body.registered ? 'تسجيل ' : 'استبعاد ') + t.name;
+    required = true;
+    detail = 'يظهر سبب القرار في سجل الإدارة.';
+  } else if (key==='pauseMatch' || (key==='scheduleMatch' && m.status==='paused')) {
+    required = true;
+    detail = fixture + ' · يُحفظ الوقت المتبقي حتى الاستئناف.';
+  } else if (key==='announce') {
+    reason = body.text.trim();
+    detail = 'سيصلك الإعلان أنت والمتابعون داخل التجربة. ' + reason;
+  } else if (key==='scheduleDraw') {
+    reason = 'موعد البث ' + stamp(body.drawAt);
+    // Omitting openAt means "open now" rather than sending a stale client second.
+    if (!body.openAt) delete body.openAt;
+  } else if (key==='settings' || key==='newSeason') {
+    reason = body.name;
+  } else if (key==='teamWeights') {
+    reason = Object.entries(body.weights).map(([k,v])=> criteria[k] + ' ' + v + '%').join(' · ');
+  }
+  busy = true;
+  try {
+    if (detail) {
+      const entered = await confirmAction(title,detail,required);
+      if (entered === null) return;
+      if (entered) reason = key==='teamEligibility' ? title + ' · ' + entered : entered;
+      if (s.epoch !== latest?.epoch || current(s)?.id !== current(latest)?.id || s.phase !== latest.phase)
+        return toast('تغيّرت حالة الموسم. راجع الإجراء مجددًا.');
+    }
+    if (fixture) reason = [fixture,reason,body.startAt ? stamp(body.startAt) : ''].filter(Boolean).join(' · ');
+    body.reason = reason || [title,current(s)?.name].filter(Boolean).join(' · ');
+    const next = await act(key,body);
+    if (!next) return;
+    if (key==='draw') {
+      drawReady = Date.now() + 2500;
+      guardDraw();
+    }
+    if (key==='newSeason') return navigateScene(next,'registration');
+    if (key==='reset') return navigateScene(next,body.scenario);
+    if (key==='startDraw' || key==='registerClose') return go('admin','draw');
+    if (['introMatch','startMatch'].includes(key)) return go('battle',body.match);
+    if (key==='toFinal' || key==='autoDraw' || (key==='draw' && next.phase==='matches'))
+      return go('admin','matches');
+    if (key==='finishRound' || key==='finishMatch') {
+      if (next.phase==='ceremony') return go('ceremony');
+      if (next.phase!=='matches') return go('admin','draw');
+    }
+    if (key==='announce') {
+      const input = document.getElementById('ja-announcement');
+      if (input) input.value = '';
+    }
+  } finally { busy = false; }
+}
+
+export function mount(s) {
+  latest = s;
+  const root = document.querySelector('.ja');
+  if (!root || !s.admin) return;
+  guardDraw();
+  root.addEventListener('click',evt=>{
+    const button = evt.target.closest('[data-ja]');
+    if (button) execute(s,button.dataset.ja,button);
+  });
+  root.addEventListener('submit',evt=>{
+    const form = evt.target;
+    if (!form.dataset.jaForm) return;
+    evt.preventDefault();
+    execute(s,form.dataset.jaForm,form);
+  });
+  root.querySelectorAll('[data-ja-expand]').forEach(el=>{
+    el.addEventListener('toggle',()=>{
+      if (el.open) expanded.add(el.dataset.jaExpand);
+      else expanded.delete(el.dataset.jaExpand);
+    });
+  });
+  const weights = root.querySelector('[data-ja-form="teamWeights"]');
+  const output = root.querySelector('#ja-weight-total');
+  if (weights && output) {
+    function total() {
+      const sum = [...new FormData(weights).values()].reduce((n,v)=>n+Number(v),0);
+      output.textContent = 'المجموع ' + sum + '%';
+      output.className = sum===100 ? 'ja-green' : 'ja-red';
+      weights.querySelector('button[type=submit]').disabled = sum!==100;
+    }
+    weights.addEventListener('input',total);
+    // Remote updates restore the values after mount returns.
+    queueMicrotask(total);
+  }
+}
+
