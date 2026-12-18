@@ -1,0 +1,86 @@
+// «دوري أبطال الجوف» in the game's war (the owner, 18 Dec 2026): a match strikes the real towns with the war server, with no
+// war declared; the cup protects its towns from every other fight; at the end the towns are put back as they were, what was
+// spent stays spent, and each town of the winner gets 3 dinars.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { newGame, pack, idx } from "../js/sim.js";
+import { WarServer, memWarDb } from "../js/warserver.js";
+import { CUP_DINARS } from "../js/cup-war.js";
+import { createCore } from "../src/cup/core.mjs";
+
+const HOUR = 3600000;
+test("a cup match: strikes with no war, protection, the repair at its end and the winner's dinars", async () => {
+  let now = Date.UTC(2026, 11, 20);
+  const towns = new Map(), players = new Map();
+  const core = createCore({ initial: { real: true, name: "الموسم الأول" } });
+  const world = {
+    town: (p) => towns.get(p) || null, player: (n) => players.get(n) || null,
+    cupGate: (a, b) => core.cupGate(a, b), cupMatches: () => core.realMatches(), cupScored: () => {}
+  };
+  const war = new WarServer(memWarDb(), world, { now: () => now, rand: () => 0.5 });
+  const sweep = () => {
+    for (const m of core.realMatches()) if (m.status === "live") { const sc = war.cupScore(m); core.setLoss(m.id, sc.loss, sc.stops); }
+    for (const m of core.realMatches()) if (m.status === "finished") core.markRepaired(m.id, war.cupEnd(m));
+  };
+  const add = (plot, name, mil) => {
+    const s = newGame(plot + 1, { site: "world", name }); s.era = 2; s.money = 300000; s.war = { seq: 0 };
+    for (const [x, y, id, lvl = 0] of mil) s.tiles[idx(x, y)].b = { id, lvl, res: 0, cond: 100 };
+    players.set(name, { name, plot, created: now - 9 * 24 * HOUR });
+    towns.set(plot, { plot, owner: name, town: name, era: 2, pop: 2000, updated: now, snapshot: pack(s), s });
+    core.upsertPlayer({ id: "u" + plot, name, city: name, plot, era: 2, pop: 2000, money: 3e5, income: 0, buildings: mil.map(([x, y, id, lvl = 0]) => ({ x, y, id, lvl })),
+      arsenal: {}, planes: {}, navy: {}, fortUp: 0, victories: 0, defeats: 0 });
+    return { name, plot, created: now - 9 * 24 * HOUR };
+  };
+  const BASE = [[20, 20, "milhq"], [24, 20, "missilepad"], [30, 30, "factory"], [31, 30, "house", 2]];
+  const a = add(10, "الرافعية", BASE), b = add(30, "صفان", BASE), c = add(50, "بعيدة", BASE);
+  const get = (who) => core.handleAs(who, { method: "GET", path: "/api/state", query: new URLSearchParams(), type: "", text: "" })[1].state;
+  const act = (who, action, body = {}) => { const s = get(who); return core.handleAs(who, { method: "POST", path: "/api/action", query: new URLSearchParams(), type: "application/json",
+    text: JSON.stringify({ action, body, epoch: s.epoch, requestId: crypto.randomUUID() }) }); };
+  const panel = { admin: true, room: true };
+  for (const [plot, club] of [[10, "صقور الجوف"], [30, "نمور الشمال"]]) {
+    assert.equal(act(panel, "teamPaid", { player: "u" + plot, paid: true })[0], 200);
+    assert.equal(act({ player: "u" + plot, play: true }, "teamCreate", { name: club, color: "#2f7d5a", crest: 1, flag: { pat: "halves", em: "horse", c1: "#0f6b3a", c2: "#ffffff" } })[0], 200);
+  }
+  war.handle("buy", { req: "m", kind: "missile", n: 2 }, a);
+  // before the cup closes its list: no war, no strike
+  assert.match(war.handle("launch", { op: "o0", to: 30, x: 30, y: 30, load: { missile: 1 } }, a).error, /ما فيه حرب/);
+  assert.equal(act(panel, "registerClose")[0], 200);
+  // registered and not in a match: out of every fight
+  assert.match(war.handle("launch", { op: "o0", to: 30, x: 30, y: 30, load: { missile: 1 } }, a).error, /دوري أبطال الجوف/);
+  assert.match(war.handle("rel", { req: "w", other: 50, act: "war" }, a).error, /دوري أبطال الجوف/);
+  assert.match(war.handle("rel", { req: "w2", other: 30, act: "war" }, c).error, /دوري أبطال الجوف/);
+  assert.equal(act(panel, "startDraw")[0], 200);
+  let s = get(panel);
+  for (let n = 0; n < 2; n++) assert.equal(act(panel, "draw", { round: s.rounds[0].id, count: n })[0], 200);
+  s = get(panel);
+  const m = s.matches[0];
+  assert.equal(act(panel, "startMatch", { match: m.id })[0], 200);
+  assert.equal(get(panel).matches[0].status, "live");
+  // the match: the war room shows the other town as a war, the strike flies with no war declared
+  assert.ok(war.handle("state", {}, a).rels.some((r) => r.other === 30 && r.state === "war" && r.cup === m.id));
+  const r = war.handle("launch", { op: "o1", to: 30, x: 30, y: 30, load: { missile: 1 } }, a);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  now = r.op.arriveAt + 1; war.settle();
+  const done = war.handle("op", { op: "o1" }, a).op;
+  assert.equal(done.cup, m.id); assert.ok(done.result.dmg > 0, JSON.stringify(done.result));
+  assert.ok(war.publicDamage(30).length > 0);
+  sweep();
+  s = get(panel);
+  const side = s.matches[0].a === get({ player: "u10", play: true }).teams.find((t) => t.members.includes("u10")).id ? 1 : 0; // صفان's side
+  assert.ok(s.matches[0].loss[side] > 0 && s.matches[0].loss[1 - side] === 0, JSON.stringify(s.matches[0].loss));
+  // a third town still can't step in
+  war.handle("buy", { req: "mc", kind: "missile", n: 1 }, c);
+  assert.match(war.handle("launch", { op: "o9", to: 30, x: 30, y: 30, load: { missile: 1 } }, c).error, /دوري أبطال الجوف/);
+  // the end: the developer ends it now; the less hurt side wins
+  const dinars = war.acct(10).dinar || 0;
+  assert.equal(act(panel, "finishMatch", { match: m.id })[0], 200);
+  sweep();
+  assert.equal(war.publicDamage(30).length, 0); // صفان is whole again
+  assert.equal(war.acct(10).dinar, dinars + CUP_DINARS); // the winner's dinars
+  assert.equal(war.acct(10).arsenal.missile, 1); // the missile used stays used
+  s = get(panel);
+  assert.ok(s.matches[0].restoredAt > 0);
+  assert.deepEqual(s.matches[0].prize, { dinars: CUP_DINARS, towns: [10] });
+  assert.equal(s.champion, s.matches[0].winner);
+  assert.equal(core.realMatches().length, 0); // nothing left to look after
+});

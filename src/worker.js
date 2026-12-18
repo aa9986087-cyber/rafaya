@@ -298,6 +298,10 @@ export class Board extends DurableObject {
       feed: (plots) => this.feedHint(plots), // the war log changed: every open game hears it at once
       ghost: (g) => this.live({ t: "ghost", g }), // «B-52» took off: every open game is warned and sees it roam the map
       ghostHit: (h) => this.live({ t: "ghostHit", h }), // «B-52» landed: every open game can watch the strike
+      // «دوري أبطال الجوف» (src/cup): who may strike whom in a live match, the matches to look after, a match strike landed
+      cupGate: (from, to) => this.cupCore().cupGate(from, to),
+      cupMatches: () => this.cupCore().realMatches(),
+      cupScored: () => { this.cupDirty = true; queueMicrotask(() => { if (this.cupDirty) { this.cupDirty = false; try { this.cupSweep(); } catch (e) { console.warn("cup", e); } } }); },
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
     }, { now: vnow, ...(env?.WAR_TEST === "1" ? { cfg: fastWar(30) } : {}) }); // the war's time is the virtual one too // WAR_TEST: local testing only (wrangler dev --var WAR_TEST:1), never set on the live site
@@ -770,7 +774,8 @@ export class Board extends DurableObject {
       SELECT MIN(due) at FROM citizen_support WHERE paid_at IS NULL
       UNION ALL SELECT MIN(next_at) at FROM citizen_support_push
     )`).toArray()[0]?.at : null;
-    const next = Math.min(war || Infinity, due || Infinity, support ?? Infinity, subs ? vnow() + (this.env?.WAR_TEST === "1" ? 5000 : 30 * 60000) : Infinity); // reminders: every half hour while anyone has notifications on
+    let cup = Infinity; try { if (this.cupCore().realMatches().length) cup = vnow() + 60000; } catch { /* no cup */ } // a match running or waiting for its repair: look every minute
+    const next = Math.min(cup, war || Infinity, due || Infinity, support ?? Infinity, subs ? vnow() + (this.env?.WAR_TEST === "1" ? 5000 : 30 * 60000) : Infinity); // reminders: every half hour while anyone has notifications on
     if (!Number.isFinite(next)) return;
     const cur = await this.ctx.storage.getAlarm();
     if (!FROZEN.at && (!cur || cur > next + FROZEN.total)) await this.ctx.storage.setAlarm(Math.max(Date.now() + 50, next + 200 + FROZEN.total)); // the alarm runs on real time
@@ -1171,6 +1176,7 @@ export class Board extends DurableObject {
     }
     try { this.remind(); } catch { /* next time */ }
     try { this.namefixSweep(); } catch { /* next time */ }
+    try { this.cupSweep(); } catch (e) { console.warn("cup", e); }
     await this.flush();
     await this.armWar();
   }
@@ -1257,6 +1263,16 @@ export class Board extends DurableObject {
     });
     return this.cup;
   }
+  /** The cup's matches in the war: score the running ones, and repair and pay the finished ones (once each). */
+  cupSweep() {
+    const core = this.cupCore();
+    for (const m of core.realMatches()) {
+      if (m.status === "live") { const sc = this.war.cupScore(m); core.setLoss(m.id, sc.loss, sc.stops); }
+    }
+    for (const m of core.realMatches()) {
+      if (m.status === "finished") { const info = this.war.cupEnd(m); core.markRepaired(m.id, info); }
+    }
+  }
   cupAccess() {
     const row = this.sql.exec("SELECT value FROM meta WHERE key = 'cup_access'").toArray()[0];
     try { const a = JSON.parse(row?.value || "null"); if (a && ["dev", "list", "all"].includes(a.mode)) return { mode: a.mode, names: Array.isArray(a.names) ? a.names : [] }; } catch { /* the default */ }
@@ -1293,6 +1309,7 @@ export class Board extends DurableObject {
     if (!body.req) return json({ open: true });
     const core = this.cupCore(), id = "u" + me.plot, at = (this.cupSeen ||= new Map()).get(id);
     if (!core.hasPlayer(id) || !at || Date.now() - at > 600000) { core.upsertPlayer(this.cupRecord(name, me.plot)); this.cupSeen.set(id, Date.now()); }
+    try { this.cupSweep(); } catch (e) { console.warn("cup", e); }
     const [status, reply] = core.handleAs({ player: id, play: true }, this.cupRequest(body.req));
     return json({ status, reply });
   }
@@ -1306,6 +1323,7 @@ export class Board extends DurableObject {
       return json({ access: this.cupAccess() });
     }
     const req = this.cupRequest(body.req);
+    try { this.cupSweep(); } catch (e) { console.warn("cup", e); }
     const [status, reply] = this.cupCore().handleAs({ admin: true, room: true }, req);
     if (req.method === "POST" && status === 200) { try { const a = JSON.parse(req.text); this.adminLog("cup", { action: a.action, player: a.body?.player, team: a.body?.team }); } catch { /* fine */ } }
     return json({ status, reply, access: this.cupAccess() });

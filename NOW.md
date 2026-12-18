@@ -15,19 +15,29 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
-**On the work branch `claude/ecstatic-davinci-kg0veq` and the branch «دوري-أبطال-الجوف», not on main (waiting for «ارفع»)** (the owner:
-«يشارك اي شخص سوا تحالف يعني دفع وخلص … ومايهم كم عضو … والقرعه … حددنا قبل التصنيفات … تفتح لهم واجهه بعدين انا اختار وقته …
-فوق كل التحالفات … وتحت … الجدول … اضغط الزر … والفريق يروح بانميشن … من فوق الى تحت مكانه … اذا صار الرقم فردي … دور تمهيدي»):
-in the real season (`s.real`) a paid founder's alliance is registered the moment it exists, one member or two, any stage
-(`eligible`, `available`, `teamCreate` in `alliances.mjs`; rating = average of its members); a founder leaving alone ends it.
-Closing registration makes a round whose draw waits for the developer (`openAt`/`drawAt` null in `openRound`, `season.mjs`;
-new action `showDraw` opens the screen to players). The draw screen (`drawRoom` in `public/center.js`): the round's alliances on
-top (by level when seeded), the round's table under it, the developer's «اسحب» on the screen (control panel ← «🏆 البطولة» ←
-«القرعة» ← «شاشة القرعة»); each pick lights over the pool and flies into its seat (`fly`). Seeding and the preliminary are the
-old ones (`planRound`: the strongest go straight, the lowest play a preliminary). Test in `core.test.mjs`; 46 trial + 280 game
-pass, smoke ok; looked at headless (5 towns: preliminary 2, 3 straight through). **Next: the matches** on real towns (the owner:
-«نهايه المواجهه كل شي يرجع طبيعي قبل حربهم الا خسائرهم بالفلوس والدنانير والؤلو»): today a scheduled match would still run the
-trial's simulated combat (`combat.mjs`), so don't do a real draw before that is built.
+**On the work branch `claude/ecstatic-davinci-kg0veq` and the branch «دوري-أبطال-الجوف», not on main (waiting for «ارفع»)**:
+1. Registration and draw (the owner: «يشارك اي شخص سوا تحالف يعني دفع وخلص … ومايهم كم عضو … تفتح لهم واجهه بعدين انا اختار وقته …
+فوق كل التحالفات … وتحت … الجدول … اضغط الزر … والفريق يروح بانميشن … اذا صار الرقم فردي … دور تمهيدي»): in the real season
+(`s.real`) a paid founder's alliance takes part the moment it exists, one member or two, any stage (`eligible`, `available`,
+`teamCreate` in `alliances.mjs`). Closing registration makes a round whose draw waits for the developer (`openAt`/`drawAt` null,
+`showDraw`). Draw screen `drawRoom` in `public/center.js`: the alliances on top (two levels), the round's table under, «اسحب» on the
+screen for the developer (control panel ← «🏆 البطولة» ← «القرعة» ← «شاشة القرعة»), each pick flies into its seat (`fly`). Seeding and
+preliminary: the old `planRound`.
+2. Real matches (the owner: «تخرب مدنهم فعلا … بعد نهايه الحرب النظام يصلحها», «نهايه المواجهه كل شي يرجع طبيعي قبل حربهم الا خسائرهم
+بالفلوس والدنانير والؤلو», the weapons used «ماترجع», «يافزو على تيم معين يجيهم 3 دنانير من فوزهم لان مايقدرون يهجمون على احد اذا
+بالبطوله او احد يهجم عليهم»): `js/cup-war.js` (mixin of the war server). The cup core answers `cupGate(from,to)` (`core.mjs`): a live
+match pair → `plan`/`resolve` in `js/warserver.js` let the strike through with no war, shield or «غايب» (`op.cup`, the dmg rows
+tagged `cup`); a registered town not in its match → blocked from every strike and war (`relAct` too) until 6 h after it leaves.
+The war room lists the opponents as wars (`cupRels` in `state`). Score: each town's harm from the match's strikes over its worth
+less the damage it had at the start (`cupScore`, snapshot `cupsnap` at the first look), side = average; 100 ends it, else the less
+hurt side at the end of time; tie → 15 min, interceptions, draw (`realTick` in `season.mjs`). The end (`cupEnd`): every town's dmg
+rows put back as they were, each town of the winner gets `CUP_DINARS` 3. Match rubble can't be cleared (`cupRubble`). The worker:
+`cupSweep` (alarm every minute while a match runs, cup requests, after each match strike), world hooks `cupGate`/`cupMatches`/`cupScored`.
+The developer can start a match now («startMatch») or end it now («finishMatch»: the less hurt wins); no clock jumps in the real season.
+Tests: `test/cup-war.test.mjs` (a whole match with the war server), `core.test.mjs`; 46 trial + 281 game pass, smoke ok.
+Not done / not tried: on real phones; the cup's battle page still draws the trial's map (not the real strikes); the war room shows a
+cup opponent like a war (its surrender/talk buttons do nothing useful); sea and port raids are not part of a match; people who die in
+a strike don't come back (the town regrows them).
 
 **Released to main, no note; only the developer's town sees it** (the owner: «اذا صار ما حد يشوفها ممتاز أجل ارفع»; before: «ابيك تشيل التجربه من كل
 الاشياء ابي اشوف شلون اللعبه فعلا عشان اعرف وش ناقص» → option 2, the real server version): «دوري أبطال الجوف» runs on the game's
