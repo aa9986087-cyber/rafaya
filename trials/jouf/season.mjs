@@ -68,9 +68,12 @@ function openRound(s, ids, now, restUntil) {
     id:'r'+(s.rounds.length+1), ...plan, picks:[], seeded, paused:false,
     openAt:now, drawAt:now+15*MIN, earliestStart:restUntil
   };
+  // «بعدين انا اختار وقته» (the owner, 18 Dec 2026): in the real season the draw waits for the developer,
+  // and its screen stays closed to players until he opens it or starts it.
+  if (s.real) Object.assign(r,{openAt:null,drawAt:null});
   s.rounds.push(r);
   s.phase = 'waiting';
-  updateNotice(s,now,'موعد قرعة '+r.name+' · '+ksa.format(r.drawAt));
+  updateNotice(s,now,s.real ? 'اكتمل '+r.name+' · موعد القرعة يعلنه المطور' : 'موعد قرعة '+r.name+' · '+ksa.format(r.drawAt));
 }
 function closeRegistration(s,now) {
   check(s.phase === 'registration','التسجيل مغلق');
@@ -89,7 +92,7 @@ function closeRegistration(s,now) {
 function beginDraw(s,now) {
   check(s.phase === 'waiting','لا توجد قرعة بانتظار البدء');
   const r = current(s);
-  r.openAt = Math.min(r.openAt,now);
+  r.openAt = Math.min(r.openAt ?? now,now);
   r.drawAt = now;
   s.phase = 'draw';
   updateNotice(s,now,'بدأ بث قرعة '+r.name);
@@ -294,8 +297,8 @@ export function tickSeason(s,now) {
   if (s.phase === 'matches' && tickMatches(s,now)) changed = true;
   if (s.phase === 'waiting') {
     const r = current(s);
-    if (now >= r.openAt && notify(s,r.openAt,r.id+'open'+r.openAt,'فُتحت شاشة قرعة '+r.name)) changed = true;
-    if (now >= r.drawAt) {
+    if (r.openAt != null && now >= r.openAt && notify(s,r.openAt,r.id+'open'+r.openAt,'فُتحت شاشة قرعة '+r.name)) changed = true;
+    if (r.drawAt != null && now >= r.drawAt) {
       beginDraw(s,r.drawAt);
       changed = true;
     } else if (reminder(s,now,'draw'+r.id,r.drawAt,[5,15,60],'قرعة '+r.name)) changed = true;
@@ -332,7 +335,7 @@ function finish(s,target = null) {
 function finishRound(s) {
   if (s.phase === 'waiting' || s.phase === 'draw') autoDraw(s,s.now);
   finish(s);
-  if (s.phase === 'waiting') jump(s,Math.max(s.now,current(s).drawAt));
+  if (s.phase === 'waiting') jump(s,Math.max(s.now,current(s).drawAt ?? s.now));
 }
 function toFinal(s) {
   check(['waiting','draw','matches'].includes(s.phase),'أغلق التسجيل أولًا');
@@ -404,7 +407,7 @@ function matchAction(s,m,action,body,now) {
 
 const matchActions = new Set(['startMatch','introMatch','finishMatch','pauseMatch','resumeMatch','scheduleMatch']);
 const seasonActions = new Set(['settings','announce','allianceOpen','allianceClose','registerOpen','registerClose',
-  'scheduleDraw','startDraw','pauseDraw','resumeDraw','draw','autoDraw','finishRound','toFinal']);
+  'scheduleDraw','showDraw','startDraw','pauseDraw','resumeDraw','draw','autoDraw','finishRound','toFinal']);
 export function seasonAction(s,action,body,now,ctx) {
   if (!seasonActions.has(action) && !matchActions.has(action)) return false;
   check(ctx.admin,'هذه العملية متاحة للمطور فقط');
@@ -433,6 +436,11 @@ export function seasonAction(s,action,body,now,ctx) {
       updateNotice(s,now,'تعديل موعد قرعة '+r.name+' · '+ksa.format(drawAt));
       return;
     }
+    case 'showDraw':
+      check(s.phase === 'waiting','بدأت القرعة بالفعل');
+      r.openAt = now;
+      updateNotice(s,now,'فُتحت شاشة قرعة '+r.name);
+      return;
     case 'startDraw': return beginDraw(s,now);
     case 'pauseDraw':
     case 'resumeDraw':

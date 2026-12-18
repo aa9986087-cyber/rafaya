@@ -38,3 +38,36 @@ test('the real season: real towns only, each player is himself, the panel confir
   assert.equal(r[0],200,JSON.stringify(r[1]));
   assert.deepEqual(get(dev).teams[0].members,['u714','u90']);
 });
+
+test('the real season: a paid founder takes part at once alone; the draw waits for the developer and he draws',()=>{
+  const core=createCore({initial:{real:true,name:'الموسم الأول'}});
+  const town=(id,name,city,era=2)=>({id,name,city,plot:+id.slice(1),era,pop:9000,money:1e5,income:0,
+    buildings:[],arsenal:{},planes:{},navy:{},fortUp:0,victories:0,defeats:0});
+  const ids=['u1','u2','u3'];
+  ids.forEach((id,i)=>core.upsertPlayer(town(id,'لاعب'+(i+1),'ديرة'+'ابت'[i])));
+  const get=who=>core.handleAs(who,{method:'GET',path:'/api/state',query:new URLSearchParams(),type:'',text:''})[1].state;
+  const act=(who,action,body={})=>{const s=get(who);return core.handleAs(who,{method:'POST',path:'/api/action',query:new URLSearchParams(),type:'application/json',
+    text:JSON.stringify({action,body,epoch:s.epoch,requestId:crypto.randomUUID()})})};
+  const panel={admin:true,room:true}, names=['صقور الجوف','نمور الشمال','ذئاب البادية'];
+  ids.forEach((id,i)=>{
+    assert.equal(act(panel,'teamPaid',{player:id,paid:true})[0],200);
+    const r=act({player:id,play:true},'teamCreate',{name:names[i],color:'#2f7d5a',crest:i,flag:{pat:'halves',em:'horse',c1:'#0f6b3a',c2:'#ffffff'}});
+    assert.equal(r[0],200,JSON.stringify(r[1]));
+  });
+  let s=get(panel);
+  assert.ok(s.teams.every(t=>t.registered && t.members.length===1)); // one member, a small town: in
+  assert.ok(s.teams.every(t=>t.rating>0));
+  assert.equal(act(panel,'registerClose')[0],200);
+  s=get(panel);
+  assert.equal(s.phase,'waiting'); assert.equal(s.rounds[0].preliminary,true); // 3 alliances: a preliminary
+  assert.equal(s.rounds[0].teams.length,2); assert.equal(s.rounds[0].byes.length,1);
+  assert.equal(s.rounds[0].drawAt,null);
+  const viewer=get({player:'u2',play:true}); assert.equal(viewer.rounds[0].openAt,null); // closed to players
+  assert.equal(act(panel,'showDraw')[0],200);
+  assert.equal(act(panel,'startDraw')[0],200);
+  s=get(panel); assert.equal(s.phase,'draw');
+  assert.equal(act({player:'u1',play:true},'draw',{round:s.rounds[0].id,count:0})[0],403); // the developer's button only
+  for(let n=0;n<2;n++)assert.equal(act(panel,'draw',{round:s.rounds[0].id,count:n})[0],200);
+  s=get(panel);
+  assert.equal(s.phase,'matches'); assert.equal(s.matches.length,1);
+});

@@ -389,7 +389,7 @@ function draw(s) {
           ${!r.paused ? command('إكمال السحب تلقائيًا','autoDraw') : ''}
         ` : ''}
         <div class="ja-actions ja-rule">
-          ${link('شاشة القرعة','draw')}
+          ${link('شاشة القرعة (اسحب منها)','draw','gold')}
           ${link('شجرة البطولة','bracket')}
         </div>
         ${note('ينشر الخادم الجدول داخل التجربة تلقائيًا بعد السحبة الأخيرة.')}

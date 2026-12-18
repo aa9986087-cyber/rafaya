@@ -161,18 +161,20 @@ export function seedAlliances(s,count = 17) {
 export function rank(s,now) {
   for (const p of s.players) ratePlayer(p,now,s.weights);
   for (const t of s.teams) {
-    t.rating = Math.round(sum(t.members, id=>player(s,id).rating) / 2);
+    t.rating = Math.round(sum(t.members, id=>player(s,id).rating) / (s.real ? Math.max(1,t.members.length) : 2));
     t.rank = 0;
   }
   const ordered = s.teams.filter(t=>t.registered).sort((a,b) => b.rating - a.rating || a.since - b.since);
   ordered.forEach((t,i)=>t.rank=i+1);
   return ordered;
 }
+// «يشارك اي شخص سوا تحالف … ومايهم كم عضو» (the owner, 18 Dec 2026): in the real season a paid founder's
+// alliance takes part from the moment it exists, one member or two, whatever the town's stage.
 function eligible(s,t) {
-  check(t.members.length === 2, 'أكمل التحالف بعضوين قبل التسجيل');
+  check(s.real ? t.members.length >= 1 : t.members.length === 2, 'أكمل التحالف بعضوين قبل التسجيل');
   for (const id of t.members) {
     const p = player(s,id);
-    check(p && p.era >= minEra(s), 'يبدأ التسجيل من مرحلة '+ERAS[minEra(s)].name);
+    check(p && (s.real || p.era >= minEra(s)), 'يبدأ التسجيل من مرحلة '+ERAS[minEra(s)].name);
     check(!p.activeWar && !p.incoming && !p.outgoing, 'يلزم انتهاء الحرب والهجمات القائمة قبل الاعتماد');
     check(!s.teams.some(x => x.id !== t.id && (x.members.includes(id) || x.frozen?.includes(id))),
       'لا يمكن المشاركة مع تحالفين في الموسم نفسه');
@@ -248,7 +250,7 @@ function clearOffers(s,id) {
 }
 function available(s,p) {
   check(p && !memberOf(s,p.id), 'اللاعب عضو في تحالف بالفعل');
-  check(p.era >= minEra(s), 'المشاركة متاحة من مرحلة '+ERAS[minEra(s)].name);
+  check(s.real || p.era >= minEra(s), 'المشاركة متاحة من مرحلة '+ERAS[minEra(s)].name);
 }
 function openSeat(s,t) {
   check(s.settings?.alliancesOpen !== false, 'أوقف المطور تكوين التحالفات مؤقتًا');
@@ -337,6 +339,7 @@ export function alliancesAction(s,action,body,now,ctx) {
     const info = identity(s,body);
     clearOffers(s,me.id);
     const fresh = freshTeam('t'+(++s.teamSeq),info,[me.id],now);
+    if (s.real && beforeLock(s)) fresh.registered = true;
     takeUpload(fresh,body,now);
     s.teams.push(fresh);
     if (beforeLock(s)) rank(s,now);
@@ -392,7 +395,9 @@ export function alliancesAction(s,action,body,now,ctx) {
     mine.invites = [];
     mine.requests = [];
     if (beforeLock(s)) {
-      mine.registered = false;
+      if (!s.real) mine.registered = false;
+      // A founder who leaves alone ends the alliance; he can found another one (he paid once).
+      if (!mine.members.length) s.teams = s.teams.filter(t=>t!==mine);
       rank(s,now);
     }
     return action==='teamLeave' ? 'غادرت التحالف' : 'تم استبعاد العضو';
