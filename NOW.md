@@ -25,7 +25,10 @@ buildings + 200 biggest others, war account). `POST /api/admin/cup {req}` = the 
 (meta `cup_access`: `dev` = only `DEV_PLOT` (default), `list` = names, `all`). Game: `enterWorldTown` asks `/world/cup` and loads
 `js/cup.js` only when open; `cupServe` in `js/cup.js` and in `admin.html` (`cup()`: the access buttons + the room iframe). The game's
 in-phone season (`cup/server.js`, localStorage) is gone. Not built yet: registration rules for real towns, the draw and real matches
-(a match on real towns needs the owner's decisions: real damage or not). Test `test/cup.test.mjs`; 279 pass, smoke ok; checked
+(a match on real towns). **The owner decided** («تخرب مدنهم فعلا ولكن بعد نهايه الحرب النظام يصلحها … لكن يكون بالحاله هذي اكيد
+خسر فلوس ودفاعات واشياء واجد»): a match strikes the real towns with the real war system; when it ends the server repairs what the
+match broke (as `finish` in the trial's `combat.mjs` removes its overlay), but what was spent stays spent (money, interceptors,
+weapons, planes' sorties). Next: build that (match ↔ the war server's damage on real towns, the repair at the end). Test `test/cup.test.mjs`; 279 pass, smoke ok; checked
 headless with the real Worker code (newcomer locked → paid from the room → «✓ دفعت»). Not tried on a real phone.
 
 **Released to main, no note, developer only** (the owner: «ايه سو الاولى وارفع بدون نشره لاني بجرب اني شخص جديد»):
