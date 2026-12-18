@@ -15,6 +15,15 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
+**Looked into, nothing changed, waiting for the owner** (the owner: «حاره الماوي والجحيم … ديره الجحيم صارت ركام كله ليه
+ما انتصر حاره الماوي 100؟»): حارة الماوي (67) declared on الجحيم (133). الجحيم's harm has been stuck at 77.4% for ~7 h; it fired
+nothing. Not a bug: harm counts only what this war destroyed (`warHurt` adds `a.dmg`, the damage a strike added, and nothing for
+rubble), over the town's whole worth (50.0M), rubble from before included. الجحيم came in already broken: 1,503 rubble now, 1,088
+of them by this war (the rest older; its war with حارة الضبع on 14 Dec flattened 738). Now 99.3% of its worth is rubble or out of
+action, so this war can reach ~78% at most and the knockout (100%) never comes. حارة الماوي still wins at the war's end (real
+18 Dec ~17:51 UTC): a knockout and a time win pay the same (`koEnd` calls `judge`). **Offered, not done:** count harm against what
+was still standing when the war began (all left destroyed = 100% = knockout), or a knockout when a town is all rubble.
+
 **Released to main with two notes** (the owner, after a summary of the whole update: «حلو ارفع»). The work branch
 `claude/ecstatic-davinci-kg0veq` = branch `جرافيكس` (Codex: cd4b2c5, 93c3a14) + Claude's work (04b1987) + main efd571e.
 Looks only: no change to saves, combat numbers, prices or progression.
