@@ -101,7 +101,7 @@
   function kasirLaunch(ship) { return new Promise((done) => {
     const isShip = !(ship instanceof THREE.Vector3), nm = isShip ? `«${ship.userData.name}»` : "الهدف";
     const y0 = sub.position.y, H = sub.position.clone().addScaledVector(FROM, 0.3).setY(SEA), lean = FROM.clone();
-    shot(H.clone().setY(.78), cam.aspect < .75 ? 10 : 8.4, -2.1, .29); if (!AUTO) snap(); say("١. الغواصة تغوص تحت الماي");
+    shot(H.clone().setY(.78), cam.aspect < .75 ? 10 : 8.4, -2.1, .29); if (!AUTO) snap(); say("١. الغواصة تغوص تحت الماء");
     let split = false, kic = null; const caught = globalThis.__catch ?? Math.random() < RATE.sub[DEF]; let t = 0, bub = 0, m = null, st = 0, sm = 0, jumped = false, hitDone = false, rv = null, t2 = 0, S2 = null, T = null, sp = 0, ang = 0, e0 = 0;
     const last = V(0, 0, 0);
     /** the missile opens over the target and lets go of its bomblets: they spread over the whole circle and go off one after another */
@@ -146,7 +146,7 @@
       t += dt;
       if (t < 1.4) { const e = t / 1.4; sub.position.y = y0 - e * 0.62; sub.rotation.z = -Math.sin(e * Math.PI) * 0.05;
         if ((bub -= dt) <= 0) { bub = 0.025; fx.emit("dust", sub.position.clone().add(V((Math.random() - 0.5) * 3.4, 0, (Math.random() - 0.5) * 0.5)).setY(SEA + 0.08), { size: 0.3 + Math.random() * 0.2, life: 1.3, alpha: 0.85, v: V(0, 0.15, 0) }); } }
-      else if (t < 2.3) { if (st === 0) { st = 1; say("٢. تفتح الأنبوب العمودي، ودفعة غاز ترمي الصاروخ لفوق وهي تحت الماي"); sfx.pop(); }
+      else if (t < 2.3) { if (st === 0) { st = 1; say("٢. تفتح الأنبوب العمودي، ودفعة غاز ترمي الصاروخ لفوق وهي تحت الماء"); sfx.pop(); }
         if ((bub -= dt) <= 0) { bub = 0.015; for (let i = 0; i < 2; i++) fx.emit("dust", H.clone().add(V((Math.random() - 0.5) * 0.7, 0.05, (Math.random() - 0.5) * 0.7)), { size: 0.25 + Math.random() * 0.25, life: 1, alpha: 0.9, v: V(0, 0.3 + (t - 1.4) * 0.8, 0) }); } }
       else if (!m) { st = 2; say("٣. يطلع الصاروخ من الماي واقف"); m = makeBallistic(); scene.add(m); m.position.copy(H).setY(SEA - 0.7); aim(m, UP); last.copy(m.position); e0 = t;
         for (let i = 0; i < 50; i++) fx.emit("dust", H.clone().setY(SEA + 0.1), { size: 0.35 + Math.random() * 0.35, life: 1.8, alpha: 0.95, gravity: -6, v: V((Math.random() - 0.5) * 1.8, 3 + Math.random() * 4, (Math.random() - 0.5) * 1.8) }); fx.ring(H.clone().setY(SEA + 0.03), 2.2, 1.2); sfx.splash(); }

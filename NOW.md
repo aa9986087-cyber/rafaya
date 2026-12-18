@@ -15,7 +15,7 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
-**On the work branch `claude/ecstatic-davinci-kg0veq`, not on main yet (waiting for «ارفع»)** (the owner: «ابيك تشيل التجربه من كل
+**Released to main, no note; only the developer's town sees it** (the owner: «اذا صار ما حد يشوفها ممتاز أجل ارفع»; before: «ابيك تشيل التجربه من كل
 الاشياء ابي اشوف شلون اللعبه فعلا عشان اعرف وش ناقص» → option 2, the real server version): «دوري أبطال الجوف» runs on the game's
 server. `src/cup/*.mjs` = the season modules copied by `node trials/jouf/site.mjs` from the branch «دوري-أبطال-الجوف» (change them
 there). `cupCore()` in `src/worker.js` keeps the season in the table `cup` (row `season`), real mode (`realSeed`: no made-up towns
@@ -30,6 +30,15 @@ in-phone season (`cup/server.js`, localStorage) is gone. Not built yet: registra
 match broke (as `finish` in the trial's `combat.mjs` removes its overlay), but what was spent stays spent (money, interceptors,
 weapons, planes' sorties). Next: build that (match ↔ the war server's damage on real towns, the repair at the end). Test `test/cup.test.mjs`; 279 pass, smoke ok; checked
 headless with the real Worker code (newcomer locked → paid from the room → «✓ دفعت»). Not tried on a real phone.
+To show it to players later, the owner does it himself: control panel ← «🏆 البطولة» ← «كل اللاعبين» (or names).
+
+**On the work branch `claude/dreamy-noether-thg4kc`, not on main yet (waiting for «ارفع»)** (the owner: «الغواصه ابي
+يستخدمه كل 24 ساعه مره / وفيه كلمه بعباره الغواصه مكتوب ماي غيره واكتب ماء»): «الكاسر» reloads in a fixed 24 h, upgrades
+don't shorten it (they still add power; the battleship's upgrade still loads faster): `NAVY_SHOT.kasir` `hours: 24, fixed`
+and `navyReloadMs` in `js/port.js`; the port sheet's `WPN.kasir`, `reloadOf` and the upgrade line in `js/port-trial.js`.
+A submarine already loading keeps its old ready time. The texts: the port sheet and the aim card say «يتعبّى كل ٢٤ ساعة» (`hrs` in `js/port-trial.js`), the war guide line in `js/ui-help.js` says the submarine fires once every 24 h. «تحت الماي» → «تحت الماء» (the submarine's card, the launch film's two
+captions in `js/port-launch-scene.js` and `trials/port/launch/flow.js`). Test in `test/port-war.test.mjs`; 279 pass, smoke ok.
+No release note yet (ask the owner).
 
 **Released to main, no note, developer only** (the owner: «ايه سو الاولى وارفع بدون نشره لاني بجرب اني شخص جديد»):
 «دوري أبطال الجوف» inside the real game for the developer's town only (plot `DEV_PLOT`): `enterWorldTown` (`js/main.js`) loads
@@ -48,7 +57,7 @@ core on the `storage` event; the game's «أنشئ تحالفك» updates at onc
 The pay tab starts with «تجربتك: <town>»: steps, where he is, «رجوع لديرتي», «ابدأ من جديد كشخص جديد» (the reset keeps
 `s.newcomer`). Works only on the same phone and browser. Live 5eb8c0e663, smoke ok live ×3. Not tried on a real phone.
 
-**On the work branch `claude/dreamy-noether-thg4kc`, not on main yet (waiting for «ارفع»)** (the owner: «حط لي خيار بلوحه
+**Released to main, no note (the owner: «ارفع»; live, smoke ok live ×3, `/api/world/lockcheck` answers ok live)** (the owner: «حط لي خيار بلوحه
 التحكم اقفل على شخص اللعبه»): «🔒 اقفل اللعبة عليه» / «🔓 افتح اللعبة له» on the player's card in the control panel
 (`data-lock`/`data-unlock` in `admin.html`): hours (0 = until opened) and the words he sees: the owner writes the lock screen's headline himself (the owner: «خل العباره اللي تطلع له اقدر اكتبه»; empty = «اللعبة مقفلة عليك من الإدارة»). Server: `POST /api/admin/lock`
 (`players.locked_until` −1 = until opened, `lock_msg`, and `locked_devices` for his phone), `lockOf` in `src/worker.js`;

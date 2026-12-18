@@ -883,7 +883,7 @@ import { helpButton } from "./ui-help.js";
     { n: "الزلزال، الإعصار، الطوفان، النيزك", lvl: "متعطل", h: 8, big: 2.5 }
   ];
   const FIXH = 60 * PORT_CLOCK.min / 1000;
-  const hrs = (h) => h < 1 ? "نص ساعة" : h === 1 ? "ساعة" : h === 2 ? "ساعتين" : `${ar(h)} ساعات`;
+  const hrs = (h) => h < 1 ? "نص ساعة" : h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h === 24 ? "٢٤ ساعة" : h > 10 ? `${ar(h)} ساعة` : `${ar(h)} ساعات`;
   function repairShip(s) { if (!s.dmg || s.fixEnd) return; srv("fix", { ship: s.i }, `بدأ تصليح «${s.name}»: ياخذ ${hrs(WAR_HIT[s.dmg.w].h)}`); }
   function repairPort() { if (!P.portDown || P.portFixEnd) return; srv("fixPort", {}, `بدأ تصليح الميناء: ياخذ ${hrs(WAR_HIT[SV?.down?.tier ?? 1].h)}`); }
 
@@ -925,20 +925,20 @@ import { helpButton } from "./ui-help.js";
   // ---------- «الميناء الحربي»: rules (owner, 6 Dec 2026): opens at الحاضرة الكبرى; everything costs pearls + fish + money ----------
   const NAVY = {
     base: { name: "الميناء الحربي", cost: { pearl: 10, hamour: 500, clown: 500 }, money: 4000000, h: 6 },
-    sub: { name: "الغواصة", cost: { pearl: 25, whale: 20, hamour: 500 }, money: 9000000, h: 24, wpn: "kasir", d: "غواصة هجومية سوداء، تغوص وتطلق «الكاسر» من تحت الماي على سفن الخصم." },
+    sub: { name: "الغواصة", cost: { pearl: 25, whale: 20, hamour: 500 }, money: 9000000, h: 24, wpn: "kasir", d: "غواصة هجومية سوداء، تغوص وتطلق «الكاسر» من تحت الماء على سفن الخصم." },
     bs: { name: "البارجة", cost: { pearl: 15, whale: 10, hamour: 300 }, money: 6000000, h: 12, wpn: "toma", d: "بارجة صواريخ حديثة، تطلق «توماهوك» من خلاياها العمودية على مدن الخصم." }
   };
   const NUPG = [{ cost: { pearl: 5, hamour: 300 }, money: 1000000 }, { cost: { pearl: 10, hamour: 500, whale: 5 }, money: 2000000 }, { cost: { pearl: 15, hamour: 800, whale: 10 }, money: 3000000 }];
   const WPN = {
     toma: { n: "توماهوك", pearl: 0.5, money: 150000, h: 4, power: 60, d: "صاروخ كروز من البارجة: دائرة صغيرة وضرر قوي، يمشي واطي. يضرب مدينتهم أو سفن صيده." },
-    kasir: { n: "الكاسر", pearl: 1, money: 300000, h: 6, power: 75, d: "أقوى صاروخ بالبحر، من الغواصة: بالستي انشطاري بدائرة كبيرة جدًا، ينفتح فوق الهدف ويرمي قنابل على كل المنطقة، وصعب يعترضونه. يضرب مدينتهم أو سفن صيده." }
+    kasir: { n: "الكاسر", pearl: 1, money: 300000, h: 24, fixed: true, power: 75, d: "أقوى صاروخ بالبحر، من الغواصة: بالستي انشطاري بدائرة كبيرة جدًا، ينفتح فوق الهدف ويرمي قنابل على كل المنطقة، وصعب يعترضونه. يضرب مدينتهم أو سفن صيده." }
   };
   const NAVH = 60 * PORT_CLOCK.min * (PORT_CLOCK.navy || 1) / 1000; // an hour of the rules in seconds (the trial: a minute = a second)
   const NB = { x: 12.5 }; // where the naval base stands, right of the lighthouse
   const NV = P.navy = { base: 0, build: null, sub: { own: false, up: 0, cd: 0 }, bs: { own: false, up: 0, cd: 0 }, half: false, fired: 0 };
   const navCost = (c, money) => `<div class="pt-cost">${fishCost(c)}<span class="${S.money >= money ? "yes" : "no"}">${riyal(money)}</span></div>`;
   const navCan = (c, m) => hasFish(c) && money() >= m;
-  const reloadOf = (k) => WPN[NAVY[k].wpn].h * Math.pow(0.8, NV[k].up);
+  const reloadOf = (k) => WPN[NAVY[k].wpn].h * (WPN[NAVY[k].wpn].fixed ? 1 : Math.pow(0.8, NV[k].up));
   const powerOf = (k) => Math.round(WPN[NAVY[k].wpn].power * (1 + 0.15 * NV[k].up));
   const canFire = (k) => { const w = WPN[NAVY[k].wpn]; return NV[k].own && NV.build?.k !== k && P.now >= NV[k].cd && (P.bag.pearl + (NV.half ? 0.5 : 0)) >= w.pearl && money() >= w.money && !navBusy; };
   let navBusy = false, nbase = null, nsub = null, nbs = null, navAt = null;
@@ -1050,7 +1050,7 @@ import { helpButton } from "./ui-help.js";
         const left = Math.max(0, Math.ceil(s.cd - P.now));
         html += `<div class="pt-wcard"><b>${w.n}</b><small>${w.d}</small><p class="pt-note" style="margin:4px 0">القوة ${ar(powerOf(k))}، ويتعبّى كل ${hrs(reloadOf(k))}${tri(` (بالتجربة ${dur(Math.round(reloadOf(k) * NAVH))})`)}. الطلقة: ${w.pearl < 1 ? "نص لولو" : `${ar(w.pearl)} لولو`} + ${riyal(w.money)}</p>
           <p class="pt-note" style="margin:0">${left ? `يتعبّى… باقي ${dur(left)}` : "✓ جاهز: تطلقه من «القيادة»"}</p></div>`;
-        html += u ? `<p class="pt-note" style="margin:8px 0 0">التطوير ${ar(s.up + 1)}: القوة +١٥٪ والتعبئة أسرع ٢٠٪</p>${navCost(u.cost, u.money)}<div class="pt-acts"><button class="pt-btn ghost" type="button" data-act="navUp" data-k="${k}" ${navCan(u.cost, u.money) ? "" : "disabled"}>طوّر ${n.name}</button></div>` : `<p class="pt-ok" style="margin-top:6px">✓ مطوّرة كامل</p>`;
+        html += u ? `<p class="pt-note" style="margin:8px 0 0">التطوير ${ar(s.up + 1)}: القوة +١٥٪${WPN[n.wpn].fixed ? "" : " والتعبئة أسرع ٢٠٪"}</p>${navCost(u.cost, u.money)}<div class="pt-acts"><button class="pt-btn ghost" type="button" data-act="navUp" data-k="${k}" ${navCan(u.cost, u.money) ? "" : "disabled"}>طوّر ${n.name}</button></div>` : `<p class="pt-ok" style="margin-top:6px">✓ مطوّرة كامل</p>`;
       }
       html += `</div>`;
     }
