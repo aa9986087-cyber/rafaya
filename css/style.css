@@ -2126,3 +2126,11 @@ body.visiting .spy-hit { display: none; }
 .apology-card .share-game { margin-top: 4px; background: #e9c46a; color: #1d160b; border: 0; }
 .share-card .sc-keep, .share-card .sc-close { background: #2b2116; color: #f4e7c8; border: 1px solid rgba(233, 196, 106, .45); }
 .share-card .sc-keep:disabled { opacity: .5; }
+/* the cup's titles by a name («🏆 بطل الجوف ١»): gold, silver, bronze, with a slow shine */
+.cup-title { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 5px; padding: 1px 8px 1px 9px; border-radius: 10px; font-size: 11.5px; font-weight: 800; line-height: 1.6; vertical-align: middle; white-space: nowrap; color: #4a2c00; background: linear-gradient(135deg, #fff1b0, #f2b52c 45%, #c9820d); border: 1px solid #a86a06; box-shadow: 0 0 7px rgba(242, 181, 44, .75), inset 0 1px 0 rgba(255, 255, 255, .7); text-shadow: 0 1px 0 rgba(255, 255, 255, .5); }
+.cup-title.t1 { color: #2d3540; background: linear-gradient(135deg, #ffffff, #c9d3de 45%, #8d99a8); border-color: #75808e; box-shadow: 0 0 6px rgba(170, 186, 204, .8), inset 0 1px 0 rgba(255, 255, 255, .8); }
+.cup-title.t2 { color: #fff4e8; background: linear-gradient(135deg, #f0b98a, #b8693a 45%, #7d3f1c); border-color: #6a3415; box-shadow: 0 0 6px rgba(184, 105, 58, .7), inset 0 1px 0 rgba(255, 255, 255, .35); text-shadow: 0 1px 0 rgba(0, 0, 0, .35); }
+.cup-title::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .75) 50%, transparent 65%); transform: translateX(-120%); animation: cupShine 3.6s ease-in-out infinite; pointer-events: none; }
+@keyframes cupShine { 0%, 60% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) { .cup-title::after { animation: none; } }
+.rg-top .cup-title { margin-block: 2px; }

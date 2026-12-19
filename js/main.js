@@ -34,7 +34,7 @@ import { addPosts, council, decisionSheet, newsSheet, plotSheet, showDistrict, s
 import { googleResume, deputyReport, deputySheet, forgetTown, googleOffer, googleSection, nameSection, namefixSheet, openWorld, readCloudTown, readOwnTown, renameSheet, worldClosedSheet, worldIsClosed, worldJoinSheet } from "./ui-account.js";
 import { advisorSheet, chainInfo, effectHtml, familySheet, followFamily, goals, kidsWord, matsNote, utilSheet } from "./ui-people.js";
 import { plansSheet } from "./ui-plans.js";
-import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
+import { joufHud, bindJoufHud, allyOfferSheet, townTagHtml, cupTitleHtml, sovPay, statePlotPay, tgOffer } from "./ui-jouf.js";
 import { airPermit, airbaseSheet, ghostSvg, ghostsSeen } from "./ui-air.js";
 import { spyRefresh } from "./ui-spy.js";
 import { SOV, joufMult, JOUF, sovCost } from "./jouf.js";
@@ -1691,7 +1691,7 @@ export async function worldMapSheet(pick) {
     if (t) {
       const mine = id?.plot === sel, ago = Math.max(0, Math.round((worldNow() - t.updated) / 60000));
       const tg = tags[sel];
-      detail = `<div class="rg-card ${sel === DEV_PLOT ? "dev" : ""}">${sel === DEV_PLOT ? `<div class="dev-badge">👑 ديرة مطوّر الرافعية<small>محمية من الحروب · زينة وتصاميم ما يملكها غيره</small></div>` : ""}<div class="rg-top"><b>${townTagHtml(tg)}${t.town}</b><small>${tg?.flag ? `دولة${tg.title ? ` · ${tg.title} ${t.owner}` : ""}` : ERAS[t.era || 0].name} · قرب ${worldPlace(sel)} · أرض ${terr.name}</small></div>
+      detail = `<div class="rg-card ${sel === DEV_PLOT ? "dev" : ""}">${sel === DEV_PLOT ? `<div class="dev-badge">👑 ديرة مطوّر الرافعية<small>محمية من الحروب · زينة وتصاميم ما يملكها غيره</small></div>` : ""}<div class="rg-top"><b>${townTagHtml(tg)}${t.town}${cupTitleHtml(tg, true)}</b><small>${tg?.flag ? `دولة${tg.title ? ` · ${tg.title} ${t.owner}` : ""}` : ERAS[t.era || 0].name} · قرب ${worldPlace(sel)} · أرض ${terr.name}</small></div>
         ${!mine && fronts.some((f) => (f.a === sel || f.b === sel) && f.state !== "truce") && !fronts.some((f) => (f.a === sel || f.b === sel) && (f.a === id?.plot || f.b === id?.plot)) ? `<button class="btn ${WARX.follow?.plot === sel ? "" : "go"} block wm-follow" id="wmFollow" type="button">${WARX.follow?.plot === sel ? "👁️ أوقف المتابعة" : "👁️ تابع حربها: تشوف كل ضربة تنزل عليها"}</button>` : ""}
         ${(WARX.st?.medals?.[sel] || []).length ? `<div class="medals">${WARX.st.medals[sel].map((x) => `<span>${medalSvg(medalId(x), 46)}<b>${x.name}<small>${x.text}</small></b></span>`).join("")}</div>` : ""}
         ${tg?.motto ? `<p class="hint">«${tg.motto.replace(/[<>]/g, "")}»</p>` : ""}
@@ -2043,7 +2043,7 @@ function chatListHtml(id) {
   const today = worldDate(worldNow()).toDateString();
   const when = (at) => { const d = worldDate(at); return d.toLocaleString("ar-SA", today === d.toDateString() ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }); };
   return CHAT.msgs.length ? CHAT.msgs.map((m) => `<div class="chat-msg ${m.name === id?.name ? "mine" : ""}" style="--c:${luxInk(m.name)}">
-        <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.name}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
+        <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.name}${(WARX.st?.medals?.[m.plot] || []).map((x) => `<span class="medal" title="${x.name}">${medalSvg(medalId(x), 18)}</span>`).join("")}${cupTitleHtml(WARX.st?.jouf?.tags?.[m.plot])}</b>${m.town ? `<button type="button" class="chat-town" data-town="${m.plot}">${m.town}</button>` : ""}<small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div>
         <p>${m.text}</p></div>`).join("") : `<p class="hint">ما أحد كتب للحين. ابدأ السالفة!</p>`;
 }
 /**

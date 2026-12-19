@@ -132,3 +132,14 @@ test("a season prize lands in the town once: riyals (a gift card), dinars and pe
   assert.deepEqual(war.cupPrize(o), { done: true, money: 0 }); // never twice
   assert.equal(war.acct(10).dinar, 10);
 });
+
+test("a cup prize's title shows by the town's name (the chat's and the map's tags), the best first", () => {
+  const now = Date.UTC(2026, 11, 20), towns = new Map([[10, { plot: 10, owner: "x", town: "الرافعية", snapshot: "" }], [11, { plot: 11, owner: "y", town: "طبرجل", snapshot: "" }]]);
+  const war = new WarServer(memWarDb(), { town: (p) => towns.get(p) || null, player: () => null }, { now: () => now });
+  war.cupPrize({ key: "s1:u10", plot: 10, money: 0, dinar: 0, pearl: 0, title: "بطل الجوف", rank: 0, tag: "بطل الجوف ١" });
+  war.cupPrize({ key: "s2:u10", plot: 10, money: 0, dinar: 0, pearl: 0, title: "وصيف الجوف", rank: 1, tag: "وصيف <b>الجوف</b> ٢" });
+  war.cupPrize({ key: "s1:u11", plot: 11, money: 0, dinar: 0, pearl: 0, rank: 2, tag: "" });
+  const tags = war.mapTags();
+  assert.deepEqual(tags[10].cup, [{ t: "بطل الجوف ١", tier: 0 }, { t: "وصيف bالجوف/b ٢", tier: 1 }]);
+  assert.equal(tags[11]?.cup, undefined); // no title words: nothing shown
+});

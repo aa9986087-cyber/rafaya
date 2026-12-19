@@ -165,7 +165,9 @@ export const cupWarMixin = {
     if (!key || !Number.isInteger(plot) || this.db.get("cupprize", key)) return { done: true, money: 0 };
     const money = Math.max(0, Math.round(o.money || 0)), dinar = Math.max(0, Math.round(o.dinar || 0)), pearl = Math.max(0, Math.round(o.pearl || 0));
     const why = `${o.title || "جائزة"} في «دوري أبطال الجوف»`;
-    this.db.put("cupprize", key, { plot, money, dinar, pearl, at: this.now() }, { k1: String(plot), at: this.now() });
+    // the title by his name in the chat and on the map (the owner, 19 Dec 2026: «ابي يكون بطل الجوف 1 كذا»): kept for good
+    const tag = String(o.tag || "").replace(/[<>&"'`]/g, "").trim().slice(0, 34), tier = [0, 1, 2].includes(o.rank) ? o.rank : 2;
+    this.db.put("cupprize", key, { plot, money, dinar, pearl, tag, tier, at: this.now() }, { k1: String(plot), at: this.now() });
     if (money) this.fine(plot, -money, "gift", `🏆 ${why}: ${money.toLocaleString("en-US")} ريال`, "gift", { amount: money, title: `🏆 ${o.title || "جائزة البطولة"}`, text: `جائزتك من «دوري أبطال الجوف»${o.season ? ` · ${o.season}` : ""}` });
     if (dinar) this.addDinar(plot, dinar, why);
     if (pearl) { const a = this.acct(plot); a.pearl = Math.round(((a.pearl || 0) + pearl) * 10) / 10; this.saveAcct(plot, a); this.note(plot, "pearl", `🏆 وصلك ${pearl.toLocaleString("en-US")} لولو: ${why}`); }

@@ -376,6 +376,12 @@ export function townTagHtml(tag) {
   if (!tag) return "";
   return `${tag.flag ? flagSvg(tag.flag, 22) + " " : ""}${tag.pres ? "👑 " : ""}${tag.ally ? `<span class="jf-ally-tag" style="--ally:${tag.ally.color}">${tag.ally.badge} ${jEsc(tag.ally.name)}</span>` : ""}`;
 }
+/** The cup's title by a name («🏆 بطل الجوف ١»): gold for the champion, silver for the runner-up, bronze for the semi-finals.
+ *  all: every title he won (the map card); else only his best. */
+export function cupTitleHtml(tag, all = false) {
+  const list = tag?.cup || [];
+  return (all ? list : list.slice(0, 1)).map((c) => `<span class="cup-title t${c.tier}">${c.tier ? "🏅" : "🏆"} ${jEsc(c.t)}</span>`).join("");
+}
 /** Every state's name in a line of text (the bulletin, the war log) gets its small flag in front of it. */
 export function withFlags(html) {
   const tags = WARX.st?.jouf?.tags;

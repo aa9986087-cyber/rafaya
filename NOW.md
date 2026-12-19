@@ -15,6 +15,15 @@
 
 ## وين وقفنا (2026-12-19, Claude)
 
+**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «ابي بجنب اسمه بالشات او اي مكان … زي التايتلات
+… ابي يكون بطل الجوف 1»): cup titles. The prize form's «الشارة» is now «اللقب جنب اسمه» (defaults بطل الجوف / وصيف الجوف / نخبة الجوف;
+the old never-shown words map to them, `titleOf`/`titleTag` in `extras.mjs`); the season's number is added (`seasonNo` in `core.mjs`,
+`pendingPayouts` sends `tag` and `rank`). `cupPrize` keeps `tag`, `tier` in the `cupprize` row; `mapTags` (`js/jouf-server.js`) gives
+`cup: [{t, tier}]` (best first); `cupTitleHtml` (`js/ui-jouf.js`) draws a gold/silver/bronze pill with a slow shine (`.cup-title` in
+`css/style.css`) by the name in the chat (the best one) and on the map card (all). The prizes page shows a preview of the pill. Nothing
+shows until a real season's prizes are paid. Tests: `test/cup-war.test.mjs`, `extras.test.mjs`; 49 trial + 285 game pass, smoke ok.
+Shown to the owner as a picture (scratchpad `titles/`). Not shown: the war room's card.
+
 **Released to main, no note, only the developer's town sees the cup** (the owner: «ارفع واهم شي مايشوفونه الاعبين»; live 598e163 with main's 200-players gift merged in, smoke ok live ×3, the new cup files served; who sees it unchanged) (the owner: «رسمه المواجهه مو كانت موجوده قبل؟» →
 «ماتقدر تسوي انه شكل الديره الحقيقي» → «مو زي فخامه اللي سويته بالتجربه» → «الاماكن الاطلاق تكون دايم من النص … ووصول الضربه
 دقيق مكانه / الخريطه بس تصغر وتكبر ماتلف» → «حطها بالتجربة وورني»): the real match's map now draws every town as it is.
