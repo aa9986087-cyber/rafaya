@@ -319,6 +319,7 @@ export class Board extends DurableObject {
     this.fixEarlyGrown("map100_fix_v1"); // the towns whose new game sent the 100 × 100 town before the server moved: their war too
     this.thanksGift("thanks_100_v1"); // the owner, 29 Nov 2026: 10,000 riyals to every town, for passing 100 players
     this.thanksDinar("thanks_150_v1"); // the owner, 10 Dec 2026: 2 dinars to every town, for passing 150 players
+    this.thanks200("thanks_200_v1"); // the owner, 19 Dec 2026: 3 dinars and 1,000,000 riyals to every town, for passing 200 players
     this.layoutOnce("abunar_def_v1"); // the owner, 10 Dec 2026: حاره ابو النار's defence plan
     this.layoutOnce("abunar_def_v2"); // the owner, 10 Dec 2026: the whole town's defence design (to undo, back to his own: "abunar_def_v2_undo")
     this.welcomeCatchUp("welcome_v1"); // the owner, 29 Nov 2026: a welcome for every new town, and now for those who came after the gift
@@ -1102,6 +1103,34 @@ export class Board extends DurableObject {
       } catch { /* the next town still gets it */ }
     }
     const text = `🎉 ${title} ${thanks} — ${sign}`;
+    this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, NULL, '', ?, ?)", DEV_NAME, text, now);
+    this.sql.exec("DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 500)");
+    try { const message = this.sql.exec("SELECT id, name, plot, town, text, at FROM chat ORDER BY id DESC LIMIT 1").toArray()[0]; this.live({ t: "chat", message }); } catch { /* nobody listening */ }
+    this.news("thanks", text);
+  }
+  /**
+   * Once (by its meta key, the owner 19 Dec 2026): passing 200 players: 3 dinars and 1,000,000 riyals to every town, in a
+   * box with «📤 انشر اللعبة» (a card with the game's QR to share or keep), the chat and the bulletin.
+   */
+  thanks200(key) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    const n = 3, amount = 1000000, title = "عدّينا ٢٠٠ لاعب يا أهل الجوف! 🏆", sign = "ابراهيم";
+    const thanks = "والله إنكم فخر 🤍 من أول ١٠٠ لين ١٥٠ والحين ٢٠٠، وكل رقم وصلناه كان بفضلكم: بحماسكم وحروبكم وتحالفاتكم، وبكل واحد فيكم عزم ربعه وجاب معه غيره. هدية ٢٠٠ أكبر من كل اللي قبلها: 🪙 ٣ دنانير و💰 مليون ريال وصلت حسابك الحين. والجوف ما بعد قالت كلمتها: تحديثات أكبر بالطريق ومنافسات أقوى 🔥 وتبي الجوف تكبر أسرع؟ اضغط زر «انشر اللعبة» تحت: بطاقة فيها باركود اللعبة، تنشرها بأي منصة أو تحفظها عندك. كل واحد يدخل من طرفك يقوّي عالمنا، وخلّونا نوصل ٣٠٠ مع بعض 💪";
+    const towns = this.sql.exec(`SELECT t.plot FROM plots t JOIN players p ON p.plot = t.plot AND p.name = t.owner WHERE p.banned = 0`).toArray();
+    const players = this.sql.exec("SELECT COUNT(*) AS n FROM players WHERE banned = 0").toArray()[0]?.n || 0;
+    if (Math.max(players, towns.length) < 200) return; // only a world that has passed 200 (a fresh or test world: nothing)
+    const now = vnow();
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, JSON.stringify({ at: now, towns: towns.length }));
+    for (const { plot } of towns) {
+      try {
+        const a = this.war.acct(plot);
+        this.war.charge(plot, a, -amount, "gift"); // the riyals reach the town's game like any gift
+        this.war.addDinar(plot, n, "هدية ٢٠٠ لاعب من إدارة الجوف", a, false);
+        this.war.saveAcct(plot, a);
+        this.war.note(plot, "dinargift", `🎉 ${title} ${thanks} — ${sign}`, { n, amount, title, text: thanks, sign, share: true }, false);
+      } catch { /* the next town still gets it */ }
+    }
+    const text = `🎉 ${title} ${thanks.replace("اضغط زر «انشر اللعبة» تحت", "انشر اللعبة من صندوق الهدية")} — ${sign}`;
     this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, NULL, '', ?, ?)", DEV_NAME, text, now);
     this.sql.exec("DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 500)");
     try { const message = this.sql.exec("SELECT id, name, plot, town, text, at FROM chat ORDER BY id DESC LIMIT 1").toArray()[0]; this.live({ t: "chat", message }); } catch { /* nobody listening */ }
