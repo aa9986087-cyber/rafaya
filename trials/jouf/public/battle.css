@@ -282,3 +282,4 @@
 .bt-arm.has{border-color:#52dca455}.bt-arm>div{display:grid}.bt-arm small{color:var(--muted);font-size:11px}
 .bt-arm-add{display:flex;gap:4px;flex:none}.bt-arm-add .btn{min-width:44px;justify-content:center}
 .bt-fixall{display:grid;gap:4px;margin:6px 0}
+.bt-ops button{white-space:nowrap}

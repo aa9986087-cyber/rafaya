@@ -20,6 +20,12 @@ const mark=()=>s.epoch+'-'+s.notifications[0]?.id;
 // «اذا دخل البطوله تفتح له صفحه … تحالفه … وياخلصه تفتح خانه البطوله كامله» (the owner, 18 Dec 2026): a player with no
 // complete alliance sees only «تحالفي» (pay first, then name, crest and invite); the developer's room stays open to him
 // the real season: an alliance of one takes part, so having one opens the centre
+// «غرفه العمليات … تكون تحت مع مباشر والرئيسيه» (the owner, 19 Dec 2026): the player's own match, live first, then the next one, then the last
+function myMatch(){
+  const t=s?.me&&s.teams.find(t=>(t.frozen||t.members).includes(s.me));if(!t)return null;
+  const ms=s.matches.filter(m=>m.a===t.id||m.b===t.id);
+  return ms.find(m=>m.status==='live')||ms.filter(m=>m.status==='scheduled'||m.status==='paused').sort((x,y)=>(x.startAt??Infinity)-(y.startAt??Infinity))[0]||ms.filter(m=>m.status==='finished').at(-1)||null;
+}
 const gated=()=>!!(s&&s.me&&!s.teams.some(t=>(t.frozen||t.members).includes(s.me)&&(s.real||t.members.length>=2)));
 const OPEN_GATED=['mine','team','admin','draw'];
 // «بعد ما أخلص … تصميم دولتي … المفروض أنها تطلع لي القرعة» (the owner, 19 Dec 2026): once the draw's screen opens, a player
@@ -38,7 +44,8 @@ function drawCall(){
 function sections(){
   if(roomOnly)return '<main id="content" class="room-only"></main>';
   const live=s.matches.filter(x=>x.status==='live').length;
-  const current=page==='battle'?'live':page==='team'?'teams':page;
+  const mm=myMatch(),current=page==='battle'?(mm&&id===mm.id?'ops':'live'):page==='team'?'teams':page;
+  const ops=mm&&`<button class="navitem ops ${current==='ops'?'selected':''}" data-go="battle/${mm.id}">${icon('radar',22)}<span>العمليات</span>${mm.status==='live'?'<i class="notify-dot"></i>':''}</button>`;
   const link=([p,label,i],short=false)=>`<button class="navitem ${current===p?'selected':''}" data-go="${p}">${icon(i,short?22:20)}<span>${short&&p==='bracket'?'الشجرة':label}</span>${p==='live'&&live?'<i class="notify-dot"></i>':''}</button>`;
   const me=player(s,s.me),mine=s.teams.find(t=>t.members.includes(s.me));
   const tools=`<div class="tools row">
@@ -50,7 +57,7 @@ function sections(){
   const brand=`<button data-go="home" class="brand"><img src="/mark.svg" alt=""><span>أبطال الجوف<small>الـرافـعـيـة</small></span></button>`;
   return `<aside class="side">
     ${brand}
-    <div class="side-links">${(gated()?nav.filter(n=>n[0]==='mine'||n[0]==='draw'&&drawOpen()):nav).map((item,n)=>(!gated()&&(n===4||n===9)?'<hr>':'')+link(item)).join('')}</div>
+    <div class="side-links">${gated()?'':ops||''}${(gated()?nav.filter(n=>n[0]==='mine'||n[0]==='draw'&&drawOpen()):nav).map((item,n)=>(!gated()&&(n===4||n===9)?'<hr>':'')+link(item)).join('')}</div>
     <button id="persona" class="profile row">${mine?crest(mine,38):icon('circle-user-round',33)}<span><b>${esc(me?.name||'مشاهد')}</b><small>${esc(mine?.name||me?.city||'الجمهور')}</small></span></button>
   </aside>
   <div class="viewport">
@@ -62,7 +69,7 @@ function sections(){
   </header>
   <main id="content"></main>
   </div>
-  <nav class="dock">${gated()?link(nav[2],true)+(drawOpen()?link(nav[3],true):''):[nav[0],nav[1],nav[3],nav[4]].map(item=>link(item,true)).join('')+`<button class="navitem" id="more">${icon('menu',22)}المزيد</button>`}</nav>`;
+  <nav class="dock">${gated()?link(nav[2],true)+(drawOpen()?link(nav[3],true):''):(ops?[nav[0],nav[1]].map(item=>link(item,true)).join('')+ops+link(nav[3],true):[nav[0],nav[1],nav[3],nav[4]].map(item=>link(item,true)).join(''))+`<button class="navitem" id="more">${icon('menu',22)}المزيد</button>`}</nav>`;
 }
 function clocks(){
   if(!s)return;
@@ -223,7 +230,7 @@ document.addEventListener('click',async e=>{
   const el=e.target.closest('button,[data-go]');
   if(e.target===shade||e.target===modal)return closePanels();
   if(!el)return;
-  if(el.hasAttribute('data-go')){e.preventDefault();return go(el.dataset.go)}
+  if(el.hasAttribute('data-go')){e.preventDefault();if(el.classList.contains('ops'))sessionStorage.setItem('toOps','1');return go(el.dataset.go)}
   switch(el.id){
     case 'retry':return location.reload();
     case 'cupHome':return parent.postMessage({cupClose:1},location.origin);

@@ -171,6 +171,7 @@ header{height:72px}
 .dock{position:fixed;bottom:0;left:0;right:0;background:#0c1526f7;padding:6px 5px max(7px,env(safe-area-inset-bottom));z-index:21;display:grid;grid-template-columns:repeat(5,1fr);backdrop-filter:blur(12px);border-top:1px solid #2a384f}
 .dock .navitem{height:53px;font-size:11px;padding:0;flex-direction:column;justify-content:center;gap:3px;border:none;background:none}
 .dock .notify-dot{position:absolute;top:2px;right:calc(50% - 16px);box-shadow:0 0 0 2px #0c1526}
+.dock .navitem.ops{color:var(--gold)}.dock .navitem.ops svg{filter:drop-shadow(0 0 6px #f2c16a66)}
 #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
 }
 @media(max-width:740px){

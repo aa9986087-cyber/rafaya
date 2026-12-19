@@ -620,6 +620,10 @@ async function click(s,m,button) {
 }
 
 export function mount(s,page,id) {
+  if(sessionStorage.getItem("toOps")){ // opened from the dock's «العمليات»: straight to the operations room
+    sessionStorage.removeItem("toOps");
+    requestAnimationFrame(()=>document.querySelector(".bt-ops,.rt-room")?.scrollIntoView({block:"start"}));
+  }
   const real=document.querySelector(".rt-room");
   if(real){
     real.onclick=e=>{
