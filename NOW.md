@@ -25,6 +25,8 @@
 - Game (`js/cup.js`): a red chip «⏳ ٨ أيام ٥س» on «أنشئ تحالفك» (to `ally`) and «البطولة» (to `draw`), `.cupClock` in `trials/jouf/city.css`;
   both buttons open `hub()` (the two dates, «📖 شرح البطولة», «🏆 ادخل البطولة» or «🛡️ أنشئ تحالفك» → `paySheet`; before `ally` no way in);
   `guide()` = the whole cup explained (what, dates, 4 steps, draw, match, who wins, after, protection, prizes and titles, every centre button).
+  Then (the owner: «بدل الفيسات با ايقونات فخمه»): no emoji in the hub, the guide or the chips: gold line icons (`ic()` in `js/cup.js`,
+  the game's `ICON_PATHS` + dice/tree/eye, one gradient `#cupGold`) in dark tiles with a gold rim (`.gi` in `city.css`).
 - Tests: `test/cup.test.mjs` (dates, early join refused, setter); 285 game + 49 trial pass, smoke ok. Looked at with the real `js/cup.js`
   and stand-in game modules headless (scratchpad `hub/`); not in the real game or on a phone. Players still see nothing (access unchanged).
 

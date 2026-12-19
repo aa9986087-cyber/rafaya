@@ -111,3 +111,27 @@ body:has(#sheet:not([hidden]),#toolChip:not([hidden]),#arrange:not([hidden]),#ca
 #cupHub p, #cupGuide p, #cupGuide li, #cupGuide .gSteps div > b { color:#e6eef9 }
 #cupHub .hubNote { color:#ffe9b2 }
 .hubDate small { color:#b3c5d9; font-size:12px }
+/* gold line icons in tiles (the owner, 19 Dec 2026: «بدل الفيسات با ايقونات فخمه») */
+#cupHub .gi, #cupGuide .gi { width:20px; height:20px; flex:none; filter:drop-shadow(0 0 3px #f4c36a66) }
+#cupHub .gi.dark, #cupGuide .gi.dark { stroke:#1c2031; filter:none; width:19px; height:19px }
+.hubDate i, #cupGuide h3 i, #cupGuide .gBtn i { display:grid; place-items:center; justify-self:center; width:38px; height:38px; border-radius:12px;
+  background:radial-gradient(120% 120% at 30% 20%,#2a3f63,#0b1424 75%); border:1px solid #f4c36a77;
+  box-shadow:inset 0 1px 0 #fff3c433, inset 0 -6px 12px #0006, 0 3px 10px #0007 }
+.hubDate i { margin:0 auto 4px }
+.hubDate i .gi { width:21px; height:21px }
+#cupGuide h3 i { width:36px; height:36px; font-size:0 }
+#cupGuide .gBtn i { justify-self:start; width:34px; height:34px; margin-bottom:3px }
+#cupGuide .gBtn i .gi { width:18px; height:18px }
+#cupGuide .gList li { display:flex; gap:9px; align-items:flex-start; line-height:1.6 }
+#cupGuide .gList li .gi.li { width:26px; height:26px; padding:4px; box-sizing:border-box; margin-top:1px; border-radius:8px; background:#0b1424; border:1px solid #f4c36a55 }
+.hubNote, #cupGuide .gTip { display:flex; gap:8px; align-items:flex-start }
+.hubNote .gi, #cupGuide .gTip .gi { margin-top:2px }
+.hubGuide > b, .hubGo { display:flex; align-items:center; justify-content:center; gap:8px }
+.hubGuide > b { color:#fff4d6 }
+.hubGuide { justify-items:center }
+#cupGuide .gEnd .gi.big { justify-self:center; width:40px; height:40px; filter:drop-shadow(0 0 8px #f4c36aaa) }
+#joufCup .cupClock, #joufMake .cupClock { display:inline-flex; align-items:center; gap:2px }
+#joufCup .cupClock[hidden], #joufMake .cupClock[hidden] { display:none }
+.cupClock .gi.clk { width:10px; height:10px; stroke:#fff; flex:none }
+#cupGuide .gList li > span { font-weight:400 } #cupGuide .gList li > span b { font-weight:800 }
+#cupGuide .gBtn { align-content:start }
