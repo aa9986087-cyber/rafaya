@@ -246,7 +246,7 @@ function impact(s,m,server,flight) {
   const detail={from:from.id,to:to.id,weapon,x:op.x,y:op.y,op:op.id,anon:!!op.anon,count:r.hits.length};
   if(blocked) note(m,at,'اعترضت دفاعات '+to.city+' '+blocked+' من '+r.hits.length,
     {...detail,type:'intercept',count:blocked});
-  if(blocked<r.hits.length) note(m,at,(damage ? 'إصابة '+op.bname+' في '+to.city+' • '+percentage(damage/2)+'٪' :
+  if(blocked<r.hits.length) note(m,at,(damage ? 'إصابة '+op.bname+' في '+to.city+' • '+(damage/2<.01?'أقل من 0.01':percentage(damage/2))+'٪' :
     'ضربة بلا ضرر إضافي في '+to.city),{...detail,type:'hit',damage:percentage(damage/2),flat:r.flat||0});
   // Only changes from the last 20 seconds are needed to rewind the spectator map.
   w.changes.push({at,to:to.id,lost,damage,port:!!op.sea,portBefore,
@@ -439,6 +439,21 @@ export function combatAction(s,action,body,now,ctx) {
     is(to && to.team!==c.team,'الهجوم مسموح على مدن الخصم المحدد فقط');
     is(typeof body.weapon==='string','اختر السلاح');
     return fire(s,m,server,c,to,body.weapon,body.targets);
+  }
+  if(action==='repair' && body.all===true) { // «أصلح الكل»: the most damaged first, until the money runs out
+    const row=k=>w.db.dmg?.[c.plot+':'+k]?.row;
+    const list=Object.keys(c.peak).filter(k=>/^\d+:\d+$/.test(k)).map(k=>{const [x,y]=k.split(':').map(Number);return {x,y,wd:row(k)?.wd||0,r:row(k)}})
+      .filter(b=>b.wd>0&&!b.r?.flat&&!b.r?.rep).sort((a,b)=>b.wd-a.wd);
+    let n=0, last='';
+    for(const b of list) {
+      const r=server.repair({x:b.x,y:b.y},me);
+      if(r.error){last=r.error;continue}
+      n++; if(r.ms) w.reveal.push(now+r.ms,now+r.ms+DELAY);
+    }
+    is(n,last||'ما فيه أضرار تحتاج إصلاح');
+    note(m,now,'بدأ إصلاح '+n+' مبنى في '+c.city,{type:'repair',from:c.id,to:c.id});
+    post(s,m,server,c);
+    return 'بدأ إصلاح '+n+' مبنى'+(n<list.length?' (الرصيد ما كفى الباقي)':'');
   }
   if(action==='repair') {
     const {x,y}=body;

@@ -24,7 +24,8 @@ the draw screen's box «على أي أساس انصنّفتوا؟» (`weightsBox
 in `alliancesView`); no more uploaded crest pictures (`takeUpload`, `crestReview`, the panel's queue gone); the crest maker: `public/badge.js`
 (shapes, patterns, rims, 21 colours, 57 symbols, 0–3 stars, up to 3 letters checked by `cleanText`; `cleanBadge`, `badgeFrom`), drawn by
 `badge-art.js` (symbols `badge-symbols.js` from game-icons.net, CC BY 3.0), editor `badgeMaker` in `teams.js`; an alliance without one gets one from its
-number. Copied to `src/cup/badge.js` by `site.mjs`. 47 trial tests, cup tests pass; looked at headless. Private trial artifact a763f297… (crest,
+number. Copied to `src/cup/badge.js` by `site.mjs`. Then (the owner: «ادخل ديرتها … خل ادخل ديرته … اصلح الكل … التسليح يطلع لي الاسلحه اللي املكها واقدر اشري واضيف»):
+the match page says «ادخل ديرته وهاجم»; «أصلح الكل (n) · cost» (`repair` with `all` in `combat.mjs`); «التسليح» lists what he owns, then each weapon with «عندك N» and +1/+5/+10 (`replenish` in `public/battle.js`). 48 trial tests, cup tests pass; looked at headless. Private trial artifact a763f297… (crest,
 draw, live matches, the in-game war). Not tried on a real phone.
 
 **Released to main, no note, only the developer's town sees the cup** (the owner: «ارفع للعبه بس لحد يشوفه غيري»; live b58f3c0, smoke ok live ×3,
