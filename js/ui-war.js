@@ -99,7 +99,7 @@ export function apologyBox(n, onClose) {
     <p>${String(n.text || "").replace(/[<>]/g, "")}</p>
     <div class="apology-back">وصلتك هدية<b>+${ar(n.n || 0)} 🪙 دينار</b>${n.amount ? `<b>+${money(n.amount)} ريال</b>` : ""}</div>
     ${n.sign ? `<p><bdi>— ${String(n.sign).replace(/[<>]/g, "")}</bdi></p>` : ""}
-    ${n.share ? '<button class="btn block share-game" type="button">📤 انشر اللعبة</button>' : ""}` : n.kind === "shipgone" ? `<div class="apology-card"><div class="apology-ic">⚓</div><h2>رسالة من إدارة الجوف</h2>
+    ${n.share ? '<button class="btn block share-game" type="button">📤 انشر اللعبة</button>' : ""}` : n.kind === "cuphype" ? cupHypeCard(n) : n.kind === "shipgone" ? `<div class="apology-card"><div class="apology-ic">⚓</div><h2>رسالة من إدارة الجوف</h2>
     <p>انشالت «${String(n.ship || "").replace(/[<>]/g, "")}» من مينائك.</p>
     ${n.text ? `<p>«${String(n.text).replace(/[<>]/g, "")}»</p>` : ""}` : n.kind === "fixtown" ? `<div class="apology-card"><div class="apology-ic">🛠️</div><h2>إدارة الجوف صلّحت مدينتك</h2>
     <p>${[n.wear && "رجّعنا كل مبانيك سليمة ١٠٠٪ والخربانة صارت تشتغل", n.war && "شلنا ضرر الحرب عن مبانيك", n.rubble && "شلنا الركام والأرض صارت فاضية تبني عليها"].filter(Boolean).join("، ")}.</p>
@@ -107,7 +107,8 @@ export function apologyBox(n, onClose) {
     <p>صار <b>خطأ من عندنا</b> ببرمجة اللعبة بحساب خصم الغياب، وانخصم من مدينتك مبلغ ما كان المفروض ينخصم.</p>
     <div class="apology-back">رجّعنا لك حقك كامل<b>+${money(n.amount || 0)} ريال</b></div>
     <p class="hint">السموحة منك، وشكرًا على صبرك 🌹</p>`;
-  el.innerHTML += `${milestone || n.share ? "" : '<i class="apology-bar"></i>'}<button class="btn go block" type="button">تمام</button>`;
+  const stay = milestone || n.share || n.kind === "cuphype"; // these wait for «تمام»
+  el.innerHTML += `${stay ? "" : '<i class="apology-bar"></i>'}<button class="btn go block" type="button">تمام</button>`;
   el.querySelector(".apology-card").append(...el.querySelectorAll(":scope > .apology-bar, :scope > button")); // the bar and «تمام» for both kinds
   document.body.append(el);
   sfx.coin?.();
@@ -117,7 +118,20 @@ export function apologyBox(n, onClose) {
   if (milestone) answer.focus({ preventScroll: true });
   const share = el.querySelector(".share-game"); // «📤 انشر اللعبة» (the 200 players' gift): the box stays until «تمام»
   if (share) share.addEventListener("click", () => import("./ui-share.js").then((m) => m.shareGameCard()).catch(() => toast("ما قدرنا نفتح بطاقة النشر", "bad")));
-  else if (!milestone) setTimeout(close, 30000);
+  const cupGo = el.querySelector(".cup-hype-go"); // «🏆 شوف البطولة»: the cup's own screen (js/cup.js), when it is open to him
+  if (cupGo) cupGo.addEventListener("click", () => { close(); setTimeout(() => document.getElementById("joufCup")?.click(), 320); });
+  if (!stay) setTimeout(close, 30000);
+}
+/** «بدأ العد التنازلي لدوري أبطال الجوف» (the owner, 19 Dec 2026: «علمهم … قدامهم ان بدا عداد البطوله وحمسهم له 🔥»): once for every town. */
+function cupHypeCard(n) {
+  const clean = (v) => String(v ?? "").replace(/[<>]/g, "");
+  const now = Date.now(), d = (at) => Math.max(0, Math.ceil((at - now) / 86400000));
+  const left = (at, what) => at > now ? `<span><b>${ar(d(at))}</b><small>${d(at) === 1 ? "يوم" : d(at) === 2 ? "يومين" : "أيام"}</small><em>${what}</em></span>` : "";
+  return `<div class="apology-card cup-hype"><div class="cup-hype-hero"><img src="cup/mark.svg" alt=""></div>
+    <h2>${clean(n.title)}</h2>
+    <div class="cup-hype-left">${left(n.ally, "ويفتح إنشاء التحالفات")}${left(n.draw, "وتبدأ القرعة")}</div>
+    <p>${clean(n.text)}</p>
+    <button class="btn block cup-hype-go" type="button">🏆 شوف البطولة</button>`;
 }
 
 export function cityMilestonePopup(st) {

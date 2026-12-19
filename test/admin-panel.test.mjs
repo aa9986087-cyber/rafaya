@@ -164,3 +164,30 @@ test("200 players: 3 dinars and 1,000,000 riyals to every town, once, with the s
   }
   assert.equal(sql("SELECT COUNT(*) n FROM chat WHERE text LIKE '%٢٠٠ لاعب%'")[0].n, 1);
 });
+
+test("the cup's countdown opens to everyone once the world passes 200 towns, once, with a box for each town", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const sql = (query, ...args) => db.prepare(query).all(...args);
+  const board = new Board({
+    storage: { sql: { exec(query, ...args) { const rows = sql(query, ...args); return { toArray: () => rows }; } }, transactionSync: (f) => f() },
+    getWebSockets: () => []
+  }, {});
+  const now = Date.now();
+  const add = (i) => { sql("INSERT INTO players (name, plot, created, banned) VALUES (?, ?, ?, 0)", `P${i}`, i, now); sql("INSERT INTO plots (plot, owner, town, pop, era, money, updated) VALUES (?, ?, ?, 1, 0, 0, ?)", i, `P${i}`, `T${i}`, now); };
+  for (let i = 1; i <= 199; i++) add(i);
+  board.cupLaunch("cup_launch_test");
+  assert.equal(board.cupAccess().mode, "dev", "under 200 nothing changes");
+  add(200);
+  board.cupLaunch("cup_launch_test");
+  board.cupLaunch("cup_launch_test"); // once only
+  assert.equal(board.cupAccess().mode, "all");
+  for (const plot of [1, 200]) {
+    const notes = sql("SELECT data FROM war WHERE tbl = 'note' AND k1 = ?", String(plot)).map((r) => JSON.parse(r.data)).filter((n) => n.kind === "cuphype");
+    assert.equal(notes.length, 1); assert.ok(notes[0].ally > 0 && notes[0].draw > notes[0].ally); assert.match(notes[0].title, /العد التنازلي/);
+  }
+  assert.equal(sql("SELECT COUNT(*) n FROM chat WHERE text LIKE '%العد التنازلي%'")[0].n, 1);
+  sql("UPDATE meta SET value = ? WHERE key = 'cup_access'", JSON.stringify({ mode: "dev", names: [] }));
+  board.cupLaunch("cup_launch_test");
+  assert.equal(board.cupAccess().mode, "dev", "the owner can close it again; the launch never reopens it");
+});

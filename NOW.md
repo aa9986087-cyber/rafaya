@@ -15,7 +15,17 @@
 
 ## وين وقفنا (2026-12-19, Claude)
 
-**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «ابي نضيف عمله اسمه عمله التحالف … زياده نسبه
+**Released to main with notes, the cup open to everyone** (the owner: «ارفع كل شي وعلمهم بالنشره وقدامهم ان بدا عداد البطوله وحمسهم له 🔥»):
+everything below that said «waiting for «ارفع»» is on main. `cupLaunch("cup_launch_v1")` at the worker's start (`src/worker.js`, once, only with
+≥200 towns): meta `cup_access` → `{mode:"all"}` (the old setting kept in the meta row `cup_launch_v1`.was; the owner closes it again from
+«👁️ مين يشوف البطولة»; the launch never reopens it), a `cuphype` note to every town (box `cupHypeCard` in `js/ui-war.js`: the cup's picture,
+days to alliances and draw, «🏆 شوف البطولة» = taps `#joufCup`; `.cup-hype` in `css/style.css`; shown by the notice loop in `js/main.js`), a chat
+line and «نشرة الجوف». Towns in no alliance are kept light in the season row (`cupRecord(…, light)`: no buildings; whole record on an
+alliance action or once in one), so the one JSON row stays small with every player in it. Notes «بدأ العد التنازلي لدوري أبطال الجوف 🔥» and
+«الشات صار أنظف» (`WHATS_NEW.v.world` «2026-12-19-cup»). Tests in `test/admin-panel.test.mjs`, `test/cup.test.mjs`; 287 pass, smoke ok; the box
+looked at phone-sized. **Before 27 Dec:** clear any test or made-up alliances from the live season (console «موسم جديد من الصفر» / «امسح الوهمية»).
+
+**Released 19 Dec with the cup launch** (the owner: «ابي نضيف عمله اسمه عمله التحالف … زياده نسبه
 الهجوم … الدفاع … فلوس بعملات التحالف … 2 بالميه 15 عمله، 4 بـ30، 6 بـ60، 8 بـ120، 10 بـ240 … المليون بـ20 عمله … عند ايقونه الدينار فوق …
 رابط التلقرام … يصير شفاف لين الليله اللي قبل انشاء التحالف بيوم … حدث الشرح» + «اعطيهم عملات التحالف با ايقونه اللاعبين مثل دينار الجوف»):
 - Coins per town on the server (`acct.acoin`, log `aclog`; `allyCoins`/`addAllyCoin`/`allyCoinMoney`, `ALLY_COIN` in `js/cup-war.js`).
@@ -38,7 +48,7 @@
 - Tests: `test/cup.test.mjs` (give, buy, money, whole alliance), `test/cup-war.test.mjs` (damage), `core.test.mjs`; 286 game + 50
   trial pass, smoke ok. Looked at with stand-in modules headless (scratchpad `hub/shot2.cjs`); not in the real game or on a phone.
 
-**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «أيقونة البطولة وأيقونة أنشئ فريقك أبي يكون عليهم
+**Released 19 Dec with the cup launch** (the owner: «أيقونة البطولة وأيقونة أنشئ فريقك أبي يكون عليهم
 وقت … بالأيام وبساعات … أنشئ تحالفك … يوم الأحد» → «مو بداية البطولة يوم الثلوث … بداية القرعة يوم الثلوث، القرعة وتقفل التسجيل» → «اللي يضغط
 على أيقونة البطولة أو … إنشاء التحالف، تطلع له … خيار التعليمات … تشرح … القوائم، الأزرار، كل شيء … بسيط … ممتع»):
 - Server: `cupDates()` in `src/worker.js` (meta `cup_dates`, default `ally` Sun 27 Dec 2026 and `draw` Tue 29 Dec 2026, 8 PM Saudi time =
@@ -53,7 +63,7 @@
 - Tests: `test/cup.test.mjs` (dates, early join refused, setter); 285 game + 49 trial pass, smoke ok. Looked at with the real `js/cup.js`
   and stand-in game modules headless (scratchpad `hub/`); not in the real game or on a phone. Players still see nothing (access unchanged).
 
-**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «ابي بجنب اسمه بالشات او اي مكان … زي التايتلات
+**Released 19 Dec with the cup launch** (the owner: «ابي بجنب اسمه بالشات او اي مكان … زي التايتلات
 … ابي يكون بطل الجوف 1»): cup titles. The prize form's «الشارة» is now «اللقب جنب اسمه» (defaults بطل الجوف / وصيف الجوف / نخبة الجوف, then « S1» for the season (the owner: «خل فيه حرف S عشان يرمز للموسم 1»);
 the old never-shown words map to them, `titleOf`/`titleTag` in `extras.mjs`); the season's number is added (`seasonNo` in `core.mjs`,
 `pendingPayouts` sends `tag` and `rank`). `cupPrize` keeps `tag`, `tier` in the `cupprize` row; `mapTags` (`js/jouf-server.js`) gives
@@ -114,7 +124,7 @@ mostly reading its strikes).
 **Released to main, no note** (the owner: «بخيار من يشوف البطوله … اذا ضغطت عليها مو اكتب اساميهم يطلع لي الناس وابحث واحط منهم» → «ارفع هذا بس»):
 in the control panel's «👁️ مين يشوف البطولة» the option «👥 ديرتي وأسماء أختارها» lists the players (`players?q=`, search by name or town);
 a tap adds one, ✕ removes him, each saves at once (`cup()` in `admin.html`). Looked at headless; admin + cache + cup tests pass, smoke ok.
-**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «اوزان التصنيف تكون موجوده بالقرعه … وسالفه الصوره
+**Released 19 Dec with the cup launch** (the owner: «اوزان التصنيف تكون موجوده بالقرعه … وسالفه الصوره
 اللي يضيفها الشخص ابيك تشيلها وابيك تكثر الشعارات ويقدر يخصص الشعار الوانه وتفاصيله … وابيك توريني تجربه» → «كمّل الشعارات وورني التجربة»):
 the draw screen's box «على أي أساس انصنّفتوا؟» (`weightsBox` in `public/center.js`: the weights, and an alliance's own parts 0–100, `parts`
 in `alliancesView`); no more uploaded crest pictures (`takeUpload`, `crestReview`, the panel's queue gone); the crest maker: `public/badge.js`

@@ -324,6 +324,7 @@ export class Board extends DurableObject {
     this.thanksGift("thanks_100_v1"); // the owner, 29 Nov 2026: 10,000 riyals to every town, for passing 100 players
     this.thanksDinar("thanks_150_v1"); // the owner, 10 Dec 2026: 2 dinars to every town, for passing 150 players
     this.thanks200("thanks_200_v1"); // the owner, 19 Dec 2026: 3 dinars and 1,000,000 riyals to every town, for passing 200 players
+    this.cupLaunch("cup_launch_v1"); // the owner, 19 Dec 2026: «ارفع كل شي وعلمهم بالنشره وقدامهم ان بدا عداد البطوله وحمسهم له»
     this.layoutOnce("abunar_def_v1"); // the owner, 10 Dec 2026: حاره ابو النار's defence plan
     this.layoutOnce("abunar_def_v2"); // the owner, 10 Dec 2026: the whole town's defence design (to undo, back to his own: "abunar_def_v2_undo")
     this.welcomeCatchUp("welcome_v1"); // the owner, 29 Nov 2026: a welcome for every new town, and now for those who came after the gift
@@ -1141,6 +1142,29 @@ export class Board extends DurableObject {
     this.news("thanks", text);
   }
   /**
+   * «دوري أبطال الجوف» opens to everyone, once (the owner, 19 Dec 2026: «ارفع كل شي وعلمهم بالنشره وقدامهم ان بدا عداد البطوله
+   * وحمسهم له 🔥»): the cup's buttons and their countdowns show in every town (the control panel's «مين يشوف البطولة» can still close
+   * it), a box in the middle of every screen, a line in the chat and in «نشرة الجوف». Only a world that has passed 200 towns (tests: nothing).
+   */
+  cupLaunch(key) {
+    if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
+    const towns = this.sql.exec(`SELECT t.plot FROM plots t JOIN players p ON p.plot = t.plot AND p.name = t.owner WHERE p.banned = 0`).toArray();
+    if (towns.length < 200) return;
+    const now = vnow(), was = this.cupAccess(), d = this.cupDates();
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, JSON.stringify({ at: now, towns: towns.length, was }));
+    this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('cup_access', ?)", JSON.stringify({ mode: "all", names: was.names || [] }));
+    const title = "بدأ العد التنازلي لدوري أبطال الجوف 🏆";
+    const text = `أكبر حدث بتاريخ الجوف وصل! تحالفات تتواجه بحرب حقيقية على دياركم، خروج المغلوب لين النهائي، والبطل ياخذ جوايز ولقب يلمع جنب ديرته بالشات طول العمر 👑 شوف زر «البطولة» بديرتك: عليه العداد، وفيه الشرح كامل. ${cupDay(d.ally)} يفتح إنشاء التحالفات (والمؤسس ياخذ ٥٠ «عملة تحالف» هدية)، و${cupDay(d.draw)} تقفل التسجيل وتبدأ القرعة. جهّز دفاعاتك، اختر شريكك، وخل اسم ديرتك يلمع بالذهبي 🔥`;
+    for (const { plot } of towns) {
+      try { this.war.note(plot, "cuphype", `🏆 ${title} ${text}`, { title, text, ally: d.ally, draw: d.draw, coins: d.coins }, false); } catch { /* the next town still gets it */ }
+    }
+    const line = `🏆 ${title} ${text}`;
+    this.sql.exec("INSERT INTO chat (name, plot, town, text, at) VALUES (?, NULL, '', ?, ?)", DEV_NAME, line, now);
+    this.sql.exec("DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 500)");
+    try { const message = this.sql.exec("SELECT id, name, plot, town, text, at FROM chat ORDER BY id DESC LIMIT 1").toArray()[0]; this.live({ t: "chat", message }); } catch { /* nobody listening */ }
+    this.news("cup", line);
+  }
+  /**
    * Once (by its meta key): one player may change his name and his town's name once more (the owner's gift, told to
    * nobody else). Found by both words, in his name or his town's ('ابو' and 'أبو' alike); nothing is done unless
    * exactly one player matches.
@@ -1345,15 +1369,19 @@ export class Board extends DurableObject {
     d.coins = coins || d.ally - 24 * 3600000;
     return d;
   }
-  /** A real town as the season sees it: its owner, its numbers, its military buildings (and its biggest others), its war account. */
-  cupRecord(name, plot) {
+  /**
+   * A real town as the season sees it: its owner, its numbers, its military buildings (and its biggest others), its war account.
+   * light: a town in no alliance (every player who opens the game once the cup is open to all) keeps no buildings, so the season's
+   * one row stays small; its whole record comes when it makes, joins or asks to join an alliance, and every 10 minutes after.
+   */
+  cupRecord(name, plot, light = false) {
     const t = this.sql.exec("SELECT town, pop, era, money, snapshot FROM plots WHERE plot = ?", plot).toArray()[0] || {};
     const a = this.war.acct(plot), list = [];
     try {
       const s = unpack(t.snapshot);
       s.tiles.forEach((tile, i) => { const b = tile.b; if (b && b.id !== "decopart" && B[b.id]) list.push({ x: i % MAP_SIZE, y: Math.floor(i / MAP_SIZE), id: b.id, lvl: b.lvl || 0, ...(b.wd ? { wd: b.wd } : {}), ...(b.flat ? { flat: true } : {}) }); });
     } catch { /* a town with no save yet */ }
-    const mil = list.filter((b) => B[b.id].cat === "mil"), rest = list.filter((b) => B[b.id].cat !== "mil").sort((x, y) => y.lvl - x.lvl).slice(0, 200);
+    const mil = light ? [] : list.filter((b) => B[b.id].cat === "mil"), rest = light ? [] : list.filter((b) => B[b.id].cat !== "mil").sort((x, y) => y.lvl - x.lvl).slice(0, 200);
     const air = a.air?.planes || {}, navy = a.port?.navy || {};
     return { id: "u" + plot, name, city: t.town || name, plot, era: t.era || 0, pop: t.pop || 0, money: Math.max(0, t.money || 0), income: 0,
       buildings: [...mil, ...rest], arsenal: { ...a.arsenal }, planes: { spit: air.spit ? 1 : 0, f15: air.f15 ? 1 : 0, b52: air.b52 ? 1 : 0 },
@@ -1403,11 +1431,12 @@ export class Board extends DurableObject {
     if (body.coin) return this.cupCoinBuy(me.plot, String(body.coin));
     if (!body.req) return json({ open: true, dates: this.cupDates(), now: Date.now(), coin: this.cupCoin(me.plot) });
     if (String(body.req.path || "") === "/api/plan") return json(this.cupPlan(+new URLSearchParams(String(body.req.query || "")).get("plot") || 0));
-    const core = this.cupCore(), id = "u" + me.plot, at = (this.cupSeen ||= new Map()).get(id);
-    if (!core.hasPlayer(id) || !at || Date.now() - at > 600000) { core.upsertPlayer(this.cupRecord(name, me.plot)); this.cupSeen.set(id, Date.now()); }
-    try { this.cupSweep(); } catch (e) { console.warn("cup", e); }
+    const core = this.cupCore(), id = "u" + me.plot, seen = (this.cupSeen ||= new Map()), was = seen.get(id);
     const rq = this.cupRequest(body.req);
     let a = ""; if (rq.method === "POST") { try { a = JSON.parse(rq.text).action; } catch { /* not an action */ } }
+    const full = CUP_ALLY_ACTIONS.has(a) || !!core.teamUp(me.plot); // in an alliance, or about to be: the whole town
+    if (!core.hasPlayer(id) || !was || Date.now() - was.at > 600000 || (full && was.light)) { core.upsertPlayer(this.cupRecord(name, me.plot, !full)); seen.set(id, { at: Date.now(), light: !full }); }
+    try { this.cupSweep(); } catch (e) { console.warn("cup", e); }
     if (a && me.plot !== DEV_PLOT && Date.now() < this.cupDates().ally) { // alliances open on their day (the developer's town tries before)
       if (CUP_ALLY_ACTIONS.has(a)) return json({ status: 403, reply: { error: "إنشاء التحالفات يفتح " + cupDay(this.cupDates().ally) } });
     }

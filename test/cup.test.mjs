@@ -58,6 +58,8 @@ test("the cup on the server: real towns, hidden from players, payment from the c
   assert.equal((await world("Khalid", null)).open, true);
   assert.deepEqual(await world("Stranger", null), { open: false });
   await state("Khalid"); // he comes in with his town
+  const rec = async () => JSON.parse(sql("SELECT v FROM cup WHERE k = 'season'")[0].v).players.find((p) => p.id === "u90");
+  assert.equal((await rec()).buildings.length, 0, "a town in no alliance is kept light (no buildings) in the season");
   assert.equal((await act("Dev", "teamInvite", { player: "u90" })).status, 200);
   const team = (await state("Khalid")).teams[0];
   // alliances open on their day: before it a player can't join or make one (the developer's town could, above)
@@ -68,6 +70,7 @@ test("the cup on the server: real towns, hidden from players, payment from the c
   assert.equal((await admin({ dates: { ally: 0, draw: 1 } })).error, "راجع التواريخ");
   await admin({ dates: { ally: Date.now() - 60000, draw: later } });
   assert.equal((await act("Khalid", "teamJoin", { team: team.id })).status, 200);
+  assert.ok((await rec()).buildings.length > 0, "joining an alliance brings his whole record");
   s = await state("Dev");
   assert.deepEqual(s.teams[0].members, ["u714", "u90"]);
   assert.equal(s.players.find((p) => p.id === "u90").city, "خوعا");

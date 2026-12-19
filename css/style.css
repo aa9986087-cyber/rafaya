@@ -2140,3 +2140,18 @@ body.visiting .spy-hit { display: none; }
 .chat-msg:has(.cup-title) { max-width: 94%; } .chat-head .cup-title { font-size: 11px; padding-inline: 7px; }
 .chat-foot .chat-rep { margin-inline-start: 0; }
 .jf-ally-tag.slim { justify-content: center; min-width: 24px; height: 22px; padding: 0 4px; border-radius: 7px; font-size: 13px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55); } /* the chat: an alliance's badge alone, like a small flag */
+/* «بدأ العد التنازلي لدوري أبطال الجوف» (the owner, 19 Dec 2026): the cup's launch box, dark and gold like the cup's own screens */
+.apology-card.cup-hype { background: linear-gradient(180deg, #13233f, #0a1424); color: #e6eef9; border: 1.5px solid #c5a869; padding-top: 0; }
+.cup-hype-hero { margin: 0 -18px 4px; padding: 22px 0 12px; background: linear-gradient(180deg, #0b162a10, #13233f), url(../cup/hero.webp) center / cover; }
+.cup-hype-hero img { width: 84px; height: 84px; filter: drop-shadow(0 6px 16px #000a) drop-shadow(0 0 14px #f4c36a66); animation: cupHypePulse 2.4s ease-in-out infinite; }
+@keyframes cupHypePulse { 50% { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .cup-hype-hero img { animation: none; } }
+.apology-card.cup-hype h2 { color: #ffda88; font-size: 20px; text-shadow: 0 2px 8px #000; }
+.apology-card.cup-hype p { color: #dbe5f2; font-size: 14px; }
+.cup-hype-left { display: flex; justify-content: center; gap: 8px; margin: 6px 0 4px; }
+.cup-hype-left span { display: grid; min-width: 96px; padding: 8px 6px; border-radius: 14px; background: #0b1424; border: 1px solid #f4c36a77; }
+.cup-hype-left b { font: 800 26px/1.1 var(--body), sans-serif; color: #fff; }
+.cup-hype-left small { color: #ffda88; font-size: 12px; font-weight: 700; }
+.cup-hype-left em { font-style: normal; color: #b3c5d9; font-size: 11.5px; }
+.apology-card.cup-hype .cup-hype-go { margin-top: 6px; border: 0; color: #1c2031; background: linear-gradient(120deg, #f4c36a, #ffe9b2); box-shadow: 0 4px 14px #f4c36a44; }
+.apology-card.cup-hype .btn.go { background: #24406e; color: #fff; }
