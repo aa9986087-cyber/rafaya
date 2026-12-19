@@ -55,7 +55,11 @@ test("the cup on the server: real towns, hidden from players, payment from the c
   assert.equal((await act("Dev", "teamCreate", club)).status, 200);
 
   assert.deepEqual((await admin({ access: { mode: "list", names: ["Khalid"] } })).access, { mode: "list", names: ["Khalid"] });
-  assert.equal((await world("Khalid", null)).open, true);
+  // the game's light look (its «أنشئ تحالفك» button, every 30 s): the button's few facts, not the whole cup page; it puts his town in
+  const look = await world("Khalid", null);
+  assert.equal(look.open, true);
+  assert.deepEqual(look.gate, { city: "خوعا", paid: false, members: 0, bot: "https://t.me/GamesVamosbot" });
+  assert.deepEqual((await world("Dev", null)).gate, { city: "الايطريه", paid: true, members: 1, bot: "https://t.me/GamesVamosbot" });
   assert.deepEqual(await world("Stranger", null), { open: false });
   await state("Khalid"); // he comes in with his town
   const rec = async () => JSON.parse(sql("SELECT v FROM cup WHERE k = 'season'")[0].v).players.find((p) => p.id === "u90");
@@ -70,6 +74,7 @@ test("the cup on the server: real towns, hidden from players, payment from the c
   assert.equal((await admin({ dates: { ally: 0, draw: 1 } })).error, "راجع التواريخ");
   await admin({ dates: { ally: Date.now() - 60000, draw: later } });
   assert.equal((await act("Khalid", "teamJoin", { team: team.id })).status, 200);
+  assert.equal((await world("Khalid", null)).gate.members, 2); // the alliance is whole: the button goes
   assert.ok((await rec()).buildings.length > 0, "joining an alliance brings his whole record");
   s = await state("Dev");
   assert.deepEqual(s.teams[0].members, ["u714", "u90"]);
@@ -97,6 +102,8 @@ test("the cup on the server: real towns, hidden from players, payment from the c
   assert.equal((await coinOf("Khalid")).n, 0); // he joined, he didn't found it
   const give = await (await board.fetch(new Request("https://x.test/api/admin/acoin", { method: "POST", headers: { "x-admin": tok }, body: JSON.stringify({ plot: 714, n: 100, text: "شراء من البوت" }) }))).json();
   assert.equal(give.acoin, 150);
+  const nowhere = await (await board.fetch(new Request("https://x.test/api/admin/acoin", { method: "POST", headers: { "x-admin": tok }, body: JSON.stringify({ plot: 4242, n: 5 }) }))).json();
+  assert.equal(nowhere.error, "ما لقينا المدينة"); // no town there: nothing given
   assert.equal((await spend("Dev", "atk")).coin.team.atk, 1);
   k = (await spend("Dev", "atk")).coin; assert.equal(k.n, 105); assert.equal(k.team.atk, 2);
   assert.equal((await coinOf("Khalid")).team.atk, 2); // the whole alliance's
@@ -115,4 +122,15 @@ test("the cup on the server: real towns, hidden from players, payment from the c
   assert.equal(chats.length, 1); assert.equal(chats[0].name, "عقبان النفود");
   assert.deepEqual(chats[0].lines.map((l) => [l.town, l.owner, l.text]), [["خوعا", "Khalid", "نضرب بكرة الساعة ٩"], ["الايطريه", "Dev", "تمام"]]);
   assert.deepEqual(chats[0].members.map((m) => m.town).sort(), ["الايطريه", "خوعا"]);
+
+  // the matches' scores: at most every 15 s from the players' pages (the centre asks every 4 s); a strike scores only its own match
+  const sweeps = [], sweep0 = board.cupSweep.bind(board);
+  board.cupSweep = (only) => { sweeps.push(only ? [...only] : "all"); return sweep0(only); };
+  board.cupSweptAt = Date.now(); await state("Dev"); await world("Dev", null);
+  assert.deepEqual(sweeps, []);
+  board.cupSweptAt = Date.now() - 16000; await state("Dev"); await state("Dev");
+  assert.deepEqual(sweeps, ["all"]);
+  board.war.world.cupScored("m1"); board.war.world.cupScored("m1"); board.war.world.cupScored("m2");
+  await Promise.resolve();
+  assert.deepEqual(sweeps, ["all", ["m1", "m2"]]); // a salvo's strikes together, once
 });

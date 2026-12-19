@@ -75,6 +75,7 @@ function openCenter() {
   if (!frame.src.includes("embed")) frame.src = BASE + "center.html?embed=1#embed";
   center.hidden = false;
   document.body.classList.add("cup-open");
+  try { frame.contentDocument?.dispatchEvent(new Event("visibilitychange")); } catch { /* not loaded yet */ } // it asks at once (it rests while closed)
 }
 function unzoom() {
   const v = document.querySelector("meta[name=viewport]");
@@ -125,12 +126,6 @@ function clocks() {
   setTimeout(clocks, [dates.coins, dates.ally, dates.draw].some((at) => at > t && at - t < 3600000) ? 1000 : 30000);
 }
 const sheetOpen = (id) => !!document.getElementById(id) && !$("sheet").hidden;
-api("/world/cup", { name: me()?.name, secret: me()?.secret }).then((r) => {
-  if (!r?.dates) return;
-  dates = r.dates; skew = r.now ? r.now - Date.now() : 0;
-  if (r.coin) { coin = r.coin; coinHud(); }
-  clocks();
-}).catch(() => {});
 
 // ---------- the small screen behind both buttons (the owner, 19 Dec 2026: «اللي يضغط على أيقونة البطولة أو أيقونة إنشاء التحالف،
 // تطلع له … خيار التعليمات للبطولة»): the two dates, the guide, and the way in ----------
@@ -234,17 +229,25 @@ function guide(to) {
   $("gBack").onclick = () => { sfx.tap(); hub(); };
   if (to) requestAnimationFrame(() => document.getElementById(to)?.scrollIntoView({ block: "start" }));
 }
-let gate = null; // {city, paid, bot}
+let gate = null; // {city, paid, bot} until his alliance has two members
+// The server's light answer (src/worker.js cupWorld without req): the dates, his coins and the button's few facts. It used to ask
+// for the whole cup page every 15 s (about 60 KB, and the server scored every match for it).
 async function readGate() {
-  try {
-    const s = (await serve("/api/state")).state;
-    const p = s?.players.find((x) => x.id === s.me), t = p && s.teams.find((x) => x.members.includes(p.id));
-    gate = p && !(t && t.members.length >= 2) ? { city: p.city, paid: !!s.allyPaid, bot: s.payBot } : null;
-  } catch { gate = null; }
+  let r;
+  try { r = await api("/world/cup", { name: me()?.name, secret: me()?.secret }); } catch { return; } // keeps what it shows
+  if (r?.dates) { const first = !dates; dates = r.dates; skew = r.now ? r.now - Date.now() : 0; if (first) clocks(); }
+  if (r?.coin) { const was = JSON.stringify(coin); coin = r.coin; coinHud(); if (JSON.stringify(coin) !== was && sheetOpen("cupCoin")) coinSheet(); }
+  if (!r || (r.open !== false && !("gate" in r))) return;
+  const g = r.gate;
+  gate = g && g.members < 2 ? { city: g.city, paid: !!g.paid, bot: g.bot } : null;
   make.hidden = !gate;
   make.querySelector(".makeText").textContent = gate?.paid ? "كمّل تحالفك" : "أنشئ تحالفك";
 }
-make.onclick = () => { sfx.tap(); if (gate) hub("make"); };
+make.onclick = () => {
+  sfx.tap(); if (!gate) return;
+  hub("make");
+  readGate().then(() => { if (gate?.paid && sheetOpen("cupHub") && $("hubPay")) hub("make"); }); // paid a moment ago: the way in
+};
 function paySheet() {
   if (gate.paid) { openCenter(); return; }
   sheet(`<div id="joufPay"><h2>أنشئ تحالفك</h2>
@@ -275,15 +278,7 @@ function coinHud() {
 }
 new MutationObserver(coinHud).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 coinHud();
-coinBtn.onclick = () => { sfx.tap(); coinSheet(); refreshCoin(); };
-async function refreshCoin() {
-  try {
-    const r = await api("/world/cup", { name: me()?.name, secret: me()?.secret });
-    if (!r?.coin) return;
-    const was = JSON.stringify(coin); coin = r.coin; if (r.dates) dates = r.dates;
-    coinHud(); if (JSON.stringify(coin) !== was && sheetOpen("cupCoin")) coinSheet();
-  } catch { /* the sheet keeps what it has */ }
-}
+coinBtn.onclick = () => { sfx.tap(); coinSheet(); readGate(); };
 const NF = (n) => Number(n).toLocaleString("ar-EG");
 function coinSheet() {
   if (!coin) { sheet(`<div id="cupCoin">${GOLD}<p class="hubNote">${ic("⏳")}<span>نجيب رصيدك…</span></p></div>`, "cupCoin"); return; }
@@ -300,7 +295,7 @@ function coinSheet() {
     ${open ? `<a class="coinBuy" href="${esc(P.bot)}" target="_blank" rel="noopener noreferrer">${ic("send", "gi dark")}اشترِ عملات من بوت التلقرام</a>
       <small class="coinHint">اكتب اسم ديرتك بالبوت، وبعد الدفع توصلك العملات هنا.</small>`
       : `<span class="coinBuy off" aria-disabled="true">${ic("send", "gi dark")}اشترِ عملات من بوت التلقرام</span>
-      <small class="coinHint">${ic("⏳")}يفتح الشراء ${day(dates.coins)} · <b data-left="${dates.coins}" data-done="مفتوح الحين">باقي ${left(dates.coins - t, true)}</b></small>`}
+      <small class="coinHint">${ic("⏳")}يفتح الشراء ${day(dates.coins)}<br><b data-left="${dates.coins}" data-done="مفتوح الحين">باقي ${left(dates.coins - t, true)}</b></small>`}
     <h3 class="coinH">${ic("🏆")}طوّر تحالفك${team ? ` <small>«${esc(team.name)}»</small>` : ""}</h3>
     ${team ? "" : `<p class="hubNote">${ic("🔒")}<span>التطويرات للتحالف كله: أنشئ تحالفك (وتاخذ ${NF(P.founder || 50)} عملة هدية) أو انضم لتحالف، وبعدها أي عضو يطوّره بعملاته.</span></p>`}
     ${bar("atk", "هجوم التحالف", "ضربات تحالفك بالمواجهة تزيد قوتها")}
@@ -454,4 +449,4 @@ addEventListener("message", (e) => {
 });
 
 readGate();
-setInterval(() => { if (worldMode && playing && center.hidden) readGate(); }, 15000);
+setInterval(() => { if (worldMode && playing && center.hidden && !document.hidden) readGate(); }, 30000);

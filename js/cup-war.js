@@ -37,7 +37,7 @@ export const cupWarMixin = {
   },
   /** The control panel's «عملات التحالف» on a player's card: give (or take with a minus). */
   adminAllyCoin(plot, n, why) {
-    if (!this.townName(plot)) return { error: "ما لقينا المدينة" };
+    if (!this.townRow(plot)) return { error: "ما لقينا المدينة" }; // (townName says «مدينة» for any number)
     return { acoin: this.addAllyCoin(plot, n, why || (n > 0 ? "من إدارة الجوف" : "تعديل من إدارة الجوف")) };
   },
   /** 20 coins become a million riyals as a gift charge (src/worker.js adds them to the town's money in the same transaction). */

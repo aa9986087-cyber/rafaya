@@ -125,8 +125,13 @@ export function apologyBox(n, onClose) {
 /** «بدأ العد التنازلي لدوري أبطال الجوف» (the owner, 19 Dec 2026: «علمهم … قدامهم ان بدا عداد البطوله وحمسهم له 🔥»): once for every town. */
 function cupHypeCard(n) {
   const clean = (v) => String(v ?? "").replace(/[<>]/g, "");
-  const now = Date.now(), d = (at) => Math.max(0, Math.ceil((at - now) / 86400000));
-  const left = (at, what) => at > now ? `<span><b>${ar(d(at))}</b><small>${d(at) === 1 ? "يوم" : d(at) === 2 ? "يومين" : "أيام"}</small><em>${what}</em></span>` : "";
+  // whole days and hours, as the cup's buttons count them («٧ أيام ٢٣س»), not days rounded up
+  const now = Date.now(), left = (at, what) => {
+    if (!(at > now)) return "";
+    const h = Math.floor((at - now) / 3600000), d = Math.floor(h / 24), r = h % 24;
+    const [big, unit] = d ? [d, d === 1 ? "يوم" : d === 2 ? "يومين" : d <= 10 ? "أيام" : "يوم"] : [Math.max(1, h), h <= 1 ? "ساعة" : h === 2 ? "ساعتين" : h <= 10 ? "ساعات" : "ساعة"];
+    return `<span><b>${ar(big)}</b><small>${unit}${d && r ? ` و${ar(r)}س` : ""}</small><em>${what}</em></span>`;
+  };
   return `<div class="apology-card cup-hype"><div class="cup-hype-hero"><img src="cup/mark.svg" alt=""></div>
     <h2>${clean(n.title)}</h2>
     <div class="cup-hype-left">${left(n.ally, "ويفتح إنشاء التحالفات")}${left(n.draw, "وتبدأ القرعة")}</div>

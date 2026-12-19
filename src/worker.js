@@ -305,7 +305,11 @@ export class Board extends DurableObject {
       // «دوري أبطال الجوف» (src/cup): who may strike whom in a live match, the matches to look after, a match strike landed
       cupGate: (from, to) => this.cupCore().cupGate(from, to),
       cupMatches: () => this.cupCore().realMatches(),
-      cupScored: () => { this.cupDirty = true; queueMicrotask(() => { if (this.cupDirty) { this.cupDirty = false; try { this.cupSweep(); } catch (e) { console.warn("cup", e); } } }); },
+      cupScored: (id) => { // only the struck matches are scored again (a salvo's strikes together, once)
+        if (this.cupDirty) { this.cupDirty.add(id); return; }
+        this.cupDirty = new Set([id]);
+        queueMicrotask(() => { const only = this.cupDirty; this.cupDirty = null; if (!only?.size) return; try { this.cupSweep(only); } catch (e) { console.warn("cup", e); } });
+      },
       notify: (plot, kind, text) => this.push(plot, "⚔️ صراع الجوف", text, `war-${kind}`), // and on the phone, if the game isn't open
       player: (name) => this.sql.exec("SELECT name, plot, created FROM players WHERE name = ?", name).toArray()[0] || null
     }, { now: vnow, ...(env?.WAR_TEST === "1" ? { cfg: fastWar(30) } : {}) }); // the war's time is the virtual one too // WAR_TEST: local testing only (wrangler dev --var WAR_TEST:1), never set on the live site
@@ -1325,11 +1329,12 @@ export class Board extends DurableObject {
     });
     return this.cup;
   }
-  /** The cup's matches in the war: score the running ones, and repair and pay the finished ones (once each). */
-  cupSweep() {
+  /** The cup's matches in the war: score the running ones (only: just these), and repair and pay the finished ones (once each). */
+  cupSweep(only = null) {
     const core = this.cupCore();
+    if (!only) this.cupSweptAt = Date.now();
     for (const m of core.realMatches()) {
-      if (m.status === "live") { const sc = this.war.cupScore(m); core.setLoss(m.id, sc.loss, sc.stops, sc.towns, sc.shots); }
+      if (m.status === "live" && (!only || only.has(m.id))) { const sc = this.war.cupScore(m); core.setLoss(m.id, sc.loss, sc.stops, sc.towns, sc.shots); }
     }
     for (const m of core.realMatches()) {
       if (m.status === "finished") { const info = this.war.cupEnd(m); core.markRepaired(m.id, info); }
@@ -1377,7 +1382,7 @@ export class Board extends DurableObject {
   cupRecord(name, plot, light = false) {
     const t = this.sql.exec("SELECT town, pop, era, money, snapshot FROM plots WHERE plot = ?", plot).toArray()[0] || {};
     const a = this.war.acct(plot), list = [];
-    try {
+    if (!light) try {
       const s = unpack(t.snapshot);
       s.tiles.forEach((tile, i) => { const b = tile.b; if (b && b.id !== "decopart" && B[b.id]) list.push({ x: i % MAP_SIZE, y: Math.floor(i / MAP_SIZE), id: b.id, lvl: b.lvl || 0, ...(b.wd ? { wd: b.wd } : {}), ...(b.flat ? { flat: true } : {}) }); });
     } catch { /* a town with no save yet */ }
@@ -1425,18 +1430,26 @@ export class Board extends DurableObject {
     return { method: post ? "POST" : "GET", path: ["/api/state", "/api/action", "/api/live"].includes(path) ? path : "/api/none",
       query: new URLSearchParams(String(req?.query || "").slice(0, 400)), type: post ? "application/json" : "", text: String(req?.text || "").slice(0, 24000) };
   }
-  /** A player: { open } on its own; with req, the season's answer as he sees it. */
+  /** His town in the season, refreshed every 10 min: light (no buildings) until he is in an alliance or about to be (full). */
+  cupSee(name, plot, full) {
+    const core = this.cupCore(), id = "u" + plot, seen = (this.cupSeen ||= new Map()), was = seen.get(id);
+    full ||= !!core.teamUp(plot);
+    if (!core.hasPlayer(id) || !was || Date.now() - was.at > 600000 || (full && was.light)) { core.upsertPlayer(this.cupRecord(name, plot, !full)); seen.set(id, { at: Date.now(), light: !full }); }
+  }
+  /** A player: { open, dates, coin, gate } on its own; with req, the season's answer as he sees it. */
   cupWorld(name, me, body) {
     if (!this.cupOpen(name, me.plot)) return json({ open: false });
     if (body.coin) return this.cupCoinBuy(me.plot, String(body.coin));
-    if (!body.req) return json({ open: true, dates: this.cupDates(), now: Date.now(), coin: this.cupCoin(me.plot) });
+    if (!body.req) { // the game's light look (its buttons, the coins): his town is put in the season too, so alliances find him
+      let gate = null; try { this.cupSee(name, me.plot, false); gate = this.cupCore().gateOf(me.plot); } catch (e) { console.warn("cup", e); }
+      return json({ open: true, dates: this.cupDates(), now: Date.now(), coin: this.cupCoin(me.plot), gate });
+    }
     if (String(body.req.path || "") === "/api/plan") return json(this.cupPlan(+new URLSearchParams(String(body.req.query || "")).get("plot") || 0));
-    const core = this.cupCore(), id = "u" + me.plot, seen = (this.cupSeen ||= new Map()), was = seen.get(id);
-    const rq = this.cupRequest(body.req);
+    const core = this.cupCore(), id = "u" + me.plot, rq = this.cupRequest(body.req);
     let a = ""; if (rq.method === "POST") { try { a = JSON.parse(rq.text).action; } catch { /* not an action */ } }
-    const full = CUP_ALLY_ACTIONS.has(a) || !!core.teamUp(me.plot); // in an alliance, or about to be: the whole town
-    if (!core.hasPlayer(id) || !was || Date.now() - was.at > 600000 || (full && was.light)) { core.upsertPlayer(this.cupRecord(name, me.plot, !full)); seen.set(id, { at: Date.now(), light: !full }); }
-    try { this.cupSweep(); } catch (e) { console.warn("cup", e); }
+    this.cupSee(name, me.plot, CUP_ALLY_ACTIONS.has(a));
+    // the matches' scores: at most every 15 s from the players' pages (the centre asks every 4 s); a strike scores its match at once
+    if (Date.now() - (this.cupSweptAt || 0) >= 15000) { try { this.cupSweep(); } catch (e) { console.warn("cup", e); } }
     if (a && me.plot !== DEV_PLOT && Date.now() < this.cupDates().ally) { // alliances open on their day (the developer's town tries before)
       if (CUP_ALLY_ACTIONS.has(a)) return json({ status: 403, reply: { error: "إنشاء التحالفات يفتح " + cupDay(this.cupDates().ally) } });
     }

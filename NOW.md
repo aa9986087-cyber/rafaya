@@ -15,6 +15,22 @@
 
 ## وين وقفنا (2026-12-19, Claude)
 
+**On the work branch, not on main (waiting for «ارفع»)** (the owner: «ابيك تراجع كل الامور وتستكشف الاخطا وكل شي راجع اللعبه … واختبر كل شي»):
+a review after the cup launch. Live server checked first: no errors, a short CPU rise at the launch (16 s a minute), sockets 16 → 29.
+Played the real game as a plain player on a local copy of the server (scratchpad `e2e/`, real Worker on node:sqlite + Playwright). Fixed:
+- **Load:** every player in town asked the whole cup page every 15 s (~63 KB) and each ask scored every live match (`cupSweep`). Now the
+  game asks the light `/world/cup` every 30 s (~0.3 KB; `gate` = `gateOf` in the cup core: city, paid, members, bot; it also puts his
+  town in the season, `cupSee` in `src/worker.js`); players' requests score the matches at most every 15 s (`cupSweptAt`), a strike scores
+  only its own match (`cupScored(id)` → `cupSweep(only)`); a light record reads no save. The closed cup page kept asking every 4 s for
+  the whole session: now it rests while the game has it closed (`away()` in the centre's `app.js`; `openCenter` wakes it).
+- A paid player below «حاضرة» got «المشاركة تبدأ من مرحلة حاضرة» and no form (the server allowed him): `teams.js` follows `s.real`.
+- Texts: a one-member alliance is told it takes part alone; the empty invite list; the countdown box counts «٧ أيام و٢٣س» like the
+  buttons (`cupHypeCard`); the chip no longer covers «أنشئ تحالفك»; a stray «·» in the coin sheet; the HUD coin updates on closing the cup.
+- Control panel: coins to a town number that doesn't exist were accepted (`townName` says «مدينة» for any number): refused now.
+Tests in `test/cup.test.mjs`; 287 game + 50 trial pass, smoke ok. Cup branch 673ec4f. **Asked the owner:** new players still get two old
+notices (`warNotice` «ساعة الصفر فجر السبت» + a free move, `clockNotice` the 27 Nov deleted accounts' names) in `js/ui-zero.js`.
+Not done: the season is one JSON row saved whole on each strike in a match (fine now; split it if matches get heavy).
+
 **Released to main with notes, the cup open to everyone** (the owner: «ارفع كل شي وعلمهم بالنشره وقدامهم ان بدا عداد البطوله وحمسهم له 🔥»):
 everything below that said «waiting for «ارفع»» is on main. `cupLaunch("cup_launch_v1")` at the worker's start (`src/worker.js`, once, only with
 ≥200 towns): meta `cup_access` → `{mode:"all"}` (the old setting kept in the meta row `cup_launch_v1`.was; the owner closes it again from

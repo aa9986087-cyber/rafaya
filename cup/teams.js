@@ -7,7 +7,8 @@ const era = n => n===5 ? 'الحاضرة الكبرى' : 'حاضرة';
 const minEra = s => s.settings?.minEra || 4;
 const open = s => s.settings?.alliancesOpen !== false;
 const myTeam = s => s.teams.find(t=>t.members.includes(s.me));
-const freePlayers = s => s.players.filter(p => p.era >= minEra(s) && !s.teams.some(t=>t.members.includes(p.id)));
+// the real season: any stage takes part (the owner, 18 Dec 2026: «يشارك اي شخص سوا تحالف يعني دفع وخلص»), as the server's rules say
+const freePlayers = s => s.players.filter(p => (s.real || p.era >= minEra(s)) && !s.teams.some(t=>t.members.includes(p.id)));
 const link = (path,label,cls='') => `<button type="button" class="btn ${cls}" data-go="${esc(path)}">${label}</button>`;
 const button = (cmd,label,data='',cls='') => `<button type="button" class="btn ${cls}" data-ta="${cmd}" data-value="${esc(data)}">${label}</button>`;
 const title = (ic,label) => `<h3 class="row">${icon(ic,19)} ${label}</h3>`;
@@ -295,7 +296,7 @@ function freeAgent(s,p) {
     ${link('teams','استعراض التحالفات')}
   </section>`;
   if (!s.allyPaid) return locked(s,p);
-  if (!open(s) || p.era<minEra(s)) return `<section class="panel stack">${empty(!open(s)?'تكوين التحالفات متوقف مؤقتًا.':'المشاركة تبدأ من مرحلة '+era(minEra(s))+'.')}${link('teams','التحالفات')}</section>`;
+  if (!open(s) || (!s.real && p.era<minEra(s))) return `<section class="panel stack">${empty(!open(s)?'تكوين التحالفات متوقف مؤقتًا.':'المشاركة تبدأ من مرحلة '+era(minEra(s))+'.')}${link('teams','التحالفات')}</section>`;
   const vacancy = s.teams.filter(t=>t.members.length===1 && !t.locked && s.myOffers.includes(t.id))
     .sort((a,b)=>Number(s.myOffers.includes(b.id))-Number(s.myOffers.includes(a.id)));
   return `<div class="ta-columns">
@@ -339,7 +340,7 @@ function controls(s,t) {
             ${options(free.map(p=>[p.id,p.name+' · '+p.city]),invitee?.id)}
           </select>
           <button class="btn">${icon('send',16)} دعوة</button>
-        </form>` : empty('كل اللاعبين المؤهلين في تحالفات.')}
+        </form>` : empty(s.real?'ما فيه لاعب بدون تحالف الحين. اللي يفتح اللعبة يطلع لك هنا وتقدر تدعوه.':'كل اللاعبين المؤهلين في تحالفات.')}
         ${invitee ? `<div class="ta-join"><span>بانتظار ردّ ${esc(invitee.name)}</span>${s.dev?button('role','تجربة قبول الدعوة',invitee.id,'small'):''}</div>`:''}
       </div>` : ''}
     ${s.real ? (t.excluded ? empty('استبعد المطور التحالف من البطولة.') : t.registered ? empty('✓ تحالفك مشارك في البطولة. انتظر القرعة.') : '') :
@@ -358,7 +359,8 @@ function controls(s,t) {
 function profile(s,t,mine) {
   const active = s.matches.find(m => ['scheduled','paused','live'].includes(m.status) && [m.a,m.b].includes(t.id));
   return `<div class="stack">
-    ${mine && t.members.length<2 ? `<div class="ta-wait row">${icon('lock',18)}<span>البطولة تنفتح لك كاملة لما ينضم عضوك. ${t.members[0]===s.me?'ادعُ لاعبًا من «إدارة التحالف» تحت.':''}</span></div>` : ''}
+    ${mine && t.members.length<2 ? (s.real ? (t.members[0]===s.me && !t.locked ? `<div class="ta-wait row">${icon('users',18)}<span>تحالفك مشارك ولو كنت بروحك. تبي معك أحد؟ ادعُه من «إدارة التحالف» تحت.</span></div>` : '')
+      : `<div class="ta-wait row">${icon('lock',18)}<span>البطولة تنفتح لك كاملة لما ينضم عضوك. ${t.members[0]===s.me?'ادعُ لاعبًا من «إدارة التحالف» تحت.':''}</span></div>`) : ''}
     ${badge(s,t)}
     <div class="ta-columns"><div class="stack">
       ${members(s,t,mine)}
