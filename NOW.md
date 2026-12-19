@@ -15,6 +15,14 @@
 
 ## وين وقفنا (2026-12-19, Claude)
 
+**Released to main, no note** (the owner: «بخيار من يشوف البطوله … اذا ضغطت عليها مو اكتب اساميهم يطلع لي الناس وابحث واحط منهم» → «ارفع هذا بس»):
+in the control panel's «👁️ مين يشوف البطولة» the option «👥 ديرتي وأسماء أختارها» lists the players (`players?q=`, search by name or town);
+a tap adds one, ✕ removes him, each saves at once (`cup()` in `admin.html`). Looked at headless; admin + cache + cup tests pass, smoke ok.
+**Not released, on the cup branch's worktree only (uncommitted there; the built copy is in `git stash` «badge-wip» on this branch):** the draw screen's
+weights box (`weightsBox` in `public/center.js`, each alliance sees its own parts: `parts` in `alliancesView`), no more uploaded crest pictures,
+and the crest maker (`public/badge.js`, `badge-art.js`, `badge-symbols.js` from game-icons.net CC BY 3.0; editor `badgeMaker` in `teams.js`).
+47 trial tests pass; the headless look of the editor/draw was cut short (the owner stopped it). Next: finish that look, show the owner, wait «ارفع».
+
 **Released to main, no note, only the developer's town sees the cup** (the owner: «ارفع للعبه بس لحد يشوفه غيري»; live b58f3c0, smoke ok live ×3,
 the control panel opens `#admin/console` live; who sees it stays the control panel's setting, default the developer only) (the owner: «تحديد مواعيد
 المباريات ومدتها … حتى الوقت الساعة … وتطلع على طول دايركت عندهم بالبطولة», «ديرة … كأني جديد … بعد ما أخلص … المفروض أنها تطلع لي القرعة»,

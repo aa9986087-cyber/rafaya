@@ -406,8 +406,10 @@ async function cup() {
       <div class="cup-bar"><button class="btn" id="cupBack">→ رجوع</button><b>🏆 دوري أبطال الجوف</b><button class="btn" id="cupWho">👁️ ${short[access.mode]}</button></div>
       <div class="cup-who" id="cupWhoBox" hidden><b>مين يشوف البطولة؟</b><p class="muted">اللاعب يشوف زر البطولة في ديرته بس إذا فتحتها له هنا.</p>
         <div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">${modes.map(([k, t]) => `<button class="btn${access.mode === k ? " go" : ""}" data-cupmode="${k}">${t}</button>`).join("")}</div>
-        <div id="cupNames" ${access.mode === "list" ? "" : "hidden"}><small class="muted">أسماء اللاعبين (اسم بكل سطر):</small>
-          <textarea id="cupNamesIn" rows="3" style="width:100%">${esc(access.names.join("\n"))}</textarea><button class="btn" id="cupNamesSave">حفظ الأسماء</button></div></div>
+        <div id="cupNames" ${access.mode === "list" ? "" : "hidden"}><small class="muted">اللي يشوفونها غيرك (اضغط ✕ تشيله):</small>
+          <div class="row" id="cupChosen" style="flex-wrap:wrap;gap:6px;margin:6px 0"></div>
+          <input id="cupFind" type="search" placeholder="🔍 دوّر باسم اللاعب أو ديرته" autocomplete="off" style="width:100%">
+          <div id="cupFound" style="display:grid;gap:4px;margin-top:6px;max-height:40vh;overflow-y:auto"></div></div></div>
       <iframe id="cupRoom" title="غرفة تحكّم البطولة" src="cup/center.html?embed=1&room=1#admin/console"></iframe></div>`);
   document.body.classList.add("cup-full");
   $("cupBack").onclick = () => { document.body.classList.remove("cup-full"); tab = "home"; lastIn.cup = "cup"; scrollTo(0, 0); show(); };
@@ -423,7 +425,21 @@ async function cup() {
     if (mode === "all" && !confirm("تفتح البطولة لكل اللاعبين؟ بيشوفون زرها في ديرهم.")) return;
     save(mode, access.names);
   }));
-  $("cupNamesSave")?.addEventListener("click", () => save("list", $("cupNamesIn").value.split("\n").map((x) => x.trim()).filter(Boolean)));
+  // «اذا ضغطت عليها مو اكتب اساميهم يطلع لي الناس وابحث واحط منهم» (the owner, 19 Dec 2026): pick the players from a list
+  const chosen = () => { $("cupChosen").innerHTML = access.names.map((x, i) => `<button class="btn go" data-cupdrop="${i}">${esc(x)} ✕</button>`).join("") || `<small class="muted">ما اخترت أحد للحين</small>`;
+    $("cupChosen").querySelectorAll("[data-cupdrop]").forEach((b) => (b.onclick = () => save("list", access.names.filter((_, i) => i !== +b.dataset.cupdrop)).then(chosen).then(find))); };
+  let findSeq = 0, findT;
+  const find = async () => {
+    const q = $("cupFind").value.trim(), my = ++findSeq;
+    const { list = [] } = await api("players?q=" + encodeURIComponent(q));
+    if (my !== findSeq || tab !== "cup") return;
+    const have = new Set(access.names);
+    $("cupFound").innerHTML = list.filter((p) => !p.banned).map((p) => `<button class="btn" style="text-align:start" data-cupadd="${esc(p.name)}" ${have.has(p.name) ? "disabled" : ""}>${have.has(p.name) ? "✓" : "＋"} <b>${esc(p.name)}</b> · ${esc(p.town || "بدون ديرة")}${p.pop ? ` <small class="muted">${n(p.pop)} نسمة</small>` : ""}</button>`).join("") || `<p class="muted">ما لقيت أحد</p>`;
+    $("cupFound").querySelectorAll("[data-cupadd]").forEach((b) => (b.onclick = () => save("list", [...access.names, b.dataset.cupadd]).then(chosen).then(find)));
+  };
+  $("cupFind").oninput = () => { clearTimeout(findT); findT = setTimeout(find, 250); };
+  document.querySelector('[data-cupmode="list"]').addEventListener("click", () => setTimeout(() => { chosen(); find(); $("cupFind").focus(); }, 400));
+  chosen(); if (access.mode === "list") find();
 }
 async function ghosts() {
   const { list, owners = [], now, error } = await api("ghosts");
