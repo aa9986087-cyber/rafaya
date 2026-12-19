@@ -245,3 +245,7 @@
 .jc-when { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit,minmax(min(100%,130px),1fr)) }
 .jc-when input { direction: ltr }
 .jc-more, .jc-back { justify-content: center }
+.jc-prizes { margin: 14px 0 }
+.jc-prize { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid #ffffff12 }
+.jc-prize b { color: var(--ja-gold); display: inline-flex; gap: 6px; align-items: center }
+.jc-prize span { color: var(--ja-faint, #9aa7bd); font-size: 14px }

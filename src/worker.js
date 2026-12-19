@@ -1272,10 +1272,18 @@ export class Board extends DurableObject {
   cupSweep() {
     const core = this.cupCore();
     for (const m of core.realMatches()) {
-      if (m.status === "live") { const sc = this.war.cupScore(m); core.setLoss(m.id, sc.loss, sc.stops, sc.towns); }
+      if (m.status === "live") { const sc = this.war.cupScore(m); core.setLoss(m.id, sc.loss, sc.stops, sc.towns, sc.shots); }
     }
     for (const m of core.realMatches()) {
       if (m.status === "finished") { const info = this.war.cupEnd(m); core.markRepaired(m.id, info); }
+    }
+    // the season's prizes, each town once (the war server keeps which it paid; the season marks it sent)
+    for (const o of core.pendingPayouts()) {
+      this.txn(() => {
+        const r = this.war.cupPrize(o);
+        if (r.money) this.sql.exec("UPDATE plots SET money = money + ? WHERE plot = ?", r.money, o.plot);
+        core.markPayout(o.key);
+      });
     }
   }
   cupAccess() {

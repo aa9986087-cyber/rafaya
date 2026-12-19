@@ -15,6 +15,20 @@
 
 ## وين وقفنا (2026-12-19, Claude)
 
+**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «وش بقي من امور البطوله؟» → «جائزه البطل انا احدده /
+والدفع ايه انا يدوي» → «ايه سو الاثنين وورني تجربة»):
+- The real match's map (`realMap` in `public/battle.js`, `.rm-*` in `battle.css`): both alliances' towns, each ring filling red with its
+  harm, the newest 12 strikes flying from town to town (stopped ones break off with ✕), the last three in words. Data: `cupShots` in
+  `js/cup-war.js` (op rows with `cup` = the match) → `cupScore().shots` → `setLoss(…, shots)` (`m.shots`, 30 at most) in `core.mjs`.
+- Season prizes (the owner sets them): «الجوائز» (`rewards` in `public/extras.js`, `configureRewards`/`payRewards` in `extras.mjs`) has
+  riyals, dinars and pearls per town for the champion, runner-up and semi-finalists; in the real season `payRewards` queues each real
+  town (`x.payouts` with `game`, made-up towns get nothing), `cupSweep` in `src/worker.js` pays each in a `txn` (`cupPrize` in
+  `js/cup-war.js`: gift card for the riyals + `plots.money`, `addDinar`, `acct.pearl`; once per key, table `cupprize`) and
+  `markPayout`. The console has a «جوائز نهاية البطولة» card (`prizeCard` in `console.js`).
+- Payment stays manual (the owner). Tests: `extras.test.mjs` (real prizes), `test/cup-war.test.mjs` (shots, `cupPrize`); 49 trial + 283
+  game pass, smoke ok. Trial artifact a763f297… page «٥ · مواجهة حقيقية» (`real.html`, kept in the scratchpad; it plays the game's
+  server with made-up strikes); looked at headless. Not tried on a real phone or with real towns.
+
 **Released to main, no note** (the owner: «ارفعها»; live a9cfa94, smoke ok live ×3, the new cup files served): the crests, the draw's weights,
 the match page fixes, the dock's «العمليات» and the war rules for a match (all below).
 **Released to main, no note** (the owner: «ارفعه وسو الخطوة الجاية بعد»; live 2aa9c23, smoke ok live ×3) (before: «ابيك تشوف اللعبه اذا موجودين

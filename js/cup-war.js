@@ -95,7 +95,17 @@ export const cupWarMixin = {
       return { loss: rows.length ? 100 * rows.reduce((n, r) => n + r.hurt, 0) / rows.length : 0, stops: rows.reduce((n, r) => n + r.stops, 0) };
     };
     const A = side(m.a, m.b), B = side(m.b, m.a);
-    return { loss: [A.loss, B.loss], stops: [A.stops, B.stops], towns };
+    return { loss: [A.loss, B.loss], stops: [A.stops, B.stops], towns, shots: this.cupShots(m, snap) };
+  },
+  /** The match's newest strikes, for its map on the cup's page (oldest first): who fired at whom, how many, stopped, buildings hit. */
+  cupShots(m, snap) {
+    const out = [], all = [...m.a, ...m.b];
+    for (const p of all) for (const o of this.db.list("op", { k1: String(p), since: (snap?.at || this.now()) - 24 * 3600000, limit: 300 })) {
+      if (o.cup !== m.id || o.status !== "done" || !all.includes(o.to)) continue;
+      const hits = o.result?.hits || [];
+      out.push({ id: o.id, at: o.arriveAt || o.launchAt || 0, from: o.from, to: o.to, n: hits.length, stop: hits.filter((h) => h.intercepted).length, hit: (o.result?.area || []).length });
+    }
+    return out.sort((x, y) => x.at - y.at).slice(-30);
   },
   /**
    * The match is over: every town's damage goes back to what it was at the start (what the match broke is whole again,
@@ -142,6 +152,21 @@ export const cupWarMixin = {
     for (const p of won) this.addDinar(p, CUP_DINARS, `فوز في «دوري أبطال الجوف»`);
     this.feedChanged?.(...[...m.a, ...m.b]);
     return { restored, prize: won.length ? { dinars: CUP_DINARS, towns: won } : null };
+  },
+  /**
+   * A prize of the season's end (the developer sets them; the owner, 19 Dec 2026: «جائزه البطل انا احدده»): riyals, dinars and
+   * pearls put in one town, once by its key (a second call does nothing). Returns the riyals the town's save must get too.
+   */
+  cupPrize(o) {
+    const key = String(o.key || ""), plot = Number(o.plot);
+    if (!key || !Number.isInteger(plot) || this.db.get("cupprize", key)) return { done: true, money: 0 };
+    const money = Math.max(0, Math.round(o.money || 0)), dinar = Math.max(0, Math.round(o.dinar || 0)), pearl = Math.max(0, Math.round(o.pearl || 0));
+    const why = `${o.title || "جائزة"} في «دوري أبطال الجوف»`;
+    this.db.put("cupprize", key, { plot, money, dinar, pearl, at: this.now() }, { k1: String(plot), at: this.now() });
+    if (money) this.fine(plot, -money, "gift", `🏆 ${why}: ${money.toLocaleString("en-US")} ريال`, "gift", { amount: money, title: `🏆 ${o.title || "جائزة البطولة"}`, text: `جائزتك من «دوري أبطال الجوف»${o.season ? ` · ${o.season}` : ""}` });
+    if (dinar) this.addDinar(plot, dinar, why);
+    if (pearl) { const a = this.acct(plot); a.pearl = Math.round(((a.pearl || 0) + pearl) * 10) / 10; this.saveAcct(plot, a); this.note(plot, "pearl", `🏆 وصلك ${pearl.toLocaleString("en-US")} لولو: ${why}`); }
+    return { done: true, money };
   },
   /** The people a finished match gives back to this town (the phone adds each once, by its id). */
   cupBack(plot) {

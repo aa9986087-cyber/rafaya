@@ -19,7 +19,7 @@ test("a cup match: strikes with no war, protection, the repair at its end and th
   };
   const war = new WarServer(memWarDb(), world, { now: () => now, rand: () => 0.5 });
   const sweep = () => {
-    for (const m of core.realMatches()) if (m.status === "live") { const sc = war.cupScore(m); core.setLoss(m.id, sc.loss, sc.stops, sc.towns); }
+    for (const m of core.realMatches()) if (m.status === "live") { const sc = war.cupScore(m); core.setLoss(m.id, sc.loss, sc.stops, sc.towns, sc.shots); }
     for (const m of core.realMatches()) if (m.status === "finished") core.markRepaired(m.id, war.cupEnd(m));
   };
   const add = (plot, name, mil) => {
@@ -69,6 +69,9 @@ test("a cup match: strikes with no war, protection, the repair at its end and th
   const side = s.matches[0].a === get({ player: "u10", play: true }).teams.find((t) => t.members.includes("u10")).id ? 1 : 0; // صفان's side
   assert.ok(s.matches[0].loss[side] > 0 && s.matches[0].loss[1 - side] === 0, JSON.stringify(s.matches[0].loss));
   assert.ok(s.matches[0].towns["30"].hurt > 0 && s.matches[0].towns["10"].hurt === 0); // each town's harm for the match's page
+  // the match's map: the strike, from whom to whom, how many fired and how many buildings it hit
+  assert.deepEqual(s.matches[0].shots.map((x) => [x.id, x.from, x.to, x.n]), [["o1", 10, 30, 1]]);
+  assert.equal(s.matches[0].shots[0].hit, done.result.area.length);
   const rb = war.handle("state", {}, b).rels.find((x) => x.cup === m.id);
   assert.ok(rb.cupLoss.me > 0 && rb.cupLoss.them === 0 && rb.warEnd > now, JSON.stringify(rb)); // صفان's war room: its alliance's loss and the clock
   // the score is counted as in an ordinary war (the owner: «ابي نفس قوانين الحرب العاديه»)
@@ -111,4 +114,18 @@ test("a cup match: strikes with no war, protection, the repair at its end and th
   assert.deepEqual(s.matches[0].prize, { dinars: CUP_DINARS, towns: [10] });
   assert.equal(s.champion, s.matches[0].winner);
   assert.equal(core.realMatches().length, 0); // nothing left to look after
+});
+
+test("a season prize lands in the town once: riyals (a gift card), dinars and pearls", () => {
+  const now = Date.UTC(2026, 11, 20), towns = new Map([[10, { plot: 10, owner: "x", town: "الرافعية", snapshot: "" }]]);
+  const war = new WarServer(memWarDb(), { town: (p) => towns.get(p) || null, player: () => null }, { now: () => now });
+  const o = { key: "s1:u10", plot: 10, money: 500000, dinar: 10, pearl: 40, title: "بطل الجوف", season: "الموسم الأول" };
+  assert.deepEqual(war.cupPrize(o), { done: true, money: 500000 });
+  const a = war.acct(10);
+  assert.equal(a.dinar, 10); assert.equal(a.pearl, 40);
+  const gift = war.db.list("charge", { k1: "10" }).find((c) => c.why === "gift");
+  assert.equal(gift.amount, -500000); // the town's game adds it (a charge below zero is a gift)
+  assert.ok(war.db.list("note", { k1: "10" }).some((n) => n.kind === "gift" && n.amount === 500000));
+  assert.deepEqual(war.cupPrize(o), { done: true, money: 0 }); // never twice
+  assert.equal(war.acct(10).dinar, 10);
 });

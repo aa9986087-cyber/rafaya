@@ -247,27 +247,28 @@ export function rewards(s) {
     return `<label>${label}
       <input id="${key}" name="${key}" required ${s.paid ? 'disabled' : ''}
         ${cap ? 'type="number" inputmode="numeric" min="0" max="'+cap+'"' : 'maxlength="30"'}
-        value="${esc(String(s.rewards[i][k]))}">
+        value="${esc(String(s.rewards[i][k] ?? 0))}">
       </label>`;
   };
   const form = `<form id="ex-rewards" class="stack" data-season="${esc(x.archiveId || '')}">
     ${ranks.map((label,i) => `<div class="ex-fields"><b>${label}</b>
-      ${field(i,'title','اللقب')+field(i,'badge','الشارة')+field(i,'money','ريال لكل لاعب',100000000)+field(i,'dinar','دينار الجوف',10000)}
+      ${field(i,'title','اللقب')+field(i,'badge','الشارة')+field(i,'money',s.real ? 'ريال لكل ديرة' : 'ريال لكل لاعب',100000000)+field(i,'dinar',s.real ? 'دينار لكل ديرة' : 'دينار الجوف',10000)+(s.real ? field(i,'pearl','لولو لكل ديرة',100000) : '')}
       </div>`).join('')}
     ${s.paid ? '' : '<button class="btn" type="submit">حفظ القيم</button>'}
     </form>`;
-  const orders = s.places.flatMap(g => g.players.map(id => ({id,team:g.team,...s.rewards[g.rank]})));
-  const money = orders.reduce((sum,o) => sum+o.money,0), dinars = orders.reduce((sum,o) => sum+o.dinar,0);
-  const review = orders.length ? `${cards([['مستحقون',orders.length],['ريالات',number(money)],['دنانير',number(dinars)]])}
+  const orders = s.places.flatMap(g => g.players.filter(id => !s.real || /^u\d+$/.test(id)).map(id => ({id,team:g.team,...s.rewards[g.rank]})));
+  const money = orders.reduce((sum,o) => sum+o.money,0), dinars = orders.reduce((sum,o) => sum+o.dinar,0), pearls = orders.reduce((sum,o) => sum+(o.pearl||0),0);
+  const sent = o => x.payouts.find(row=>row.id===o.id);
+  const review = orders.length ? `${cards([[s.real ? 'ديار' : 'مستحقون',orders.length],['ريالات',number(money)],['دنانير',number(dinars)],...(s.real ? [['لولو',number(pearls)]] : [])])}
     <div>${orders.map(o=>`<div class="ex-line">${crest(team(s,o.team),31)}
-      <div class="ex-elastic"><b>${esc(player(s,o.id).name)}</b>${note(esc(o.title))}</div>
-      <div>${number(o.money)} ريال${note(o.dinar+' دينار')}</div>
-      ${x.payouts.some(row=>row.id===o.id) ? '<strong>وصلت</strong>' : ''}</div>`).join('')}</div>
+      <div class="ex-elastic"><b>${esc(s.real ? player(s,o.id).city || player(s,o.id).name : player(s,o.id).name)}</b>${note(esc(o.title))}</div>
+      <div>${number(o.money)} ريال${note(o.dinar+' دينار'+(s.real ? ' · '+number(o.pearl||0)+' لولو' : ''))}</div>
+      ${sent(o) ? (sent(o).game && !sent(o).sent ? '<strong>بالطريق…</strong>' : '<strong>وصلت</strong>') : ''}</div>`).join('')}</div>
     ${s.paid ? note('صُرفت المكافآت مرة واحدة · '+stamp(x.payouts[0].at)) :
-      '<button class="btn gold" type="submit" form="ex-rewards" name="pay">اعتماد وصرف جوائز التجربة</button>'}`
-    : note('تظهر قائمة اللاعبين المستحقين بعد انتهاء النهائي.');
+      '<button class="btn gold" type="submit" form="ex-rewards" name="pay">'+(s.real ? 'اعتماد وصرف الجوائز في ديارهم' : 'اعتماد وصرف جوائز التجربة')+'</button>'}`
+    : note(s.real ? 'تطلع هنا ديار البطل والوصيف ونصف النهائي أول ما يخلص النهائي. التحالفات الوهمية ما تاخذ شي.' : 'تظهر قائمة اللاعبين المستحقين بعد انتهاء النهائي.');
   return `<div class="stack">
-    ${panel('trophy','جوائز التجربة',note('المبالغ المقترحة لكل لاعب من العضوين. يسري التعديل بعد الحفظ داخل التجربة فقط.')+form)}
+    ${panel('trophy',s.real ? 'جوائز نهاية البطولة' : 'جوائز التجربة',note(s.real ? 'حدد كم ياخذ كل ديرة في التحالف: البطل والوصيف ونصف النهائي. تقدر تغيرها لين تضغط «اعتماد وصرف»، وبعدها توصل لديارهم مرة وحدة.' : 'المبالغ المقترحة لكل لاعب من العضوين. يسري التعديل بعد الحفظ داخل التجربة فقط.')+form)}
     ${panel('medal','المستحقون وسجل الصرف',review)}
   </div>`;
 }
@@ -295,11 +296,11 @@ document.addEventListener('submit',async e => {
   }
   const rewards = ranks.map((_,i) => {
     const field = key => data.get('ex-'+i+'-'+key);
-    return {title:field('title'),badge:field('badge'),money:Number(field('money')),dinar:Number(field('dinar'))};
+    return {title:field('title'),badge:field('badge'),money:Number(field('money')),dinar:Number(field('dinar')),pearl:Number(field('pearl') ?? 0)};
   });
   const pay = e.submitter?.name === 'pay';
   await act(pay ? 'payRewards' : 'configureRewards',{
     archiveId:form.dataset.season,rewards,
-    reason:pay ? 'اعتماد قائمة مستحقي المكافآت' : 'تعديل المكافآت التجريبية'
+    reason:pay ? 'اعتماد قائمة مستحقي المكافآت' : 'تعديل المكافآت'
   });
 });
