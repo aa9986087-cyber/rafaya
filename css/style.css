@@ -2114,3 +2114,15 @@ body.visiting .spy-hit { display: none; }
 .game-lock .gl-note { margin: 0; font-size: 14px; opacity: .75; }
 .game-lock .gl-again { justify-self: center; margin-top: 6px; background: #e9c46a; color: #1d160b; border: 0; font-weight: 700; }
 .game-lock .gl-time b { unicode-bidi: isolate; display: inline-block; }
+/* «📤 انشر اللعبة»: the card with the game's QR, shared or kept */
+.share-card { border: 0; padding: 0; background: transparent; max-width: min(430px, 94vw); max-height: 96vh; }
+.share-card::backdrop { background: rgba(0, 0, 0, .7); }
+.share-card .sc-box { background: #1d160d; color: #f4e7c8; border: 1px solid rgba(233, 196, 106, .4); border-radius: 18px; padding: 16px; display: grid; gap: 10px; text-align: center; }
+.share-card h2 { margin: 0; color: #e9c46a; font-size: 20px; }
+.share-card .sc-pic { position: relative; aspect-ratio: 1080 / 1350; max-height: 58vh; margin: 0 auto; width: 100%; display: grid; place-items: center; }
+.share-card .sc-pic img { width: 100%; height: 100%; object-fit: contain; border-radius: 12px; -webkit-touch-callout: default; }
+.share-card .sc-hint { margin: 0; font-size: 13px; opacity: .8; }
+.share-card .sc-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.apology-card .share-game { margin-top: 4px; background: #e9c46a; color: #1d160b; border: 0; }
+.share-card .sc-keep, .share-card .sc-close { background: #2b2116; color: #f4e7c8; border: 1px solid rgba(233, 196, 106, .45); }
+.share-card .sc-keep:disabled { opacity: .5; }

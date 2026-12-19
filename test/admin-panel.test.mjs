@@ -137,3 +137,30 @@ test("«🔒 قفل اللعبة»: the owner locks the game on one player (by n
   sql("UPDATE players SET locked_until = ? WHERE name = 'Mayor'", now - 1000);
   assert.deepEqual((await check({ name: "Mayor" })).body, { ok: true }, "a lock whose time is up opens by itself");
 });
+
+test("200 players: 3 dinars and 1,000,000 riyals to every town, once, with the share button", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const sql = (query, ...args) => db.prepare(query).all(...args);
+  const board = new Board({
+    storage: { sql: { exec(query, ...args) { const rows = sql(query, ...args); return { toArray: () => rows }; } }, transactionSync: (f) => f() },
+    getWebSockets: () => []
+  }, {});
+  const now = Date.now();
+  const add = (i) => { sql("INSERT INTO players (name, plot, created, banned) VALUES (?, ?, ?, 0)", `P${i}`, i, now); sql("INSERT INTO plots (plot, owner, town, pop, era, money, updated) VALUES (?, ?, ?, 1, 0, 0, ?)", i, `P${i}`, `T${i}`, now); };
+  for (let i = 1; i <= 199; i++) add(i);
+  board.thanks200("thanks_200_test");
+  assert.equal(board.war.acct(1).dinar || 0, 0, "nothing under 200");
+  add(200);
+  board.thanks200("thanks_200_test");
+  board.thanks200("thanks_200_test"); // once only
+  for (const plot of [1, 200]) {
+    const a = board.war.acct(plot);
+    assert.equal(a.dinar, 3);
+    const charges = sql("SELECT data FROM war WHERE tbl = 'charge' AND k1 = ?", String(plot)).map((r) => JSON.parse(r.data));
+    assert.deepEqual(charges.map((c) => [c.amount, c.why]), [[-1000000, "gift"]]);
+    const notes = sql("SELECT data FROM war WHERE tbl = 'note' AND k1 = ?", String(plot)).map((r) => JSON.parse(r.data)).filter((n) => n.kind === "dinargift");
+    assert.equal(notes.length, 1); assert.equal(notes[0].share, true); assert.equal(notes[0].amount, 1000000); assert.equal(notes[0].n, 3);
+  }
+  assert.equal(sql("SELECT COUNT(*) n FROM chat WHERE text LIKE '%٢٠٠ لاعب%'")[0].n, 1);
+});

@@ -15,6 +15,16 @@
 
 ## وين وقفنا (2026-12-18, Claude)
 
+**On the work branch `claude/dreamy-noether-thg4kc`, not on main yet (waiting for «ارفع»)** (2026-12-19, the owner: «سو مثلها
+لـ٢٠٠ لاعب وابي الدنانير 3 ومليون ريال لكل شخص وتشكرهم زي شكرك وافضل وتشجعهم ان ينشرون اللعبه وتخلي بطاقه نشر فيها باركود للعبه
+ياضغط الزر يقدر ينشره على اي منصه او يحفظه عنده»): `thanks200("thanks_200_v1")` at the worker's start (`src/worker.js`), like
+`thanksDinar`: once, only if ≥200 players or towns (the live map had 203 towns): 3 dinars + a 1,000,000 gift charge per town,
+a `dinargift` note with `amount` and `share: true`, a chat line and «نشرة الجوف». The box (`apologyBox` in `js/ui-war.js`)
+shows the riyals too and «📤 انشر اللعبة» (stays until «تمام»); it opens `js/ui-share.js`: a 1080×1350 card drawn on a
+canvas with the game's QR (`media/game-qr-v1.png`, https://rafaya.vamosx.workers.dev/, read back OK from the card),
+«📤 انشر» (the phone's share sheet with the picture and a line; else saves it and copies the text) and «💾 احفظ الصورة».
+Test in `test/admin-panel.test.mjs`; 280 pass, smoke ok; box and card looked at phone-sized. Not tried on a real phone's share sheet.
+
 **Released to main, no note (the owner: «ارفع بدون نشره»; live, smoke ok live ×3)** (the owner: «الغواصه ابي
 يستخدمه كل 24 ساعه مره / وفيه كلمه بعباره الغواصه مكتوب ماي غيره واكتب ماء»): «الكاسر» reloads in a fixed 24 h, upgrades
 don't shorten it (they still add power; the battleship's upgrade still loads faster): `NAVY_SHOT.kasir` `hours: 24, fixed`
