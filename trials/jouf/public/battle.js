@@ -4,6 +4,7 @@ import {act,toast,redraw,esc,icon,crest,team,fmt,time,date,clock,sound} from "./
 import {mountMap,filmCity,tint} from "./battle-map.js";
 import {teamChat,mountChat} from "./teams.js";
 import {chat,prediction} from "./extras.js";
+import {dayWord,spanWord} from "./console.js";
 
 let view, cleanupMap, introTick;
 // Inside the town (/game's cup, the owner 18 Dec 2026): the same centre, but the attack is the game's own: the player
@@ -93,9 +94,9 @@ function scoreTeam(s,m,id,i) {
 }
 
 function scoreboard(s,m) {
-  const clockText=live(m)?countdown(m.endAt,s):scheduled(m)?countdown(m.startAt,s):paused(m)?
+  const clockText=live(m)?countdown(m.endAt,s):scheduled(m)?(m.startAt==null?"--:--":countdown(m.startAt,s)):paused(m)?
     clock(Math.max(0,m.endAt-m.pausedAt)):clock(Math.max(0,m.endedAt-m.startAt-(m.pausedMs||0)));
-  const status=live(m)?m.overtime?"وقت إضافي":"الوقت المتبقي":scheduled(m)?"تبدأ خلال":done(m)?"مدة المواجهة":"متوقفة";
+  const status=live(m)?m.overtime?"وقت إضافي":"الوقت المتبقي":scheduled(m)?(m.startAt==null?"الموعد قريب":"تبدأ خلال"):done(m)?"مدة المواجهة":"متوقفة";
   return `<section class="bt-score panel">
     ${scoreTeam(s,m,m.a,0)}
     <div class="bt-clock"><small>${status}</small><strong dir="ltr">${clockText}</strong></div>
@@ -434,8 +435,50 @@ function broadcast(s,id) {
   return match && {...match,battle:match.battle||s.battle};
 }
 
+// «دوري أبطال الجوف» on the game's server (the owner, 19 Dec 2026: the gaps «اشتغل عليها وخلصها»): a real match is fought in the
+// game's own war, so its page shows the real score (each town's harm, the interceptions) and sends the player into his war room.
+function realRoom(s,m) {
+  const me=s.me, side=[m.a,m.b].findIndex(id=>(team(s,id)?.frozen||team(s,id)?.members||[]).includes(me));
+  const towns=id=>(team(s,id)?.frozen||team(s,id)?.members||[]).map(pid=>{
+    const p=s.players.find(x=>x.id===pid), row=m.towns?.[p?.plot]||{};
+    return {pid,plot:p?.plot,city:p?.city||"مدينة",owner:p?.name||"",hurt:row.hurt||0,fake:!!p?.fake};
+  });
+  const marker=live(m)?"مباشر":scheduled(m)?"قادمة":done(m)?"النتيجة النهائية":"متوقفة";
+  const column=(id,i)=>{
+    const t=team(s,id), enemy=side>=0&&side!==i;
+    return `<section class="panel rt-side" style="--side:${i===0?"#f6c36a":"#71c6ff"}">
+      <h3>${crest(t,34)} ${esc(t?.name)}</h3>
+      <div class="rt-loss"><span>الخسارة</span><b>${percentage(m.loss?.[i])}</b></div><span class="bt-meter"><i style="width:${Math.min(100,m.loss?.[i]||0)}%"></i></span>
+      ${m.stops?`<small class="muted">${icon("shield",14)} اعترض ${fmt(m.stops[i]||0)} ضربة</small>`:""}
+      ${towns(id).map(c=>`<div class="rt-town"><span><b>${esc(c.city)}</b><small>${esc(c.owner)}${c.fake?" · وهمي":""}</small></span>
+        <span class="rt-hurt"><i style="width:${Math.min(100,c.hurt)}%"></i><em>${percentage(c.hurt)}</em></span>
+        ${live(m)&&!c.fake&&inGame?enemy?`<button class="btn small gold" data-rt="hit" data-plot="${c.plot}">${icon("crosshair",15)} هاجمها</button>`
+          :side<0?`<button class="btn small" data-rt="follow" data-plot="${c.plot}" data-city="${esc(c.city)}">${icon("eye",15)} تابعها</button>`:"":""}
+      </div>`).join("")}
+    </section>`;
+  };
+  const when=scheduled(m)?(m.startAt==null?`<section class="panel rt-when">${icon("calendar-days",22)}<b>موعد المواجهة يعلنه المطور قريب</b><small>يوصلك تنبيه أول ما ينحدد</small></section>`
+    :`<section class="panel rt-when">${icon("calendar-days",22)}<b>${dayWord(m.startAt,s.now)} الساعة ${time(m.startAt)}</b><small>مدتها ${spanWord(m.duration)} · تبدأ بعد ${countdown(m.startAt,s)}</small></section>`):"";
+  const w=team(s,m.winner);
+  return `<div class="bt-room rt-room ${isFinal(s,m)?"bt-final":""}">
+    <div class="bt-title"><div class="bt-flow">
+      <button data-go="matches" aria-label="العودة إلى المواجهات">${icon("chevron-right",21)}</button>
+      <h1 class="page-head">${esc(stage(s,m)?.name)}</h1><span class="bt-state ${live(m)?"on":""}">${marker}</span></div></div>
+    ${scoreboard(s,m)}${when}
+    ${done(m)&&w?`<section class="panel rt-won">${icon("trophy",24)}<b>فاز ${esc(w.name)}</b><small>${esc(m.reason||"")}${m.restoredAt?" · رجعت المدن مثل ما كانت":""}${m.prize?.towns?.length?` · كل ديرة فايزة أخذت ${m.prize.dinars} دنانير`:""}</small></section>`:""}
+    ${live(m)&&side>=0?`<section class="panel rt-tip">${icon("swords",20)}<span>اضغط «هاجمها» على ديرة من خصمك: تدخل ديرتها من غرفة الحرب وتحدد وتطلق مثل أي حرب. ما يحتاج تعلن حرب.</span></section>`:""}
+    <div class="rt-sides">${column(m.a,0)}${column(m.b,1)}</div>
+    <section class="panel rt-rules"><h3>${icon("book-open",18)} قوانين المواجهة</h3><ul>
+      <li>الضرب حقيقي على المدن، بدون إعلان حرب، والدرع والغياب ما يحمون منه.</li>
+      <li>الخسارة = اللي انكسر من قيمة الديرة في المواجهة، ونتيجة التحالف متوسط ديره. اللي يوصل ١٠٠٪ يخسر علطول.</li>
+      <li>بنهاية الوقت يفوز الأقل خسارة. تعادل: ١٥ دقيقة زيادة، بعدها الاعتراضات، بعدها قرعة.</li>
+      <li>بعد المواجهة ترجع المدن مثل ما كانت، إلا الفلوس والصواريخ والاعتراضات اللي انصرفت. كل ديرة فايزة تاخذ ٣ دنانير.</li></ul></section>
+    ${otherMatches(s,m)}
+  </div>`;
+}
 export function render(s,page,id) {
   const m=broadcast(s,id);
+  if(s.real&&m)return realRoom(s,m);
   if(!m?.battle) return '<div class="panel">لم تتوفر تفاصيل المواجهة. <button class="btn" data-go="matches">المواجهات</button></div>';
   prepare(s,m);
   const me=myCity(s,m);
@@ -569,6 +612,16 @@ async function click(s,m,button) {
 }
 
 export function mount(s,page,id) {
+  const real=document.querySelector(".rt-room");
+  if(real){
+    real.onclick=e=>{
+      const b=e.target.closest("[data-rt]");
+      if(!b)return;
+      if(b.dataset.rt==="hit")parent.postMessage({cupHit:{plot:+b.dataset.plot}},location.origin);
+      else parent.postMessage({cupFollow:{plot:+b.dataset.plot,city:b.dataset.city}},location.origin);
+    };
+    return;
+  }
   const root=document.querySelector(".bt-room");
   const m=broadcast(s,id);
   if(!root || !m?.battle)return;

@@ -71,3 +71,47 @@ test('the real season: a paid founder takes part at once alone; the draw waits f
   s=get(panel);
   assert.equal(s.phase,'matches'); assert.equal(s.matches.length,1);
 });
+
+test('the real season console: made-up alliances, the developer back to a newcomer, a match set by day, hour and length',()=>{
+  const core=createCore({initial:{real:true,name:'الموسم الأول',dev:'u714'}});
+  const town=(id,name,city)=>({id,name,city,plot:+id.slice(1),era:3,pop:20000,money:1e5,income:0,
+    buildings:[],arsenal:{},planes:{},navy:{},fortUp:0,victories:0,defeats:0});
+  core.upsertPlayer(town('u714','المطور','الايطريه'));
+  const get=who=>core.handleAs(who,{method:'GET',path:'/api/state',query:new URLSearchParams(),type:'',text:''})[1].state;
+  const act=(who,action,body={})=>{const s=get(who);return core.handleAs(who,{method:'POST',path:'/api/action',query:new URLSearchParams(),type:'application/json',
+    text:JSON.stringify({action,body,epoch:s.epoch,requestId:crypto.randomUUID()})})};
+  const panel={admin:true,room:true}, dev={player:'u714',play:true};
+  assert.equal(get(panel).devId,'u714');
+  assert.equal(act(panel,'teamPaid',{player:'u714',paid:true})[0],200);
+  assert.equal(act(dev,'teamCreate',{name:'عقبان النفود',color:'#2f7d5a',crest:3,flag:{pat:'halves',em:'horse',c1:'#0f6b3a',c2:'#ffffff'}})[0],200);
+  // back to a newcomer: no alliance, not paid
+  assert.equal(act(panel,'devFresh')[0],200);
+  let s=get(dev); assert.equal(s.teams.length,0); assert.equal(s.allyPaid,false);
+  assert.equal(act(panel,'teamPaid',{player:'u714',paid:true})[0],200);
+  assert.equal(act(dev,'teamCreate',{name:'عقبان النفود',color:'#2f7d5a',crest:3,flag:{pat:'halves',em:'horse',c1:'#0f6b3a',c2:'#ffffff'}})[0],200);
+  // made-up alliances
+  assert.equal(act(dev,'fakeTeams',{count:3})[0],403);
+  assert.equal(act(panel,'fakeTeams',{count:3})[0],200);
+  s=get(panel);
+  assert.equal(s.teams.length,4); assert.equal(s.teams.filter(t=>t.fake).length,3);
+  assert.ok(s.teams.every(t=>t.registered&&t.rank>0));
+  assert.equal(act(panel,'clearFake')[0],200); assert.equal(get(panel).teams.length,1);
+  assert.equal(act(panel,'fakeTeams',{count:3})[0],200);
+  assert.equal(act(panel,'registerClose')[0],200);
+  assert.equal(act(panel,'devFresh')[0],400); // in the draw now
+  assert.equal(act(panel,'startDraw')[0],200);
+  s=get(panel);
+  for(let n=0;n<4;n++)assert.equal(act(panel,'draw',{round:s.rounds[0].id,count:n})[0],200);
+  s=get(panel);
+  assert.equal(s.phase,'matches'); assert.equal(s.matches.length,2);
+  assert.ok(s.matches.every(m=>m.startAt===null&&m.status==='scheduled')); // waits for the developer's time
+  const at=Date.now()+26*3600_000, m=s.matches[0];
+  assert.equal(act(panel,'scheduleMatch',{match:m.id,startAt:at,duration:90})[0],200);
+  s=get(panel);
+  const set=s.matches.find(x=>x.id===m.id);
+  assert.equal(set.startAt,at); assert.equal(set.duration,90*60_000); assert.equal(set.endAt,at+90*60_000);
+  assert.match(s.notifications[0].text,/📅 موعد .* · (بكرة|بعد بكرة|اليوم) .* · مدتها ساعة و30 دقيقة/);
+  // both start now: no cap on matches at once
+  for(const x of s.matches)assert.equal(act(panel,'startMatch',{match:x.id,duration:60})[0],200);
+  s=get(panel); assert.ok(s.matches.every(x=>x.status==='live'));
+});

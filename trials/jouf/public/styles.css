@@ -261,3 +261,7 @@ input,select,textarea{font-size:16px}.draw-cap{font-size:17px}.tree{max-height:6
 .dr-seat.waiting>*{opacity:0}
 .dr-seat.landed{animation:seat .6s ease-out}
 @keyframes seat{0%{background:#f3c46a66}100%{background:transparent}}
+.cup-news{display:grid;gap:8px}
+.cup-note{display:grid;gap:2px;padding:10px 12px;border:1px solid #ffffff14;border-radius:12px;background:#ffffff08;line-height:1.7}
+.cup-note small{color:var(--muted,#9aa7bd);font-size:12px}
+.cup-date{border-color:#e7b24b66;background:#e7b24b14}

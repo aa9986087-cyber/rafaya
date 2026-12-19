@@ -261,3 +261,17 @@
 .bt-watch .btn {min-height:40px;padding:8px 12px;font-size:13px}
 .bt-watch [style]:before {content:"";width:7px;height:7px;border-radius:50%;background:var(--side);flex:none}
 .bt-watch small {font-size:12px}
+/* a real match (the game's own war) */
+.rt-sides{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.rt-side{display:grid;gap:9px;border-top:3px solid var(--side)}
+.rt-side h3{display:flex;align-items:center;gap:8px}
+.rt-loss{display:flex;justify-content:space-between;align-items:baseline}.rt-loss b{font-size:22px;color:var(--side)}
+.rt-town{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #ffffff14}
+.rt-town b{display:block}.rt-town small{color:var(--muted,#9aa7bd);font-size:12px}
+.rt-hurt{position:relative;height:20px;border-radius:10px;background:#ffffff10;overflow:hidden}
+.rt-hurt i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#ff6b5b,#ffb14a)}
+.rt-hurt em{position:relative;display:block;text-align:center;font-style:normal;font-size:12px;line-height:20px}
+.rt-when,.rt-won,.rt-tip{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rt-when b,.rt-won b{font-size:17px}.rt-when small,.rt-won small{color:var(--muted,#9aa7bd);width:100%}
+.rt-when .ico,.rt-won .ico,.rt-tip .ico{color:var(--gold)}
+.rt-rules ul{margin:6px 0 0;padding-inline-start:18px;line-height:2}

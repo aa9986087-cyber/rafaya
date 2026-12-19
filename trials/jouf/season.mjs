@@ -111,15 +111,20 @@ function selectTeam(s,now,{round,count}) {
   if (!(count % 2)) return;
   const duration = (r.teams.length === 2 && !r.preliminary ? s.settings.final : s.settings.normal) * MIN;
   const wave = Math.floor(count / (2 * concurrent));
-  const startAt = Math.max(now + HOUR,r.earliestStart) + wave * (duration + 15 * MIN);
+  // the real season: a pair waits for the developer to set its day, hour and length («أقدر أحدد متى وقتها», the owner, 19 Dec 2026)
+  const startAt = s.real ? null : Math.max(now + HOUR,r.earliestStart) + wave * (duration + 15 * MIN);
   s.matches.push({
     id:'m'+(s.matches.length+1), round:r.id, a:r.picks[count-1].team, b:selected,
-    startAt,duration,endAt:startAt+duration,status:'scheduled',winner:null,
+    startAt,duration,endAt:startAt == null ? null : startAt+duration,status:'scheduled',winner:null,
     endedAt:null,reason:'',loss:[0,0],pausedAt:null,pausedMs:0,resumeAt:null
   });
   if (r.picks.length !== r.teams.length) return;
   r.publishedAt = now;
   s.phase = 'matches';
+  if (s.real) {
+    updateNotice(s,now,'اكتملت قرعة '+r.name+' · مواعيد المواجهات تنزل هنا أول ما يحددها المطور');
+    return;
+  }
   // The earlier pairs may have waited while the developer disconnected.
   roundMatches(s).forEach((m,i) => {
     setStart(m,Math.max(now+HOUR,r.earliestStart)+Math.floor(i/concurrent)*(duration+15*MIN));
@@ -131,6 +136,19 @@ function autoDraw(s,now) {
   check(s.phase === 'draw','لا توجد قرعة مفتوحة');
   const r = current(s);
   while (s.phase === 'draw') selectTeam(s,now,{round:r.id,count:r.picks.length});
+}
+const clockText = new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', {timeZone:'Asia/Riyadh', hour:'numeric', minute:'2-digit'});
+const dateText = new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', {timeZone:'Asia/Riyadh', weekday:'long', day:'numeric', month:'long'});
+const ksaDay = at => Math.floor((at + 3 * HOUR) / REST);
+// «اليوم» / «بكرة» / «بعد بكرة» or the date, in Saudi time
+export function day(at,now) {
+  const d = ksaDay(at) - ksaDay(now);
+  return d === 0 ? 'اليوم' : d === 1 ? 'بكرة' : d === 2 ? 'بعد بكرة' : dateText.format(at);
+}
+export function span(ms) {
+  const m = Math.round(ms / MIN), h = Math.floor(m / 60), r = m % 60;
+  const hours = h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h ? h + ' ساعات' : '';
+  return [hours, r ? r + ' دقيقة' : ''].filter(Boolean).join(' و') || '0 دقيقة';
 }
 function fixture(s,m) {
   return team(s,m.a).name+' × '+team(s,m.b).name;
@@ -253,7 +271,7 @@ function tickMatches(s,now) {
   for (;;) {
     const active = matches.filter(m => m.status === 'live');
     const paused = matches.filter(m => m.status === 'paused');
-    const due = matches.filter(m => m.status === 'scheduled' && m.startAt <= now)
+    const due = matches.filter(m => m.status === 'scheduled' && m.startAt != null && m.startAt <= now)
       .sort((a,b) => a.startAt - b.startAt);
     const next = Math.min(now,...due.map(m=>m.startAt),...active.map(m=>m.endAt),
       ...paused.map(m=>m.resumeAt || Infinity));
@@ -274,7 +292,7 @@ function tickMatches(s,now) {
       resume(s,m,m.resumeAt);
       changed = true;
     }
-    let slots = concurrent - matches.filter(m => ['live','paused'].includes(m.status)).length;
+    let slots = s.real ? Infinity : concurrent - matches.filter(m => ['live','paused'].includes(m.status)).length;
     for (const m of due) if (m.startAt <= next) {
       if (slots > 0) {
         start(s,m);
@@ -420,20 +438,23 @@ function matchAction(s,m,action,body,now) {
   const matches = roundMatches(s);
   if (action === 'scheduleMatch') {
     const startAt = date(body.startAt,minimum);
+    if (s.real && body.duration != null) m.duration = within(body.duration,15,720) * MIN;
+    const first = m.startAt == null;
     setStart(m,startAt);
-    updateNotice(s,now,'تعديل موعد '+fixture(s,m)+' · '+ksa.format(m.startAt));
+    updateNotice(s,now,(first ? '📅 موعد ' : '📅 تغيّر موعد ')+fixture(s,m)+' · '+day(m.startAt,now)+' '+clockText.format(m.startAt)+' · مدتها '+span(m.duration));
     return;
   }
   // Only an administrator in the sandbox can request an instant demonstration.
-  check(matches.filter(x => ['live','paused'].includes(x.status)).length < concurrent,
+  if (!s.real) check(matches.filter(x => ['live','paused'].includes(x.status)).length < concurrent,
     'الحد مواجهتان متزامنتان، أنهِ إحداهما أولًا');
   const at = minimum + (action === 'introMatch' ? MIN : 0);
-  for (const x of matches) {
+  if (!s.real) for (const x of matches) { // the real season runs any number of matches at once
     if (x !== m && x.status === 'scheduled' && x.startAt <= at) {
       setStart(x,at+HOUR);
       updateNotice(s,minimum,'تعديل موعد '+fixture(s,x)+' · '+ksa.format(x.startAt));
     }
   }
+  if (s.real && body.duration != null) m.duration = within(body.duration,15,720) * MIN;
   setStart(m,at);
   if (at > minimum) updateNotice(s,minimum,'تبدأ خلال دقيقة · '+fixture(s,m));
   if (s.real) tickSeason(s,now); else jump(s,minimum);
@@ -547,9 +568,9 @@ export function seasonView(s,now,ctx) {
   const {name,phase,settings,rounds,champion,runnerUp,notifications} = s;
   const matches = s.matches.map(m => {
     const {id,round,a,b,startAt,duration,endAt,status,winner,endedAt,reason,loss,pausedAt,
-      pausedMs,resumeAt,overtime,restoredAt,maxLead,real,stops,prize} = m;
+      pausedMs,resumeAt,overtime,restoredAt,maxLead,real,stops,prize,towns} = m;
     const out = {id,round,a,b,startAt,duration,endAt,status,winner,endedAt,reason,loss,pausedAt,
-      pausedMs,resumeAt,overtime,restoredAt,maxLead,real,stops,prize};
+      pausedMs,resumeAt,overtime,restoredAt,maxLead,real,stops,prize,towns};
     if (ctx.admin) {
       out.restored = m.restored;
       if (status === 'finished' || m._war?.cities?.some(c => c.id === ctx.player)) out.stats = m.stats;
