@@ -19,7 +19,9 @@
 measured first, the released version against this one on two local servers (scratchpad `e2e/compare.cjs`), a minute in town after
 opening the cup once: cup asks 19 → 2, the town's sync the same (war/state 3 asks, 9 ms; 9 sync asks, 11 ms). The two old notices
 are gone from `zeroEnter` (`js/ui-zero.js`; `warNotice`, `clockNotice` and its names list deleted): a new player gets «كلمة من القلب»
-and the military count only.)
+and the military count only.) Live 1c610a3 (key 691ba6bb6d), smoke ok live ×3, the new `js/cup.js`, `cup/app.js`, `cup/teams.js` and
+`js/ui-zero.js` served; 12 min after: 2,372 requests, no error (one «client disconnected» warn, as before). This NOW line is on the work
+branch only (a push of docs alone to main would restart the server for nothing).
 Before it (the owner: «ابيك تراجع كل الامور وتستكشف الاخطا وكل شي راجع اللعبه … واختبر كل شي»):
 a review after the cup launch. Live server checked first: no errors, a short CPU rise at the launch (16 s a minute), sockets 16 → 29.
 Played the real game as a plain player on a local copy of the server (scratchpad `e2e/`, real Worker on node:sqlite + Playwright). Fixed:
