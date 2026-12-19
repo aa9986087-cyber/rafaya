@@ -2,7 +2,7 @@
 // phone-only copy (static.mjs) both serve their requests through it.
 import {randomBytes,createHash} from 'node:crypto';
 import {initSeason, tickSeason, seasonView, seasonAction, conflictAllowed} from './season.mjs';
-import {alliancesView, alliancesAction, renewAlliances, ratePlayer} from './alliances.mjs';
+import {alliancesView, alliancesAction, renewAlliances, ratePlayer, PAY_BOT} from './alliances.mjs';
 import {combatAction, combatView, gameRead, gameFire} from './combat.mjs';
 import {extrasAction, extrasView, titleTag} from './extras.mjs';
 
@@ -329,8 +329,12 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
   const chatTeam=t=>({id:t.id,name:t.name,color:t.color||'',members:[...new Set([...(t.members||[]),...(t.frozen||[])])].filter(p=>/^u\d+$/.test(p)).map(plotOf)});
   function lastChat(plot){ensure(); const t=allyOf(idOf(plot)); if(!t)return null; const m=t.chat?.findLast(x=>x.by===idOf(plot)); return m?{team:chatTeam(t),msg:{...m}}:null}
   const teamChats=()=>{ensure();return s.teams.filter(t=>!t.fake).map(t=>({...chatTeam(t),chat:(t.chat||[]).map(m=>({...m}))}))};
+  // The game's «أنشئ تحالفك» button without the whole page (the game asked for the season's whole state every 15 s for it):
+  // his town's name, has he paid, how many members his alliance has, and the bot
+  function gateOf(plot){ensure(); const id=idOf(plot), t=s.teams.find(x=>x.members.includes(id));
+    return {city:s.players.find(p=>p.id===id)?.city||'',paid:!!s.paid?.[id],members:t?t.members.length:0,bot:PAY_BOT}}
   const realSeason=()=>{ensure();return !!s.real};
   const hasPlayer=id=>{ensure();return s.players.some(p=>p.id===id)};
-  return {handle,open,sweep,reload,handleAs,upsertPlayer,realSeason,hasPlayer,teamUp,raiseUp,lastChat,teamChats,cupGate,realMatches,setLoss,markRepaired,pendingPayouts,markPayout};
+  return {handle,open,sweep,reload,handleAs,upsertPlayer,realSeason,hasPlayer,gateOf,teamUp,raiseUp,lastChat,teamChats,cupGate,realMatches,setLoss,markRepaired,pendingPayouts,markPayout};
 }
 export {setModeration} from './alliances.mjs';

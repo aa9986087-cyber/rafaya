@@ -56,7 +56,7 @@ body:has(#sheet:not([hidden]),#toolChip:not([hidden]),#arrange:not([hidden]),#ca
 #joufCup .cupClock { bottom:auto; top:-11px; }
 #joufCup .cupClock[hidden], #joufMake .cupClock[hidden] { display:none }
 #joufMake .makeText { display:block }
-#joufMake.ticking { filter:saturate(.75) }
+#joufMake.ticking { filter:saturate(.75); padding-bottom:12px } /* the chip hangs under the words, not over them */
 #joufPay .cupDates { display:grid; gap:8px; margin:10px 0 }
 #joufPay .cupDates div { display:grid; gap:2px; padding:10px 12px; border-radius:14px; background:#1a2c47; border:1px solid #c5a86955 }
 #joufPay .cupDates span { color:#e6eef9; font-size:15px }

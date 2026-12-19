@@ -248,8 +248,11 @@ document.addEventListener('click',async e=>{
 });
 window.addEventListener('hashchange',route);
 setInterval(clocks,250);
+// the game closed the cup («رجوع للمدينة»): the page stays loaded behind the town but asks nothing until the game opens it again
+// (it asked the game's server every 4 s for the whole session); the game wakes it on opening (js/cup.js openCenter)
+const away=()=>{try{return inGame&&!roomOnly&&!parent.document.body.classList.contains('cup-open')}catch{return false}};
 async function poll(){
-  if(!active||loading||busy||document.hidden)return;
+  if(!active||loading||busy||document.hidden||away())return;
   loading=true;
   try{await api()}catch(e){if(!disconnected){disconnected=true;toast('انقطع الاتصال، نحاول استعادته…')}}
   finally{loading=false}
