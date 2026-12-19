@@ -1840,15 +1840,33 @@ export function sqlWarDb(sql) {
   sql.exec(`CREATE INDEX IF NOT EXISTS war_k2 ON war (tbl, k2, at)`);
   sql.exec(`CREATE INDEX IF NOT EXISTS war_at ON war (tbl, at)`);
   const rows = (cur) => cur.toArray().map((r) => JSON.parse(r.data));
+  // A town's whole damage (every "dmg" row of one k1) kept in memory until one of its rows is written (19 Dec 2026: a war poll
+  // read and parsed the same thousands of rows four or five times over, and every open game in a war polls). Each read gets
+  // its own copies, so a caller that changes a row changes nothing kept. The world object's own SQL that deletes war rows,
+  // and a transaction that fails, call forget().
+  const memo = new Map(), whole = (tbl, q) => tbl === "dmg" && q.k1 != null && q.k2 == null && q.either == null && q.upTo == null && q.since == null;
+  const copy = (r) => { const o = { ...r }; for (const k in o) { const v = o[k]; if (v && typeof v === "object") o[k] = Array.isArray(v) ? v.slice() : { ...v }; } return o; };
+  const drop = (tbl, k1) => { if (tbl === "dmg") memo.delete(String(k1)); };
   return {
+    forget: () => memo.clear(),
     get: (tbl, id) => { const r = sql.exec("SELECT data FROM war WHERE tbl = ? AND id = ?", tbl, id).toArray()[0]; return r ? JSON.parse(r.data) : null; },
-    put: (tbl, id, row, k = {}) => { sql.exec("INSERT OR REPLACE INTO war (tbl, id, k1, k2, at, data) VALUES (?, ?, ?, ?, ?, ?)", tbl, id, k.k1 ?? null, k.k2 ?? null, k.at ?? 0, JSON.stringify(row)); },
-    del: (tbl, id) => { sql.exec("DELETE FROM war WHERE tbl = ? AND id = ?", tbl, id); },
-    delK1: (tbl, k1) => { sql.exec("DELETE FROM war WHERE tbl = ? AND k1 = ?", tbl, k1); },
+    put: (tbl, id, row, k = {}) => { drop(tbl, k.k1 ?? String(id).split(":")[0]); sql.exec("INSERT OR REPLACE INTO war (tbl, id, k1, k2, at, data) VALUES (?, ?, ?, ?, ?, ?)", tbl, id, k.k1 ?? null, k.k2 ?? null, k.at ?? 0, JSON.stringify(row)); },
+    del: (tbl, id) => { drop(tbl, String(id).split(":")[0]); sql.exec("DELETE FROM war WHERE tbl = ? AND id = ?", tbl, id); },
+    delK1: (tbl, k1) => { drop(tbl, k1); sql.exec("DELETE FROM war WHERE tbl = ? AND k1 = ?", tbl, k1); },
     rowsOf: (k) => sql.exec("SELECT tbl, id, k1, k2, at, data FROM war WHERE k1 = ? OR k2 = ?", k, k).toArray().map((r) => ({ ...r, row: JSON.parse(r.data) })),
     rowsNaming: (plot) => sql.exec("SELECT tbl, id, k1, k2, at, data FROM war WHERE tbl IN ('dmg', 'hit') AND k1 != ?", String(plot)).toArray()
       .map((r) => ({ ...r, row: JSON.parse(r.data) })).filter((r) => r.row.by === plot || r.row.from === plot),
     list: (tbl, q = {}) => {
+      const lim = Math.max(1, Math.min(10000, q.limit || 500));
+      if (whole(tbl, q)) {
+        const k = String(q.k1);
+        let all = memo.get(k);
+        if (!all || (all.length >= all.lim && lim > all.lim)) {
+          all = rows(sql.exec(`SELECT data FROM war WHERE tbl = ? AND k1 = ? ORDER BY at DESC LIMIT ${lim}`, tbl, k)); all.lim = lim;
+          memo.set(k, all); if (memo.size > 64) memo.delete(memo.keys().next().value);
+        }
+        return all.slice(0, lim).map(copy);
+      }
       const where = ["tbl = ?"], args = [tbl];
       if (q.k1 != null) { where.push("k1 = ?"); args.push(q.k1); }
       if (q.k2 != null) { where.push("k2 = ?"); args.push(q.k2); }

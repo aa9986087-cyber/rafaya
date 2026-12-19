@@ -325,6 +325,31 @@ test("a much-hit town keeps all its rubble, not only the newest 500 (both storag
   }
 });
 
+test("SQLite storage keeps a town's damage in memory, and never hands back a stale or shared row", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const dbs = new DatabaseSync(":memory:");
+  let reads = 0;
+  const sql = { exec: (q, ...args) => { const st = dbs.prepare(q); if (/^\s*SELECT/i.test(q)) { if (/tbl = \? AND k1 = \?/.test(q)) reads++; const rows = st.all(...args); return { toArray: () => rows }; } st.run(...args); return { toArray: () => [] }; } };
+  const db = sqlWarDb(sql), all = { k1: "30", limit: 10000 };
+  db.put("dmg", "30:1:1", { x: 1, y: 1, wd: 40, rep: { start: 1, end: 2 } }, { k1: "30", at: 1 });
+  db.put("dmg", "31:1:1", { x: 1, y: 1, wd: 90 }, { k1: "31", at: 1 });
+  assert.equal(db.list("dmg", all).length, 1);
+  const n = reads;
+  const got = db.list("dmg", all); got[0].wd = 0; got[0].rep.end = 99; // a caller changing its copy
+  assert.equal(reads, n); // read once
+  assert.deepEqual(db.list("dmg", all)[0], { x: 1, y: 1, wd: 40, rep: { start: 1, end: 2 } });
+  db.put("dmg", "30:2:2", { x: 2, y: 2, wd: 60 }, { k1: "30", at: 2 });
+  assert.equal(db.list("dmg", all).length, 2); // a write is seen at once
+  assert.equal(db.list("dmg", { k1: "30", limit: 1 })[0].x, 2); // newest first, as SQL gives it
+  db.del("dmg", "30:1:1");
+  assert.deepEqual(db.list("dmg", all).map((r) => r.x), [2]);
+  db.list("dmg", { k1: "31", limit: 10000 });
+  sql.exec("DELETE FROM war WHERE k1 = ?", "31"); db.forget(); // rows deleted outside the storage
+  assert.equal(db.list("dmg", { k1: "31", limit: 10000 }).length, 0);
+  db.delK1("dmg", "30");
+  assert.equal(db.list("dmg", all).length, 0);
+});
+
 test("the compensation count: strikes aimed at a spot already rubble, at the attacker's prices", () => {
   const W = makeWorld();
   W.addTown(10, "الماوي", { era: 2 }); W.addTown(30, "شاهر", {});

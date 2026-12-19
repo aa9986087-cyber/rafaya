@@ -174,7 +174,7 @@ export class Board extends DurableObject {
         const boundary = at - total;
         total += resumedAt - at;
         pauses.push([boundary, total]);
-        this.ctx.storage.transactionSync(() => {
+        this.txn(() => {
           set("frozen_total", total);
           this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('world_pauses', ?)", JSON.stringify(pauses));
           this.sql.exec("DELETE FROM meta WHERE key = 'frozen_at'");
@@ -356,7 +356,7 @@ export class Board extends DurableObject {
     this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, String(vnow()));
     for (const name of names) {
       if (!this.sql.exec("SELECT 1 FROM players WHERE name = ?", name).toArray().length) continue;
-      const removed = this.ctx.storage.transactionSync(() => this.purgePlayer(name, reason));
+      const removed = this.txn(() => this.purgePlayer(name, reason));
       try { for (const ws of this.ctx.getWebSockets?.() || []) if (ws.deserializeAttachment?.()?.name === name) { ws.send('{"t":"banned","purged":true}'); ws.close(1008, "Account removed"); } } catch { /* not connected */ }
       try { if (removed.chatIds.length) this.live({ t: "chatdel", ids: removed.chatIds }); for (const plot of removed.plots) this.live({ t: "town", plot, removed: true }); } catch { /* nobody listening */ }
     }
@@ -490,7 +490,7 @@ export class Board extends DurableObject {
       const p = this.sql.exec("SELECT name, banned FROM players WHERE name = ?", name).toArray()[0];
       if (!p) continue;
       const town = this.sql.exec("SELECT town FROM plots WHERE owner = ?", name).toArray()[0]?.town;
-      const removed = this.ctx.storage.transactionSync(() => this.purgePlayer(name, reason)); // the account and its town are deleted; the phone is not banned
+      const removed = this.txn(() => this.purgePlayer(name, reason)); // the account and its town are deleted; the phone is not banned
       try { for (const ws of this.ctx.getWebSockets?.() || []) if (ws.deserializeAttachment?.()?.name === name) { ws.send('{"t":"banned","purged":true}'); ws.close(1008, "Account removed"); } } catch { /* not connected */ }
       try { if (removed.chatIds.length) this.live({ t: "chatdel", ids: removed.chatIds }); for (const plot of removed.plots) this.live({ t: "town", plot, removed: true }); } catch { /* nobody listening */ }
       done.push(town ? `${name} («${town}»)` : name);
@@ -782,7 +782,7 @@ export class Board extends DurableObject {
   }
   /** Start one campaign with the current game day, then the next two shared days at sunrise. */
   startCitizenSupport(clock, now) {
-    this.ctx.storage.transactionSync(() => {
+    this.txn(() => {
       if (this.sql.exec("SELECT 1 FROM citizen_support LIMIT 1").toArray().length) return;
       const first = dayOf(Math.floor(joufHours(now, clock)) + 3);
       for (let i = 0; i < CITIZEN_DAYS; i++) {
@@ -794,7 +794,7 @@ export class Board extends DurableObject {
   }
   /** The second round: three payments a game week apart (7 days of al-Jouf), the first now. */
   startCitizenSupport2(clock, now) {
-    this.ctx.storage.transactionSync(() => {
+    this.txn(() => {
       const rows = this.sql.exec("SELECT day, due, paid_at FROM citizen_support WHERE round = 'c2' ORDER BY due").toArray();
       if (!rows.length) {
         const first = Math.max(dayOf(Math.floor(joufHours(now, clock))), (this.sql.exec("SELECT MAX(day) d FROM citizen_support").toArray()[0]?.d || 0) + 1);
@@ -815,7 +815,7 @@ export class Board extends DurableObject {
   }
   /** Schedule a single payment now, once per round. */
   startCitizenSupport3(now, round = "c3", amount = CITIZEN3_AMOUNT, note = CITIZEN3_NOTE, lim = CITIZEN3_LIMIT) {
-    this.ctx.storage.transactionSync(() => {
+    this.txn(() => {
       if (this.sql.exec("SELECT 1 FROM citizen_support WHERE round = ? LIMIT 1", round).toArray().length) return;
       const day = (this.sql.exec("SELECT MAX(day) d FROM citizen_support").toArray()[0]?.d || 0) + 1;
       this.sql.exec("INSERT INTO citizen_support (day, due, closes, amount, note, round, lim) VALUES (?, ?, ?, ?, ?, ?, ?)", day, now, now + 24 * 3600000, amount, note, round, lim);
@@ -848,7 +848,7 @@ export class Board extends DurableObject {
   }
   /** Credit balances, save the player notices and queue phone delivery as one SQLite transaction. */
   payCitizenSupport(now) {
-    const payout = this.ctx.storage.transactionSync(() => {
+    const payout = this.txn(() => {
       // A delayed alarm never catches up multiple payments in the same game day.
       this.sql.exec("UPDATE citizen_support SET paid_at = ?, recipients = 0 WHERE paid_at IS NULL AND closes <= ?", now, now);
       const round = this.sql.exec("SELECT day, amount, note, round, lim FROM citizen_support WHERE paid_at IS NULL AND due <= ? AND closes > ? ORDER BY day LIMIT 1", now, now).toArray()[0];
@@ -958,7 +958,7 @@ export class Board extends DurableObject {
   migrateMap(key) {
     if (this.sql.exec("SELECT 1 FROM meta WHERE key = ?", key).toArray().length) return;
     let towns = 0, rows = 0;
-    const tx = this.ctx.storage.transactionSync ? (f) => this.ctx.storage.transactionSync(f) : (f) => f(); // (the tests' storage runs it straight)
+    const tx = this.ctx.storage.transactionSync ? (f) => this.txn(f) : (f) => f(); // (the tests' storage runs it straight)
     tx(() => {
       for (const t of this.sql.exec("SELECT plot, snapshot FROM plots WHERE snapshot IS NOT NULL AND snapshot != ''").toArray()) {
         const g = Board.grownSnapshot(t.snapshot);
@@ -1128,6 +1128,10 @@ export class Board extends DurableObject {
       try { this.war.note(r.plot, "rename", "✏️ تقدر تغيّر اسمك واسم مدينتك مرة ثانية: من «القائمة ← الإعدادات ← اسمك ومدينتك وحسابك».", {}); } catch { /* the note is a courtesy */ }
     }
   }
+  /** A transaction; if it fails (its writes undone), the war storage forgets what it kept in memory (sqlWarDb's damage rows). */
+  txn(f) {
+    try { return this.ctx.storage.transactionSync(f); } catch (e) { this.war?.db.forget?.(); throw e; }
+  }
   /** Called inside the ban transaction. Keep only the moderator's ban record and linked identity hash. */
   purgePlayer(name, reason) {
     const exec = (query, ...values) => this.sql.exec(query, ...values);
@@ -1146,6 +1150,7 @@ export class Board extends DurableObject {
         OR (tbl = 'note' AND json_extract(data, '$.from') = ?)
         OR (tbl = 'dmg' AND json_extract(data, '$.by') = ?)
         OR (tbl = 'hit' AND json_extract(data, '$.from') = ?)`, key, key, plot, plot, plot);
+      this.war.db.forget?.(); // (rows deleted here, not through the war storage)
       exec("DELETE FROM pushq WHERE k IN (SELECT k FROM pushsubs WHERE plot = ?)", plot);
       for (const table of ["pushsubs", "citizen_support_push", "reports", "wnews"]) exec(`DELETE FROM ${table} WHERE plot = ?`, plot);
       exec("DELETE FROM comments WHERE code = ?", `w${plot}`);
@@ -1364,7 +1369,7 @@ export class Board extends DurableObject {
       if (!data || data.length > 1800000) return json({ error: "كبير" }, 413);
       const old = String(body.old || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
       const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L: easy to read and type
-      const code = this.ctx.storage.transactionSync(() => {
+      const code = this.txn(() => {
         this.sql.exec("DELETE FROM backups WHERE at < ?", now - 60 * 86400000);
         let next;
         do { next = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => abc[b % abc.length]).join(""); }
@@ -1695,7 +1700,7 @@ export class Board extends DurableObject {
       if (!player) return json({ error: "ما لقيت اللاعب" });
       const hours = Math.max(0, Math.min(24 * 365, Number(body.hours) || 0));
       const until = body.on ? (hours ? Date.now() + Math.round(hours * 3600000) : -1) : 0, msg = body.on ? clean(body.msg, 200) : "";
-      this.ctx.storage.transactionSync(() => {
+      this.txn(() => {
         this.sql.exec("UPDATE players SET locked_until = ?, lock_msg = ? WHERE name = ?", until, msg || null, nm);
         this.sql.exec("DELETE FROM locked_devices WHERE name = ?", nm);
         if (body.on && player.device) this.sql.exec("INSERT OR REPLACE INTO locked_devices (device, name, until, msg) VALUES (?, ?, ?, ?)", player.device, nm, until, msg);
@@ -1711,7 +1716,7 @@ export class Board extends DurableObject {
       const reason = clean(body.reason, 100);
       if (body.purge === true || p[0] === "remove") {
         if (p[0] === "ban" && body.on !== true) return json({ error: "الحذف لازم يكون مع الحظر" }, 400);
-        const removed = this.ctx.storage.transactionSync(() => {
+        const removed = this.txn(() => {
           if (player.device) this.sql.exec("INSERT OR REPLACE INTO banned_devices (device, name, at) VALUES (?, ?, ?)", player.device, nm, now);
           return this.purgePlayer(nm, reason);
         });
@@ -1723,7 +1728,7 @@ export class Board extends DurableObject {
         this.live({ t: "news" }); this.live({ t: "war" });
         return json({ ok: true, purged: true });
       }
-      this.ctx.storage.transactionSync(() => {
+      this.txn(() => {
         if (body.on && player.device) this.sql.exec("INSERT OR REPLACE INTO banned_devices (device, name, at) VALUES (?, ?, ?)", player.device, nm, now);
         if (!body.on) this.sql.exec("DELETE FROM banned_devices WHERE name = ?", nm);
         if (!body.on && player.purged) this.sql.exec("DELETE FROM players WHERE name = ?", nm);
@@ -2076,7 +2081,7 @@ export class Board extends DurableObject {
       this.startCitizenSupport3(now, "c4", CITIZEN4_AMOUNT, CITIZEN4_NOTE, CITIZEN4_LIMIT); // the fourth round: everyone
       this.startCitizenSupport3(now, "c5", CITIZEN5_AMOUNT, CITIZEN5_NOTE, CITIZEN5_LIMIT); // the fifth: under 3,000
       this.startCitizenSupport3(now, "c6", CITIZEN6_AMOUNT, CITIZEN6_NOTE, CITIZEN6_LIMIT);
-      this.publishCityMilestone(this.ctx.storage.transactionSync(() => this.celebrateCityCount(now)));
+      this.publishCityMilestone(this.txn(() => this.celebrateCityCount(now)));
       if (this.sql.exec("SELECT 1 FROM citizen_support WHERE paid_at IS NULL AND due <= ? LIMIT 1", now).toArray().length) {
         await this.armWar();
         this.payCitizenSupport(vnow());
@@ -2283,7 +2288,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (!NAME_RE.test(newName) || badText(newName) || this.moderation.blockedName(newName)) return json({ error: "الاسم ما يصلح. اختر لقب مناسب للعبة (٣ حروف وأكثر)" });
       if (newName === name) return json({ error: "اكتب اسم غير اسمك الحالي" });
       if (this.sql.exec("SELECT 1 FROM players WHERE name = ?", newName).toArray().length) return json({ error: "هالاسم مأخوذ، اختر غيره" });
-      this.ctx.storage.transactionSync(() => {
+      this.txn(() => {
         this.renamePlayer(name, newName);
         this.sql.exec("UPDATE players SET renamed = 1 WHERE name = ?", newName);
       });
@@ -2326,7 +2331,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (this.sql.exec("SELECT 1 FROM plots WHERE plot = ?", plot).toArray().length) return json({ error: "taken" }, 409);
       if (this.nameTaken(town)) return json({ error: "name taken" }, 422); // every town in al-Jouf has its own name
       const now = vnow();
-      const celebration = this.ctx.storage.transactionSync(() => {
+      const celebration = this.txn(() => {
         this.war.updateMedalPlot(plot); // any legacy medal on this vacant plot belonged to its previous town
         this.sql.exec("INSERT INTO plots (plot, owner, town, terrain, pop, happy, money, era, updated, snapshot) VALUES (?, ?, ?, ?, 9, 55, 0, 0, ?, '')", plot, name, town, clean(body.terrain, 12), now);
         this.sql.exec("UPDATE players SET plot = ? WHERE name = ?", plot, name);
@@ -2347,7 +2352,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (!t) return json({ error: "ما عندك مدينة تنقلها" });
       if (t.moved >= MOVE_ROUND_AT) return json({ error: "نقلت مدينتك قبل، النقل مرة وحدة بس" });
       if (this.war.inFlight(from)) return json({ error: "فيه عملية حربية بالجو تخص مدينتك، انتظر لين توصل" });
-      this.ctx.storage.transactionSync(() => {
+      this.txn(() => {
         this.sql.exec("UPDATE plots SET plot = ?, moved = ? WHERE plot = ?", to, now, from);
         const snap = this.sql.exec("SELECT snapshot FROM plots WHERE plot = ?", to).toArray()[0]?.snapshot;
         if (snap) try { const o = JSON.parse(snap); if (o.world) { o.world.plot = to; this.sql.exec("UPDATE plots SET snapshot = ? WHERE plot = ?", JSON.stringify(o), to); } } catch { /* an unreadable save stays as it is */ }
@@ -2538,7 +2543,7 @@ ${list.length ? `<table>${rows}</table>` : "<p>ما فيه أحد للحين.</p
       if (p[1] === "trade") {
         if (who?.plot == null) return json({ error: "أسس مدينتك عشان تدخل السوق" });
         const trade = () => this.war.tradeMarket(body, who, hid);
-        const res = this.ctx.storage.transactionSync(trade);
+        const res = this.txn(trade);
         if (res.ok && body.act === "buy") this.live({ t: "war" }, Number(body.from));
         return json(res);
       }
