@@ -20,7 +20,7 @@
 the old never-shown words map to them, `titleOf`/`titleTag` in `extras.mjs`); the season's number is added (`seasonNo` in `core.mjs`,
 `pendingPayouts` sends `tag` and `rank`). `cupPrize` keeps `tag`, `tier` in the `cupprize` row; `mapTags` (`js/jouf-server.js`) gives
 `cup: [{t, tier}]` (best first); `cupTitleHtml` (`js/ui-jouf.js`) draws a gold/silver/bronze pill with a slow shine (`.cup-title` in
-`css/style.css`) by the name in the chat (the best one) and on the map card (all). The prizes page shows a preview of the pill. Nothing
+`css/style.css`) above the name in the chat (the best one, its own line so a busy name line with flag, crown, alliance and medals stays as it was; the owner: «اللي داخل تحالف مايخرب شكله»), and by the name on the map card (all). The prizes page shows a preview of the pill. Nothing
 shows until a real season's prizes are paid. Tests: `test/cup-war.test.mjs`, `extras.test.mjs`; 49 trial + 285 game pass, smoke ok.
 Shown to the owner as a picture (scratchpad `titles/`). Not shown: the war room's card.
 

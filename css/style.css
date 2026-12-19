@@ -2134,3 +2134,4 @@ body.visiting .spy-hit { display: none; }
 @keyframes cupShine { 0%, 60% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
 @media (prefers-reduced-motion: reduce) { .cup-title::after { animation: none; } }
 .rg-top .cup-title { margin-block: 2px; }
+.chat-title { margin: 0 0 4px; } .chat-title .cup-title { margin-inline-start: 0; font-size: 11px; } /* the cup title above the name: always the same place, the name's line stays as it was */
