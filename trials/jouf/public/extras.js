@@ -142,7 +142,7 @@ function podium(s) {
         </div></div>`;
     });
     return `<article>${icon(i ? 'medal':'trophy',34)}<h3>${esc(r.title)}</h3>
-      <div class="ex-tagline">${s.real ? 'اللقب جنب اسمه بالشات والخريطة:' : 'اللقب:'} <span class="cup-title t${i}">${i ? '🏅' : '🏆'} ${esc(r.badge)}${s.no ? ' ' + Number(s.no).toLocaleString('ar-EG') : ''}</span></div>
+      <div class="ex-tagline">${s.real ? 'اللقب جنب اسمه بالشات والخريطة:' : 'اللقب:'} <span class="cup-title t${i}">${i ? '🏅' : '🏆'} ${esc(r.badge)}${s.no ? ' S' + Math.round(Number(s.no)) : ''}</span></div>
       <strong>${number(r.money)} ريال</strong><b>${number(r.dinar)} دينار الجوف</b>
       ${winners.join('')}
     </article>`;
@@ -252,7 +252,7 @@ export function rewards(s) {
   };
   const form = `<form id="ex-rewards" class="stack" data-season="${esc(x.archiveId || '')}">
     ${ranks.map((label,i) => `<div class="ex-fields"><b>${label}</b>
-      ${field(i,'title','اسم المركز')+field(i,'badge',s.real ? 'اللقب جنب اسمه (ينضاف رقم الموسم)' : 'اللقب')+field(i,'money',s.real ? 'ريال لكل ديرة' : 'ريال لكل لاعب',100000000)+field(i,'dinar',s.real ? 'دينار لكل ديرة' : 'دينار الجوف',10000)+(s.real ? field(i,'pearl','لولو لكل ديرة',100000) : '')}
+      ${field(i,'title','اسم المركز')+field(i,'badge',s.real ? 'اللقب جنب اسمه (ينضاف رقم الموسم: S1)' : 'اللقب')+field(i,'money',s.real ? 'ريال لكل ديرة' : 'ريال لكل لاعب',100000000)+field(i,'dinar',s.real ? 'دينار لكل ديرة' : 'دينار الجوف',10000)+(s.real ? field(i,'pearl','لولو لكل ديرة',100000) : '')}
       </div>`).join('')}
     ${s.paid ? '' : '<button class="btn" type="submit">حفظ القيم</button>'}
     </form>`;
