@@ -22,12 +22,12 @@ the match page fixes, the dock's «العمليات» and the war rules for a ma
 the busiest minutes in war evenings (17 Dec 19:00, ~16 connected, 400–750 requests a minute, 36 s of CPU in a minute = 60%); three short
 overloads (15 Dec 00:16, 16 Dec 08:02 and 09:09). Fix released: `cleared()` looks the buildings up in a Map, `townInfo` keeps each
 town's read save until it changes (`snapMemo`, at most 24 towns).
-**On the work branch, not on main (waiting for «ارفع»), the next step:** `sqlWarDb` (`js/warserver.js`) keeps each town's whole damage
+**Released to main, no note** (the owner: «اهم شي مايتغير عليهم شي» → «ارفع»; live e1b7b36, smoke ok live ×3, no slow/error log in the first 10 min), the next step: `sqlWarDb` (`js/warserver.js`) keeps each town's whole damage
 (`list("dmg", {k1})`) in memory until one of its rows is written (put/del/delK1 drop that town; each read gets copies, `copy`);
 the world object's own SQL that deletes war rows (`purgePlayer`) and a failed transaction (`txn` in `src/worker.js`, every
 `transactionSync` goes through it) call `forget()`. The memory version (`memWarDb`, trial + tests) unchanged. Bench (`scratchpad/bench`,
 not in the repo, now on node:sqlite): a big war's poll warm ~47 → ~17 ms, cold ~103 → ~44; war state with no war ~30 → ~12 ms.
-Test in `test/war.test.mjs`; 282 pass, smoke ok. Left after it: each war's harm is still worked out once a minute (`hurtNow`, ~37 ms,
+Test in `test/war.test.mjs`; 282 pass, smoke ok. Checked before release: the whole suite run on SQLite with every remembered read compared to a fresh read: no difference (a scratch check, not kept). Left after it: each war's harm is still worked out once a minute (`hurtNow`, ~37 ms,
 mostly reading its strikes).
 
 **Released to main, no note** (the owner: «بخيار من يشوف البطوله … اذا ضغطت عليها مو اكتب اساميهم يطلع لي الناس وابحث واحط منهم» → «ارفع هذا بس»):
