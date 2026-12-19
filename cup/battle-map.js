@@ -343,3 +343,6 @@ export function filmCity(canvas,id) {
   canvas.getContext("2d").drawImage(image,0,0);
   return true;
 }
+
+// the real match's map (real-map.js) draws with the same pieces
+export {background,drawPlate,mark,fly,puff,burst};

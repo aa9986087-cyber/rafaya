@@ -5,6 +5,7 @@ import {mountMap,filmCity,tint} from "./battle-map.js";
 import {teamChat,mountChat} from "./teams.js";
 import {chat,prediction} from "./extras.js";
 import {dayWord,spanWord} from "./console.js";
+import {attachRealMap,detachRealMap,realMapFailed} from "./real-map.js";
 
 let view, cleanupMap, introTick;
 // Inside the town (/game's cup, the owner 18 Dec 2026): the same centre, but the attack is the game's own: the player
@@ -503,12 +504,27 @@ function realMap(s,m,towns) {
     ${last ? `<ul class="rm-feed">${last}</ul>` : `<p class="muted rm-empty">${live(m) ? "ما فيه ضربات للحين: أول ما يطلق أحد تطلع هنا" : "ما صار ضرب في هالمواجهة"}</p>`}
   </section>`;
 }
+const realTowns=(s,m,id)=>(team(s,id)?.frozen||team(s,id)?.members||[]).map(pid=>{
+  const p=s.players.find(x=>x.id===pid), row=m.towns?.[p?.plot]||{};
+  return {pid,plot:p?.plot,city:p?.city||"مدينة",owner:p?.name||"",hurt:row.hurt||0,fake:!!p?.fake};
+});
+// the map with the towns' own look (real-map.js); the simple drawing above stays for a phone with no 3D
+function realMapPanel(s,m,towns) {
+  if(realMapFailed()) return realMap(s,m,towns);
+  const nodes=[...towns(m.a),...towns(m.b)];
+  const last=(m.shots||[]).filter(x=>nodes.some(c=>c.plot===x.from)&&nodes.some(c=>c.plot===x.to)).slice(-3).reverse().map(x=>{
+    const f=nodes.find(c=>c.plot===x.from), t=nodes.find(c=>c.plot===x.to);
+    return `<li><b>${esc(f?.city||"")}</b> ${x.n ? "أطلقت "+fmt(x.n) : "ضربت"} على <b>${esc(t?.city||"")}</b>${x.n && x.stop >= x.n ? " · وانصدّت كلها" : x.stop ? ` · انصدّ ${fmt(x.stop)}` : ""}${x.hit ? ` · ${fmt(x.hit)} مبنى انضرب` : ""} <small>${ago(x.at,s.now)}</small></li>`;
+  }).join("");
+  return `<section class="panel rt-map rt-map3">
+    <div class="rt-map-head">${heading("map","خريطة المواجهة")}<small>${live(m)?"بث فوري":"بعد المواجهة"} · اضغط على ديرة تكبر عليها</small></div>
+    <div data-realmap></div>
+    ${last ? `<ul class="rm-feed">${last}</ul>` : `<p class="muted rm-empty">${live(m) ? "ما فيه ضربات للحين: أول ما يطلق أحد تطلع هنا" : "ما صار ضرب في هالمواجهة"}</p>`}
+  </section>`;
+}
 function realRoom(s,m) {
   const me=s.me, side=[m.a,m.b].findIndex(id=>(team(s,id)?.frozen||team(s,id)?.members||[]).includes(me));
-  const towns=id=>(team(s,id)?.frozen||team(s,id)?.members||[]).map(pid=>{
-    const p=s.players.find(x=>x.id===pid), row=m.towns?.[p?.plot]||{};
-    return {pid,plot:p?.plot,city:p?.city||"مدينة",owner:p?.name||"",hurt:row.hurt||0,fake:!!p?.fake};
-  });
+  const towns=id=>realTowns(s,m,id);
   const marker=live(m)?"مباشر":scheduled(m)?"قادمة":done(m)?"النتيجة النهائية":"متوقفة";
   const column=(id,i)=>{
     const t=team(s,id), enemy=side>=0&&side!==i;
@@ -533,7 +549,7 @@ function realRoom(s,m) {
     ${scoreboard(s,m)}${when}
     ${done(m)&&w?`<section class="panel rt-won">${icon("trophy",24)}<b>فاز ${esc(w.name)}</b><small>${esc(m.reason||"")}${m.restoredAt?" · رجعت المدن مثل ما كانت":""}${m.prize?.towns?.length?` · كل ديرة فايزة أخذت ${m.prize.dinars} دنانير`:""}</small></section>`:""}
     ${live(m)&&side>=0?`<section class="panel rt-tip">${icon("swords",20)}<span>اضغط «هاجمها» على ديرة من خصمك: تدخل ديرته من غرفة الحرب وتحدد وتطلق مثل أي حرب. ما يحتاج تعلن حرب.</span></section>`:""}
-    ${live(m)||done(m)?realMap(s,m,towns):""}
+    ${live(m)||done(m)?realMapPanel(s,m,towns):""}
     <div class="rt-sides">${column(m.a,0)}${column(m.b,1)}</div>
     <section class="panel rt-rules"><h3>${icon("book-open",18)} قوانين المواجهة</h3><ul>
       <li>الضرب حقيقي على المدن، بدون إعلان حرب، والدرع والغياب ما يحمون منه.</li>
@@ -687,6 +703,8 @@ export function mount(s,page,id) {
   }
   const real=document.querySelector(".rt-room");
   if(real){
+    const rm=broadcast(s,id);
+    if(rm) attachRealMap(real.querySelector("[data-realmap]"),s,rm,[realTowns(s,rm,rm.a),realTowns(s,rm,rm.b)],()=>redraw());
     real.onclick=e=>{
       const b=e.target.closest("[data-rt]");
       if(!b)return;
@@ -718,6 +736,7 @@ export function mount(s,page,id) {
 }
 export function cleanup() {
   cleanupMap?.();cleanupMap=null;
+  detachRealMap();
   clearInterval(introTick);
 }
 

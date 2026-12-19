@@ -292,7 +292,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
     const L=loss.map(v=>Math.max(0,Math.min(100,Math.round(v*10)/10))), S=stops.map(v=>Math.max(0,v|0));
     const T=towns&&typeof towns==='object'?Object.fromEntries(Object.entries(towns).slice(0,40).map(([p,v])=>[String(+p),{hurt:Math.max(0,Math.min(100,Math.round((+v||0)*10)/10))}])):m.towns;
     const n=v=>Math.max(0,Math.min(1e6,Math.round(+v||0)));
-    const H=Array.isArray(shots)?shots.slice(-30).map(x=>({id:String(x.id||'').slice(0,40),at:Math.max(0,Math.round(+x.at||0)),from:n(x.from),to:n(x.to),n:n(x.n),stop:n(x.stop),hit:n(x.hit)})):m.shots;
+    const H=Array.isArray(shots)?shots.slice(-30).map(x=>({id:String(x.id||'').slice(0,40),at:Math.max(0,Math.round(+x.at||0)),from:n(x.from),to:n(x.to),n:n(x.n),stop:n(x.stop),hit:n(x.hit),...(Number.isInteger(x.x)&&Number.isInteger(x.y)&&x.x>=0&&x.y>=0&&x.x<200&&x.y<200?{x:x.x,y:x.y}:{})})):m.shots;
     if(JSON.stringify([L,S,T,H])===JSON.stringify([m.loss,m.stops,m.towns,m.shots]))return false;
     m.loss=L; m.stops=S; if(T)m.towns=T; if(H)m.shots=H;
     try{tickSeason(s,s.now)}catch(e){rollback();throw e}
