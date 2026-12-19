@@ -287,12 +287,15 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
   }
   // The war's score of a running match: each side's loss (0–100) and successful interceptions.
   // towns: {plot: harm 0–100} for the match's page (each town's own harm)
-  function setLoss(id,loss,stops,towns){
+  // shots: the match's newest strikes for its map, oldest first: {id, at, from, to, n (fired), stop (intercepted), hit (buildings hit)}
+  function setLoss(id,loss,stops,towns,shots){
     ensure(); const m=s.matches.find(x=>x.id===id); if(!m||!m.real||m.status!=='live')return false;
     const L=loss.map(v=>Math.max(0,Math.min(100,Math.round(v*10)/10))), S=stops.map(v=>Math.max(0,v|0));
     const T=towns&&typeof towns==='object'?Object.fromEntries(Object.entries(towns).slice(0,40).map(([p,v])=>[String(+p),{hurt:Math.max(0,Math.min(100,Math.round((+v||0)*10)/10))}])):m.towns;
-    if(JSON.stringify([L,S,T])===JSON.stringify([m.loss,m.stops,m.towns]))return false;
-    m.loss=L; m.stops=S; if(T)m.towns=T;
+    const n=v=>Math.max(0,Math.min(1e6,Math.round(+v||0)));
+    const H=Array.isArray(shots)?shots.slice(-30).map(x=>({id:String(x.id||'').slice(0,40),at:Math.max(0,Math.round(+x.at||0)),from:n(x.from),to:n(x.to),n:n(x.n),stop:n(x.stop),hit:n(x.hit)})):m.shots;
+    if(JSON.stringify([L,S,T,H])===JSON.stringify([m.loss,m.stops,m.towns,m.shots]))return false;
+    m.loss=L; m.stops=S; if(T)m.towns=T; if(H)m.shots=H;
     try{tickSeason(s,s.now)}catch(e){rollback();throw e}
     save(); return true;
   }
@@ -302,8 +305,15 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
     m.repaired=true; m.restoredAt=s.now; m.restored=info.restored||[]; m.prize=info.prize||null;
     save();
   }
+  // The prizes the game's server still has to put in the towns (extras' payRewards in the real season), and each one paid.
+  const pendingPayouts=()=>{ensure();return (s.extras?.payouts||[]).filter(o=>o.game&&!o.sent).map(o=>({key:(s.extras.archiveId||'')+':'+o.id,plot:o.plot,
+    money:o.money||0,dinar:o.dinar||0,pearl:o.pearl||0,title:o.title||'',season:s.name}))};
+  function markPayout(key){
+    ensure(); const o=(s.extras?.payouts||[]).find(x=>x.game&&(s.extras.archiveId||'')+':'+x.id===key); if(!o||o.sent)return;
+    o.sent=true; o.sentAt=s.now; save();
+  }
   const realSeason=()=>{ensure();return !!s.real};
   const hasPlayer=id=>{ensure();return s.players.some(p=>p.id===id)};
-  return {handle,open,sweep,reload,handleAs,upsertPlayer,realSeason,hasPlayer,cupGate,realMatches,setLoss,markRepaired};
+  return {handle,open,sweep,reload,handleAs,upsertPlayer,realSeason,hasPlayer,cupGate,realMatches,setLoss,markRepaired,pendingPayouts,markPayout};
 }
 export {setModeration} from './alliances.mjs';

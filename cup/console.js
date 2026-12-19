@@ -143,6 +143,19 @@ function matchesCard(s) {
     groups.filter(g => g[1].length).map(([k,list]) => `<div class="jc-group"><h4>${k} <small>${list.length}</small></h4>${list.map(m => matchRow(s,m)).join('')}</div>`).join(''), 'jc-matches');
 }
 
+// «جائزه البطل انا احدده» (the owner, 19 Dec 2026): what each town of the champion, the runner-up and the semi-finalists gets.
+// The values are set and paid on «الجوائز» (extras.js); here they are at a glance, with the button to it.
+function prizeCard(s) {
+  const r = s.rewards || [], names = ['البطل','الوصيف','نصف النهائي'];
+  const line = (x,i) => `<div class="jc-prize"><b>${icon(i ? 'medal' : 'crown',16)} ${names[i]}</b><span>${fmt(x.money || 0)} ريال · ${fmt(x.dinar || 0)} دينار · ${fmt(x.pearl || 0)} لولو</span></div>`;
+  const state = s.paid ? tag('انصرفت','green') : s.places?.length ? tag('جاهزة للصرف') : tag('تنصرف بعد النهائي','');
+  return '<div class="jc-prizes">' + card('trophy','جوائز نهاية البطولة', `
+    <div class="ja-row ja-apart">${state}</div>
+    ${r.map(line).join('')}
+    ${hint('لكل ديرة في التحالف. تقدر تغيرها لين تصرفها، وتوصل لديارهم مرة وحدة: الريالات والدنانير واللولو.')}
+    <div class="ja-actions">${goto(icon('pencil',15) + (s.places?.length && !s.paid ? ' حدد وصرّف الجوائز' : ' حدد الجوائز'),'admin/awards','gold')}</div>`) + '</div>';
+}
+
 export function devConsole(s, payPanels) {
   const [next, where] = step(s);
   return `<div class="jc">
@@ -156,6 +169,7 @@ export function devConsole(s, payPanels) {
       <div class="jc-teams-wrap">${teamsCard(s)}</div>
       ${payPanels}
     </div>
+    ${prizeCard(s)}
     <div class="ja-grid">
       ${card('megaphone','كلمة للاعبين',`<form data-ja-form="announce" class="ja-stack">
         <label class="ja-field">تطلع لكل اللاعبين في تنبيهات البطولة<input id="ja-announcement" name="text" required maxlength="120" placeholder="مثال: القرعة الليلة الساعة ٩"></label>
