@@ -15,7 +15,7 @@
 
 ## وين وقفنا (2026-12-19, Claude)
 
-**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «رسمه المواجهه مو كانت موجوده قبل؟» →
+**Released to main, no note, only the developer's town sees the cup** (the owner: «ارفع واهم شي مايشوفونه الاعبين»; live 598e163 with main's 200-players gift merged in, smoke ok live ×3, the new cup files served; who sees it unchanged) (the owner: «رسمه المواجهه مو كانت موجوده قبل؟» →
 «ماتقدر تسوي انه شكل الديره الحقيقي» → «مو زي فخامه اللي سويته بالتجربه» → «الاماكن الاطلاق تكون دايم من النص … ووصول الضربه
 دقيق مكانه / الخريطه بس تصغر وتكبر ماتلف» → «حطها بالتجربة وورني»): the real match's map now draws every town as it is.
 - Server: `cupPlan(plot)` in `src/worker.js` answers the cup page's `/api/plan?plot=` (through `/world/cup` and `/admin/cup` req):
@@ -31,7 +31,7 @@
   «٥ · مواجهة حقيقية»: the 8 made-up towns take the shapes of الايطريه and حاره ابو النار (`plans.js` from the live public town
   route, turned 4 ways). Example page ea96a762… (the two towns alone). Not tried on a real phone (memory/speed of baking 4 towns).
 
-**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «وش بقي من امور البطوله؟» → «جائزه البطل انا احدده /
+**Released to main with the map above, no note** (the owner: «وش بقي من امور البطوله؟» → «جائزه البطل انا احدده /
 والدفع ايه انا يدوي» → «ايه سو الاثنين وورني تجربة»):
 - The real match's map (`realMap` in `public/battle.js`, `.rm-*` in `battle.css`): both alliances' towns, each ring filling red with its
   harm, the newest 12 strikes flying from town to town (stopped ones break off with ✕), the last three in words. Data: `cupShots` in
