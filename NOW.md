@@ -25,7 +25,7 @@
 - Cup page: `public/real-map.js` (persistent stage across redraws): towns baked once with the game's far meshes, instanced
   (`makeTownBaker` in `battle-models.js`), on the trial map's background/plates/flights (`battle-map.js` exports them). Strikes
   fly from each town's middle (launchers stay hidden), land on `x,y`; the town is fetched and baked again after it lands.
-  Zoom only (pinch, wheel, ＋ － ⤢, tap a town), no sliding. One town each: one above the other; more: two columns.
+  Zoom (pinch, wheel, ＋ － ⤢, tap a town); at full view no sliding, zoomed in a finger moves it («خل اقدر الف يمين يسار ياقربت»). One town each: one above the other; more: two columns.
   No 3D → the old SVG `realMap`. Feed under it without the launcher's name.
 - Tests: `test/cup.test.mjs` (plan), `test/cup-war.test.mjs` (x,y); 49 trial + 283 game pass, smoke ok. Trial artifact a763f297…
   «٥ · مواجهة حقيقية»: the 8 made-up towns take the shapes of الايطريه and حاره ابو النار (`plans.js` from the live public town
