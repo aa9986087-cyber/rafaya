@@ -1657,6 +1657,7 @@ export class WarServer {
     // «دوري أبطال الجوف»: a strike landing in its match's time is the match's (no shield, no «غايب»); outside it the cup protects
     const cup = this.cupGateOf(op.from, op.to);
     if (cup?.match) { op.cup = cup.match; this.cupBegin({ id: cup.match, a: cup.a, b: cup.b }); }
+    const cm = op.cup ? Math.max(0.1, (1 + (cup.atk || 0) / 100) * (1 - (cup.def || 0) / 100)) : 1; // «عملة التحالف»: the alliances' attack and defence
     if (!them) res.blocked = "gone";
     else if (cup?.block) res.blocked = "cup";
     else if (!op.cup && this.shieldUntil(them, now)) res.blocked = "shield";
@@ -1675,7 +1676,7 @@ export class WarServer {
           if (this.rand() < chance) h.intercepted = true;
         }
         if (!h.intercepted && WEAPONS[w].core && half === 1) { // «الكاسر»: the middle falls, the rest of its wide reach is damaged
-          const base = Math.round(hitDamage(w, this.rand()) * (op.boost || 1));
+          const base = Math.round(hitDamage(w, this.rand()) * (op.boost || 1) * cm);
           const W0 = WEAPONS[w];
           // «B-52» (fall): a building counts by its nearest tile, so a big tower beside the spot is in the middle too
           const near = (b) => { const s = B[b.id]?.span || 1, dx = Math.max(b.x - op.x, 0, op.x - (b.x + s - 1)), dy = Math.max(b.y - op.y, 0, op.y - (b.y + s - 1)); return { ...b, d: Math.hypot(dx, dy) }; };
@@ -1692,7 +1693,7 @@ export class WarServer {
           for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast)) { if (B[b.id]?.cat === "road") continue; const a = wdOf(b); if (a.guarded || a.flat || a.before >= 100 && a.wasFlat) continue; a.flat = true; a.dmg = Math.max(a.dmg, 100 - a.before, 1); h.reach++; }
           h.dmg = 100; h.heavy = true;
         } else if (!h.intercepted) {
-          const base = Math.round(hitDamage(w, this.rand()) * half * (op.boost || 1) * (stand ? this.cfg.besieged.dmg : 1)); // «حق الفزعة»: half; «صامد»: less
+          const base = Math.round(hitDamage(w, this.rand()) * half * (op.boost || 1) * cm * (stand ? this.cfg.besieged.dmg : 1)); // «حق الفزعة»: half; «صامد»: less
           for (const b of blastArea(list, op.x, op.y, WEAPONS[w].blast || 0.7)) {
             const a = wdOf(b);
             if (a.guarded) continue; // under repair: protected until its repair is done (the owner, 29 Nov 2026)

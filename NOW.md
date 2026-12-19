@@ -15,6 +15,22 @@
 
 ## وين وقفنا (2026-12-19, Claude)
 
+**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «ابي نضيف عمله اسمه عمله التحالف … زياده نسبه
+الهجوم … الدفاع … فلوس بعملات التحالف … 2 بالميه 15 عمله، 4 بـ30، 6 بـ60، 8 بـ120، 10 بـ240 … المليون بـ20 عمله … عند ايقونه الدينار فوق …
+رابط التلقرام … يصير شفاف لين الليله اللي قبل انشاء التحالف بيوم … حدث الشرح» + «اعطيهم عملات التحالف با ايقونه اللاعبين مثل دينار الجوف»):
+- Coins per town on the server (`acct.acoin`, log `aclog`; `allyCoins`/`addAllyCoin`/`allyCoinMoney`, `ALLY_COIN` in `js/cup-war.js`).
+  The owner adds them from the player's card «🛡️ عملة التحالف» (`POST /api/admin/acoin`, like the dinar).
+- Upgrades belong to the alliance (`t.up {atk, def}` 0–5 in the cup core, `teamUp`/`raiseUp` in `core.mjs`); any member buys the next
+  level. `cupGate` gives `atk`/`def` (2% a level); `resolve` multiplies a match strike's damage by (1+atk)(1−def) (`cm`; match strikes
+  only, sea raids not). 20 coins → 1,000,000 riyals (gift charge + `plots.money`).
+- Worker: `/world/cup` answers `coin` (`cupCoin`); `{coin:"atk"|"def"|"money"}` spends (`cupCoinBuy`, in a `txn`). `cupDates().coins`
+  = when the bot's link lights up (default the day before `ally`: Sat 26 Dec 8 PM); a third field in «📅 المواعيد».
+- Game (`js/cup.js`): the coin (`coinSvg`, navy with a gold shield) under the dinar at the top (`.coinStack`, both small); its sheet
+  `coinSheet` (balance, the bot link faded with a countdown until its time, the two 5-step bars, the million, two taps to confirm);
+  a third date card; the guide's section «عملة التحالف» (`#gCoin`, price table). Styles at the end of `trials/jouf/city.css`.
+- Tests: `test/cup.test.mjs` (give, buy, money, whole alliance), `test/cup-war.test.mjs` (damage), `core.test.mjs`; 286 game + 50
+  trial pass, smoke ok. Looked at with stand-in modules headless (scratchpad `hub/shot2.cjs`); not in the real game or on a phone.
+
 **On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «أيقونة البطولة وأيقونة أنشئ فريقك أبي يكون عليهم
 وقت … بالأيام وبساعات … أنشئ تحالفك … يوم الأحد» → «مو بداية البطولة يوم الثلوث … بداية القرعة يوم الثلوث، القرعة وتقفل التسجيل» → «اللي يضغط
 على أيقونة البطولة أو … إنشاء التحالف، تطلع له … خيار التعليمات … تشرح … القوائم، الأزرار، كل شيء … بسيط … ممتع»):

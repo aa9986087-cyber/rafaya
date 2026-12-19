@@ -259,7 +259,7 @@ async function pending() {
 }
 // ---------- 👤 the player's file: everything about one player on one page ----------
 let who = "";
-const ACT = { ban: "حظر/فك حظر", lock: "قفل/فتح اللعبة", gift: "هدية", dinar: "دينار", fixtown: "إصلاح مدينة", rename: "تغيير اسم مدينة", hide: "إخفاء/إظهار", namefix: "طلب تغيير اسم", handoffcode: "رمز دخول", newcode: "رقم استرجاع", announce: "إعلان", calm: "هدنة عامة", maint: "صيانة", sched: "إعلان مجدول", chatdel: "مسح رسالة", reportdel: "مسح بلاغ" };
+const ACT = { ban: "حظر/فك حظر", lock: "قفل/فتح اللعبة", gift: "هدية", dinar: "دينار", acoin: "عملة التحالف", fixtown: "إصلاح مدينة", rename: "تغيير اسم مدينة", hide: "إخفاء/إظهار", namefix: "طلب تغيير اسم", handoffcode: "رمز دخول", newcode: "رقم استرجاع", announce: "إعلان", calm: "هدنة عامة", maint: "صيانة", sched: "إعلان مجدول", chatdel: "مسح رسالة", reportdel: "مسح بلاغ" };
 const actName = (a) => ACT[a] || a;
 async function profile() {
   if (!who) { frame(`<div class="card"><p>اضغط على اسم أي لاعب بأي مكان باللوحة، أو دوّر عنه بالبحث فوق 🔎</p></div>`); return; }
@@ -409,6 +409,7 @@ async function cup() {
       <div class="cup-bar"><button class="btn" id="cupBack">→ رجوع</button><b>🏆 دوري أبطال الجوف</b><span class="row" style="gap:6px"><button class="btn" id="cupWhen">📅 المواعيد</button><button class="btn" id="cupWho">👁️ ${short[access.mode]}</button></span></div>
       <div class="cup-who" id="cupWhenBox" hidden><b>📅 مواعيد البطولة (بتوقيت السعودية)</b>
         <p class="muted">تطلع عدّاد على زر «أنشئ تحالفك» وزر «البطولة» في ديار اللاعبين. إقفال التسجيل والقرعة تسويها انت من غرفة التحكم بوقتها، العداد يعلم اللاعبين بس. قبل موعد التحالفات ما أحد يقدر ينشئ تحالف أو ينضم (غير ديرتك).</p>
+        <label class="row" style="gap:8px;margin:6px 0"><span>🪙 يفتح شراء «عملة التحالف» (رابط البوت)</span><input type="datetime-local" id="cupCoinAt" value="${ksaInput(dates.coins || dates.ally - 864e5)}"></label>
         <label class="row" style="gap:8px;margin:6px 0"><span>🛡️ يفتح إنشاء التحالفات</span><input type="datetime-local" id="cupAllyAt" value="${ksaInput(dates.ally)}"></label>
         <label class="row" style="gap:8px;margin:6px 0"><span>🎲 تقفل التسجيل والقرعة</span><input type="datetime-local" id="cupDrawAt" value="${ksaInput(dates.draw)}"></label>
         <button class="btn go" id="cupWhenSave">احفظ المواعيد</button> <small class="muted" id="cupWhenOk"></small></div>
@@ -425,10 +426,10 @@ async function cup() {
   // «أبي تفتح التحالفات … يوم الأحد … وبداية البطولة يوم الثلاث» (the owner, 19 Dec 2026): the two dates, Saudi time
   $("cupWhen").onclick = () => { $("cupWhenBox").hidden = !$("cupWhenBox").hidden; $("cupWhoBox").hidden = true; };
   $("cupWhenSave").onclick = async () => {
-    const ally = ksaRead($("cupAllyAt").value), draw = ksaRead($("cupDrawAt").value);
+    const ally = ksaRead($("cupAllyAt").value), draw = ksaRead($("cupDrawAt").value), coins = ksaRead($("cupCoinAt").value);
     if (!ally || !draw) return alert("اختر التاريخين");
     if (draw < ally && !confirm("القرعة قبل فتح التحالفات، أكيد؟")) return;
-    const r = await api("cup", { dates: { ally, draw } }); if (r.error) return alert(r.error);
+    const r = await api("cup", { dates: { ally, draw, ...(coins ? { coins } : {}) } }); if (r.error) return alert(r.error);
     $("cupWhenOk").textContent = "✓ انحفظت";
   };
   const save = async (mode, names) => {
@@ -638,7 +639,7 @@ const playerCard = (p) => `<div class="card"><div class="row"><span><b>${esc(p.t
       <button class="btn" data-handoff="${esc(p.name)}">📱 رمز دخول</button>
       <button class="btn" data-newcode="${esc(p.name)}">🔑 رقم استرجاع جديد</button>
       ${p.plot != null ? `<button class="btn ${p.hidden ? "go" : ""}" data-hide="${p.plot}" data-on="${p.hidden ? "" : "1"}" data-town="${esc(p.town)}">${p.hidden ? "👁️ أظهره" : "👻 أخفِ"}</button>` : ""}
-      ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-fixtown="${p.plot}" data-town="${esc(p.town)}">🛠️ أصلح المدينة</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`;
+      ${p.plot != null ? `<button class="btn" data-gift="${p.plot}" data-town="${esc(p.town)}">🎁 هدية</button><button class="btn" data-dinar="${p.plot}" data-town="${esc(p.town)}">🪙 دينار</button><button class="btn" data-acoin="${p.plot}" data-town="${esc(p.town)}">🛡️ عملة التحالف</button><button class="btn" data-fixtown="${p.plot}" data-town="${esc(p.town)}">🛠️ أصلح المدينة</button><button class="btn" data-rename="${p.plot}" data-town="${esc(p.town)}">✏️ اسم المدينة</button>` : ""}</div></div>`;
 async function players(q = lastQ) {
   lastQ = q;
   const { list } = await api("players?q=" + encodeURIComponent(q));
@@ -951,6 +952,13 @@ function bindActs() {
     if (!n) return;
     const text = prompt("السبب (يطلع له بالسجل)", n > 0 ? "هدية من إدارة الجوف" : "تعديل من إدارة الجوف") || "";
     const r = await api("dinar", { plot: b.dataset.dinar, n, text }); toast(r.error || `✓ رصيده الحين ${r.dinar} دينار`);
+  }));
+  // «اضف خيار اني اعطيهم عملات التحالف با ايقونه اللاعبين مثل دينار الجوف» (the owner, 19 Dec 2026): after the bot's payment
+  document.querySelectorAll("[data-acoin]").forEach((b) => (b.onclick = async () => {
+    const n = Math.round(Number(prompt(`كم «عملة تحالف» لـ«${b.dataset.town}»؟ (بالسالب للخصم، مثل -15)`, "20")));
+    if (!n) return;
+    const text = prompt("السبب (يطلع له بالسجل)", n > 0 ? "شراء من بوت التلقرام" : "تعديل من إدارة الجوف") || "";
+    const r = await api("acoin", { plot: b.dataset.acoin, n, text }); toast(r.error || `✓ رصيده الحين ${r.acoin} عملة تحالف`);
   }));
   document.querySelectorAll("[data-fixtown]").forEach((b) => (b.onclick = async () => {
     const wear = confirm(`🛠️ «${b.dataset.town}»\n١. التآكل: كل المباني ترجع ١٠٠٪ والخربانة ترجع تشتغل؟\n(موافق = نعم، إلغاء = لا)`);

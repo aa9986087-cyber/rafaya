@@ -143,3 +143,29 @@ test("a cup prize's title shows by the town's name (the chat's and the map's tag
   assert.deepEqual(tags[10].cup, [{ t: "بطل الجوف S1", tier: 0 }, { t: "وصيف bالجوف/b ٢", tier: 1 }]);
   assert.equal(tags[11]?.cup, undefined); // no title words: nothing shown
 });
+
+// «عملة التحالف» (the owner, 19 Dec 2026): the striker's alliance attack adds, the struck one's defence takes off, in a match only
+test("alliance upgrades: attack and defence change a match strike's damage", () => {
+  const hit = (gate) => {
+    const now = Date.UTC(2026, 11, 20), towns = new Map(), players = new Map();
+    const world = { town: (p) => towns.get(p) || null, player: (n) => players.get(n) || null,
+      cupGate: (f, t) => gate && { match: "m1", a: [10], b: [30], teams: ["t1", "t2"], ...gate, ...(f === 10 ? {} : { atk: 0, def: 0 }) }, cupMatches: () => [], cupScored: () => {} };
+    const war = new WarServer(memWarDb(), world, { now: () => now, rand: () => 0.5 });
+    for (const [plot, name] of [[10, "الرافعية"], [30, "صفان"]]) {
+      const s = newGame(plot + 1, { site: "world", name }); s.era = 2; s.money = 300000; s.war = { seq: 0 };
+      for (const [x, y, id, lvl = 0] of [[20, 20, "milhq"], [24, 20, "missilepad"], [30, 30, "factory"]]) s.tiles[idx(x, y)].b = { id, lvl, res: 0, cond: 100 };
+      players.set(name, { name, plot, created: now - 9 * 24 * HOUR });
+      towns.set(plot, { plot, owner: name, town: name, era: 2, pop: 2000, updated: now, snapshot: pack(s), s });
+    }
+    const me = { name: "الرافعية", plot: 10, created: now - 9 * 24 * HOUR };
+    war.handle("buy", { req: "m", kind: "missile", n: 1 }, me);
+    const r = war.handle("launch", { op: "o1", to: 30, x: 30, y: 30, load: { missile: 1 } }, me);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    war.cfg.now = () => r.op.arriveAt + 1; war.now = () => r.op.arriveAt + 1; war.settle();
+    return war.handle("op", { op: "o1" }, me).op.result.hits[0].dmg;
+  };
+  const base = hit({ atk: 0, def: 0 }), atk = hit({ atk: 10, def: 0 }), both = hit({ atk: 10, def: 10 });
+  assert.ok(base > 0);
+  assert.ok(atk > base, `${atk} > ${base}`);
+  assert.ok(both < atk && both <= base + 1, `${both}`); // +10% then −10%: a little under the plain strike
+});

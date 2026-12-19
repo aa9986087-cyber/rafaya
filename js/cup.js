@@ -19,11 +19,23 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const MORE = {
   dice: '<rect width="12" height="12" x="2" y="10" rx="2"/><path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"/><path d="M6 18h.01M10 14h.01M15 6h.01M18 9h.01"/>',
   tree: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8"/>',
+  send: '<path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.63l-19 6.5a.5.5 0 0 0-.02.93l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.94"/>',
   eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
 };
 const ic = (k, cls = "gi") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="url(#cupGold)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MORE[k] ?? ICON_PATHS[k] ?? ""}</svg>`;
 const GOLD = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="cupGold" gradientUnits="userSpaceOnUse" x1="4" y1="2" x2="20" y2="22">
   <stop offset="0" stop-color="#fff3c4"/><stop offset=".45" stop-color="#f4c36a"/><stop offset="1" stop-color="#b07a22"/></linearGradient></defs></svg>`;
+// «عملة التحالف»'s own coin (the owner, 19 Dec 2026: «تحط ايقونه للعملات تكون واضحه»): a navy coin with a gold rim and a gold shield
+// (the dinar is all gold with «د»); each drawing has its own gradient ids
+let coinN = 0;
+function coinSvg(cls = "coinIc") {
+  const k = "ac" + ++coinN;
+  return `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="${k}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2bd"/><stop offset=".5" stop-color="#e9b949"/><stop offset="1" stop-color="#a4701c"/></linearGradient>
+    <radialGradient id="${k}b" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#4069b0"/><stop offset="1" stop-color="#12234a"/></radialGradient></defs>
+    <circle cx="16" cy="16" r="15" fill="url(#${k}g)" stroke="#8a5d15" stroke-width=".8"/><circle cx="16" cy="16" r="12" fill="url(#${k}b)" stroke="#7a5212" stroke-width=".8"/>
+    <path d="M16 7.3l6.2 2.3v4.9c0 4.5-2.7 7.2-6.2 8.7-3.5-1.5-6.2-4.2-6.2-8.7V9.6z" fill="url(#${k}g)" stroke="#7a5212" stroke-width=".6"/>
+    <path d="M16 10.9l1.15 2.35 2.6.35-1.9 1.8.47 2.55L16 16.75l-2.32 1.2.47-2.55-1.9-1.8 2.6-.35z" fill="#14254a"/></svg>`;
+}
 const li = (k, html) => `<li>${ic(k, "gi li")}<span>${html}</span></li>`;
 
 // the centre's /api/… calls go to the game's server as this player (his name and key)
@@ -81,7 +93,8 @@ $("game").append(make);
 // ---------- the two dates on the buttons (the owner, 19 Dec 2026: «أيقونة البطولة وأيقونة أنشئ فريقك أبي يكون عليهم وقت … بالأيام
 // وبساعات»; «بداية القرعة يوم الثلوث، القرعة وتقفل التسجيل»): «أنشئ تحالفك» counts down to the day alliances open, «البطولة» to the
 // draw (registration closes then); the server's cupDates ----------
-let dates = null, skew = 0; // {ally, draw}; the server's clock minus the phone's
+let dates = null, skew = 0; // {coins, ally, draw}; the server's clock minus the phone's
+let coin = null; // «عملة التحالف»: {n, team: {name, atk, def} | null, up: [prices], step, moneyCost, money, bot}
 const nowMs = () => Date.now() + skew;
 const AR = (n) => Number(n).toLocaleString("ar-EG");
 const days = (d) => (d === 1 ? "يوم" : d === 2 ? "يومين" : d <= 10 ? `${AR(d)} أيام` : `${AR(d)} يوم`);
@@ -107,13 +120,15 @@ function clocks() {
   };
   put(cup, dates.draw, "القرعة");
   put(make, dates.ally, "يفتح إنشاء التحالفات");
-  if (sheetOpen("cupHub")) document.querySelectorAll("#cupHub [data-left]").forEach((e) => { const at = +e.dataset.left; e.textContent = at > t ? `باقي ${left(at - t, true)}` : e.dataset.done; });
-  setTimeout(clocks, Math.min(dates.ally, dates.draw) - t < 3600000 ? 1000 : 30000);
+  if (sheetOpen("cupHub") || sheetOpen("cupCoin")) document.querySelectorAll("#cupHub [data-left], #cupCoin [data-left]").forEach((e) => { const at = +e.dataset.left; e.textContent = at > t ? `باقي ${left(at - t, true)}` : e.dataset.done; });
+  if (sheetOpen("cupCoin") && dates.coins && !document.querySelector("#cupCoin .coinBuy.off") !== t >= dates.coins) coinSheet(); // the link lights up on its time
+  setTimeout(clocks, [dates.coins, dates.ally, dates.draw].some((at) => at > t && at - t < 3600000) ? 1000 : 30000);
 }
 const sheetOpen = (id) => !!document.getElementById(id) && !$("sheet").hidden;
 api("/world/cup", { name: me()?.name, secret: me()?.secret }).then((r) => {
   if (!r?.dates) return;
   dates = r.dates; skew = r.now ? r.now - Date.now() : 0;
+  if (r.coin) { coin = r.coin; coinHud(); }
   clocks();
 }).catch(() => {});
 
@@ -123,7 +138,7 @@ function dateCards() {
   if (!dates) return "";
   const t = nowMs(), card = (icon, name, at, done) => `<div class="hubDate ${at > t ? "" : "done"}"><i>${icon}</i><b>${name}</b><span>${dayOnly(at)}</span><small>${timeOnly(at)}</small>
     <em data-left="${at}" data-done="${done}">${at > t ? `باقي ${left(at - t, true)}` : done}</em></div>`;
-  return `<div class="hubDates">${card(ic("🛡"), "يفتح إنشاء التحالفات", dates.ally, "✓ مفتوح الحين")}${card(ic("dice"), "تقفل التسجيل وتبدأ القرعة", dates.draw, "✓ صارت")}</div>`;
+  return `<div class="hubDates">${dates.coins ? card(coinSvg("coinIc"), "يفتح شراء عملة التحالف", dates.coins, "✓ مفتوح الحين") : ""}${card(ic("🛡"), "يفتح إنشاء التحالفات", dates.ally, "✓ مفتوح الحين")}${card(ic("dice"), "تقفل التسجيل وتبدأ القرعة", dates.draw, "✓ صارت")}</div>`;
 }
 function hub(from) {
   const lock = early(), pay = from === "make" && gate && !gate.paid && !lock;
@@ -140,10 +155,11 @@ function hub(from) {
 }
 NAME_KEEP.add("cupHub"); NAME_KEEP.add("cupGuide");
 // «تشرح فيها جميع التفاصيل … القوائم، الأزرار، كل شيء … بشكل بسيط ومبسط وسهل وحلو ممتع … يجذبه»
-function guide() {
+function guide(to) {
   const step = (n, t, d) => `<li><i>${AR(n)}</i><div><b>${t}</b><span>${d}</span></div></li>`;
   const btn = (icon, t, d) => `<div class="gBtn"><i>${ic(icon)}</i><b>${t}</b><span>${d}</span></div>`;
-  const sec = (icon, t, body, cls = "") => `<section class="gSec ${cls}"><h3><i>${ic(icon)}</i>${t}</h3>${body}</section>`;
+  const sec = (icon, t, body, cls = "", id = "") => `<section class="gSec ${cls}"${id ? ` id="${id}"` : ""}><h3><i>${icon.startsWith("<") ? icon : ic(icon)}</i>${t}</h3>${body}</section>`;
+  const C = coin || { up: [15, 30, 60, 120, 240], step: 2, moneyCost: 20, money: 1000000 }, NFg = (n) => Number(n).toLocaleString("ar-EG");
   sheet(`<div id="cupGuide">${GOLD}
     <div class="gHero" style="background-image:linear-gradient(180deg,#0b162a10,#0b162aee),url(${BASE}hero.webp)"><img src="${BASE}mark.svg" alt="">
       <h2>دليل دوري أبطال الجوف</h2><p>كل اللي تحتاجه عشان ترفع الكأس</p></div>
@@ -182,6 +198,14 @@ function guide() {
     ${sec("🔒", "حماية المشاركين", `<p>ديرتك مسجلة بالبطولة؟ <b>محد يقدر يهاجمها</b> برا مواجهتها، وانت بعد ما تهاجم أحد برا البطولة.
       تركيزك كله للبطولة، والحماية تفك بعد ٦ ساعات من خروجك منها.</p>`)}
 
+    ${sec(coinSvg("coinIc"), "عملة التحالف", `<p>عملة خاصة بالبطولة، تشوفها فوق جنب الدينار. تطوّر فيها تحالفك وتاخذ فيها فلوس:</p>
+      <ul class="gList">${li("send", `تشتريها من <b>بوت التلقرام</b>: اضغط العملة فوق ← «اشترِ عملات»${dates?.coins ? `. الشراء يفتح <b>${dayOnly(dates.coins)}</b>، ليلة قبل فتح التحالفات` : ""}.`)}
+      ${li("⚔", `<b>هجوم التحالف</b>: ضربات تحالفك وقت المواجهة تزيد قوتها.`)}
+      ${li("🛡", `<b>دفاع التحالف</b>: الضرر اللي يجي تحالفك وقت المواجهة يخف.`)}
+      ${li("💰", `<b>${NFg(C.money)} ريال</b> لديرتك بـ<b>${NFg(C.moneyCost)} عملة</b>.`)}</ul>
+      <div class="gUp"><div><b>المستوى</b><b>الزيادة</b><b>السعر</b></div>${C.up.map((c, i) => `<div><span>${NFg(i + 1)}</span><span>+${NFg((i + 1) * C.step)}٪</span><span>${coinSvg("coinIc sm")}${NFg(c)}</span></div>`).join("")}</div>
+      <p class="gTip">${ic("💡")}<span>الهجوم والدفاع نفس الأسعار. التطوير للتحالف كله: أي عضو يطوّر، ينفع الكل. ويشتغل بمواجهات البطولة بس، مو بالحروب العادية.</span></p>`, "", "gCoin")}
+
     ${sec("👑", "الجوائز والألقاب", `<p>البطل والوصيف ونص النهائي ياخذون <b>ريالات ودنانير ولولو</b>… وفوقها لقب يلمع جنب ديرتك بالشات طول العمر:</p>
       <div class="gTitles"><span class="cup-title t0">🏆 بطل الجوف S1</span><span class="cup-title t1">🏅 وصيف الجوف S1</span><span class="cup-title t2">🏅 نخبة الجوف S1</span></div>`, "gGold")}
 
@@ -199,12 +223,15 @@ function guide() {
       ${btn("eye", "التوقعات", "توقّع مين يفوز قبل كل مواجهة")}
       ${btn("🏅", "الجوائز", "وش ياخذ البطل والوصيف ونص النهائي")}
       ${btn("📜", "سجل الأبطال", "أبطال المواسم اللي فاتت")}
-      ${btn("📖", "القوانين", "القوانين كاملة بالتفصيل")}</div>`)}
+      ${btn("📖", "القوانين", "القوانين كاملة بالتفصيل")}</div>
+      <p>وفوق باللعبة جنب الدينار:</p><div class="gBtns">
+      <div class="gBtn"><i>${coinSvg("coinIc")}</i><b>عملة التحالف</b><span>رصيدك، الشراء من البوت، وتطوير الهجوم والدفاع والفلوس</span></div></div>`)}
 
     <div class="gEnd">${ic("🔥", "gi big")}<b>جاهز؟</b><span>جهّز دفاعاتك، اختر شريكك، وخل اسم ديرتك يلمع بالذهبي.</span>
       <button type="button" class="hubGo" id="gBack">تمام، فهمت</button></div>
   </div>`, "cupGuide");
   $("gBack").onclick = () => { sfx.tap(); hub(); };
+  if (to) requestAnimationFrame(() => document.getElementById(to)?.scrollIntoView({ block: "start" }));
 }
 let gate = null; // {city, paid, bot}
 async function readGate() {
@@ -226,6 +253,75 @@ function paySheet() {
     <a class="payGo" href="${esc(gate.bot)}" target="_blank" rel="noopener noreferrer">أنشئ تحالفك عبر التلقرام</a>
     <small>عندك دعوة من تحالف؟ افتح البطولة وانضم بدون دفع.</small></div>`, "cupPay");
 }
+
+// ---------- «عملة التحالف» (the owner, 19 Dec 2026: «ابي نضيف عمله اسمه عمله التحالف وابيها تكون له تطويرات … زيادة نسبه الهجوم …
+// زيادة نسبه الدفاع … فلوس بعملات التحالف»; «تحط عمله التحالفات عند ايقونه الدينار فوق»; the bot's link «يصير شفاف لين الليله اللي
+// قبل انشاء التحالف بيوم»). The coins live on the game's server (src/worker.js cupCoin), the developer puts them in after the bot ----------
+const coinBtn = document.createElement("button");
+coinBtn.className = "stat acoin"; coinBtn.id = "statCoin"; coinBtn.type = "button"; coinBtn.setAttribute("aria-label", "عملة التحالف");
+coinBtn.innerHTML = `${coinSvg()}<b id="sCoin">٠</b>`;
+(function placeCoin() {
+  const d = $("statDinar");
+  if (!d) return;
+  const stack = document.createElement("div");
+  stack.className = "coinStack";
+  d.replaceWith(stack); stack.append(d, coinBtn);
+})();
+const coinHidden = () => document.body.matches(".at-menu, :not(.world), .visiting");
+function coinHud() {
+  coinBtn.hidden = coinHidden();
+  $("sCoin") && ($("sCoin").textContent = AR(coin?.n || 0));
+}
+new MutationObserver(coinHud).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+coinHud();
+coinBtn.onclick = () => { sfx.tap(); coinSheet(); refreshCoin(); };
+async function refreshCoin() {
+  try {
+    const r = await api("/world/cup", { name: me()?.name, secret: me()?.secret });
+    if (!r?.coin) return;
+    const was = JSON.stringify(coin); coin = r.coin; if (r.dates) dates = r.dates;
+    coinHud(); if (JSON.stringify(coin) !== was && sheetOpen("cupCoin")) coinSheet();
+  } catch { /* the sheet keeps what it has */ }
+}
+const NF = (n) => Number(n).toLocaleString("ar-EG");
+function coinSheet() {
+  if (!coin) { sheet(`<div id="cupCoin">${GOLD}<p class="hubNote">${ic("⏳")}<span>نجيب رصيدك…</span></p></div>`, "cupCoin"); return; }
+  const t = nowMs(), open = !dates?.coins || t >= dates.coins, n = coin.n || 0, team = coin.team, P = coin;
+  const bar = (k, name, what) => {
+    const lvl = team?.[k] || 0, max = P.up.length, cost = P.up[lvl], full = lvl >= max, can = team && !full && n >= cost;
+    return `<div class="upCard"><div class="upHead"><i>${ic(k === "atk" ? "⚔" : "🛡")}</i><div><b>${name}</b><small>${what}</small></div><em>+${NF(lvl * P.step)}٪</em></div>
+      <div class="upBar">${P.up.map((c, i) => `<span class="${i < lvl ? "on" : ""}"><b>+${NF((i + 1) * P.step)}٪</b><small>${NF(c)}</small></span>`).join("")}</div>
+      <button type="button" class="upGo" data-up="${k}" ${can ? "" : "disabled"}>${full ? "✓ وصلت لأعلى مستوى" : !team ? "تحتاج تحالف عشان تطوّره"
+        : `طوّر لـ +${NF((lvl + 1) * P.step)}٪ <span class="price">${coinSvg("coinIc sm")}${NF(cost)}</span>`}</button></div>`;
+  };
+  sheet(`<div id="cupCoin">${GOLD}
+    <div class="coinTop">${coinSvg("coinIc big")}<div><h2>عملة التحالف</h2><p><b class="coinN">${NF(n)}</b> عملة عندك</p></div></div>
+    ${open ? `<a class="coinBuy" href="${esc(P.bot)}" target="_blank" rel="noopener noreferrer">${ic("send", "gi dark")}اشترِ عملات من بوت التلقرام</a>
+      <small class="coinHint">اكتب اسم ديرتك بالبوت، وبعد الدفع توصلك العملات هنا.</small>`
+      : `<span class="coinBuy off" aria-disabled="true">${ic("send", "gi dark")}اشترِ عملات من بوت التلقرام</span>
+      <small class="coinHint">${ic("⏳")}يفتح الشراء ${day(dates.coins)} · <b data-left="${dates.coins}" data-done="مفتوح الحين">باقي ${left(dates.coins - t, true)}</b></small>`}
+    <h3 class="coinH">${ic("🏆")}طوّر تحالفك${team ? ` <small>«${esc(team.name)}»</small>` : ""}</h3>
+    ${team ? "" : `<p class="hubNote">${ic("🔒")}<span>التطويرات للتحالف كله: أنشئ تحالفك أو انضم لتحالف، وبعدها أي عضو يطوّره بعملاته.</span></p>`}
+    ${bar("atk", "هجوم التحالف", "ضربات تحالفك بالمواجهة تزيد قوتها")}
+    ${bar("def", "دفاع التحالف", "الضرر اللي يجي تحالفك بالمواجهة يخف")}
+    <div class="upCard money"><div class="upHead"><i>${ic("💰")}</i><div><b>فلوس لديرتك</b><small>تنضاف لميزانيتك على طول</small></div></div>
+      <button type="button" class="upGo" data-up="money" ${n >= P.moneyCost ? "" : "disabled"}>${NF(P.money)} ريال <span class="price">${coinSvg("coinIc sm")}${NF(P.moneyCost)}</span></button></div>
+    <button type="button" class="hubGuide" id="coinGuide"><b>${ic("📖")}شرح البطولة والعملة</b></button>
+  </div>`, "cupCoin");
+  $("coinGuide").onclick = () => { sfx.tap(); guide("gCoin"); };
+  document.querySelectorAll("#cupCoin [data-up]").forEach((b) => (b.onclick = async () => {
+    if (!b.classList.contains("sure")) { sfx.tap(); b.classList.add("sure"); b.dataset.was = b.innerHTML; b.innerHTML = "متأكد؟ اضغط مرة ثانية"; setTimeout(() => { if (b.isConnected && b.classList.contains("sure")) { b.classList.remove("sure"); b.innerHTML = b.dataset.was; } }, 3500); return; }
+    b.disabled = true;
+    try {
+      const r = await api("/world/cup", { name: me()?.name, secret: me()?.secret, coin: b.dataset.up }, { readError: true });
+      if (r.coin) { coin = r.coin; coinHud(); }
+      if (r.error) toast(r.error, "bad");
+      else { sfx.coin?.(); toast(b.dataset.up === "money" ? `وصلك ${NF(r.money)} ريال` : "تطوّر تحالفك ✓"); if (r.money) warPoll(true); }
+    } catch { toast("ما قدرت أوصل للسيرفر، حاول مرة ثانية", "bad"); }
+    if (sheetOpen("cupCoin")) coinSheet();
+  }));
+}
+NAME_KEEP.add("cupCoin");
 
 // ---------- the raid and «تابع»: the match's war, answered by the cup's server as the player's own city ----------
 let raid = null; // {match, city, token, plot, cities, delta, entering, scene}

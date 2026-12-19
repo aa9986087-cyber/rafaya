@@ -10,8 +10,36 @@ import { worthOf, MOSQUES } from "./war.js";
 
 export const CUP_DINARS = 3; // each town of the winning alliance, for every match it wins
 const DMG_ALL = 10000;
+// «عملة التحالف» (the owner, 19 Dec 2026): bought in the Telegram bot and put in by the developer (the control panel's player
+// card, like the dinar); spent on the alliance's two upgrades («زيادة نسبة هجوم ٢٪ بـ١٥ عملة … ٤ بـ٣٠ … ٦ بـ٦٠ … ٨ بـ١٢٠ …
+// ١٠ بـ٢٤٠ … والدفاع زي الهجوم») or on riyals («المليون بـ٢٠ عملة»). Attack adds, defence takes off, a share of the damage of a
+// match's strikes only (ordinary wars never see it).
+export const ALLY_COIN = { up: [15, 30, 60, 120, 240], step: 2, moneyCost: 20, money: 1000000 };
 
 export const cupWarMixin = {
+  allyCoins(plot) { return this.acct(plot).acoin || 0; },
+  /** Coins in (n > 0) or out (n < 0) of a town's account, logged (the last 30). */
+  addAllyCoin(plot, n, why, notify = true) {
+    const a = this.acct(plot);
+    a.acoin = Math.max(0, (a.acoin || 0) + n);
+    a.aclog = [...(a.aclog || []), { at: this.now(), n, why }].slice(-30);
+    this.saveAcct(plot, a);
+    if (notify && n > 0) this.note(plot, "acoin", `وصلك ${n.toLocaleString("en-US")} من «عملة التحالف»: ${why}`);
+    return a.acoin;
+  },
+  /** The control panel's «عملات التحالف» on a player's card: give (or take with a minus). */
+  adminAllyCoin(plot, n, why) {
+    if (!this.townName(plot)) return { error: "ما لقينا المدينة" };
+    return { acoin: this.addAllyCoin(plot, n, why || (n > 0 ? "من إدارة الجوف" : "تعديل من إدارة الجوف")) };
+  },
+  /** 20 coins become a million riyals as a gift charge (src/worker.js adds them to the town's money in the same transaction). */
+  allyCoinMoney(plot) {
+    const P = ALLY_COIN;
+    if (this.allyCoins(plot) < P.moneyCost) return { error: `تحتاج ${P.moneyCost} عملة` };
+    this.addAllyCoin(plot, -P.moneyCost, "مليون ريال");
+    this.fine(plot, -P.money, "gift", `عملة التحالف: ${P.money.toLocaleString("en-US")} ريال`, "gift", { amount: P.money, title: "مليون ريال", text: `بدّلت ${P.moneyCost} من «عملة التحالف»` });
+    return { money: P.money };
+  },
   /** {match, a, b} = the two towns face each other now; {block} = the cup protects one of them; null = no say. */
   cupGateOf(from, to) {
     try { return this.world?.cupGate?.(Number(from), Number(to)) || null; } catch { return null; }

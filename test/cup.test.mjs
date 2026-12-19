@@ -42,7 +42,7 @@ test("the cup on the server: real towns, hidden from players, payment from the c
 
   const dev0 = await world("Dev", null);
   assert.equal(dev0.open, true); // the developer's town sees it, with the two dates its buttons count down to
-  assert.deepEqual(dev0.dates, { ally: Date.UTC(2026, 11, 27, 17), draw: Date.UTC(2026, 11, 29, 17) }); // alliances Sun 27, draw Tue 29 Dec, 8 PM Saudi time
+  assert.deepEqual(dev0.dates, { coins: Date.UTC(2026, 11, 26, 17), ally: Date.UTC(2026, 11, 27, 17), draw: Date.UTC(2026, 11, 29, 17) }); // coins Sat 26, alliances Sun 27, draw Tue 29 Dec, 8 PM Saudi time
   assert.deepEqual(await world("Khalid", null), { open: false }); // nobody else, yet
   assert.equal((await world("Khalid", { method: "GET", path: "/api/state" })).reply, undefined);
 
@@ -62,10 +62,10 @@ test("the cup on the server: real towns, hidden from players, payment from the c
   const team = (await state("Khalid")).teams[0];
   // alliances open on their day: before it a player can't join or make one (the developer's town could, above)
   const later = Date.now() + 86400000;
-  assert.deepEqual((await admin({ dates: { ally: later, draw: later + 3600000 } })).dates, { ally: later, draw: later + 3600000 });
+  assert.deepEqual((await admin({ dates: { ally: later, draw: later + 3600000 } })).dates, { coins: later - 86400000, ally: later, draw: later + 3600000 });
   const early = await act("Khalid", "teamJoin", { team: team.id });
   assert.equal(early.status, 403); assert.match(early.reply.error, /إنشاء التحالفات يفتح/);
-  assert.equal((await admin({ dates: { ally: 0, draw: 1 } })).error, "راجع التاريخين");
+  assert.equal((await admin({ dates: { ally: 0, draw: 1 } })).error, "راجع التواريخ");
   await admin({ dates: { ally: Date.now() - 60000, draw: later } });
   assert.equal((await act("Khalid", "teamJoin", { team: team.id })).status, 200);
   s = await state("Dev");
@@ -83,4 +83,22 @@ test("the cup on the server: real towns, hidden from players, payment from the c
   assert.deepEqual(r.dmg, []);
   assert.equal((await world("Dev", { method: "GET", path: "/api/plan", query: "plot=91" })).status, 404);
   assert.equal((await admin({ req: { method: "GET", path: "/api/plan", query: "plot=714" } })).status, 200);
+
+  // «عملة التحالف»: the owner puts coins in from the player's card; a member spends them on his alliance or on riyals
+  const coinOf = async (name) => (await world(name, null)).coin;
+  const spend = async (name, coin) => (await board.fetch(new Request("https://x.test/api/world/cup", { method: "POST", body: JSON.stringify({ name, secret: "s-" + name, coin }) }))).json();
+  let k = await coinOf("Dev");
+  assert.equal(k.n, 0); assert.equal(k.team.name, "عقبان النفود"); assert.deepEqual([k.team.atk, k.team.def], [0, 0]);
+  assert.deepEqual(k.up, [15, 30, 60, 120, 240]); assert.equal(k.moneyCost, 20); assert.equal(k.money, 1000000);
+  assert.equal((await spend("Dev", "atk")).error, "تحتاج 15 عملة، عندك 0");
+  const give = await (await board.fetch(new Request("https://x.test/api/admin/acoin", { method: "POST", headers: { "x-admin": tok }, body: JSON.stringify({ plot: 714, n: 100, text: "شراء من البوت" }) }))).json();
+  assert.equal(give.acoin, 100);
+  assert.equal((await spend("Dev", "atk")).coin.team.atk, 1);
+  k = (await spend("Dev", "atk")).coin; assert.equal(k.n, 55); assert.equal(k.team.atk, 2);
+  assert.equal((await coinOf("Khalid")).team.atk, 2); // the whole alliance's
+  assert.equal((await spend("Khalid", "def")).error, "تحتاج 15 عملة، عندك 0");
+  const money0 = sql("SELECT money FROM plots WHERE plot = 714")[0].money;
+  const m = await spend("Dev", "money");
+  assert.equal(m.coin.n, 35); assert.equal(sql("SELECT money FROM plots WHERE plot = 714")[0].money, money0 + 1000000);
+  assert.deepEqual(await spend("Stranger", "atk"), { open: false }); // the cup hidden from him: no coins either
 });

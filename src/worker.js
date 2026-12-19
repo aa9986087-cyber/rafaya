@@ -39,6 +39,7 @@ import { createModeration, nameRuleKey } from "./moderation.js";
 import { REVIEW_ROUTES, verifyReview } from "./review-access.js";
 import { googleSub } from "./google.js";
 import { createCore as createCupCore, setModeration as setCupModeration } from "./cup/core.mjs";
+import { ALLY_COIN } from "../js/cup-war.js";
 const POP_MARKS = [100, 500, 1000, 2500, 5000, 10000, 20000];
 // the cup's alliance actions held until alliances open (cupDates), and a date as the players read it (Saudi time)
 const CUP_ALLY_ACTIONS = new Set(["teamCreate", "teamInvite", "teamJoin", "teamAccept", "teamRequest", "teamRegister"]);
@@ -1338,7 +1339,10 @@ export class Board extends DurableObject {
   cupDates() {
     const row = this.sql.exec("SELECT value FROM meta WHERE key = 'cup_dates'").toArray()[0];
     const d = { ally: Date.UTC(2026, 11, 27, 17), draw: Date.UTC(2026, 11, 29, 17) };
-    try { const a = JSON.parse(row?.value || "null"); if (a?.ally > 0) d.ally = a.ally; if (a?.draw > 0) d.draw = a.draw; } catch { /* the default */ }
+    let coins = 0;
+    try { const a = JSON.parse(row?.value || "null"); if (a?.ally > 0) d.ally = a.ally; if (a?.draw > 0) d.draw = a.draw; if (a?.coins > 0) coins = a.coins; } catch { /* the default */ }
+    // «عملة التحالف»: the bot's link lights up the night before alliances open («لين الليله اللي قبل انشاء التحالف بيوم»)
+    d.coins = coins || d.ally - 24 * 3600000;
     return d;
   }
   /** A real town as the season sees it: its owner, its numbers, its military buildings (and its biggest others), its war account. */
@@ -1396,7 +1400,8 @@ export class Board extends DurableObject {
   /** A player: { open } on its own; with req, the season's answer as he sees it. */
   cupWorld(name, me, body) {
     if (!this.cupOpen(name, me.plot)) return json({ open: false });
-    if (!body.req) return json({ open: true, dates: this.cupDates(), now: Date.now() });
+    if (body.coin) return this.cupCoinBuy(me.plot, String(body.coin));
+    if (!body.req) return json({ open: true, dates: this.cupDates(), now: Date.now(), coin: this.cupCoin(me.plot) });
     if (String(body.req.path || "") === "/api/plan") return json(this.cupPlan(+new URLSearchParams(String(body.req.query || "")).get("plot") || 0));
     const core = this.cupCore(), id = "u" + me.plot, at = (this.cupSeen ||= new Map()).get(id);
     if (!core.hasPlayer(id) || !at || Date.now() - at > 600000) { core.upsertPlayer(this.cupRecord(name, me.plot)); this.cupSeen.set(id, Date.now()); }
@@ -1409,12 +1414,35 @@ export class Board extends DurableObject {
     const [status, reply] = core.handleAs({ player: id, play: true }, rq);
     return json({ status, reply });
   }
+  /** «عملة التحالف» as a player sees it: his coins, his alliance's two upgrades, the prices, the bot's link. */
+  cupCoin(plot) {
+    let team = null; try { team = this.cupCore().teamUp(plot); } catch { /* no season */ }
+    return { n: this.war.allyCoins(plot), team, ...ALLY_COIN, bot: "https://t.me/GamesVamosbot" };
+  }
+  /** Spend coins: "atk" / "def" = the alliance's next level, "money" = a million riyals. */
+  cupCoinBuy(plot, what) {
+    const P = ALLY_COIN, core = this.cupCore(), fail = (error) => json({ error, coin: this.cupCoin(plot) }, 400);
+    if (what === "money") {
+      if (this.war.allyCoins(plot) < P.moneyCost) return fail(`تحتاج ${P.moneyCost} عملة للمليون`);
+      this.txn(() => { const r = this.war.allyCoinMoney(plot); if (r.money) this.sql.exec("UPDATE plots SET money = money + ? WHERE plot = ?", r.money, plot); });
+      return json({ ok: true, money: P.money, coin: this.cupCoin(plot) });
+    }
+    if (what !== "atk" && what !== "def") return fail("وش تبي تطوّر؟");
+    const t = core.teamUp(plot);
+    if (!t) return fail("أنشئ تحالفك أول، بعدين تطوّره");
+    const lvl = t[what];
+    if (lvl >= P.up.length) return fail("وصلت لأعلى مستوى");
+    const cost = P.up[lvl];
+    if (this.war.allyCoins(plot) < cost) return fail(`تحتاج ${cost} عملة، عندك ${this.war.allyCoins(plot)}`);
+    this.txn(() => { this.war.addAllyCoin(plot, -cost, `${what === "atk" ? "هجوم" : "دفاع"} التحالف +${(lvl + 1) * P.step}٪`, false); core.raiseUp(plot, what); });
+    return json({ ok: true, coin: this.cupCoin(plot) });
+  }
   /** The owner's control panel: who sees the cup, and the season as its control room. */
   cupAdmin(body) {
     if (body.dates) {
       const ok = (v) => Number.isFinite(+v) && +v > Date.UTC(2026, 0, 1) && +v < Date.UTC(2030, 0, 1);
-      if (!ok(body.dates.ally) || !ok(body.dates.draw)) return json({ error: "راجع التاريخين" }, 400);
-      const d = { ally: Math.round(+body.dates.ally), draw: Math.round(+body.dates.draw) };
+      if (!ok(body.dates.ally) || !ok(body.dates.draw) || (body.dates.coins != null && !ok(body.dates.coins))) return json({ error: "راجع التواريخ" }, 400);
+      const d = { ally: Math.round(+body.dates.ally), draw: Math.round(+body.dates.draw), ...(body.dates.coins != null ? { coins: Math.round(+body.dates.coins) } : {}) };
       this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('cup_dates', ?)", JSON.stringify(d));
       try { this.adminLog("cup", { dates: d }); } catch { /* the log never stops a change */ }
       return json({ dates: this.cupDates() });
@@ -1912,6 +1940,11 @@ export class Board extends DurableObject {
       const plot = int(body.plot), n = Math.max(-100, Math.min(100, int(body.n)));
       if (!n) return json({ error: "اكتب العدد" });
       return json(this.war.adminDinar(plot, n, clean(body.text, 80)));
+    }
+    if (post && p[0] === "acoin") { // «عملة التحالف» on the player's card (the owner, 19 Dec 2026: «مثل دينار الجوف»)
+      const plot = int(body.plot), n = Math.max(-100000, Math.min(100000, int(body.n)));
+      if (!n) return json({ error: "اكتب العدد" });
+      return json(this.war.adminAllyCoin(plot, n, clean(body.text, 80)));
     }
     if (post && p[0] === "rename") {
       const plot = int(body.plot), town = clean(body.town, 20), t = one("SELECT town FROM plots WHERE plot = ?", plot);
