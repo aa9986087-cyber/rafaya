@@ -190,7 +190,7 @@ export function archive(s, now) {
   x.places = placements(s);
 }
 
-// The title shown by the winner's name in the game's chat and map («بطل الجوف ١»: the season's number is added by itself).
+// The title shown by the winner's name in the game's chat and map («بطل الجوف S1»: the season's number is added by itself).
 // The old default words («الشارة الذهبية» …) were never shown anywhere: they become the new defaults.
 const OLD_BADGES = ['الشارة الذهبية','الشارة الفضية','شارة النخبة'];
 function titleOf(badge, i) {
@@ -198,7 +198,8 @@ function titleOf(badge, i) {
   try { t = cleanText(String(badge ?? ''), 24); } catch { /* empty or not allowed: the default */ }
   return !t || OLD_BADGES.includes(t) ? DEFAULTS[i]?.badge || '' : t;
 }
-export const titleTag = (badge, rank, no) => (titleOf(badge, rank) + (no ? ' ' + Number(no).toLocaleString('ar-EG') : '')).trim();
+// the season as «S1», «S2» … (the owner, 19 Dec 2026: «خل فيه حرف S عشان يرمز للموسم 1»)
+export const titleTag = (badge, rank, no) => (titleOf(badge, rank) + (no ? ' S' + Math.round(Number(no)) : '')).trim();
 
 function settings(body) {
   check(Array.isArray(body.rewards) && body.rewards.length === 3, 'راجع المراكز الثلاثة');

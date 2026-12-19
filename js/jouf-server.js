@@ -1086,7 +1086,7 @@ export const joufMixin = {
     const pr = this.db.get("jmeta", "pres");
     if (pr?.president != null && pr.termEnd > this.now()) out[pr.president] = { ...(out[pr.president] || {}), pres: true };
     for (const b of this.bounties()) out[b.to] = { ...(out[b.to] || {}), wanted: b.pot };
-    // the cup's titles («بطل الجوف ١»), newest first; the best one (champion over runner-up) shows by the name
+    // the cup's titles («بطل الجوف S1»), newest first; the best one (champion over runner-up) shows by the name
     for (const r of this.db.list("cupprize", {}).filter((r) => r.tag).sort((a, b) => a.tier - b.tier || b.at - a.at)) {
       const o = (out[r.plot] = out[r.plot] || {});
       (o.cup = o.cup || []).push({ t: r.tag, tier: r.tier });

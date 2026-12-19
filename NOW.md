@@ -16,7 +16,7 @@
 ## وين وقفنا (2026-12-19, Claude)
 
 **On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «ابي بجنب اسمه بالشات او اي مكان … زي التايتلات
-… ابي يكون بطل الجوف 1»): cup titles. The prize form's «الشارة» is now «اللقب جنب اسمه» (defaults بطل الجوف / وصيف الجوف / نخبة الجوف;
+… ابي يكون بطل الجوف 1»): cup titles. The prize form's «الشارة» is now «اللقب جنب اسمه» (defaults بطل الجوف / وصيف الجوف / نخبة الجوف, then « S1» for the season (the owner: «خل فيه حرف S عشان يرمز للموسم 1»);
 the old never-shown words map to them, `titleOf`/`titleTag` in `extras.mjs`); the season's number is added (`seasonNo` in `core.mjs`,
 `pendingPayouts` sends `tag` and `rank`). `cupPrize` keeps `tag`, `tier` in the `cupprize` row; `mapTags` (`js/jouf-server.js`) gives
 `cup: [{t, tier}]` (best first); `cupTitleHtml` (`js/ui-jouf.js`) draws a gold/silver/bronze pill with a slow shine (`.cup-title` in
