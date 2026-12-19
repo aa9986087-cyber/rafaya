@@ -102,4 +102,14 @@ test("the cup on the server: real towns, hidden from players, payment from the c
   const m = await spend("Dev", "money");
   assert.equal(m.coin.n, 85); assert.equal(sql("SELECT money FROM plots WHERE plot = 714")[0].money, money0 + 1000000);
   assert.deepEqual(await spend("Stranger", "atk"), { open: false }); // the cup hidden from him: no coins either
+
+  // the alliances' chat for the owner: each line kept for good, even after a member leaves (the season drops its chat then)
+  assert.equal((await act("Khalid", "teamChat", { text: "نضرب بكرة الساعة ٩" })).status, 200);
+  assert.equal((await act("Dev", "teamChat", { text: "تمام" })).status, 200);
+  assert.equal((await act("Khalid", "teamLeave", {})).status, 200);
+  assert.equal((await state("Dev")).allianceChat.length, 0);
+  const chats = (await (await board.fetch(new Request("https://x.test/api/admin/allychat", { headers: { "x-admin": tok } }))).json()).cup;
+  assert.equal(chats.length, 1); assert.equal(chats[0].name, "عقبان النفود");
+  assert.deepEqual(chats[0].lines.map((l) => [l.town, l.owner, l.text]), [["خوعا", "Khalid", "نضرب بكرة الساعة ٩"], ["الايطريه", "Dev", "تمام"]]);
+  assert.deepEqual(chats[0].members.map((m) => m.town).sort(), ["الايطريه", "خوعا"]);
 });

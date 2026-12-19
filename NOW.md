@@ -25,6 +25,11 @@
   only, sea raids not). 20 coins → 1,000,000 riyals (gift charge + `plots.money`).
   The founder gets 50 coins once a town when his alliance is made (the owner: «ابي 50 عمله تكون للمؤسس»; `allyCoinFounder`, `acct.acoinStart`,
   called after a 200 `teamCreate` in `cupWorld`); the pay sheet, the guide and the coin sheet say it.
+- The cup alliances' chats for the owner (the owner: «اقدر اشوف المحادثات بين المتحالفين صح؟» → «ايه ضيفه وخل الرسايل تنحفظ»): each line
+  is kept for good in the table `cupchat` (`cupChatKeep` after a 200 `teamChat` in `cupWorld`, from `lastChat` in `core.mjs`); the season
+  still keeps only 60 and drops them when a member leaves. `GET /api/admin/allychat` adds `cup` (`cupChats`: kept lines + the season's
+  older ones, `teamChats`); the control panel's «🤝 شات التحالفات» shows «🏆 تحالفات البطولة» on top (town, owner, text, 📍 target,
+  time; «(انحل)» for a gone alliance), the search covers it. Test in `test/cup.test.mjs`; looked at headless with sample data.
 - Worker: `/world/cup` answers `coin` (`cupCoin`); `{coin:"atk"|"def"|"money"}` spends (`cupCoinBuy`, in a `txn`). `cupDates().coins`
   = when the bot's link lights up (default the day before `ally`: Sat 26 Dec 8 PM); a third field in «📅 المواعيد».
 - Game (`js/cup.js`): the coin (`coinSvg`, navy with a gold shield) under the dinar at the top (`.coinStack`, both small); its sheet

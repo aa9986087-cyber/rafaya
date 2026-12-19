@@ -1412,8 +1412,50 @@ export class Board extends DurableObject {
       if (CUP_ALLY_ACTIONS.has(a)) return json({ status: 403, reply: { error: "إنشاء التحالفات يفتح " + cupDay(this.cupDates().ally) } });
     }
     const [status, reply] = core.handleAs({ player: id, play: true }, rq);
+    if (status === 200 && a === "teamChat") { try { this.cupChatKeep(me.plot); } catch (e) { console.warn("cup chat", e); } } // kept for the owner
     if (status === 200 && a === "teamCreate") { try { this.war.allyCoinFounder(me.plot); } catch (e) { console.warn("cup coin", e); } } // «عملة التحالف»: the founder's 50
     return json({ status, reply });
+  }
+  /**
+   * The cup alliances' chats (the owner, 19 Dec 2026: «اقدر اشوف المحادثات بين المتحالفين صح؟» → «خل الرسايل تنحفظ»): each line a town
+   * writes is kept here for good (the season keeps only the last 60 and drops them when a member leaves or a new season starts).
+   */
+  cupChatTable() { this.sql.exec("CREATE TABLE IF NOT EXISTS cupchat (id INTEGER PRIMARY KEY AUTOINCREMENT, team TEXT, name TEXT, color TEXT, members TEXT, plot INTEGER, text TEXT, target INTEGER, at INTEGER)"); }
+  cupChatKeep(plot) {
+    const r = this.cupCore().lastChat(plot);
+    if (!r) return;
+    this.cupChatTable();
+    const m = r.msg, target = /^u\d+$/.test(String(m.target || "")) ? +String(m.target).slice(1) : null;
+    this.sql.exec("INSERT INTO cupchat (team, name, color, members, plot, text, target, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      r.team.id, r.team.name || "", r.team.color || "", JSON.stringify(r.team.members), plot, String(m.text || "").slice(0, 400), target, m.at || Date.now());
+  }
+  /** For «🤝 شات التحالفات»: every cup alliance with all its kept lines (and the season's lines from before they were kept). */
+  cupChats() {
+    this.cupChatTable();
+    const face = (p) => ({ plot: p, town: this.war.townName(p) || "", owner: this.war.townRow?.(p)?.owner || this.sql.exec("SELECT owner FROM plots WHERE plot = ?", p).toArray()[0]?.owner || "" });
+    const groups = new Map(), seen = new Set();
+    const group = (id, name, color, members, live) => {
+      if (!groups.has(id)) groups.set(id, { id, name, color, members: new Set(), live, lines: [] });
+      const g = groups.get(id); members.forEach((x) => g.members.add(x)); if (live) { g.live = true; g.name = name || g.name; } return g;
+    };
+    let live = [];
+    try { live = this.cupCore().teamChats(); } catch { /* no season */ }
+    const liveIds = new Set(live.map((t) => t.id));
+    for (const r of this.sql.exec("SELECT * FROM cupchat ORDER BY at").toArray()) {
+      let mem = []; try { mem = JSON.parse(r.members) || []; } catch { /* none */ }
+      group(r.team, r.name, r.color, mem, false).lines.push({ plot: r.plot, text: r.text, target: r.target, at: r.at });
+      seen.add(`${r.plot}:${r.at}`);
+    }
+    for (const t of live) {
+      const g = group(t.id, t.name, t.color, t.members, true);
+      for (const m of t.chat) { const plot = +String(m.by).slice(1); if (!Number.isInteger(plot) || seen.has(`${plot}:${m.at}`)) continue;
+        g.lines.push({ plot, text: m.text, target: /^u\d+$/.test(String(m.target || "")) ? +String(m.target).slice(1) : null, at: m.at }); }
+    }
+    return [...groups.values()].map((g) => {
+      g.lines.sort((x, y) => x.at - y.at);
+      return { id: g.id, name: g.name, color: g.color, live: liveIds.has(g.id), members: [...g.members].map(face), last: g.lines.at(-1)?.at || 0,
+        lines: g.lines.map((l) => ({ ...face(l.plot), text: l.text, at: l.at, ...(l.target ? { target: this.war.townName(l.target) || "" } : {}) })) };
+    }).sort((x, y) => y.last - x.last);
   }
   /** «عملة التحالف» as a player sees it: his coins, his alliance's two upgrades, the prices, the bot's link. */
   cupCoin(plot) {
@@ -1912,7 +1954,7 @@ export class Board extends DurableObject {
       return json(r);
     }
     if (!post && p[0] === "jouf") return json(this.war.adminView());
-    if (!post && p[0] === "allychat") return json(this.war.adminAllyChat()); // the owner only: every alliance's chat, to watch for cheating // the states, the alliances, the council, the dinars
+    if (!post && p[0] === "allychat") return json({ ...this.war.adminAllyChat(), cup: this.cupChats() }); // the owner only: every alliance's chat, to watch for cheating // the states, the alliances, the council, the dinars
     if (post && p[0] === "hide") { // «👻 أخفِ»: a town gone from everything others see, until shown again (nothing is lost)
       const plot = int(body.plot), hid = this.hiddenPlots();
       if (!one("SELECT 1 FROM plots WHERE plot = ?", plot)) return json({ error: "ما لقيت المدينة" });

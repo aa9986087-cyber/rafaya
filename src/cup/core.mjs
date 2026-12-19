@@ -325,8 +325,13 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
     return {id:t.id,name:t.name,atk:t.up?.atk|0,def:t.up?.def|0,max:UP_MAX,step:UP_STEP}}
   function raiseUp(plot,kind){ensure(); if(!s.real||!['atk','def'].includes(kind))return null; const t=allyOf(idOf(plot)); if(!t)return null;
     t.up={atk:t.up?.atk|0,def:t.up?.def|0}; if(t.up[kind]>=UP_MAX)return null; t.up[kind]++; save(); return teamUp(plot)}
+  // The cup alliances' chats for the owner (the owner, 19 Dec 2026: «اقدر اشوف المحادثات بين المتحالفين صح؟» → «خل الرسايل تنحفظ»):
+  // the last line a town wrote (src/worker.js keeps each one for good), and every alliance's chat as the season holds it now.
+  const chatTeam=t=>({id:t.id,name:t.name,color:t.color||'',members:[...new Set([...(t.members||[]),...(t.frozen||[])])].filter(p=>/^u\d+$/.test(p)).map(plotOf)});
+  function lastChat(plot){ensure(); const t=allyOf(idOf(plot)); if(!t)return null; const m=t.chat?.findLast(x=>x.by===idOf(plot)); return m?{team:chatTeam(t),msg:{...m}}:null}
+  const teamChats=()=>{ensure();return s.teams.filter(t=>!t.fake).map(t=>({...chatTeam(t),chat:(t.chat||[]).map(m=>({...m}))}))};
   const realSeason=()=>{ensure();return !!s.real};
   const hasPlayer=id=>{ensure();return s.players.some(p=>p.id===id)};
-  return {handle,open,sweep,reload,handleAs,upsertPlayer,realSeason,hasPlayer,teamUp,raiseUp,cupGate,realMatches,setLoss,markRepaired,pendingPayouts,markPayout};
+  return {handle,open,sweep,reload,handleAs,upsertPlayer,realSeason,hasPlayer,teamUp,raiseUp,lastChat,teamChats,cupGate,realMatches,setLoss,markRepaired,pendingPayouts,markPayout};
 }
 export {setModeration} from './alliances.mjs';
