@@ -49,3 +49,65 @@ body:has(#sheet:not([hidden]),#toolChip:not([hidden]),#arrange:not([hidden]),#ca
 #joufPay b { color:#ffda88 }
 #joufPay .payGo { display:block; text-align:center; text-decoration:none; color:#1c2031; font-weight:800; font-size:16px; padding:12px; border-radius:14px; background:linear-gradient(120deg,#f4c36a,#ffe9b2); margin-top:10px }
 #joufPay small { display:block; color:#b3c5d9; margin-top:8px }
+/* the countdowns on the two buttons (the owner, 19 Dec 2026: «أبي يكون عليهم وقت … بالأيام وبساعات») */
+#joufCup .cupClock, #joufMake .cupClock { position:absolute; left:50%; bottom:-10px; transform:translateX(-50%); white-space:nowrap; direction:rtl;
+  padding:1px 6px; border-radius:9px; font:800 10px/1.5 Almarai,sans-serif; color:#fff; background:linear-gradient(120deg,#b3261e,#e0483c);
+  border:1.5px solid #ffe0a0; box-shadow:0 2px 6px #0006; pointer-events:none; }
+#joufCup .cupClock { bottom:auto; top:-11px; }
+#joufCup .cupClock[hidden], #joufMake .cupClock[hidden] { display:none }
+#joufMake .makeText { display:block }
+#joufMake.ticking { filter:saturate(.75) }
+#joufPay .cupDates { display:grid; gap:8px; margin:10px 0 }
+#joufPay .cupDates div { display:grid; gap:2px; padding:10px 12px; border-radius:14px; background:#1a2c47; border:1px solid #c5a86955 }
+#joufPay .cupDates span { color:#e6eef9; font-size:15px }
+#joufPay .cupDates em { font-style:normal; color:#ff9a8f; font-size:13px }
+/* the small screen behind the two buttons, and the guide (the owner, 19 Dec 2026: «تطلع له … خيار التعليمات … بشكل … حلو ممتع … يجذبه») */
+#sheet:has(#cupHub,#cupGuide) .sheet-box { background:#0d1a2d; border:1px solid #c5a869; color:#fffcf4 }
+#cupHub, #cupGuide { text-align:right; font:700 14px/1.75 Almarai,sans-serif; color:#e6eef9 }
+#cupHub .hubTop { display:flex; gap:12px; align-items:center; margin-bottom:10px }
+#cupHub .hubTop img { width:58px; height:58px; filter:drop-shadow(0 4px 10px #f4c36a55) }
+#cupHub h2 { margin:0; color:#ffda88; font-size:21px }
+#cupHub .hubTop small { color:#b3c5d9; font-size:12.5px }
+.hubDates { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0 }
+.hubDate { position:relative; display:grid; gap:1px; padding:12px 10px 10px; border-radius:16px; text-align:center;
+  background:linear-gradient(160deg,#21385a,#132239); border:1px solid #c5a86966; box-shadow:inset 0 1px 0 #ffffff14 }
+.hubDate i { font-style:normal; font-size:24px }
+.hubDate b { color:#ffda88; font-size:12.5px; line-height:1.4 }
+.hubDate span { color:#fff; font-size:13px; line-height:1.5 }
+.hubDate em { font-style:normal; margin-top:4px; padding:2px 6px; border-radius:10px; background:#b3261e; color:#fff; font-size:12px }
+.hubDate.done em { background:#2f7d5a }
+.hubNote { margin:6px 0; padding:9px 12px; border-radius:12px; background:#ffda8814; border:1px dashed #ffda8866; color:#ffe9b2; font-size:13px }
+.hubActs { display:grid; gap:8px; margin-top:10px }
+.hubGuide, .hubGo { display:grid; gap:0; width:100%; border:0; border-radius:15px; padding:12px; font:800 16px/1.4 Almarai,sans-serif; cursor:pointer }
+.hubGuide { color:#fff4d6; background:linear-gradient(120deg,#2b4a78,#1b3050); border:1.5px solid #ffda88 }
+.hubGuide small { color:#b3c5d9; font-size:11.5px; font-weight:700 }
+.hubGo { color:#1c2031; background:linear-gradient(120deg,#f4c36a,#ffe9b2); box-shadow:0 4px 14px #f4c36a44 }
+#cupGuide .gHero { margin:-4px -4px 12px; padding:26px 14px 16px; border-radius:18px; text-align:center; background-size:cover; background-position:center }
+#cupGuide .gHero img { width:70px; height:70px; filter:drop-shadow(0 6px 14px #000a) }
+#cupGuide .gHero h2 { margin:4px 0 0; color:#ffda88; font-size:22px; text-shadow:0 2px 8px #000 }
+#cupGuide .gHero p { margin:0; color:#fff; text-shadow:0 1px 6px #000 }
+#cupGuide .gSec { margin:10px 0; padding:12px 14px; border-radius:16px; background:#142540; border:1px solid #ffffff14 }
+#cupGuide .gSec.gGold { background:linear-gradient(160deg,#3a2d12,#142540 70%); border-color:#c5a86988 }
+#cupGuide h3 { display:flex; align-items:center; gap:8px; margin:0 0 6px; color:#ffda88; font-size:17px }
+#cupGuide h3 i { font-style:normal; display:grid; place-items:center; width:34px; height:34px; border-radius:11px; background:#ffda8822; font-size:19px }
+#cupGuide p { margin:4px 0 }
+#cupGuide b { color:#ffe9b2 }
+#cupGuide .gSteps { list-style:none; margin:4px 0; padding:0; display:grid; gap:8px }
+#cupGuide .gSteps li { display:flex; gap:10px; align-items:flex-start }
+#cupGuide .gSteps li > i { flex:none; font-style:normal; display:grid; place-items:center; width:30px; height:30px; border-radius:50%;
+  background:linear-gradient(140deg,#f4c36a,#c9820d); color:#1c2031; font-weight:900 }
+#cupGuide .gSteps div { display:grid }
+#cupGuide .gSteps span, #cupGuide .gBtn span { color:#b3c5d9; font-size:13px; line-height:1.6 }
+#cupGuide .gList { list-style:none; margin:4px 0; padding:0; display:grid; gap:5px }
+#cupGuide .gTip { margin-top:8px; padding:8px 10px; border-radius:12px; background:#2f7d5a33; border:1px solid #2f7d5a; color:#d9f5e6; font-size:13px }
+#cupGuide .gTitles { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px }
+#cupGuide .gTitles .cup-title { margin:0 }
+#cupGuide .gBtns { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin:6px 0 }
+#cupGuide .gBtn { display:grid; gap:1px; padding:9px 10px; border-radius:13px; background:#0d1a2d; border:1px solid #ffffff12 }
+#cupGuide .gBtn i { font-style:normal; font-size:20px }
+#cupGuide .gBtn b { font-size:14px }
+#cupGuide .gEnd { display:grid; gap:4px; text-align:center; margin:14px 0 4px; padding:14px; border-radius:16px; background:linear-gradient(160deg,#21385a,#0d1a2d) }
+#cupGuide .gEnd > b { font-size:20px; color:#ffda88 }
+#cupHub p, #cupGuide p, #cupGuide li, #cupGuide .gSteps div > b { color:#e6eef9 }
+#cupHub .hubNote { color:#ffe9b2 }
+.hubDate small { color:#b3c5d9; font-size:12px }
