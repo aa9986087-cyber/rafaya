@@ -20,9 +20,13 @@
 the old never-shown words map to them, `titleOf`/`titleTag` in `extras.mjs`); the season's number is added (`seasonNo` in `core.mjs`,
 `pendingPayouts` sends `tag` and `rank`). `cupPrize` keeps `tag`, `tier` in the `cupprize` row; `mapTags` (`js/jouf-server.js`) gives
 `cup: [{t, tier}]` (best first); `cupTitleHtml` (`js/ui-jouf.js`) draws a gold/silver/bronze pill with a slow shine (`.cup-title` in
-`css/style.css`) above the name in the chat (the best one, its own line so a busy name line with flag, crown, alliance and medals stays as it was; the owner: «اللي داخل تحالف مايخرب شكله»), and by the name on the map card (all). The prizes page shows a preview of the pill. Nothing
+`css/style.css`), by the town in the chat (the best one) and on the map card (all). **The chat changed for everyone** (the owner, after
+seeing it crowded: «مايحتاج يطلع اسم الشخص تكفي اسم ديرته والاوسمه اللي كل 3 ايام مايحتاج تطلع بعد»): each line is signed by its town
+alone (`chat-who`, tap = the town as before; no town → the name), with its flag/crown/alliance and cup title; the player's name and the
+medals are no longer shown in the chat (still on the map card and the war room); the time and 🚩 moved under the text (`.chat-foot`).
+The prizes page shows a preview of the pill. Nothing
 shows until a real season's prizes are paid. Tests: `test/cup-war.test.mjs`, `extras.test.mjs`; 49 trial + 285 game pass, smoke ok.
-Shown to the owner as a picture (scratchpad `titles/`). Not shown: the war room's card.
+Shown to the owner as pictures (scratchpad `titles/`, mock markup with the game's CSS; the real chat not opened headless). Not shown: the war room's card. No release note yet (the chat change is visible to players: ask the owner about a note at «ارفع»).
 
 **Released to main, no note, only the developer's town sees the cup** (the owner: «ارفع واهم شي مايشوفونه الاعبين»; live 598e163 with main's 200-players gift merged in, smoke ok live ×3, the new cup files served; who sees it unchanged) (the owner: «رسمه المواجهه مو كانت موجوده قبل؟» →
 «ماتقدر تسوي انه شكل الديره الحقيقي» → «مو زي فخامه اللي سويته بالتجربه» → «الاماكن الاطلاق تكون دايم من النص … ووصول الضربه

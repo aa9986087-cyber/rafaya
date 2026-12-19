@@ -2134,4 +2134,8 @@ body.visiting .spy-hit { display: none; }
 @keyframes cupShine { 0%, 60% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
 @media (prefers-reduced-motion: reduce) { .cup-title::after { animation: none; } }
 .rg-top .cup-title { margin-block: 2px; }
-.chat-title { margin: 0 0 4px; } .chat-title .cup-title { margin-inline-start: 0; font-size: 11px; } /* the cup title above the name: always the same place, the name's line stays as it was */
+.chat-who { background: none; padding: 0; font-size: 13.5px; font-weight: 800; color: var(--c, inherit); } /* the chat signs each line with its town */
+.chat-msg.mine .chat-who { color: #6b440c; }
+.chat-foot { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 2px; font-size: 11px; } .chat-foot small { opacity: .6; } /* the time and the report flag under the line, so the top holds the town and its tags */
+.chat-msg:has(.cup-title) { max-width: 94%; } .chat-head .cup-title { font-size: 11px; padding-inline: 7px; }
+.chat-foot .chat-rep { margin-inline-start: 0; }
