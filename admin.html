@@ -53,6 +53,14 @@
   .subs button:hover { color: var(--ink); border-color: var(--line2); }
   .subs button.on { color: #1a120b; background: linear-gradient(180deg, #f0d38e, var(--gold2)); border-color: transparent; box-shadow: 0 6px 18px -8px rgba(224, 189, 114, .8); }
   main { padding: 14px 16px calc(env(safe-area-inset-bottom, 0px) + 96px); max-width: 880px; width: 100%; margin: 0 auto; }
+  #cupFull { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #0d1626; }
+  #cupFull .cup-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(env(safe-area-inset-top, 0px) + 6px) 10px 6px; border-bottom: 1px solid var(--line); background: #0b111d; }
+  #cupFull .cup-bar b { font-size: 15px; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #cupFull .cup-bar .btn { padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+  #cupFull .cup-who { padding: 10px 14px; border-bottom: 1px solid var(--line); background: #0b111d; }
+  #cupFull iframe { flex: 1; width: 100%; border: 0; background: #0d1626; }
+  body.cup-full { overflow: hidden; }
+  body.cup-full .dock, body.cup-full .side { display: none; }
   .dock { position: fixed; z-index: 3; inset-inline: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 6px;
     background: rgba(23, 17, 12, .9); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--line2); border-radius: 20px; box-shadow: 0 14px 40px -12px #000; }
   .dock button, .side button { position: relative; border: 0; background: transparent; color: var(--muted); font: 700 11px var(--body); border-radius: 14px; padding: 6px 2px; cursor: pointer; display: grid; justify-items: center; gap: 2px; }
@@ -219,6 +227,7 @@ function frame(inner) {
   document.querySelectorAll("[data-group]").forEach((b) => (b.onclick = () => { const gr = GROUPS.find((x) => x[0] === b.dataset.group); go(lastIn[gr[0]] && gr[3].includes(lastIn[gr[0]]) ? lastIn[gr[0]] : gr[3][0]); }));
 }
 async function show() {
+  if (tab !== "cup") document.body.classList.remove("cup-full");
   if (!token) return login();
   frame(`<div class="loading">نحمّل…</div>`);
   try { await pending(); } catch { return; }
@@ -385,18 +394,30 @@ globalThis.cupServe = async (input, init = {}) => {
   const r = await api("cup", { req }).catch((e) => ({ status: 503, reply: { error: e.message } }));
   return new Response(JSON.stringify(r.reply ?? { error: r.error || "ما زبط" }), { status: r.status || 500, headers: { "content-type": "application/json" } });
 };
+// «خله على كامل الواجهه … يادخلت خانه البطوله تدخل كامله» (the owner, 19 Dec 2026): the cup's room covers the whole screen;
+// a thin bar on top: back to the panel, and who sees the cup (a small sheet)
 async function cup() {
   const { access, error } = await api("cup", { req: { method: "GET", path: "/api/live" } });
   if (tab !== "cup") return;
   if (error) throw new Error(error);
   const modes = [["dev", "🔒 ديرتي بس (المطور)"], ["list", "👥 ديرتي وأسماء أختارها"], ["all", "🌍 كل اللاعبين"]];
-  frame(`<div class="card"><b>🏆 دوري أبطال الجوف</b><p class="muted">على اللعبة الحقيقية: المدن واللاعبين الحقيقيين، ومحفوظة في السيرفر. اللاعب يشوف زر البطولة في ديرته بس إذا فتحتها له هنا.</p>
-      <b>مين يشوف البطولة؟</b>
-      <div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">${modes.map(([k, t]) => `<button class="btn${access.mode === k ? " go" : ""}" data-cupmode="${k}">${t}</button>`).join("")}</div>
-      <div id="cupNames" ${access.mode === "list" ? "" : "hidden"}><small class="muted">أسماء اللاعبين (اسم بكل سطر):</small>
-        <textarea id="cupNamesIn" rows="3" style="width:100%">${esc(access.names.join("\n"))}</textarea><button class="btn" id="cupNamesSave">حفظ الأسماء</button></div></div>
-    <iframe id="cupRoom" title="غرفة تحكّم البطولة" src="cup/center.html?embed=1&room=1#admin/console" style="width:100%;height:calc(100dvh - 230px);min-height:520px;border:1px solid var(--line);border-radius:16px;background:#0d1626"></iframe>`);
-  const save = async (mode, names) => { const r = await api("cup", { access: { mode, names } }); if (r.error) return alert(r.error); show(); };
+  const short = { dev: "🔒 ديرتي بس", list: "👥 أسماء", all: "🌍 الكل" };
+  frame(`<div id="cupFull">
+      <div class="cup-bar"><button class="btn" id="cupBack">→ رجوع</button><b>🏆 دوري أبطال الجوف</b><button class="btn" id="cupWho">👁️ ${short[access.mode]}</button></div>
+      <div class="cup-who" id="cupWhoBox" hidden><b>مين يشوف البطولة؟</b><p class="muted">اللاعب يشوف زر البطولة في ديرته بس إذا فتحتها له هنا.</p>
+        <div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">${modes.map(([k, t]) => `<button class="btn${access.mode === k ? " go" : ""}" data-cupmode="${k}">${t}</button>`).join("")}</div>
+        <div id="cupNames" ${access.mode === "list" ? "" : "hidden"}><small class="muted">أسماء اللاعبين (اسم بكل سطر):</small>
+          <textarea id="cupNamesIn" rows="3" style="width:100%">${esc(access.names.join("\n"))}</textarea><button class="btn" id="cupNamesSave">حفظ الأسماء</button></div></div>
+      <iframe id="cupRoom" title="غرفة تحكّم البطولة" src="cup/center.html?embed=1&room=1#admin/console"></iframe></div>`);
+  document.body.classList.add("cup-full");
+  $("cupBack").onclick = () => { document.body.classList.remove("cup-full"); tab = "home"; lastIn.cup = "cup"; scrollTo(0, 0); show(); };
+  $("cupWho").onclick = () => { $("cupWhoBox").hidden = !$("cupWhoBox").hidden; };
+  const save = async (mode, names) => {
+    const r = await api("cup", { access: { mode, names } }); if (r.error) return alert(r.error);
+    const a = r.access || { mode, names };
+    document.querySelectorAll("[data-cupmode]").forEach((b) => b.classList.toggle("go", b.dataset.cupmode === a.mode));
+    $("cupNames").hidden = a.mode !== "list"; $("cupWho").textContent = "👁️ " + short[a.mode]; access.names = a.names;
+  };
   document.querySelectorAll("[data-cupmode]").forEach((b) => (b.onclick = () => {
     const mode = b.dataset.cupmode;
     if (mode === "all" && !confirm("تفتح البطولة لكل اللاعبين؟ بيشوفون زرها في ديرهم.")) return;
