@@ -110,7 +110,7 @@ weapons, planes' sorties). Next: build that (match ↔ the war server's damage o
 headless with the real Worker code (newcomer locked → paid from the room → «✓ دفعت»). Not tried on a real phone.
 Live d50b2485dc, smoke ok live ×3. To show it to players later, the owner does it himself: control panel ← «🏆 البطولة» ← «كل اللاعبين» (or names).
 
-**On the work branch `claude/dreamy-noether-thg4kc`, not on main yet (waiting for «ارفع»)** (2026-12-19, the owner: «سو مثلها
+**Released to main with a note «عدّينا ٢٠٠ لاعب! هدية لكل مدينة» (world, `WHATS_NEW.v.world` «2026-12-19-200»; the owner: «ارفع وخله تنزل بالنشره وبالواجهه وبالشات وبالنشره»)** (2026-12-19, the owner: «سو مثلها
 لـ٢٠٠ لاعب وابي الدنانير 3 ومليون ريال لكل شخص وتشكرهم زي شكرك وافضل وتشجعهم ان ينشرون اللعبه وتخلي بطاقه نشر فيها باركود للعبه
 ياضغط الزر يقدر ينشره على اي منصه او يحفظه عنده»): `thanks200("thanks_200_v1")` at the worker's start (`src/worker.js`), like
 `thanksDinar`: once, only if ≥200 players or towns (the live map had 203 towns): 3 dinars + a 1,000,000 gift charge per town,
