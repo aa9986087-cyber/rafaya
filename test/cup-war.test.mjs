@@ -71,6 +71,25 @@ test("a cup match: strikes with no war, protection, the repair at its end and th
   assert.ok(s.matches[0].towns["30"].hurt > 0 && s.matches[0].towns["10"].hurt === 0); // each town's harm for the match's page
   const rb = war.handle("state", {}, b).rels.find((x) => x.cup === m.id);
   assert.ok(rb.cupLoss.me > 0 && rb.cupLoss.them === 0 && rb.warEnd > now, JSON.stringify(rb)); // صفان's war room: its alliance's loss and the clock
+  // the score is counted as in an ordinary war (the owner: «ابي نفس قوانين الحرب العاديه»)
+  const pct = () => { sweep(); return get(panel).matches[0].towns["30"].hurt; };
+  const hit = pct(), t30 = towns.get(30), redo = () => { t30.snapshot = pack(t30.s); };
+  // building during the match never lowers it
+  for (let x = 2; x < 14; x++) t30.s.tiles[idx(x, 4)].b = { id: "house", lvl: 2, res: 0, cond: 100 };
+  redo();
+  assert.equal(pct(), hit);
+  // clearing the match's rubble does not raise it (the building still counts in what the town was)
+  const stored = war.db.dump().op[done.id].row; // (one missile seldom flattens: make its first building rubble, as a heavier strike would)
+  stored.result.area[0].flat = true; stored.result.area[0].dmg = 100;
+  const flat = stored.result.area.filter((x) => x.flat), hit2 = pct();
+  assert.ok(flat.length > 0 && hit2 >= hit);
+  for (const f of flat) t30.s.tiles[idx(f.x, f.y)].b = null;
+  redo();
+  assert.equal(pct(), hit2, JSON.stringify(flat));
+  // and a building raised on the spot is not counted on top of it
+  for (const f of flat) t30.s.tiles[idx(f.x, f.y)].b = { id: f.id, lvl: f.lvl || 0, res: 0, cond: 100 };
+  redo();
+  assert.equal(pct(), hit2);
   // the sea is part of the match too (صفان has no port here: the port's own answer, not the cup's)
   assert.equal(war.handle("launch", { op: "o2", to: 30, sea: "port", load: { missile: 1 } }, a).error, "ما عنده ميناء");
   // a third town still can't step in

@@ -4,7 +4,7 @@
 // A match's strikes are ordinary strikes of the war server (plan/resolve in js/warserver.js), let through by the cup
 // (world.cupGate): no war declared, no shield or «غايب» in the way. Inside the match all is as in a war: repairs, clearing
 // rubble and building (the owner: «خله طبيعي يقدر يشيل ركام ويبني اللي يبي واذا انتهت الحرب وعنده ركام اللعبه ترجع الركام»). When a match starts, each of its towns' war damage rows
-// are kept (cupBegin); the score is each town's harm from this match's strikes over what stood at the start (cupScore);
+// are kept (cupBegin); the score is each town's harm from this match's strikes, counted as in an ordinary war (cupScore);
 // when it ends the damage rows are put back as they were (cupEnd) and each winning town gets its dinars.
 import { worthOf, MOSQUES } from "./war.js";
 
@@ -27,29 +27,63 @@ export const cupWarMixin = {
     }
     this.db.put("cupsnap", m.id, { at: this.now(), a: m.a, b: m.b, towns, ports }, { at: this.now() });
   },
-  /** A town's harm in the match (0–1): this match's strikes on it, over its worth less the damage it already had. */
+  /**
+   * A town's harm in the match (0–1), counted as in an ordinary war (warHurt in js/warserver.js; the owner, 19 Dec 2026:
+   * «ابي نفس قوانين الحرب العاديه»): the worth of what this match's strikes broke, over what still stood for the match. Damage
+   * the town had that the match did not do is left out of the worth (repairing it puts it back), and so are the mosques; a
+   * building whose rubble was cleared still counts (a building raised on its spot is not counted on top of it: the spot is
+   * worth the bigger of the two). cupScore keeps each town's highest percent, so building during a match never lowers it.
+   */
   cupHurt(m, snap, plot, enemies) {
     const info = this.townInfo(plot), list = info?.snap.list || [];
     const lvlAt = new Map(list.map((b) => [`${b.x}:${b.y}`, b]));
-    let den = 0;
-    const old = new Map((snap.towns[plot] || []).map((d) => [`${d.x}:${d.y}`, d.flat ? 100 : this.wdNow(d, snap.at)]));
-    for (const b of list) {
-      if (b.build > 0 || MOSQUES.has(b.id)) continue;
-      den += worthOf(b.id, b.lvl) * (1 - Math.min(100, old.get(`${b.x}:${b.y}`) || 0) / 100);
+    let total = list.filter((b) => !(b.build > 0)).reduce((n, b) => n + worthOf(b.id, b.lvl), 0), hurt = 0, stops = 0;
+    const ops = [];
+    // (a strike is listed by its launch, before the match's first look; only this match's strikes count)
+    for (const e of enemies) for (const o of this.db.list("op", { k1: String(e), k2: String(plot), since: snap.at - 24 * 3600000, limit: DMG_ALL })) {
+      if (o.cup === m.id && o.status === "done") ops.push(o);
     }
-    let hurt = 0, stops = 0;
-    for (const e of enemies) {
-      // (a strike is listed by its launch, before the match's first look; only this match's strikes count)
-      for (const o of this.db.list("op", { k1: String(e), k2: String(plot), since: snap.at - 24 * 3600000, limit: DMG_ALL })) {
-        if (o.cup !== m.id || o.status !== "done") continue;
-        stops += (o.result?.hits || []).filter((h) => h.intercepted).length;
-        for (const a of o.result?.area || []) {
-          const b = lvlAt.get(`${a.x}:${a.y}`), lvl = a.lvl ?? (b && b.id === a.id ? b.lvl : 0);
-          hurt += worthOf(a.id, lvl) * Math.min(100, a.dmg || 0) / 100;
-        }
+    ops.sort((p, q) => (p.arriveAt || 0) - (q.arriveAt || 0));
+    const mine = new Map(), gone = new Set();
+    for (const o of ops) {
+      stops += (o.result?.hits || []).filter((h) => h.intercepted).length;
+      for (const a of o.result?.area || []) {
+        const k0 = `${a.x}:${a.y}`, b = lvlAt.get(k0), lvl = a.lvl ?? (b && b.id === a.id ? b.lvl : 0), v = worthOf(a.id, lvl);
+        hurt += v * Math.min(100, a.dmg || 0) / 100;
+        mine.set(k0, (mine.get(k0) || 0) + (a.dmg || 0));
+        const k = `${k0}:${a.id}`;
+        if ((!b || b.id !== a.id) && a.flat && !gone.has(k)) { gone.add(k); total += Math.max(0, v - (b ? worthOf(b.id, b.lvl) : 0)); }
       }
     }
-    return { hurt: den > 0 ? Math.min(1, hurt / den) : hurt > 0 ? 1 : 0, stops };
+    let den = total, old = 0;
+    const dmg = this.damage(plot);
+    for (const b of list) {
+      if (b.build > 0) continue;
+      const v = worthOf(b.id, b.lvl);
+      if (!v) continue;
+      if (MOSQUES.has(b.id)) { den -= v; continue; }
+      const d = dmg.get(`${b.x}:${b.y}`);
+      if (!d) continue;
+      old += v * Math.max(0, (d.flat ? 100 : d.wd || 0) - Math.min(100, mine.get(`${b.x}:${b.y}`) || 0)) / 100;
+    }
+    den = Math.max(0, den - old);
+    return { hurt: den > 0 ? Math.min(1, hurt / den) : hurt > 0 ? 1 : 0, stops, m: { hurt, den, old } };
+  },
+  /**
+   * Each town keeps its highest percent of the match (hurtPeak in js/warserver.js): building or upgrading never lowers it;
+   * damage from before the match repaired since the peak is back in the worth, and the peak comes down by it alone.
+   */
+  cupPeak(m, plot, r) {
+    const pk = this.db.get("cuppeak", m.id) || {}, was = pk[plot] || 0, pm = pk.m?.[plot];
+    let v = r.hurt, up = false;
+    if (v > was) { pk[plot] = v; (pk.m ||= {})[plot] = r.m; up = true; }
+    else if (was > v && pm && r.m.old < pm.old - 0.5) {
+      const d = pm.den + (pm.old - r.m.old);
+      v = Math.max(v, d > 0 ? Math.min(1, pm.hurt / d) : 0);
+      pk[plot] = v; pk.m[plot] = { hurt: pm.hurt, den: d, old: r.m.old }; up = true;
+    } else v = Math.max(v, was);
+    if (up) this.db.put("cuppeak", m.id, pk, { at: this.now() });
+    return v;
   },
   /** The match's score: each side's loss (0–100, the average of its towns) and its successful interceptions. */
   cupScore(m) {
@@ -57,7 +91,7 @@ export const cupWarMixin = {
     const snap = this.db.get("cupsnap", m.id);
     const towns = {};
     const side = (mine, other) => {
-      const rows = mine.map((p) => { const r = this.cupHurt(m, snap, p, other); towns[p] = 100 * r.hurt; return r; });
+      const rows = mine.map((p) => { const r = this.cupHurt(m, snap, p, other); r.hurt = this.cupPeak(m, p, r); towns[p] = 100 * r.hurt; return r; });
       return { loss: rows.length ? 100 * rows.reduce((n, r) => n + r.hurt, 0) / rows.length : 0, stops: rows.reduce((n, r) => n + r.stops, 0) };
     };
     const A = side(m.a, m.b), B = side(m.b, m.a);
@@ -102,6 +136,7 @@ export const cupWarMixin = {
         this.note(p, "repair", `🏆 انتهت مواجهة «دوري أبطال الجوف»: رجعت مدينتك مثل ما كانت قبلها (${fixed} مبنى تصلّح${pop ? `، ورجع ${pop} من أهلها` : ""}). المصاريف والصواريخ اللي استخدمتها ما ترجع.`);
       }
       this.db.del("cupsnap", m.id);
+      this.db.del("cuppeak", m.id);
     }
     const won = m.winner === m.teams?.[0] ? m.a : m.winner === m.teams?.[1] ? m.b : [];
     for (const p of won) this.addDinar(p, CUP_DINARS, `فوز في «دوري أبطال الجوف»`);
