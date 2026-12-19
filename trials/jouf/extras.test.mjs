@@ -156,3 +156,23 @@ test('appeals are private, reviewable once and never alter match outcomes',()=>{
   assert.throws(()=>act(s,'moderate',review,now,admin));
   assert.equal(s.matches[0].status,'live');
 });
+
+test('the real season: the developer sets the prizes, only real towns are paid, by the game server, once',()=>{
+  const s = fixture();
+  s.real = true;
+  for (const p of s.players) if (p.id !== 'p2') p.id = 'u' + p.id.slice(1); // p2 is a made-up town
+  for (const t of s.teams) { t.members = t.members.map(id => id === 'p2' ? id : 'u' + id.slice(1)); t.frozen = [...t.members]; }
+  const rewards = structuredClone(view(s,now,admin).rewards);
+  rewards[0] = {...rewards[0], money:500000, dinar:10, pearl:40};
+  act(s,'configureRewards',{rewards},now,admin);
+  close(s);
+  const order = {rewards,archiveId:view(s,now,admin).rewardLedger.archiveId};
+  act(s,'payRewards',order,now,admin);
+  const paid = s.extras.payouts;
+  assert.ok(paid.every(o => o.game && !o.sent && /^u\d+$/.test(o.id)));
+  assert.ok(!paid.some(o => o.id === 'p2'));
+  const champ = paid.filter(o => o.team === 't1');
+  assert.deepEqual(champ.map(o => [o.plot, o.money, o.dinar, o.pearl]), [[1,500000,10,40]]);
+  assert.equal(s.players[0].money, 123456); // nothing in the trial's own accounts: the town gets it in the game
+  assert.throws(()=>act(s,'payRewards',order,now,admin));
+});

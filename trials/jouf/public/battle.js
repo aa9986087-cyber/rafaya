@@ -444,6 +444,65 @@ function broadcast(s,id) {
 
 // «دوري أبطال الجوف» on the game's server (the owner, 19 Dec 2026: the gaps «اشتغل عليها وخلصها»): a real match is fought in the
 // game's own war, so its page shows the real score (each town's harm, the interceptions) and sends the player into his war room.
+// «الرسمة» on a real match's page (the owner, 19 Dec 2026: «سو الاثنين وورني تجربة»): every town of both alliances, its
+// ring filling red with its harm, and the match's newest strikes flying from town to town (stopped ones break off halfway).
+// Drawn from the game's own war (m.shots, m.towns): nothing here decides anything.
+const seenShots = new Set();
+const ago = (at,now) => { const m = Math.max(0,Math.round((now-at)/60000)); return m < 1 ? "الحين" : m === 1 ? "قبل دقيقة" : m === 2 ? "قبل دقيقتين" : m <= 10 ? "قبل "+m+" دقائق" : m < 60 ? "قبل "+m+" دقيقة" : "قبل "+Math.round(m/60)+" ساعة"; };
+function realMap(s,m,towns) {
+  const W = 360, H = 236, cols = [["#f6c36a",W-58],["#71c6ff",58]];
+  const at = {}, nodes = [];
+  [m.a,m.b].forEach((id,i) => {
+    const list = towns(id), n = Math.max(1,list.length), [color,x0] = cols[i];
+    list.forEach((c,k) => {
+      const y = 34 + (k+0.5) * (H-60) / n, x = x0 + (i ? 1 : -1) * Math.sin(Math.PI*(k+0.5)/n) * 22;
+      at[c.plot] = {x,y,color};
+      nodes.push({...c,x,y,color});
+    });
+  });
+  const shots = (m.shots || []).filter(x => at[x.from] && at[x.to]).slice(-12);
+  const fresh = shots.filter(x => !seenShots.has(x.id)).slice(-4).map(x => x.id);
+  shots.forEach(x => seenShots.add(x.id));
+  if (!fresh.length && shots.length && !seenShots.has("seen:"+m.id)) fresh.push(...shots.slice(-3).map(x => x.id)); // the first look plays the newest ones
+  seenShots.add("seen:"+m.id);
+  const arcs = shots.map((x,i) => {
+    const a = at[x.from], b = at[x.to], age = shots.length - 1 - i, stopped = x.n && x.stop >= x.n;
+    const mx = (a.x+b.x)/2, my = Math.min(a.y,b.y) - 34 - (i % 3) * 10, d = `M${a.x.toFixed(1)} ${a.y.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+    const op = Math.max(.18, 1 - age * .09), isNew = fresh.includes(x.id), key = "rs"+i;
+    // a stopped strike ends where the interceptor met it (two thirds of the way)
+    const t = .66, sx = (1-t)*(1-t)*a.x + 2*(1-t)*t*mx + t*t*b.x, sy = (1-t)*(1-t)*a.y + 2*(1-t)*t*my + t*t*b.y;
+    const cut = `M${a.x.toFixed(1)} ${a.y.toFixed(1)} Q${(a.x+t*(mx-a.x)).toFixed(1)} ${(a.y+t*(my-a.y)).toFixed(1)} ${sx.toFixed(1)} ${sy.toFixed(1)}`;
+    return `<g class="rm-shot${isNew ? " rm-new" : ""}" style="opacity:${op}">
+      <path id="${key}" d="${stopped ? cut : d}" pathLength="100" class="rm-arc${stopped ? " rm-stop" : ""}" stroke="${a.color}"${stopped ? ' stroke-dasharray="4 4"' : ""}/>
+      ${stopped ? `<g transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)})"><g class="rm-block"><circle r="7"/><path d="M-3 -3L3 3M3 -3L-3 3"/></g></g>`
+        : `<circle cx="${b.x.toFixed(1)}" cy="${b.y.toFixed(1)}" r="${(9 + Math.min(10,x.hit)).toFixed(0)}" class="rm-boom"/>`}
+      ${age < 4 ? `<circle r="3.2" class="rm-dot" fill="${a.color}"><animateMotion dur="${(2.2 + age*.4).toFixed(1)}s" repeatCount="indefinite" calcMode="linear"><mpath href="#${key}"/></animateMotion></circle>` : ""}
+      ${x.n > 1 ? `<text x="${(.56*a.x+.375*mx+.0625*b.x).toFixed(1)}" y="${(.56*a.y+.375*my+.0625*b.y - 5).toFixed(1)}" class="rm-n">×${x.n}</text>` : ""}
+    </g>`;
+  }).join("");
+  const C = 2*Math.PI*17;
+  const dots = nodes.map(c => `<g class="rm-town" transform="translate(${c.x.toFixed(1)} ${c.y.toFixed(1)})">
+      <circle r="17" class="rm-base" stroke="${c.color}"/>
+      <circle r="17" class="rm-harm" stroke-dasharray="${(C*Math.min(100,c.hurt)/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90)"/>
+      <text y="4" class="rm-pc">${Math.round(c.hurt)}٪</text>
+      <text y="31" class="rm-name">${esc(String(c.city).slice(0,12))}</text>
+    </g>`).join("");
+  const last = shots.slice(-3).reverse().map(x => {
+    const f = nodes.find(c => c.plot===x.from), t = nodes.find(c => c.plot===x.to);
+    return `<li><b>${esc(f?.city||"")}</b> ${x.n ? "أطلقت "+fmt(x.n) : "ضربت"} على <b>${esc(t?.city||"")}</b>${x.n && x.stop >= x.n ? " · وانصدّت كلها" : x.stop ? ` · انصدّ ${fmt(x.stop)}` : ""}${x.hit ? ` · ${fmt(x.hit)} مبنى انضرب` : ""} <small>${ago(x.at,s.now)}</small></li>`;
+  }).join("");
+  return `<section class="panel rt-map">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="رسمة المواجهة: المدن والضربات">
+      <defs><radialGradient id="rmField" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#1b2b48"/><stop offset="1" stop-color="#0a1221"/></radialGradient></defs>
+      <rect width="${W}" height="${H}" rx="14" fill="url(#rmField)"/>
+      <path d="M${W/2} 14V${H-14}" class="rm-mid"/>
+      <text x="${W-58}" y="18" class="rm-side" fill="${cols[0][0]}">${esc(team(s,m.a)?.name||"")}</text>
+      <text x="58" y="18" class="rm-side" fill="${cols[1][0]}">${esc(team(s,m.b)?.name||"")}</text>
+      ${arcs}${dots}
+    </svg>
+    ${last ? `<ul class="rm-feed">${last}</ul>` : `<p class="muted rm-empty">${live(m) ? "ما فيه ضربات للحين: أول ما يطلق أحد تطلع هنا" : "ما صار ضرب في هالمواجهة"}</p>`}
+  </section>`;
+}
 function realRoom(s,m) {
   const me=s.me, side=[m.a,m.b].findIndex(id=>(team(s,id)?.frozen||team(s,id)?.members||[]).includes(me));
   const towns=id=>(team(s,id)?.frozen||team(s,id)?.members||[]).map(pid=>{
@@ -474,6 +533,7 @@ function realRoom(s,m) {
     ${scoreboard(s,m)}${when}
     ${done(m)&&w?`<section class="panel rt-won">${icon("trophy",24)}<b>فاز ${esc(w.name)}</b><small>${esc(m.reason||"")}${m.restoredAt?" · رجعت المدن مثل ما كانت":""}${m.prize?.towns?.length?` · كل ديرة فايزة أخذت ${m.prize.dinars} دنانير`:""}</small></section>`:""}
     ${live(m)&&side>=0?`<section class="panel rt-tip">${icon("swords",20)}<span>اضغط «هاجمها» على ديرة من خصمك: تدخل ديرته من غرفة الحرب وتحدد وتطلق مثل أي حرب. ما يحتاج تعلن حرب.</span></section>`:""}
+    ${live(m)||done(m)?realMap(s,m,towns):""}
     <div class="rt-sides">${column(m.a,0)}${column(m.b,1)}</div>
     <section class="panel rt-rules"><h3>${icon("book-open",18)} قوانين المواجهة</h3><ul>
       <li>الضرب حقيقي على المدن، بدون إعلان حرب، والدرع والغياب ما يحمون منه.</li>

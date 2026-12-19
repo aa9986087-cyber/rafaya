@@ -4,9 +4,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { cleanText } from './alliances.mjs';
 
 const DEFAULTS = [
-  { title: 'بطل الجوف', badge: 'الشارة الذهبية', money: 100000, dinar: 3 },
-  { title: 'وصيف الجوف', badge: 'الشارة الفضية', money: 50000, dinar: 2 },
-  { title: 'نصف النهائي', badge: 'شارة النخبة', money: 25000, dinar: 1 }
+  { title: 'بطل الجوف', badge: 'الشارة الذهبية', money: 100000, dinar: 3, pearl: 0 },
+  { title: 'وصيف الجوف', badge: 'الشارة الفضية', money: 50000, dinar: 2, pearl: 0 },
+  { title: 'نصف النهائي', badge: 'شارة النخبة', money: 25000, dinar: 1, pearl: 0 }
 ];
 const MUTE = 600_000;
 const check = (ok, reason) => { if (!ok) throw new Error(reason); };
@@ -192,9 +192,11 @@ export function archive(s, now) {
 function settings(body) {
   check(Array.isArray(body.rewards) && body.rewards.length === 3, 'راجع المراكز الثلاثة');
   return body.rewards.map(r => {
+    const pearl = r?.pearl ?? 0;
     check(Number.isSafeInteger(r?.money) && r.money >= 0 && r.money <= 100_000_000 &&
-      Number.isSafeInteger(r.dinar) && r.dinar >= 0 && r.dinar <= 10000, 'راجع قيمة المكافأة');
-    return { title:cleanText(r.title,30), badge:cleanText(r.badge,30), money:r.money, dinar:r.dinar };
+      Number.isSafeInteger(r.dinar) && r.dinar >= 0 && r.dinar <= 10000 &&
+      Number.isSafeInteger(pearl) && pearl >= 0 && pearl <= 100000, 'راجع قيمة المكافأة');
+    return { title:cleanText(r.title,30), badge:cleanText(r.badge,30), money:r.money, dinar:r.dinar, pearl };
   });
 }
 
@@ -202,12 +204,24 @@ function pay(s, x, body, now) {
   check(s.phase === 'ceremony' && x.archiveId && x.archiveId === body.archiveId,
     'انتظر اعتماد نتيجة البطولة');
   check(!x.payouts.length, 'صُرفت جوائز هذا الموسم مسبقًا');
-  check(JSON.stringify(settings(body)) === JSON.stringify(x.rewards), 'تغيّرت المكافآت، راجع القيم المحفوظة');
+  check(JSON.stringify(settings(body)) === JSON.stringify(settings({rewards:x.rewards})), 'تغيّرت المكافآت، راجع القيم المحفوظة');
   const orders = x.places.flatMap(r => r.players.map(id => ({
-    id, team:r.team, rank:r.rank, at:now, ...x.rewards[r.rank]
+    id, team:r.team, rank:r.rank, at:now, ...settings({rewards:x.rewards})[r.rank]
   })));
   check(new Set(orders.map(o => o.id)).size === orders.length && orders.every(o => find(s.players,o.id)),
     'تعذّر التحقق من قائمة المستحقين');
+  if (s.real) {
+    // the real season (the owner, 19 Dec 2026: «جائزه البطل انا احدده»): each real town of the places gets what the developer
+    // set for its place, from the game's server (pendingPayouts in core.mjs): riyals, dinars and pearls in the town itself.
+    // Made-up alliances get nothing.
+    const real = orders.filter(o => /^u\d+$/.test(o.id));
+    check(real.length, 'ما فيه ديرة حقيقية بين الفايزين');
+    for (const o of real) x.payouts.push({...o, plot:Number(o.id.slice(1)), game:true, sent:false});
+    const season = find(s.history,x.archiveId);
+    season.paidAt = now; season.rewards = structuredClone(x.rewards); season.places = structuredClone(x.places);
+    s.notifications.unshift({ id:'paid-' + x.archiveId, at:now, text:'🏆 انصرفت جوائز ' + s.name + ': البطل والوصيف ونصف النهائي توصلهم في ديرهم' });
+    return 'تنصرف الجوائز الحين في ديار ' + real.length + ' لاعب';
+  }
   for (const o of orders) {
     const p = find(s.players,o.id);
     p.money += o.money;

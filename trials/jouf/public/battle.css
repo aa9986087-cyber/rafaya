@@ -283,3 +283,26 @@
 .bt-arm-add{display:flex;gap:4px;flex:none}.bt-arm-add .btn{min-width:44px;justify-content:center}
 .bt-fixall{display:grid;gap:4px;margin:6px 0}
 .bt-ops button{white-space:nowrap}
+
+/* the real match's map (realMap in battle.js) */
+.rt-map{padding:10px}
+.rt-map svg{display:block;width:100%;height:auto;max-height:340px}
+.rm-mid{stroke:#ffffff1c;stroke-dasharray:3 6}
+.rm-side{font:700 11px var(--font,system-ui);text-anchor:middle}
+.rm-base{fill:#0d1628;stroke-width:2.5}
+.rm-harm{fill:none;stroke:#ff5f4a;stroke-width:4;stroke-linecap:round;transition:stroke-dasharray .8s}
+.rm-pc{font:700 10px var(--font,system-ui);fill:#fff;text-anchor:middle}
+.rm-name{font:600 9.5px var(--font,system-ui);fill:#c9d3e4;text-anchor:middle}
+.rm-arc{fill:none;stroke-width:2;stroke-linecap:round}
+.rm-new .rm-arc:not(.rm-stop){stroke-dasharray:100;animation:rmFly 1.1s ease-out both}
+.rm-boom{fill:#ff7b4a33;stroke:#ff9a5a;stroke-width:1.5}
+.rm-new .rm-boom{animation:rmBoom 1.4s .9s ease-out both}
+.rm-block circle{fill:#71c6ff22;stroke:#9fd8ff;stroke-width:1.5}.rm-block path{stroke:#dff3ff;stroke-width:1.6;stroke-linecap:round}
+.rm-new .rm-block{animation:rmBoom 1s .7s ease-out both}
+.rm-n{font:700 9px var(--font,system-ui);fill:#fff;text-anchor:middle;paint-order:stroke;stroke:#0a1221;stroke-width:3}
+.rm-feed{list-style:none;margin:8px 2px 0;padding:0;display:grid;gap:4px;font-size:13px}
+.rm-feed small{color:var(--muted,#9aa7bd);margin-inline-start:4px}
+.rm-empty{margin:8px 4px 0;font-size:13px}
+@keyframes rmFly{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes rmBoom{0%{transform-box:fill-box;transform-origin:center;transform:scale(.2);opacity:0}40%{opacity:1}100%{transform-box:fill-box;transform-origin:center;transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.rm-new .rm-arc,.rm-new .rm-boom,.rm-new .rm-block{animation:none}.rm-dot{display:none}}

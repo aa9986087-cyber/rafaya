@@ -6,6 +6,7 @@ const core=createCore({initial:globalThis.CUP_INITIAL||{scenario:'live'},
   load:()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}},
   persist:json=>{try{localStorage.setItem(KEY,json)}catch{}}});
 core.open(true,'static-viewer','static',{room:globalThis.CUP_ROOM!==false});
+globalThis.cupCore=core; // (a trial page may play the game's server: real.html feeds a real match's strikes)
 // the game and the control panel on one phone share the season: what one saves, the other takes
 addEventListener('storage',e=>{if(e.key===KEY&&e.newValue)core.reload(e.newValue)});
 setInterval(core.sweep,1000);
