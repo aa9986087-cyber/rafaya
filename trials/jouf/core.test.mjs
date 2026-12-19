@@ -115,3 +115,28 @@ test('the real season console: made-up alliances, the developer back to a newcom
   for(const x of s.matches)assert.equal(act(panel,'startMatch',{match:x.id,duration:60})[0],200);
   s=get(panel); assert.ok(s.matches.every(x=>x.status==='live'));
 });
+
+test('«عملة التحالف»: an alliance has two upgrades of five levels, and a live match carries them to each strike',()=>{
+  const core=createCore({initial:{real:true,name:'الموسم الأول'}});
+  const town=(id,i)=>({id,name:'لاعب'+i,city:'ديرة'+i,plot:+id.slice(1),era:2,pop:9000,money:1e5,income:0,buildings:[],arsenal:{},planes:{},navy:{},fortUp:0,victories:0,defeats:0});
+  ['u1','u2'].forEach((id,i)=>core.upsertPlayer(town(id,i)));
+  const get=who=>core.handleAs(who,{method:'GET',path:'/api/state',query:new URLSearchParams(),type:'',text:''})[1].state;
+  const act=(who,action,body={})=>{const s=get(who);return core.handleAs(who,{method:'POST',path:'/api/action',query:new URLSearchParams(),type:'application/json',
+    text:JSON.stringify({action,body,epoch:s.epoch,requestId:crypto.randomUUID()})})};
+  const panel={admin:true,room:true};
+  assert.equal(core.teamUp(1),null); assert.equal(core.raiseUp(1,'atk'),null); // no alliance yet
+  ['u1','u2'].forEach((id,i)=>{act(panel,'teamPaid',{player:id,paid:true});
+    assert.equal(act({player:id,play:true},'teamCreate',{name:['صقور الجوف','نمور الشمال'][i],color:'#2f7d5a',crest:i,flag:{pat:'halves',em:'horse',c1:'#0f6b3a',c2:'#ffffff'}})[0],200);});
+  assert.deepEqual([core.teamUp(1).atk,core.teamUp(1).def],[0,0]);
+  for(let n=0;n<5;n++)assert.equal(core.raiseUp(1,'atk').atk,n+1);
+  assert.equal(core.raiseUp(1,'atk'),null); // five levels at most
+  assert.equal(core.raiseUp(1,'boom'),null);
+  core.raiseUp(2,'def'); core.raiseUp(2,'def');
+  assert.equal(act(panel,'registerClose')[0],200); act(panel,'showDraw'); act(panel,'startDraw');
+  let s=get(panel); for(let n=0;n<4&&get(panel).phase==='draw';n++)act(panel,'draw',{round:s.rounds[0].id,count:n});
+  s=get(panel); assert.equal(s.matches.length,1);
+  assert.equal(act(panel,'startMatch',{match:s.matches[0].id,duration:60})[0],200);
+  const g=core.cupGate(1,2), h=core.cupGate(2,1);
+  assert.ok(g.match); assert.equal(g.atk,10); assert.equal(g.def,4); // u1 strikes: its +10%, u2's defence 4%
+  assert.equal(h.atk,0); assert.equal(h.def,0);
+});

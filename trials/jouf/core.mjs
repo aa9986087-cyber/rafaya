@@ -85,6 +85,8 @@ function difference(ctx,state,version){
   ctx.baseline={version:state.version,epoch:state.epoch,match:ctx.match,player:ctx.player,hashes};
   return full?{state}:{delta};
 }
+const UP_STEP=2, UP_MAX=5; // «عملة التحالف»: +2% a level, five levels (10%)
+
 export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
   const sessions=new Map();
   let s=load();
@@ -272,7 +274,9 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
     ensure(); if(!s.real)return null; safeTick();
     const now=s.now, a=idOf(from), b=idOf(to);
     const m=s.matches.find(m=>m.real&&m.status==='live'&&now>=m.startAt&&now<m.endAt&&(()=>{const [x,y]=sideOf(m);return x.includes(from)&&y.includes(to)||y.includes(from)&&x.includes(to)})());
-    if(m){const [x,y]=sideOf(m);return {match:m.id,a:x,b:y,teams:[m.a,m.b]}}
+    if(m){const [x,y]=sideOf(m), mineA=x.includes(from), ta=teamOf(mineA?m.a:m.b), tb=teamOf(mineA?m.b:m.a);
+      // «عملة التحالف»: the striker's alliance adds its attack, the struck one takes off its defence (percent of each strike's damage)
+      return {match:m.id,a:x,b:y,teams:[m.a,m.b],atk:UP_STEP*(ta?.up?.atk|0),def:UP_STEP*(tb?.up?.def|0)}}
     if(conflictAllowed(s,a,b,now))return null;
     const mine=s.protections[a]==='active'||s.protections[a]>now;
     return {block:mine?'أنت في «دوري أبطال الجوف»: ما تحارب ولا تنضرب إلا في مواجهتك':'هالمدينة في «دوري أبطال الجوف»: محمية لين تطلع من البطولة'};
@@ -313,8 +317,15 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
     ensure(); const o=(s.extras?.payouts||[]).find(x=>x.game&&(s.extras.archiveId||'')+':'+x.id===key); if(!o||o.sent)return;
     o.sent=true; o.sentAt=s.now; save();
   }
+  // «عملة التحالف» (the owner, 19 Dec 2026: «تطويرات بالعملة هذي بالتحالف … زيادة نسبة الهجوم … زيادة نسبة الدفاع»): each alliance
+  // has two upgrades of five levels (2% each), bought by any of its members with the game's coins (src/worker.js pays for them).
+  const allyOf=id=>s.teams.find(t=>t.members.includes(id)||t.frozen?.includes(id));
+  function teamUp(plot){ensure(); if(!s.real)return null; const t=allyOf(idOf(plot)); if(!t)return null;
+    return {id:t.id,name:t.name,atk:t.up?.atk|0,def:t.up?.def|0,max:UP_MAX,step:UP_STEP}}
+  function raiseUp(plot,kind){ensure(); if(!s.real||!['atk','def'].includes(kind))return null; const t=allyOf(idOf(plot)); if(!t)return null;
+    t.up={atk:t.up?.atk|0,def:t.up?.def|0}; if(t.up[kind]>=UP_MAX)return null; t.up[kind]++; save(); return teamUp(plot)}
   const realSeason=()=>{ensure();return !!s.real};
   const hasPlayer=id=>{ensure();return s.players.some(p=>p.id===id)};
-  return {handle,open,sweep,reload,handleAs,upsertPlayer,realSeason,hasPlayer,cupGate,realMatches,setLoss,markRepaired,pendingPayouts,markPayout};
+  return {handle,open,sweep,reload,handleAs,upsertPlayer,realSeason,hasPlayer,teamUp,raiseUp,cupGate,realMatches,setLoss,markRepaired,pendingPayouts,markPayout};
 }
 export {setModeration} from './alliances.mjs';
