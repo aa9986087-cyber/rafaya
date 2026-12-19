@@ -102,8 +102,11 @@ export const cupWarMixin = {
     const out = [], all = [...m.a, ...m.b];
     for (const p of all) for (const o of this.db.list("op", { k1: String(p), since: (snap?.at || this.now()) - 24 * 3600000, limit: 300 })) {
       if (o.cup !== m.id || o.status !== "done" || !all.includes(o.to)) continue;
-      const hits = o.result?.hits || [];
-      out.push({ id: o.id, at: o.arriveAt || o.launchAt || 0, from: o.from, to: o.to, n: hits.length, stop: hits.filter((h) => h.intercepted).length, hit: (o.result?.area || []).length });
+      const hits = o.result?.hits || [], area = o.result?.area || [];
+      // where it came down (the middle of what it hit, else its aim), never where it was fired from
+      const pts = area.length ? area : Number.isFinite(o.x) ? [o] : [];
+      const spot = pts.length ? { x: Math.round(pts.reduce((a, q) => a + q.x, 0) / pts.length), y: Math.round(pts.reduce((a, q) => a + q.y, 0) / pts.length) } : {};
+      out.push({ id: o.id, at: o.arriveAt || o.launchAt || 0, from: o.from, to: o.to, n: hits.length, stop: hits.filter((h) => h.intercepted).length, hit: area.length, ...spot });
     }
     return out.sort((x, y) => x.at - y.at).slice(-30);
   },

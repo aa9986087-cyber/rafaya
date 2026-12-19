@@ -15,6 +15,22 @@
 
 ## وين وقفنا (2026-12-19, Claude)
 
+**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «رسمه المواجهه مو كانت موجوده قبل؟» →
+«ماتقدر تسوي انه شكل الديره الحقيقي» → «مو زي فخامه اللي سويته بالتجربه» → «الاماكن الاطلاق تكون دايم من النص … ووصول الضربه
+دقيق مكانه / الخريطه بس تصغر وتكبر ماتلف» → «حطها بالتجربة وورني»): the real match's map now draws every town as it is.
+- Server: `cupPlan(plot)` in `src/worker.js` answers the cup page's `/api/plan?plot=` (through `/world/cup` and `/admin/cup` req):
+  a cup town's whole layout packed (3 chars a tile: building in `ids` + level; `terr` ground letters; `spans`, `roads`) and its
+  war damage now (`dmg` rows [x,y,wd,flat]); only towns in the cup (404 else); kept per save (`cupPlans`, 16 towns).
+  `cupShots` (`js/cup-war.js`) adds `x,y` = where the strike came down (middle of its area, else its aim); `setLoss` keeps them.
+- Cup page: `public/real-map.js` (persistent stage across redraws): towns baked once with the game's far meshes, instanced
+  (`makeTownBaker` in `battle-models.js`), on the trial map's background/plates/flights (`battle-map.js` exports them). Strikes
+  fly from each town's middle (launchers stay hidden), land on `x,y`; the town is fetched and baked again after it lands.
+  Zoom only (pinch, wheel, ＋ － ⤢, tap a town), no sliding. One town each: one above the other; more: two columns.
+  No 3D → the old SVG `realMap`. Feed under it without the launcher's name.
+- Tests: `test/cup.test.mjs` (plan), `test/cup-war.test.mjs` (x,y); 49 trial + 283 game pass, smoke ok. Trial artifact a763f297…
+  «٥ · مواجهة حقيقية»: the 8 made-up towns take the shapes of الايطريه and حاره ابو النار (`plans.js` from the live public town
+  route, turned 4 ways). Example page ea96a762… (the two towns alone). Not tried on a real phone (memory/speed of baking 4 towns).
+
 **On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «وش بقي من امور البطوله؟» → «جائزه البطل انا احدده /
 والدفع ايه انا يدوي» → «ايه سو الاثنين وورني تجربة»):
 - The real match's map (`realMap` in `public/battle.js`, `.rm-*` in `battle.css`): both alliances' towns, each ring filling red with its

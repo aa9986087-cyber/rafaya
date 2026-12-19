@@ -64,4 +64,14 @@ test("the cup on the server: real towns, hidden from players, payment from the c
   assert.equal(s.players.find((p) => p.id === "u90").city, "خوعا");
   const panel = (await admin({ req: { method: "GET", path: "/api/state" } })).reply.state;
   assert.equal(panel.admin, true); assert.deepEqual(panel.paidList, ["u714"]);
+
+  // the match's map: a cup town's whole plan (its buildings, ground and the war's damage); never a town outside the cup
+  const plan = await world("Dev", { method: "GET", path: "/api/plan", query: "plot=90" });
+  assert.equal(plan.status, 200);
+  const D = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", r = plan.reply, c = r.tiles.substr(5 * 3, 3);
+  assert.equal(r.tiles.length, r.size * r.size * 3); assert.equal(r.terr.length, r.size * r.size);
+  assert.equal(r.ids[D.indexOf(c[0]) * 64 + D.indexOf(c[1]) - 1], "missilepad"); assert.equal(c[2], "1");
+  assert.deepEqual(r.dmg, []);
+  assert.equal((await world("Dev", { method: "GET", path: "/api/plan", query: "plot=91" })).status, 404);
+  assert.equal((await admin({ req: { method: "GET", path: "/api/plan", query: "plot=714" } })).status, 200);
 });

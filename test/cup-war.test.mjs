@@ -72,6 +72,9 @@ test("a cup match: strikes with no war, protection, the repair at its end and th
   // the match's map: the strike, from whom to whom, how many fired and how many buildings it hit
   assert.deepEqual(s.matches[0].shots.map((x) => [x.id, x.from, x.to, x.n]), [["o1", 10, 30, 1]]);
   assert.equal(s.matches[0].shots[0].hit, done.result.area.length);
+  // where it came down, for the map (never where it was fired from)
+  const sh = s.matches[0].shots[0], area = done.result.area;
+  assert.deepEqual([sh.x, sh.y], [Math.round(area.reduce((a, q) => a + q.x, 0) / area.length), Math.round(area.reduce((a, q) => a + q.y, 0) / area.length)]);
   const rb = war.handle("state", {}, b).rels.find((x) => x.cup === m.id);
   assert.ok(rb.cupLoss.me > 0 && rb.cupLoss.them === 0 && rb.warEnd > now, JSON.stringify(rb)); // صفان's war room: its alliance's loss and the clock
   // the score is counted as in an ordinary war (the owner: «ابي نفس قوانين الحرب العاديه»)

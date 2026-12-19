@@ -1311,6 +1311,39 @@ export class Board extends DurableObject {
       buildings: [...mil, ...rest], arsenal: { ...a.arsenal }, planes: { spit: air.spit ? 1 : 0, f15: air.f15 ? 1 : 0, b52: air.b52 ? 1 : 0 },
       navy, fortUp: a.fortUp || 0, victories: a.stats?.wins || 0, defeats: 0 };
   }
+  /**
+   * «رسمة المواجهة» with the towns' own look (the owner, 19 Dec 2026: «ابي منك شي … حطها بالتجربة»): a cup town's whole layout,
+   * as public as /api/world/town/PLOT, packed small: per tile 3 characters (its building in `ids`, 2 base-64 characters, then
+   * its level or "_" for none), the ground (`terr`, a letter a tile), and the war's damage as the server has it now (`dmg`).
+   */
+  cupPlan(plot) {
+    const core = this.cupCore();
+    if (!core.hasPlayer("u" + plot)) return { status: 404, reply: { error: "مو من مدن البطولة" } };
+    const t = this.sql.exec("SELECT updated, snapshot FROM plots WHERE plot = ?", plot).toArray()[0];
+    if (!t) return { status: 404, reply: { error: "ما لقينا الديرة" } };
+    const memo = (this.cupPlans ||= new Map()), was = memo.get(plot);
+    let base = was?.updated === t.updated ? was.base : null;
+    if (!base) {
+      const D = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", ids = [], at = new Map(), spans = {}, roads = [];
+      let tiles = "", terr = "";
+      try {
+        const s = unpack(t.snapshot);
+        for (let i = 0; i < MAP_SIZE * MAP_SIZE; i++) {
+          const tile = s.tiles[i] || {}, b = tile.b;
+          terr += String(tile.t || "s")[0];
+          if (!b || b.id === "decopart" || !B[b.id]) { tiles += "..."; continue; }
+          if (!at.has(b.id)) { at.set(b.id, ids.length + 1); ids.push(b.id); if (B[b.id].span > 1) spans[b.id] = B[b.id].span; if (B[b.id].cat === "road") roads.push(b.id); }
+          const n = at.get(b.id);
+          tiles += D[n >> 6] + D[n & 63] + String(Math.min(9, b.lvl || 0));
+        }
+      } catch { tiles = ""; }
+      base = { size: MAP_SIZE, ids, spans, roads, tiles, terr };
+      memo.set(plot, { updated: t.updated, base });
+      if (memo.size > 16) memo.delete(memo.keys().next().value);
+    }
+    const dmg = this.war.db.list("dmg", { k1: String(plot), limit: 10000 }).map((d) => [d.x, d.y, Math.round(d.wd || 0), d.flat ? 1 : 0]);
+    return { status: 200, reply: { plot, ...base, dmg, at: Date.now() } };
+  }
   cupRequest(req) {
     const post = req?.method === "POST", path = String(req?.path || "");
     return { method: post ? "POST" : "GET", path: ["/api/state", "/api/action", "/api/live"].includes(path) ? path : "/api/none",
@@ -1320,6 +1353,7 @@ export class Board extends DurableObject {
   cupWorld(name, me, body) {
     if (!this.cupOpen(name, me.plot)) return json({ open: false });
     if (!body.req) return json({ open: true });
+    if (String(body.req.path || "") === "/api/plan") return json(this.cupPlan(+new URLSearchParams(String(body.req.query || "")).get("plot") || 0));
     const core = this.cupCore(), id = "u" + me.plot, at = (this.cupSeen ||= new Map()).get(id);
     if (!core.hasPlayer(id) || !at || Date.now() - at > 600000) { core.upsertPlayer(this.cupRecord(name, me.plot)); this.cupSeen.set(id, Date.now()); }
     try { this.cupSweep(); } catch (e) { console.warn("cup", e); }
@@ -1335,6 +1369,7 @@ export class Board extends DurableObject {
       try { this.adminLog("cup", { access: mode, names: names.length }); } catch { /* the log never stops a change */ }
       return json({ access: this.cupAccess() });
     }
+    if (String(body.req?.path || "") === "/api/plan") return json(this.cupPlan(+new URLSearchParams(String(body.req.query || "")).get("plot") || 0));
     const req = this.cupRequest(body.req);
     try { this.cupSweep(); } catch (e) { console.warn("cup", e); }
     const [status, reply] = this.cupCore().handleAs({ admin: true, room: true }, req);
