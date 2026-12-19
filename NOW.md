@@ -15,7 +15,8 @@
 
 ## وين وقفنا (2026-12-19, Claude)
 
-**On the work branch `claude/ecstatic-davinci-kg0veq` and «دوري-أبطال-الجوف», not on main (waiting for «ارفع»)** (the owner: «تحديد مواعيد
+**Released to main, no note, only the developer's town sees the cup** (the owner: «ارفع للعبه بس لحد يشوفه غيري»; live b58f3c0, smoke ok live ×3,
+the control panel opens `#admin/console` live; who sees it stays the control panel's setting, default the developer only) (the owner: «تحديد مواعيد
 المباريات ومدتها … حتى الوقت الساعة … وتطلع على طول دايركت عندهم بالبطولة», «ديرة … كأني جديد … بعد ما أخلص … المفروض أنها تطلع لي القرعة»,
 «والأشياء اللي كان فيها نقص اشتغل عليها وخلصها»):
 - Console: the cup's control room is one page in the real season (`cup/console.js`, `devConsole` from `render` in `admin.js`, the
