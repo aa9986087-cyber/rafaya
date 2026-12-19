@@ -19,9 +19,13 @@ export const cupWarMixin = {
   /** At a match's first look: keep every town's damage as it stands (once). */
   cupBegin(m) {
     if (this.db.get("cupsnap", m.id)) return;
-    const towns = {};
-    for (const p of [...m.a, ...m.b]) towns[p] = this.db.list("dmg", { k1: String(p), limit: DMG_ALL });
-    this.db.put("cupsnap", m.id, { at: this.now(), a: m.a, b: m.b, towns }, { at: this.now() });
+    const towns = {}, ports = {};
+    for (const p of [...m.a, ...m.b]) {
+      towns[p] = this.db.list("dmg", { k1: String(p), limit: DMG_ALL });
+      const port = this.db.get("acct", String(p))?.port; // the port and its ships' damage (a strike on the sea is the match's too)
+      if (port) ports[p] = { down: port.down || null, ships: Object.fromEntries(Object.entries(port.ships || {}).map(([i, sh]) => [i, sh.dmg || null])) };
+    }
+    this.db.put("cupsnap", m.id, { at: this.now(), a: m.a, b: m.b, towns, ports }, { at: this.now() });
   },
   /** A town's harm in the match (0–1): this match's strikes on it, over its worth less the damage it already had. */
   cupHurt(m, snap, plot, enemies) {
@@ -51,12 +55,13 @@ export const cupWarMixin = {
   cupScore(m) {
     this.cupBegin(m);
     const snap = this.db.get("cupsnap", m.id);
+    const towns = {};
     const side = (mine, other) => {
-      const rows = mine.map((p) => this.cupHurt(m, snap, p, other));
+      const rows = mine.map((p) => { const r = this.cupHurt(m, snap, p, other); towns[p] = 100 * r.hurt; return r; });
       return { loss: rows.length ? 100 * rows.reduce((n, r) => n + r.hurt, 0) / rows.length : 0, stops: rows.reduce((n, r) => n + r.stops, 0) };
     };
     const A = side(m.a, m.b), B = side(m.b, m.a);
-    return { loss: [A.loss, B.loss], stops: [A.stops, B.stops] };
+    return { loss: [A.loss, B.loss], stops: [A.stops, B.stops], towns };
   },
   /**
    * The match is over: every town's damage goes back to what it was at the start (what the match broke is whole again,
@@ -77,8 +82,24 @@ export const cupWarMixin = {
           this.db.del("dmg", `${p}:${d.x}:${d.y}`); fixed++;
         }
         for (const d of before) if (!clearing.has(`${d.x}:${d.y}`)) this.db.put("dmg", `${p}:${d.x}:${d.y}`, d, { k1: String(p), at: d.at || snap.at });
-        restored.push({ plot: p, city: this.townInfo(p)?.town || "مدينة", buildings: fixed, pop: 0 });
-        this.note(p, "repair", `🏆 انتهت مواجهة «دوري أبطال الجوف»: رجعت مدينتك مثل ما كانت قبلها (${fixed} مبنى تصلّح). المصاريف والصواريخ اللي استخدمتها ما ترجع.`);
+        // the port and its ships as they were (the fish and goods that burned are spent, like the money)
+        const was = snap.ports?.[p];
+        if (was) {
+          const a = this.acct(p), port = a.port;
+          if (port) {
+            if (was.down) port.down = was.down; else delete port.down;
+            for (const [i, sh] of Object.entries(port.ships || {})) { const d = was.ships?.[i]; if (d) sh.dmg = d; else delete sh.dmg; }
+            this.saveAcct(p, a);
+          }
+        }
+        // the people the match's strikes killed or sent to hospital come back (the phone adds them once: cupBack in state)
+        let pop = 0;
+        for (const e of [...snap.a, ...snap.b]) for (const o of this.db.list("op", { k1: String(e), k2: String(p), since: snap.at - 24 * 3600000, limit: DMG_ALL })) {
+          if (o.cup === m.id && o.status === "done") pop += (o.result?.dead || 0) + Math.round((o.result?.hurt || 0) / 2);
+        }
+        if (pop) this.db.put("cupback", `${m.id}:${p}`, { id: m.id, pop }, { k1: String(p), at: this.now() });
+        restored.push({ plot: p, city: this.townInfo(p)?.town || "مدينة", buildings: fixed, pop });
+        this.note(p, "repair", `🏆 انتهت مواجهة «دوري أبطال الجوف»: رجعت مدينتك مثل ما كانت قبلها (${fixed} مبنى تصلّح${pop ? `، ورجع ${pop} من أهلها` : ""}). المصاريف والصواريخ اللي استخدمتها ما ترجع.`);
       }
       this.db.del("cupsnap", m.id);
     }
@@ -87,6 +108,10 @@ export const cupWarMixin = {
     this.feedChanged?.(...[...m.a, ...m.b]);
     return { restored, prize: won.length ? { dinars: CUP_DINARS, towns: won } : null };
   },
+  /** The people a finished match gives back to this town (the phone adds each once, by its id). */
+  cupBack(plot) {
+    try { return this.db.list("cupback", { k1: String(plot), since: this.now() - 7 * 24 * 3600000, limit: 20 }).map((r) => ({ id: r.id, pop: r.pop })); } catch { return []; }
+  },
   /** Live cup opponents shown to the war room as wars (so their towns can be aimed at). */
   cupRels(plot) {
     let list = [];
@@ -94,12 +119,14 @@ export const cupWarMixin = {
     const out = [];
     for (const m of list) {
       if (m.status !== "live") continue;
-      const mine = m.a.includes(plot) ? m.b : m.b.includes(plot) ? m.a : null;
-      if (!mine) continue;
-      for (const other of mine) {
+      const i = m.a.includes(plot) ? 0 : m.b.includes(plot) ? 1 : -1;
+      if (i < 0) continue;
+      const loss = m.loss || [0, 0], names = m.names || [], left = Math.max(0, (m.endAt || 0) - Date.now()); // the cup keeps wall time
+      for (const other of i ? m.a : m.b) {
         const o = this.townInfo(other);
-        out.push({ other, town: o?.town || "مدينة", owner: o?.owner || "", era: o?.era || 0, state: "war", cup: m.id, cupName: m.names?.join(" × ") || "",
-          warStart: this.now(), hist: [], chat: [], chatOpen: false, hurt: null, result: null });
+        out.push({ other, town: o?.town || "مدينة", owner: o?.owner || "", era: o?.era || 0, state: "war", cup: m.id, cupName: names.join(" × "),
+          cupLoss: { me: loss[i] || 0, them: loss[1 - i] || 0 }, cupTeams: { me: names[i] || "", them: names[1 - i] || "" },
+          warStart: this.now(), warEnd: this.now() + left, hist: [], chat: [], chatOpen: false, hurt: null, result: null });
       }
     }
     return out;

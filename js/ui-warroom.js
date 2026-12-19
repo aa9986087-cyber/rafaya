@@ -245,7 +245,7 @@ async function attackTab(st) {
   if (!wars.length) return `${spy}<h3>🚀 جاهزية المنصات</h3>${launchersHtml(st)}<p class="hint">ما فيه حرب الحين. الهجوم يفتح لا صار بينك وبين مدينة حرب: من «🗺️ الجوف والتفاوض» اضغط أي مدينة وأعلن عليها الحرب أو طالبها بجزية.</p>`;
   if (!wars.some((r) => r.other === ROOM.enemy)) ROOM.enemy = wars[0].other;
   const enemy = wars.find((r) => r.other === ROOM.enemy);
-  return `<div class="wr-enemies">${wars.map((r) => `<button type="button" class="${r.other === enemy.other ? "on" : ""}" data-wrenemy="${r.other}">🔥 «${r.town}»<small>${relTimer(r).replace(/^\s*·\s*/, "")}</small></button>`).join("")}</div>
+  return `<div class="wr-enemies">${wars.map((r) => `<button type="button" class="${r.other === enemy.other ? "on" : ""}" data-wrenemy="${r.other}">${r.cup ? "🏆" : "🔥"} «${r.town}»<small>${relTimer(r).replace(/^\s*·\s*/, "")}</small></button>`).join("")}</div>
     ${warScore(st, enemy, enemy.town)}
     <div class="wr-aim"><b>🎯 اختر أماكن الضربة على «${enemy.town}»</b><small>تدخل على مدينتهم، وتضغط أي مكان: الضربة تنزل عليه وعلى اللي حوله حسب مدى السلاح. لين ٦ أماكن بالدفعة، ولكل مكان سلاحه. المساجد محمية.</small>
       <button class="btn go block" type="button" id="wrMapTarget">🎯 افتح مدينة «${enemy.town}» واختر الأماكن</button></div>
@@ -326,6 +326,7 @@ function diploPanel(st, map, t) {
       ${onMeHtml(st.jouf?.bounty)}${sb.until > now ? `<p class="dp-shield">🛡️ درعك شغال · باقي ${fmtLeft(sb.until - now)}</p>` : `<p class="hint">ما عليك درع. ترفعه من «🛡️ الدفاع والدرع».</p>`}</div>${frontsList(map, t.plot)}`;
   }
   const r = st.rels.find((x) => x.other === t.plot) || { state: "peace", hist: [], chat: [] };
+  if (r.cup) return cupCard(st, r, t);
   const block = relBlock(r, t.era, t.plot);
   const acts = relActions(r.state === "peace" && !r.hist?.length && !r.chat?.length ? null : { ...r, a: Math.min(mine, t.plot), b: Math.max(mine, t.plot) }, mine, now, block);
   // ساعة الصفر: before it, the buttons say when they open (the server refuses them too)
@@ -380,7 +381,25 @@ function diploPanel(st, map, t) {
  * A war running: how hurt each side is so far (the town hurt more, for its size, loses at the end), and how much of
  * my town is out of action now (half or more at the end: a stage lost). The server's numbers, a minute old at most.
  */
+/**
+ * «دوري أبطال الجوف» (the owner, 19 Dec 2026: the gaps «اشتغل عليها وخلصها»): a cup opponent is no war of words: no tribute,
+ * talk, truce, peace or surrender; only the attack, the match's score (each alliance's loss) and its clock.
+ */
+function cupCard(st, r, t) {
+  return `<div class="dp-card dp-cup"><div class="dp-top"><b>🏆 «${t.town}»</b><small>${t.owner ? `العمدة ${t.owner} · ` : ""}${ERAS[t.era || 0].name}</small></div>
+    <div class="dp-state war">مواجهة «دوري أبطال الجوف»${relTimer(r)}</div>
+    ${warScore(st, r, t.town)}
+    <button class="btn go block dp-go" type="button" data-dpdo="attack">🎯 هاجم «${t.town}» الحين</button>
+    <p class="hint">ما تحتاج تعلن حرب، والدرع والغياب ما يحمون أحد في المواجهة. بعد ما تخلص ترجع المدن مثل ما كانت، إلا الفلوس والصواريخ والاعتراضات اللي انصرفت.</p></div>`;
+}
 function warScore(st, r, town) {
+  if (r.cup && r.cupLoss) {
+    const { me: a = 0, them: b = 0 } = r.cupLoss, w = (v) => `${Math.min(100, v)}%`, pc = (v) => `${ar(Math.round(v * 10) / 10)}٪`;
+    const ahead = Math.abs(a - b) < 0.05 ? (a + b ? "متعادلين الحين" : "ما أحد ضرب للحين") : a < b ? "🏆 تحالفك متقدم الحين" : "⚠️ خصمك متقدم الحين";
+    return `<div class="dp-score"><div class="bars"><small>تحالفك «${escapeHtml(r.cupTeams?.me || "")}» خسر</small><i><i style="width:${w(a)}"></i></i><b>${pc(a)}</b>
+      <small>«${escapeHtml(r.cupTeams?.them || town)}» خسر</small><i><i style="width:${w(b)}"></i></i><b>${pc(b)}</b></div><b>${ahead}</b>
+      <small class="tip">اللي يوصل ١٠٠٪ يخسر علطول، وبنهاية الوقت يفوز الأقل خسارة.</small></div>`;
+  }
   if (!r.hurt || !["warning", "war"].includes(r.state)) return "";
   const pc = (v) => `${ar(Math.round((v || 0) * 100))}٪`, w = (v) => `${Math.round(Math.min(1, v || 0) * 100)}%`;
   const ahead = Math.abs(r.hurt.me - r.hurt.them) < 0.0005 ? (r.hurt.me + r.hurt.them ? "متعادلين الحين" : "ما أحد ضرب للحين: لو خلصت كذا تعادل") : r.hurt.me < r.hurt.them ? "🏆 أنت متقدم الحين" : "⚠️ خصمك متقدم الحين";

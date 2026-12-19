@@ -1257,7 +1257,7 @@ export class Board extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS cup (k TEXT PRIMARY KEY, v TEXT)");
     setCupModeration(this.moderation); // the game's own word filter (building another one takes seconds)
     this.cup = createCupCore({
-      initial: { real: true, name: "الموسم الأول" },
+      initial: { real: true, name: "الموسم الأول", dev: "u" + DEV_PLOT }, // dev: «رجّع ديرتي جديدة» in the console
       load: () => { const r = this.sql.exec("SELECT v FROM cup WHERE k = 'season'").toArray()[0]; try { return r ? JSON.parse(r.v) : null; } catch { return null; } },
       persist: (text) => this.sql.exec("INSERT OR REPLACE INTO cup (k, v) VALUES ('season', ?)", text),
     });
@@ -1267,7 +1267,7 @@ export class Board extends DurableObject {
   cupSweep() {
     const core = this.cupCore();
     for (const m of core.realMatches()) {
-      if (m.status === "live") { const sc = this.war.cupScore(m); core.setLoss(m.id, sc.loss, sc.stops); }
+      if (m.status === "live") { const sc = this.war.cupScore(m); core.setLoss(m.id, sc.loss, sc.stops, sc.towns); }
     }
     for (const m of core.realMatches()) {
       if (m.status === "finished") { const info = this.war.cupEnd(m); core.markRepaired(m.id, info); }

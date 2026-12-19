@@ -1190,6 +1190,7 @@ export class WarServer {
       profile: { hq: p.hq, bases: p.bases, pads: p.pads, radars: p.radars, airdefs: p.airdefs, forts: p.forts, armory: p.armory, airbase: p.airbase, era: p.era },
       openAt: (this.world?.shownOpenAt || this.world?.openAt)?.() || 0, truceAll: !!this.world?.truceAll?.(), truceEnd: this.world?.truceEnd?.() || 0, medals: this.medals(), cycleDone: this.lastCycle?.() || null, rels, ops, notes, charges, damage: dmg.map(({ by, ...d }) => d), cleared, shield: info ? this.shieldUntil(info, now) : 0, shieldBuy: this.shieldView(info, a, now),
       cityMilestoneSeq: a.cityMilestoneSeq || 0,
+      cupBack: this.cupBack(me.plot),
       foodCoverage: food?.coverage ?? 100,
       foodStats: this.foodStats(food, a),
       foodBonus: this.marketFoodBonus(me.plot),
@@ -1410,7 +1411,6 @@ export class WarServer {
     // «دوري أبطال الجوف»: the two towns of a live match strike each other with no war; a town in the cup is out of every other fight
     const cup = this.cupGateOf(me.plot, to), inCup = !!cup?.match;
     if (cup?.block) return { error: cup.block };
-    if (inCup && body.sea != null && body.sea !== "") return { error: "في مواجهة البطولة تضرب المدينة نفسها" };
     const block = pass || inCup ? "" : conflictBlocker({ ...mine, era: mine.snap.era || mine.era, created: me.created || mine.created }, { ...them, era: them.snap.era || them.era }, now, this.cfg, r);
     if (block) return { error: block };
     if (!inCup && this.notOpen(now)) return { error: this.notOpen(now) };
@@ -1430,9 +1430,9 @@ export class WarServer {
     if (sea != null) {
       target = this.portTarget(to, sea, now);
       if (target.error) return target;
-      const shield = this.shieldUntil(them, now);
+      const shield = inCup ? 0 : this.shieldUntil(them, now);
       if (shield) return { error: `المدينة عليها درع حماية: باقي ${minutesText(shield - now)}` };
-      const away = this.awayBlock(them, now);
+      const away = inCup ? "" : this.awayBlock(them, now);
       if (away) return { error: away };
     } else {
     // a spot in the town: whatever stands there and around it is hit (never a mosque)

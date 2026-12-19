@@ -1,7 +1,7 @@
 import {esc,icon,team,player,crest,date,time,clock,fmt,go,act,redraw,sound} from './ui.js';
 const stage=(s,m)=>s.rounds.find(r=>r.id===m?.round);
 const live=s=>s.matches.filter(m=>m.status==='live');
-const next=s=>s.matches.filter(m=>m.status==='scheduled').sort((a,b)=>a.startAt-b.startAt);
+const next=s=>s.matches.filter(m=>m.status==='scheduled').sort((a,b)=>(a.startAt??Infinity)-(b.startAt??Infinity));
 const current=s=>s.rounds.at(-1);
 const pct=value=>fmt(Math.round((value||0)*10)/10)+'%';
 const badge=()=>'<span class="broadcast"><i></i> مباشر</span>';
@@ -42,7 +42,7 @@ function battleCard(s,m){
     </div>
     <div class="rivals">${option(a,0)}
       <div class="middle"><div class="versus">VS</div>
-      <div class="card-time">${running?until(s,m.endAt):paused?clock(m.endAt-m.pausedAt):done?'النتيجة':time(m.startAt)}</div></div>
+      <div class="card-time">${running?until(s,m.endAt):paused?clock(m.endAt-m.pausedAt):done?'النتيجة':m.startAt==null?'الموعد قريب':time(m.startAt)}</div></div>
       ${option(b,1)}</div>
     ${running||done||paused?`<div class="losses">
       <div class="loss-label between"><bdi>${pct(m.loss[0])}</bdi>مؤشر الخسارة<bdi>${pct(m.loss[1])}</bdi></div>
@@ -53,7 +53,7 @@ function battleCard(s,m){
 }
 function fixture(s,m){
   const a=team(s,m.a),b=team(s,m.b);
-  return `<button data-go="battle/${m.id}" class="fixture">${pair(a,35)}<span>${time(m.startAt)}<small>${date(m.startAt)}</small></span>${pair(b,35)}</button>`;
+  return `<button data-go="battle/${m.id}" class="fixture">${pair(a,35)}<span>${m.startAt==null?'الموعد<small>يعلنه المطور</small>':`${time(m.startAt)}<small>${date(m.startAt)}</small>`}</span>${pair(b,35)}</button>`;
 }
 function leaderboard(s){
   const list=s.teams.filter(t=>t.rank).sort((a,b)=>a.rank-b.rank).slice(0,4);
@@ -65,9 +65,16 @@ function empty(s){
   return `<section class="panel between empty"><div class="row">${icon(locked?'shuffle':'trophy',26)}<h3>${desc}</h3></div>
     ${locked?action('دخول القرعة','draw','radio','gold'):s.champion?action('التتويج','ceremony','crown','gold'):s.phase==='matches'?action('كل المواجهات','matches','calendar-days'):action('تحالفي','mine','shield')}</section>`;
 }
+// «تطلع على طول دايركت عندهم بالبطولة، يعني بالنشرة» (the owner, 19 Dec 2026): the season's latest notices, match times first
+function bulletin(s){
+  const items=(s.notifications||[]).slice(0,6);
+  if(!items.length)return '';
+  return `<section>${heading('نشرة البطولة','megaphone')}<div class="board cup-news">${items.map(n=>`<div class="cup-note${/📅/.test(n.text)?' cup-date':''}"><span>${esc(n.text)}</span><small>${date(n.at)} · ${time(n.at)}</small></div>`).join('')}</div></section>`;
+}
 function home(s){
   const running=live(s), upcoming=next(s);
   return `${hero(s)}
+  ${bulletin(s)}
   <section>${heading('المواجهات المباشرة','radio','matches','كل المواجهات')}
     ${running.length?`<div class="grid2">${running.map(m=>battleCard(s,m)).join('')}</div>`:empty(s)}</section>
   <div class="lower">

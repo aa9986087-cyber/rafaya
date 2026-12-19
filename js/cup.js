@@ -205,6 +205,10 @@ globalThis.visualViewport?.addEventListener("resize", () => { if (!center.hidden
 addEventListener("message", (e) => {
   if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
   if (e.data?.cupClose) { sfx.tap(); closeCenter(); return; }
+  // a real match (the game's own war): «هاجمها» goes into that town to aim, as in any war; «تابعها» follows its strikes
+  const hit = e.data?.cupHit, look = e.data?.cupFollow;
+  if (hit && Number.isInteger(hit.plot)) { sfx.tap(); closeCenter(); if (visiting) leaveVisit(); WARX.st = null; warPoll(true).catch(() => {}).finally(() => startTargeting(hit.plot).catch((err) => toast(err.message, "bad"))); return; }
+  if (look && Number.isInteger(look.plot)) { sfx.tap(); closeCenter(); if (WARX.follow) stopFollow(true); followTown(look.plot, String(look.city || "").slice(0, 40)); return; }
   const r = e.data?.cupRaid;
   if (r && typeof r.match === "string" && typeof r.city === "string" && typeof r.token === "string") startRaid(r);
   const w = e.data?.cupWatch;

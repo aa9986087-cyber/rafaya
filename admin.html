@@ -395,7 +395,7 @@ async function cup() {
       <div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">${modes.map(([k, t]) => `<button class="btn${access.mode === k ? " go" : ""}" data-cupmode="${k}">${t}</button>`).join("")}</div>
       <div id="cupNames" ${access.mode === "list" ? "" : "hidden"}><small class="muted">أسماء اللاعبين (اسم بكل سطر):</small>
         <textarea id="cupNamesIn" rows="3" style="width:100%">${esc(access.names.join("\n"))}</textarea><button class="btn" id="cupNamesSave">حفظ الأسماء</button></div></div>
-    <iframe id="cupRoom" title="غرفة تحكّم البطولة" src="cup/center.html?embed=1&room=1#admin/pay" style="width:100%;height:calc(100dvh - 230px);min-height:520px;border:1px solid var(--line);border-radius:16px;background:#0d1626"></iframe>`);
+    <iframe id="cupRoom" title="غرفة تحكّم البطولة" src="cup/center.html?embed=1&room=1#admin/console" style="width:100%;height:calc(100dvh - 230px);min-height:520px;border:1px solid var(--line);border-radius:16px;background:#0d1626"></iframe>`);
   const save = async (mode, names) => { const r = await api("cup", { access: { mode, names } }); if (r.error) return alert(r.error); show(); };
   document.querySelectorAll("[data-cupmode]").forEach((b) => (b.onclick = () => {
     const mode = b.dataset.cupmode;

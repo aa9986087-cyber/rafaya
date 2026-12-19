@@ -286,10 +286,63 @@ function privateMessage(s,t,p,body,now) {
   t.chat = t.chat.slice(-60);
 }
 
-const ACTIONS = new Set(['teamPaid','crestReview','teamEligibility','teamCreate','teamEdit','teamInvite','teamJoin','teamAccept','teamDecline',
+const ACTIONS = new Set(['fakeTeams','clearFake','devFresh','teamPaid','crestReview','teamEligibility','teamCreate','teamEdit','teamInvite','teamJoin','teamAccept','teamDecline',
   'teamRequest','teamReject','teamCancel','teamLeave','teamKick','teamChat','teamRegister','teamWithdraw','teamWeights']);
 export function alliancesAction(s,action,body,now,ctx) {
   if (!ACTIONS.has(action)) return false;
+  // «أقدر أحط ناس وهميين … أبي أشوف القرعة شلون شكله» (the owner, 19 Dec 2026): made-up alliances of two made-up towns,
+  // registered at once, to try the draw; they never touch a real town (the game's war knows only real towns, «u…»)
+  if (action==='fakeTeams') {
+    check(ctx.admin, 'للمطور فقط');
+    check(beforeLock(s), 'الوهميين ينضافون قبل قفل التسجيل');
+    const n = body.count;
+    check(Number.isInteger(n) && n>=1 && n<=32, 'اختر من 1 إلى 32 تحالف');
+    check(s.teams.length + n <= 64, 'كثير: الحد 64 تحالف');
+    const used = new Set(s.players.map(p=>p.plot));
+    for (let i=0;i<n;i++) {
+      const k = s.fakeSeq = (s.fakeSeq||0) + 1, q = .97 - .55 * Math.random();
+      const members = [seedPlayer(2*k,q,now,used), seedPlayer(2*k+1,q-.015,now,used)];
+      members.forEach((p,j)=>{ p.id = 'f'+(2*k+j); p.fake = true; });
+      s.players.push(...members);
+      let name = NAMES[(k-1) % NAMES.length], extra = 1;
+      while (s.teams.some(t => townNameKey(t.name) === townNameKey(name))) name = NAMES[(k-1) % NAMES.length]+' '+(++extra);
+      const t = freshTeam('t'+(++s.teamSeq),{name,crest:k%16,color:COLORS[k%COLORS.length],description:'تحالف وهمي للتجربة',
+        flag:cleanFlag({c1:FLAG_COLORS[[5,4,3,2,0,6,9,7][k%8]],c2:k%3===2 ? FLAG_COLORS[5] : FLAG_COLORS[1],
+          pat:FLAG_PATTERNS[k%FLAG_PATTERNS.length][0],em:EMBLEMS[k%EMBLEMS.length]})},members.map(p=>p.id),now);
+      t.registered = true; t.fake = true;
+      s.teams.push(t);
+    }
+    rank(s,now);
+    return 'انضاف '+n+' تحالف وهمي';
+  }
+  if (action==='clearFake') {
+    check(ctx.admin, 'للمطور فقط');
+    check(beforeLock(s), 'القرعة مقفلة: ابدأ موسم جديد من الصفر عشان تمسحهم');
+    const gone = new Set(s.players.filter(p=>p.fake).map(p=>p.id));
+    const n = s.teams.filter(t=>t.fake).length;
+    s.teams = s.teams.filter(t=>!t.fake);
+    s.players = s.players.filter(p=>!p.fake);
+    for (const t of s.teams) { t.invites = t.invites.filter(x=>!gone.has(x)); t.requests = t.requests.filter(x=>!gone.has(x)); }
+    rank(s,now);
+    return 'انمسح '+n+' تحالف وهمي';
+  }
+  // «أبي ديرة المطور تكون جديدة … كأنه شخص عادي يدخل اللعبة» (the owner, 19 Dec 2026): the developer's town goes back to a newcomer:
+  // no alliance, no payment, no invitations
+  if (action==='devFresh') {
+    check(ctx.admin, 'للمطور فقط');
+    const id = ctx.devId;
+    check(id, 'ما لقيت ديرتك');
+    const t = s.teams.find(x => x.members.includes(id) || x.frozen?.includes(id));
+    check(!t || (beforeLock(s) && !t.frozen), 'ديرتك داخل القرعة: اضغط «موسم جديد من الصفر» أول');
+    if (t) {
+      if (t.members[0]===id) s.teams = s.teams.filter(x=>x!==t);
+      else { t.members = t.members.filter(x=>x!==id); t.chat = []; }
+    }
+    clearOffers(s,id);
+    if (s.paid) delete s.paid[id];
+    rank(s,now);
+    return 'رجعت ديرتك جديدة: ما دفعت وما عندك تحالف';
+  }
   if (action==='teamPaid') {
     check(ctx.admin, 'للمطور فقط');
     const p = player(s,body.player);
@@ -421,13 +474,13 @@ export function alliancesAction(s,action,body,now,ctx) {
 export function alliancesView(s,now,ctx) {
   const mine = memberOf(s,ctx.player);
   const teams = s.teams.map(({id,name,description,flag,crest,color,since,members,registered,locked,
-    frozen,rank,rating,wins,losses,trophies,excluded,protectedUntil,upload})=>({id,name,description,flag,crest,color,since,members,
-      registered,locked,frozen,rank,rating,wins,losses,trophies,excluded,protectedUntil,
+    frozen,rank,rating,wins,losses,trophies,excluded,protectedUntil,upload,fake})=>({id,name,description,flag,crest,color,since,members,
+      registered,locked,frozen,rank,rating,wins,losses,trophies,excluded,protectedUntil,fake,
       // an uploaded crest: everyone sees it once approved; its own alliance sees it waiting too
       ...upload && (upload.status==='ok' || (mine?.id===id && upload.status==='pending')) ? {img:upload.img} : {},
       ...upload && mine?.id===id ? {imgState:upload.status} : {}}));
-  const players = s.players.map(({id,name,city,plot,era,rating,trophies,scores,historic,current,pop})=>({
-    id,name,city,plot,era,rating,trophies,...ctx.admin ? {scores,historic,current,pop} : {}
+  const players = s.players.map(({id,name,city,plot,era,rating,trophies,scores,historic,current,pop,fake})=>({
+    id,name,city,plot,era,rating,trophies,fake,...ctx.admin ? {scores,historic,current,pop} : {}
   }));
   const free = ctx.player && !mine;
   return {

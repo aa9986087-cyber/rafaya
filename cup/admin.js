@@ -2,6 +2,7 @@
 // draw order, ownership, time and scores. No command targets the live game.
 import {go, act, toast, esc, icon, crest, team, player, fmt, time, date, clock} from './ui.js';
 import {moderation, rewards} from './extras.js';
+import {devConsole, mountConsole} from './console.js';
 
 const roomOnly = /room=1/.test(location.search); // inside the game's control panel: the payments first
 const tabs = {
@@ -314,12 +315,12 @@ function tryAgain(s) {
 }
 function pay(s) {
   const paid = new Set(s.paidList || []), lead = new Set(s.teams.map(t=>t.members[0]));
-  const rows = [...s.players].sort((a,b)=>Number(paid.has(b.id))-Number(paid.has(a.id)) || a.city.localeCompare(b.city,'ar'));
+  const rows = s.players.filter(p=>!p.fake).sort((a,b)=>Number(paid.has(b.id))-Number(paid.has(a.id)) || a.city.localeCompare(b.city,'ar'));
   const queue = s.crestQueue || [];
   return `<div class="ja-stack">
     ${roomOnly && s.newcomerId ? tryAgain(s) : ''}
     ${panel('hand-coins','تأكيد الدفع',`
-      ${note('اللاعب يدفع في بوت التلقرام ويكتب اسم ديرته. ابحث باسم الديرة واضغط «دفع ✓»: تنفتح له صفحة تحالفه، وبعد ما ينضم عضوه تنفتح له البطولة كاملة.')}
+      ${note('اللاعب يدفع في بوت التلقرام ويكتب اسم ديرته. ابحث باسم الديرة واضغط «دفع ✓»: تنفتح له البطولة ويسوي تحالفه، ويصير مشارك علطول.')}
       <a class="btn small" href="${esc(s.payBot)}" target="_blank" rel="noopener noreferrer">${icon('send',15)} بوت الدفع</a>
       <label class="ja-field ja-pay-search">${icon('search',17)}<input id="ja-pay-q" type="search" placeholder="اسم الديرة أو اللاعب" value="${esc(paySearch)}" autocomplete="off"></label>
       <div class="ja-list ja-pay">
@@ -534,7 +535,7 @@ const labels = {
   registerOpen:'فتح التسجيل', registerClose:'اعتماد الفرق', teamWeights:'تحديث التصنيف',
   teamEligibility:'المشاركة', scheduleDraw:'جدولة القرعة', startDraw:'بدء القرعة', draw:'سحب تحالف',
   pauseDraw:'إيقاف القرعة', resumeDraw:'استكمال القرعة', autoDraw:'إكمال القرعة',
-  scheduleMatch:'تغيير الموعد', auto:'الهجوم الآلي', teamPaid:'تأكيد الدفع', crestReview:'مراجعة الشعار', introMatch:'التقديم السينمائي', startMatch:'بداية المواجهة', pauseMatch:'إيقاف المواجهة',
+  scheduleMatch:'موعد مواجهة', fakeTeams:'تحالفات وهمية', clearFake:'مسح الوهميين', devFresh:'ديرتي جديدة', showDraw:'فتح شاشة القرعة', auto:'الهجوم الآلي', teamPaid:'تأكيد الدفع', crestReview:'مراجعة الشعار', introMatch:'التقديم السينمائي', startMatch:'بداية المواجهة', pauseMatch:'إيقاف المواجهة',
   resumeMatch:'استئناف المواجهة', finishMatch:'محاكاة المواجهة', finishRound:'محاكاة الدور', toFinal:'محاكاة حتى النهائي',
   announce:'إرسال إعلان', payRewards:'توزيع الجوائز', configureRewards:'تعديل الجوائز',
   moderate:'إدارة الجمهور', predict:'توقع', chat:'تشجيع', report:'بلاغ', teamChat:'رسالة تحالف',
@@ -561,6 +562,7 @@ function audit(s) {
 const pages = {room,pay,season,teams,draw,matches,awards:rewards,audience,audit};
 export function render(s,page,id) {
   if (!s.admin) return panel('shield-check','إدارة دوري أبطال الجوف', note('هذه الصفحة مخصصة للمطوّر.') + link('العودة','home'));
+  const desk = roomOnly && s.real && !Object.hasOwn(tabs,id); // the real season: the one-page console (console.js)
   const active = Object.hasOwn(tabs,id) ? id : roomOnly ? 'pay' : 'room';
   const r = current(s), me = player(s,s.me);
   const live = s.matches.filter(m => m.status === 'live').length;
@@ -579,11 +581,12 @@ export function render(s,page,id) {
         </div>
       </div>
     </div>
+    ${desk ? devConsole(s,pay(s)) : `${roomOnly && s.real ? '<div class="ja-actions jc-back"><button type="button" class="btn gold small" data-go="admin/console">' + icon('arrow-right',15) + ' رجوع للوحة البطولة</button></div>' : ''}
     <nav class="ja-tabs" aria-label="أقسام الإدارة">
       ${Object.entries(tabs).map(([key,label]) => `<button type="button" class="ja-tab" data-go="admin/${key}"
         aria-pressed="${active === key}">${icon(tabIcons[key],17)}<span>${label}</span></button>`).join('')}
     </nav>
-    ${pages[active](s)}
+    ${pages[active](s)}`}
   </section>`;
 }
 
@@ -635,6 +638,7 @@ function payload(form, action) {
     weights:Object.fromEntries(Object.entries(fields).map(([k,v]) => [k,+v]))
   };
   if (action === 'scheduleDraw') return {drawAt:ksa(fields.drawAt),openAt:ksa(fields.openAt)};
+  if (action === 'scheduleMatch' && fields.day) return {match:form.dataset.match,startAt:Date.parse(fields.day+'T'+fields.at+':00+03:00'),duration:+fields.duration};
   if (action === 'scheduleMatch') return {match:form.dataset.match,startAt:ksa(fields.startAt)};
   return fields;
 }
@@ -671,6 +675,21 @@ async function execute(s,key,el) {
   const m = body.match && s.matches.find(row=>row.id===body.match);
   const fixture = m ? [team(s,m.a).name,team(s,m.b).name].join(' × ') : '';
   if (key==='draw') body = {round:current(s).id,count:current(s).picks.length};
+  if (key==='fakeTeams') {
+    const n = document.getElementById('jc-fake-n');
+    if (!n.reportValidity()) return;
+    body = {count:+n.value};
+    reason = 'إضافة ' + body.count + ' تحالف وهمي';
+  }
+  if (key==='clearFake') { title = 'امسح التحالفات الوهمية'; detail = 'تنمسح كل التحالفات الوهمية من البطولة.'; }
+  if (key==='devFresh') { title = 'رجّع ديرتي جديدة'; detail = 'تطلع ديرتك من تحالفها وينلغى دفعها، وتدخل البطولة كأنك لاعب جديد.'; }
+  if (s.real && key==='startMatch') {
+    const d = el.closest('form')?.querySelector('[name=duration]');
+    if (d) body.duration = +d.value;
+    detail = 'المواجهة تبدأ الحين' + (body.duration ? ' لمدة ' + body.duration + ' دقيقة' : '') + '، والمدن تنضرب فعلاً لين تخلص.';
+  }
+  if (s.real && key==='finishMatch') detail = 'المواجهة تخلص الحين: يفوز الأقل ضرر، وترجع المدن مثل ما كانت.';
+  if (s.real && key==='registerClose') detail = 'يثبت التصنيف وأعضاء كل تحالف، وتبدأ حماية المشاركين: ما يحاربون ولا ينضربون إلا في مواجهاتهم.';
   if (key==='presence') {
     body.from = el.dataset.from;
     body.online = el.dataset.next === 'true';
@@ -755,9 +774,10 @@ async function execute(s,key,el) {
       guardDraw();
     }
     if (key==='newSeason') return navigateScene(next,'registration');
-    if (key==='reset' && el.dataset.real) { toast('بدأ الموسم من جديد ✓'); return go('admin','pay'); }
+    if (key==='reset' && el.dataset.real) { toast('بدأ الموسم من جديد ✓'); return go('admin','console'); }
     if (key==='reset' && el.dataset.fresh) { toast('رجعت لاعب جديد ✓ ادخل ديرتك وجرّب'); return go('admin','pay'); }
     if (key==='reset') return navigateScene(next,body.scenario);
+    if (roomOnly && next.real && ['startDraw','registerClose','startMatch','finishMatch','autoDraw','draw'].includes(key)) return;
     if (key==='startDraw' || key==='registerClose') return go('admin','draw');
     if (['introMatch','startMatch'].includes(key)) return go('battle',body.match);
     if (key==='toFinal' || key==='autoDraw' || (key==='draw' && next.phase==='matches'))
@@ -778,6 +798,7 @@ export function mount(s) {
   const root = document.querySelector('.ja');
   if (!root || !s.admin) return;
   guardDraw();
+  mountConsole(s,root);
   requestAnimationFrame(()=>root.querySelector('.ja-tab[aria-pressed="true"]')?.scrollIntoView({inline:'center',block:'nearest'})); // the open tab in view
   root.addEventListener('click',evt=>{
     const button = evt.target.closest('[data-ja]');

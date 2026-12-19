@@ -1931,6 +1931,14 @@ export function warApply(st) {
     lost += dead; changed = true;
   }
   home.war.toll = home.war.toll.slice(-200);
+  // «دوري أبطال الجوف»: a match is over and its town is put back; the people its strikes took come back too (each match once)
+  home.war.cupBack ||= [];
+  for (const c of Array.isArray(st.cupBack) ? st.cupBack : []) {
+    if (!c || home.war.cupBack.includes(c.id)) continue;
+    home.war.cupBack.push(c.id);
+    if (c.pop > 0) { home.pop = (home.pop || 0) + c.pop; changed = true; }
+  }
+  home.war.cupBack = home.war.cupBack.slice(-50);
   // a stage lost in a war (the server's word, 28 Nov 2026): the town drops to it and does not rise past it until
   // nothing is left out of action (every building repaired, the rubble cleared); then the server lifts it
   if ("demote" in st) {

@@ -19,7 +19,7 @@ test("a cup match: strikes with no war, protection, the repair at its end and th
   };
   const war = new WarServer(memWarDb(), world, { now: () => now, rand: () => 0.5 });
   const sweep = () => {
-    for (const m of core.realMatches()) if (m.status === "live") { const sc = war.cupScore(m); core.setLoss(m.id, sc.loss, sc.stops); }
+    for (const m of core.realMatches()) if (m.status === "live") { const sc = war.cupScore(m); core.setLoss(m.id, sc.loss, sc.stops, sc.towns); }
     for (const m of core.realMatches()) if (m.status === "finished") core.markRepaired(m.id, war.cupEnd(m));
   };
   const add = (plot, name, mil) => {
@@ -68,6 +68,11 @@ test("a cup match: strikes with no war, protection, the repair at its end and th
   s = get(panel);
   const side = s.matches[0].a === get({ player: "u10", play: true }).teams.find((t) => t.members.includes("u10")).id ? 1 : 0; // صفان's side
   assert.ok(s.matches[0].loss[side] > 0 && s.matches[0].loss[1 - side] === 0, JSON.stringify(s.matches[0].loss));
+  assert.ok(s.matches[0].towns["30"].hurt > 0 && s.matches[0].towns["10"].hurt === 0); // each town's harm for the match's page
+  const rb = war.handle("state", {}, b).rels.find((x) => x.cup === m.id);
+  assert.ok(rb.cupLoss.me > 0 && rb.cupLoss.them === 0 && rb.warEnd > now, JSON.stringify(rb)); // صفان's war room: its alliance's loss and the clock
+  // the sea is part of the match too (صفان has no port here: the port's own answer, not the cup's)
+  assert.equal(war.handle("launch", { op: "o2", to: 30, sea: "port", load: { missile: 1 } }, a).error, "ما عنده ميناء");
   // a third town still can't step in
   war.handle("buy", { req: "mc", kind: "missile", n: 1 }, c);
   assert.match(war.handle("launch", { op: "o9", to: 30, x: 30, y: 30, load: { missile: 1 } }, c).error, /دوري أبطال الجوف/);
@@ -80,6 +85,8 @@ test("a cup match: strikes with no war, protection, the repair at its end and th
   assert.deepEqual(war.db.list("dmg", { k1: "30" }).map((d) => `${d.x}:${d.y}`), ["40:40"]); // صفان is whole again, but for the rubble it chose to clear
   assert.equal(war.acct(10).dinar, dinars + CUP_DINARS); // the winner's dinars
   assert.equal(war.acct(10).arsenal.missile, 1); // the missile used stays used
+  const back = war.handle("state", {}, b).cupBack; // the people the match's strikes took come back (the phone adds them once)
+  assert.deepEqual(back, done.result.dead || done.result.hurt ? [{ id: m.id, pop: (done.result.dead || 0) + Math.round((done.result.hurt || 0) / 2) }] : []);
   s = get(panel);
   assert.ok(s.matches[0].restoredAt > 0);
   assert.deepEqual(s.matches[0].prize, { dinars: CUP_DINARS, towns: [10] });

@@ -131,7 +131,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
   function view(ctx,aud){
     const r={...alliancesView(s,s.now,ctx),...seasonView(s,s.now,ctx),...extrasView(s,s.now,ctx),...combatView(s,s.now,ctx),
       now:s.now,version:s.version,epoch:s.epoch,traffic:aud.traffic,viewers:aud.viewers,speed:s.speed,
-      real:!!s.real,admin:ctx.admin&&ctx.room!==false,dev:ctx.admin,me:ctx.player,newcomerId:ctx.admin?s.newcomerId:undefined, audit:ctx.admin?s.audit:undefined};
+      real:!!s.real,admin:ctx.admin&&ctx.room!==false,dev:ctx.admin,me:ctx.player,newcomerId:ctx.admin?s.newcomerId:undefined,devId:ctx.admin?initial.dev:undefined, audit:ctx.admin?s.audit:undefined};
     r.matches=r.matches.map(m=>({...m,viewers:aud.byMatch[m.id]||0}));
     return r;
   }
@@ -158,6 +158,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
       }
     }else{
       let handled=false;
+      ctx.devId=initial.dev||null;
       for(const handle of actions){
         const result=handle(s,action,b,s.now,ctx);
         if(result===false)continue;
@@ -264,7 +265,7 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
   // ---- the real season and the game's war (src/worker.js, js/warserver.js) ----
   const plotOf=id=>Number(String(id).slice(1)), idOf=plot=>'u'+plot;
   const teamOf=id=>s.teams.find(t=>t.id===id);
-  const sideOf=m=>[m.a,m.b].map(id=>(teamOf(id)?.frozen||teamOf(id)?.members||[]).map(plotOf));
+  const sideOf=m=>[m.a,m.b].map(id=>(teamOf(id)?.frozen||teamOf(id)?.members||[]).filter(p=>/^u\d+$/.test(p)).map(plotOf)); // real towns only (never the made-up ones)
   const safeTick=()=>{try{tick()}catch(e){rollback();console.error('Tick:',e)}};
   // May town `from` strike town `to` now? {match} = they face each other in a live match (the strike is the match's);
   // {block} = one of them is in the cup (protected from everyone else, and keeps out of other wars); null = the cup has no say.
@@ -282,14 +283,16 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
     ensure(); if(!s.real)return []; safeTick();
     return s.matches.filter(m=>m.real&&(m.status==='live'||m.status==='paused'||m.status==='finished'&&!m.repaired))
       .map(m=>{const [a,b]=sideOf(m);return {id:m.id,a,b,teams:[m.a,m.b],startAt:m.startAt,endAt:m.endAt,status:m.status,winner:m.winner,endedAt:m.endedAt,
-        names:[teamOf(m.a)?.name,teamOf(m.b)?.name]}});
+        names:[teamOf(m.a)?.name,teamOf(m.b)?.name],loss:m.loss||[0,0],stops:m.stops||[0,0]}});
   }
   // The war's score of a running match: each side's loss (0–100) and successful interceptions.
-  function setLoss(id,loss,stops){
+  // towns: {plot: harm 0–100} for the match's page (each town's own harm)
+  function setLoss(id,loss,stops,towns){
     ensure(); const m=s.matches.find(x=>x.id===id); if(!m||!m.real||m.status!=='live')return false;
     const L=loss.map(v=>Math.max(0,Math.min(100,Math.round(v*10)/10))), S=stops.map(v=>Math.max(0,v|0));
-    if(JSON.stringify([L,S])===JSON.stringify([m.loss,m.stops]))return false;
-    m.loss=L; m.stops=S;
+    const T=towns&&typeof towns==='object'?Object.fromEntries(Object.entries(towns).slice(0,40).map(([p,v])=>[String(+p),{hurt:Math.max(0,Math.min(100,Math.round((+v||0)*10)/10))}])):m.towns;
+    if(JSON.stringify([L,S,T])===JSON.stringify([m.loss,m.stops,m.towns]))return false;
+    m.loss=L; m.stops=S; if(T)m.towns=T;
     try{tickSeason(s,s.now)}catch(e){rollback();throw e}
     save(); return true;
   }

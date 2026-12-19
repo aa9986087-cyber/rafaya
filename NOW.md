@@ -13,7 +13,28 @@
 
 ---
 
-## وين وقفنا (2026-12-18, Claude)
+## وين وقفنا (2026-12-19, Claude)
+
+**On the work branch `claude/ecstatic-davinci-kg0veq` and «دوري-أبطال-الجوف», not on main (waiting for «ارفع»)** (the owner: «تحديد مواعيد
+المباريات ومدتها … حتى الوقت الساعة … وتطلع على طول دايركت عندهم بالبطولة», «ديرة … كأني جديد … بعد ما أخلص … المفروض أنها تطلع لي القرعة»,
+«والأشياء اللي كان فيها نقص اشتغل عليها وخلصها»):
+- Console: the cup's control room is one page in the real season (`cup/console.js`, `devConsole` from `render` in `admin.js`, the
+  control panel opens `#admin/console`): next step, his town («أكّد دفعي», «رجّع ديرتي جديدة» = action `devFresh`, dev id
+  `initial.dev` = "u"+DEV_PLOT from the worker), the draw buttons, the matches by اليوم/بكرة/بعد بكرة with day + hour + length
+  (`scheduleMatch` takes `duration` 15–720 min), live score and «أنهِ الحين», made-up alliances (`fakeTeams {count}`, `clearFake`;
+  players `f…`, `fake: true`, never real towns: `sideOf` keeps only `u…`), a word to players, a fresh season. Old tabs under «كل الأدوات».
+- Real season: a drawn pair has no time (`startAt` null) until the developer sets it; the notice «📅 موعد … · بكرة 9:00 م · مدتها …»
+  goes to everyone's notices and the centre's new «نشرة البطولة» (home). No cap on matches at once.
+- Player: a player with an alliance (one member is enough) sees the whole centre; when the draw's screen opens he is taken to it once a
+  round (`drawCall` in `app.js`). A real match's page (`realRoom` in `battle.js`): each town's harm (`m.towns` from `setLoss`), «هاجمها»
+  (`cupHit` → `startTargeting` in `js/cup.js`), «تابعها» (`cupFollow`).
+- Game: the war room shows a cup opponent with its own card (`cupCard` in `js/ui-warroom.js`: the alliances' loss, the match's clock,
+  only the attack). Sea/port strikes count in a match (`portResolve`, the port and ships' damage put back at the end; burned goods stay
+  burned). The people the match's strikes killed or hurt come back at its end (`cupBack` rows → `state.cupBack` → `js/main.js`, once).
+- Tests: `core.test.mjs` (console), `test/cup-war.test.mjs` (towns' harm, cup card data, sea, people back); 47 trial + 281 game pass,
+  smoke ok; console, draw and match page looked at headless. Not tried on a real phone; the sea in a match not tried with a real port.
+
+## (2026-12-18, Claude)
 
 **On the work branch `claude/ecstatic-davinci-kg0veq` and the branch «دوري-أبطال-الجوف», not on main (waiting for «ارفع»)**:
 1. Registration and draw (the owner: «يشارك اي شخص سوا تحالف يعني دفع وخلص … ومايهم كم عضو … تفتح لهم واجهه بعدين انا اختار وقته …
