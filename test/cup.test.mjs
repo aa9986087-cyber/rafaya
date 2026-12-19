@@ -88,17 +88,18 @@ test("the cup on the server: real towns, hidden from players, payment from the c
   const coinOf = async (name) => (await world(name, null)).coin;
   const spend = async (name, coin) => (await board.fetch(new Request("https://x.test/api/world/cup", { method: "POST", body: JSON.stringify({ name, secret: "s-" + name, coin }) }))).json();
   let k = await coinOf("Dev");
-  assert.equal(k.n, 0); assert.equal(k.team.name, "عقبان النفود"); assert.deepEqual([k.team.atk, k.team.def], [0, 0]);
+  assert.equal(k.n, 50); assert.equal(k.team.name, "عقبان النفود"); assert.deepEqual([k.team.atk, k.team.def], [0, 0]);
   assert.deepEqual(k.up, [15, 30, 60, 120, 240]); assert.equal(k.moneyCost, 20); assert.equal(k.money, 1000000);
-  assert.equal((await spend("Dev", "atk")).error, "تحتاج 15 عملة، عندك 0");
+  assert.equal(board.war.allyCoinFounder(714), false); // the founder's 50 came once, with his alliance
+  assert.equal((await coinOf("Khalid")).n, 0); // he joined, he didn't found it
   const give = await (await board.fetch(new Request("https://x.test/api/admin/acoin", { method: "POST", headers: { "x-admin": tok }, body: JSON.stringify({ plot: 714, n: 100, text: "شراء من البوت" }) }))).json();
-  assert.equal(give.acoin, 100);
+  assert.equal(give.acoin, 150);
   assert.equal((await spend("Dev", "atk")).coin.team.atk, 1);
-  k = (await spend("Dev", "atk")).coin; assert.equal(k.n, 55); assert.equal(k.team.atk, 2);
+  k = (await spend("Dev", "atk")).coin; assert.equal(k.n, 105); assert.equal(k.team.atk, 2);
   assert.equal((await coinOf("Khalid")).team.atk, 2); // the whole alliance's
   assert.equal((await spend("Khalid", "def")).error, "تحتاج 15 عملة، عندك 0");
   const money0 = sql("SELECT money FROM plots WHERE plot = 714")[0].money;
   const m = await spend("Dev", "money");
-  assert.equal(m.coin.n, 35); assert.equal(sql("SELECT money FROM plots WHERE plot = 714")[0].money, money0 + 1000000);
+  assert.equal(m.coin.n, 85); assert.equal(sql("SELECT money FROM plots WHERE plot = 714")[0].money, money0 + 1000000);
   assert.deepEqual(await spend("Stranger", "atk"), { open: false }); // the cup hidden from him: no coins either
 });

@@ -159,7 +159,7 @@ function guide(to) {
   const step = (n, t, d) => `<li><i>${AR(n)}</i><div><b>${t}</b><span>${d}</span></div></li>`;
   const btn = (icon, t, d) => `<div class="gBtn"><i>${ic(icon)}</i><b>${t}</b><span>${d}</span></div>`;
   const sec = (icon, t, body, cls = "", id = "") => `<section class="gSec ${cls}"${id ? ` id="${id}"` : ""}><h3><i>${icon.startsWith("<") ? icon : ic(icon)}</i>${t}</h3>${body}</section>`;
-  const C = coin || { up: [15, 30, 60, 120, 240], step: 2, moneyCost: 20, money: 1000000 }, NFg = (n) => Number(n).toLocaleString("ar-EG");
+  const C = coin || { up: [15, 30, 60, 120, 240], step: 2, moneyCost: 20, money: 1000000, founder: 50 }, NFg = (n) => Number(n).toLocaleString("ar-EG");
   sheet(`<div id="cupGuide">${GOLD}
     <div class="gHero" style="background-image:linear-gradient(180deg,#0b162a10,#0b162aee),url(${BASE}hero.webp)"><img src="${BASE}mark.svg" alt="">
       <h2>دليل دوري أبطال الجوف</h2><p>كل اللي تحتاجه عشان ترفع الكأس</p></div>
@@ -172,7 +172,7 @@ function guide(to) {
     ${sec("🛡", "كيف تشارك؟ أربع خطوات", `<ol class="gSteps">
       ${step(1, "اضغط «أنشئ تحالفك»", "يوديك لبوت التلقرام، اكتب فيه اسم ديرتك.")}
       ${step(2, "ادفع رسوم التحالف", "وأول ما يتأكد دفعك يشتغل لك كل شي.")}
-      ${step(3, "سمّ تحالفك وصمّم شعاره", "شكل الدرع، الألوان، الرمز، النجوم، وحتى حروف اسمكم. خله يخوّف")}
+      ${step(3, "سمّ تحالفك وصمّم شعاره", "شكل الدرع، الألوان، الرمز، النجوم، وحتى حروف اسمكم. خله يخوّف. وأول ما تنشئه توصلك <b>٥٠ عملة تحالف</b> هدية.")}
       ${step(4, "ادعُ شريكك", "يجيه طلب وينضم معك ببلاش، ما يدفع شي.")}</ol>`)}
 
     ${sec("dice", "القرعة", `<p>يوم القرعة يقفل التسجيل، وتنفتح <b>شاشة القرعة</b> قدام الكل مباشر: فوق التحالفات، وتحت جدول المواجهات،
@@ -199,7 +199,8 @@ function guide(to) {
       تركيزك كله للبطولة، والحماية تفك بعد ٦ ساعات من خروجك منها.</p>`)}
 
     ${sec(coinSvg("coinIc"), "عملة التحالف", `<p>عملة خاصة بالبطولة، تشوفها فوق جنب الدينار. تطوّر فيها تحالفك وتاخذ فيها فلوس:</p>
-      <ul class="gList">${li("send", `تشتريها من <b>بوت التلقرام</b>: اضغط العملة فوق ← «اشترِ عملات»${dates?.coins ? `. الشراء يفتح <b>${dayOnly(dates.coins)}</b>، ليلة قبل فتح التحالفات` : ""}.`)}
+      <ul class="gList">${li("🎁", `<b>${NFg(C.founder || 50)} عملة هدية</b> لمؤسس التحالف أول ما ينشئه (مرة وحدة لكل ديرة).`)}
+      ${li("send", `تشتريها من <b>بوت التلقرام</b>: اضغط العملة فوق ← «اشترِ عملات»${dates?.coins ? `. الشراء يفتح <b>${dayOnly(dates.coins)}</b>، ليلة قبل فتح التحالفات` : ""}.`)}
       ${li("⚔", `<b>هجوم التحالف</b>: ضربات تحالفك وقت المواجهة تزيد قوتها.`)}
       ${li("🛡", `<b>دفاع التحالف</b>: الضرر اللي يجي تحالفك وقت المواجهة يخف.`)}
       ${li("💰", `<b>${NFg(C.money)} ريال</b> لديرتك بـ<b>${NFg(C.moneyCost)} عملة</b>.`)}</ul>
@@ -249,7 +250,7 @@ function paySheet() {
   sheet(`<div id="joufPay"><h2>أنشئ تحالفك</h2>
     <p>البطولة تنفتح لك بعد ما تنشئ تحالفك:</p>
     <ol><li>اضغط الزر تحت وادخل بوت التلقرام</li><li>اكتب اسم ديرتك هناك: <b>«${esc(gate.city)}»</b></li><li>ادفع رسوم إنشاء التحالف</li>
-      <li>بعد ما يتأكد الدفع افتح البطولة: تسمّي تحالفك وتختار شعاره وتدعو عضوك</li></ol>
+      <li>بعد ما يتأكد الدفع افتح البطولة: تسمّي تحالفك وتختار شعاره وتدعو عضوك، وتوصلك <b>٥٠ عملة تحالف</b> هدية</li></ol>
     <a class="payGo" href="${esc(gate.bot)}" target="_blank" rel="noopener noreferrer">أنشئ تحالفك عبر التلقرام</a>
     <small>عندك دعوة من تحالف؟ افتح البطولة وانضم بدون دفع.</small></div>`, "cupPay");
 }
@@ -301,7 +302,7 @@ function coinSheet() {
       : `<span class="coinBuy off" aria-disabled="true">${ic("send", "gi dark")}اشترِ عملات من بوت التلقرام</span>
       <small class="coinHint">${ic("⏳")}يفتح الشراء ${day(dates.coins)} · <b data-left="${dates.coins}" data-done="مفتوح الحين">باقي ${left(dates.coins - t, true)}</b></small>`}
     <h3 class="coinH">${ic("🏆")}طوّر تحالفك${team ? ` <small>«${esc(team.name)}»</small>` : ""}</h3>
-    ${team ? "" : `<p class="hubNote">${ic("🔒")}<span>التطويرات للتحالف كله: أنشئ تحالفك أو انضم لتحالف، وبعدها أي عضو يطوّره بعملاته.</span></p>`}
+    ${team ? "" : `<p class="hubNote">${ic("🔒")}<span>التطويرات للتحالف كله: أنشئ تحالفك (وتاخذ ${NF(P.founder || 50)} عملة هدية) أو انضم لتحالف، وبعدها أي عضو يطوّره بعملاته.</span></p>`}
     ${bar("atk", "هجوم التحالف", "ضربات تحالفك بالمواجهة تزيد قوتها")}
     ${bar("def", "دفاع التحالف", "الضرر اللي يجي تحالفك بالمواجهة يخف")}
     <div class="upCard money"><div class="upHead"><i>${ic("💰")}</i><div><b>فلوس لديرتك</b><small>تنضاف لميزانيتك على طول</small></div></div>

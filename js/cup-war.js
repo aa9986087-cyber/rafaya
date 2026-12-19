@@ -14,7 +14,7 @@ const DMG_ALL = 10000;
 // card, like the dinar); spent on the alliance's two upgrades («زيادة نسبة هجوم ٢٪ بـ١٥ عملة … ٤ بـ٣٠ … ٦ بـ٦٠ … ٨ بـ١٢٠ …
 // ١٠ بـ٢٤٠ … والدفاع زي الهجوم») or on riyals («المليون بـ٢٠ عملة»). Attack adds, defence takes off, a share of the damage of a
 // match's strikes only (ordinary wars never see it).
-export const ALLY_COIN = { up: [15, 30, 60, 120, 240], step: 2, moneyCost: 20, money: 1000000 };
+export const ALLY_COIN = { up: [15, 30, 60, 120, 240], step: 2, moneyCost: 20, money: 1000000, founder: 50 }; // founder: «ابي 50 عمله تكون للمؤسس»
 
 export const cupWarMixin = {
   allyCoins(plot) { return this.acct(plot).acoin || 0; },
@@ -26,6 +26,14 @@ export const cupWarMixin = {
     this.saveAcct(plot, a);
     if (notify && n > 0) this.note(plot, "acoin", `وصلك ${n.toLocaleString("en-US")} من «عملة التحالف»: ${why}`);
     return a.acoin;
+  },
+  /** The founder's gift when his alliance is made: once a town, ever (a second alliance later gets nothing). */
+  allyCoinFounder(plot) {
+    const a = this.acct(plot);
+    if (a.acoinStart) return false;
+    a.acoinStart = this.now(); this.saveAcct(plot, a);
+    this.addAllyCoin(plot, ALLY_COIN.founder, "هدية تأسيس التحالف");
+    return true;
   },
   /** The control panel's «عملات التحالف» on a player's card: give (or take with a minus). */
   adminAllyCoin(plot, n, why) {

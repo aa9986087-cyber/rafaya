@@ -23,6 +23,8 @@
 - Upgrades belong to the alliance (`t.up {atk, def}` 0–5 in the cup core, `teamUp`/`raiseUp` in `core.mjs`); any member buys the next
   level. `cupGate` gives `atk`/`def` (2% a level); `resolve` multiplies a match strike's damage by (1+atk)(1−def) (`cm`; match strikes
   only, sea raids not). 20 coins → 1,000,000 riyals (gift charge + `plots.money`).
+  The founder gets 50 coins once a town when his alliance is made (the owner: «ابي 50 عمله تكون للمؤسس»; `allyCoinFounder`, `acct.acoinStart`,
+  called after a 200 `teamCreate` in `cupWorld`); the pay sheet, the guide and the coin sheet say it.
 - Worker: `/world/cup` answers `coin` (`cupCoin`); `{coin:"atk"|"def"|"money"}` spends (`cupCoinBuy`, in a `txn`). `cupDates().coins`
   = when the bot's link lights up (default the day before `ally`: Sat 26 Dec 8 PM); a third field in «📅 المواعيد».
 - Game (`js/cup.js`): the coin (`coinSvg`, navy with a gold shield) under the dinar at the top (`.coinStack`, both small); its sheet

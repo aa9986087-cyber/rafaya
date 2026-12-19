@@ -1407,11 +1407,12 @@ export class Board extends DurableObject {
     if (!core.hasPlayer(id) || !at || Date.now() - at > 600000) { core.upsertPlayer(this.cupRecord(name, me.plot)); this.cupSeen.set(id, Date.now()); }
     try { this.cupSweep(); } catch (e) { console.warn("cup", e); }
     const rq = this.cupRequest(body.req);
-    if (rq.method === "POST" && me.plot !== DEV_PLOT && Date.now() < this.cupDates().ally) { // alliances open on their day (the developer's town tries before)
-      let a = ""; try { a = JSON.parse(rq.text).action; } catch { /* not an action */ }
+    let a = ""; if (rq.method === "POST") { try { a = JSON.parse(rq.text).action; } catch { /* not an action */ } }
+    if (a && me.plot !== DEV_PLOT && Date.now() < this.cupDates().ally) { // alliances open on their day (the developer's town tries before)
       if (CUP_ALLY_ACTIONS.has(a)) return json({ status: 403, reply: { error: "إنشاء التحالفات يفتح " + cupDay(this.cupDates().ally) } });
     }
     const [status, reply] = core.handleAs({ player: id, play: true }, rq);
+    if (status === 200 && a === "teamCreate") { try { this.war.allyCoinFounder(me.plot); } catch (e) { console.warn("cup coin", e); } } // «عملة التحالف»: the founder's 50
     return json({ status, reply });
   }
   /** «عملة التحالف» as a player sees it: his coins, his alliance's two upgrades, the prices, the bot's link. */
