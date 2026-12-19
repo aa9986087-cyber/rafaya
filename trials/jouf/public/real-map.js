@@ -1,7 +1,8 @@
 // «رسمة المواجهة» on a real match (the owner, 19 Dec 2026): every town of both alliances drawn as it really is (its plan
 // from the game's server, /api/plan, baked once with the game's own meshes), and the match's strikes flying in.
 // Each strike flies out of the middle of its town, so nobody learns where its launchers stand («الاماكن الاطلاق تكون دايم من
-// النص»), and comes down where it really hit. The map zooms in and out only, it never slides («تصغر وتكبر ماتلف»).
+// النص»), and comes down where it really hit. At full view the map never slides («تصغر وتكبر ماتلف»); zoomed in, a finger
+// moves it around («خل اقدر الف يمين يسار ياقربت»).
 // Drawn from the game's own war (m.shots, m.towns, the plans' damage): nothing here decides anything.
 import {background,drawPlate,mark,fly,puff,burst} from "./battle-map.js";
 
@@ -68,7 +69,10 @@ function build() {
   b.addEventListener("pointermove",e=>{
     if(!ptrs.has(e.pointerId)) return;
     const o=ptrs.get(e.pointerId); ptrs.set(e.pointerId,[e.clientX,e.clientY]);
-    if(ptrs.size===1){moved+=Math.abs(e.clientX-o[0])+Math.abs(e.clientY-o[1]);return}
+    if(ptrs.size===1){ // close in, a finger moves around the map («خل اقدر الف يمين يسار ياقربت»); at full view it stays put
+      moved+=Math.abs(e.clientX-o[0])+Math.abs(e.clientY-o[1]);
+      if(view.s>1.01){view.x+=e.clientX-o[0];view.y+=e.clientY-o[1];clampView();paint()}
+      return}
     const [p,q]=[...ptrs.values()], d=Math.hypot(p[0]-q[0],p[1]-q[1]), r=stage.getBoundingClientRect();
     if(pinch) zoomAt(d/pinch,(p[0]+q[0])/2-r.left,(p[1]+q[1])/2-r.top);
     pinch=d; moved=99;
@@ -89,6 +93,8 @@ const clampView=()=>{view.x=Math.min(0,Math.max(w-w*view.s,view.x));view.y=Math.
 function zoomAt(f,px,py){const s=Math.max(1,Math.min(7,view.s*f));f=s/view.s;view.x=px-(px-view.x)*f;view.y=py-(py-view.y)*f;view.s=s;clampView();paint()}
 function focus(b){const s=Math.min(6,w/(b.w*.95),h/(b.h*.95));view.s=s;view.x=w/2-b.x*s;view.y=h/2-b.y*s;clampView();paint()}
 function home(){view={s:1,x:0,y:0};paint()}
+// close in the map holds the finger (it moves around); at full view the page scrolls as usual
+const touchMode=()=>{if(stage)stage.style.touchAction=view.s>1.01?"none":"pan-y"};
 
 // both alliances: one town each → one above the other; more → the first alliance on the right, the other on the left
 function layout(resized) {
@@ -117,6 +123,7 @@ const spotOf=(x,y,hh=0)=>baker?baker.spot(x,y,hh):[.5+(x-y)*.0065,.53+(x+y-99)*.
 function paint() {
   if(!stage||!w) return;
   background(gx,w,h);
+  touchMode();
   gx.save(); gx.translate(view.x,view.y); gx.scale(view.s,view.s);
   for(const box of boxes.values()){
     const t=towns.get(box.plot);
