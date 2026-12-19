@@ -53,7 +53,9 @@ function truceChip() {
 /** Right after entering one's town: its notices, then the countdown or the announcement. */
 export function zeroEnter() {
   if (!worldMode || globalThis.RAFAYA_TRIAL_QUIET) return; // the trial: the notices stay in their menus
-  const next = () => friendsNotice(() => clockNotice(() => warNotice(() => milNotice(() => { if (ZERO.at > worldNow()) zeroSheet(); else { maybeAnnounce(); updatesOnEnter(); } }))));
+  // the two old announcements are off (the owner, 19 Dec 2026: «وقف الاعلانين القديمه»): «ساعة الصفر فجر السبت» with its free move,
+  // and the 27 Nov list of deleted accounts; everyone who was here then has seen them, a new player no longer gets them
+  const next = () => friendsNotice(() => milNotice(() => { if (ZERO.at > worldNow()) zeroSheet(); else { maybeAnnounce(); updatesOnEnter(); } }));
   if (globalThis.RAFAYA_PREVIEW && !store.get(INTRO)) { store.set(INTRO, "1"); playIntro(next); } else next();
 }
 
@@ -87,52 +89,6 @@ function friendsNotice(done) {
   requestAnimationFrame(() => el.classList.add("on"));
   try { sfx.event(); } catch { /* sound off */ }
   el.querySelector("#fnOk").addEventListener("click", () => { sfx.tap(); el.classList.remove("on"); setTimeout(() => { el.remove(); done?.(); }, 350); });
-}
-
-// ---------- the owner's notice before the war: once for every player, on the screen ----------
-const NOTICE = "rafaya-notice-war-move-v1";
-function warNotice(done) {
-  if (store.get(NOTICE) || !worldMode) { done?.(); return; }
-  store.set(NOTICE, "1");
-  const el = document.createElement("div");
-  el.className = "zero-ann notice"; el.id = "warNotice";
-  el.innerHTML = `<div class="za-card"><div class="za-seal"><b>📢</b></div><small class="za-kicker">إعلان من الإدارة</small>
-      <h2>⚔️ تنبيه لأهل الجوف</h2>
-      <p>ساعة الصفر <b>فجر السبت الساعة ٢</b>، وبعدها تنفتح الحرب للكل 🔥</p>
-      <div class="nt-box"><b>📍 انتبهوا للجيران!</b><p>كل ما كانت المدينة قريبة منك، ضرباتها توصلك أسرع:<br>🚀 صاروخ الجار يوصلك بـ<b>١٢ ثانية</b> بس<br>🛩️ والمسيّرة بـ<b>٢٥ ثانية</b></p></div>
-      <div class="nt-box"><b>🚚 عشان كذا عطيناكم نقلة ببلاش قبل الحرب</b><p>حتى اللي نقل قبل، صار عنده نقلة وحدة جديدة.<br>افتح <b>خريطة الجوف</b> ← اضغط أي أرض فاضية ← <b>«انقل مدينتك هنا»</b>، وكل شي ينتقل معك.<br>واللي مرتاح بديرته، يبقى فيها بكيفه 👍</p></div>
-      <div class="nt-box"><b>🛡️ جهّزوا من الحين:</b><p>١. مركز القيادة العسكرية وبطارية دفاع جوي ورادار<br>٢. عبّوا الصواريخ الاعتراضية<br>٣. فعّلوا النائب يعبّي ويصلّح لا غبتوا<br>٤. درع الحماية يحميكم ٣ أيام (وإذا خلص ينفتح لكم بعد ٤ أيام)</p></div>
-      <p>📖 كل القوانين في زر «الدليل» تحت «القيادة»</p>
-      <p class="za-wish">بالتوفيق للجميع 🤝🏆</p>
-      <div class="za-acts"><button class="btn go" type="button" id="ntMap">🗺️ افتح خريطة الجوف</button><button class="btn" type="button" id="ntOk">تمام</button></div></div>`;
-  document.body.append(el); warMusic.play(); // the war's message comes with the war theme (the owner)
-  requestAnimationFrame(() => el.classList.add("on"));
-  try { sfx.event(); } catch { /* sound off */ }
-  const close = (then) => { el.classList.remove("on"); setTimeout(() => { el.remove(); then?.(); }, 350); };
-  el.querySelector("#ntOk").addEventListener("click", () => { sfx.tap(); close(done); });
-  el.querySelector("#ntMap").addEventListener("click", () => { sfx.tap(); close(() => document.getElementById("worldBtn")?.click()); });
-}
-
-// ---------- the owner's notice: the clock cheaters' accounts deleted (27 Nov 2026), once for every player ----------
-const CLOCK_NOTICE = "rafaya-notice-clock-ban-v1";
-const CLOCK_NAMES = [["المندوب1", "دوله الشقيق العظمى 2"], ["هجرة الشيخ موسى", "الرافعيه"], ["مندوب", "هجرة الشيخ يزيد طايس"], ["ابو نخله", "هجرة ابو نخله"], ["المندوب", "دوله الشقيق العظمى"],
-  ["محمد خالد الشمري", "الشيخ محمد خالد الشم"], ["هجره الشيخ زياد", "هجره الشيخ زياد مقبل"], ["Waleed", "الرافعيه١"], ["Waleed1", "الرافعيه٠"]];
-function clockNotice(done) {
-  if (store.get(CLOCK_NOTICE) || !worldMode) { done?.(); return; }
-  store.set(CLOCK_NOTICE, "1");
-  const el = document.createElement("div");
-  el.className = "zero-ann notice"; el.id = "clockNotice";
-  el.innerHTML = `<div class="za-card"><div class="za-seal"><b>⛔</b></div><small class="za-kicker">إعلان من الإدارة</small>
-      <h2>حذف حسابات المتلاعبين</h2>
-      <p>تم حذف حسابات ومدن هؤلاء، لأنهم قدّموا ساعة الجوال عشان ياخذون فلوس بغير حق:</p>
-      <div class="nt-box"><p>${CLOCK_NAMES.map(([n, t]) => `• <b>${n}</b> («${t}»)`).join("<br>")}</p></div>
-      <div class="nt-box"><b>🔒 الثغرة انسدت</b><p>وقت الجوف صار من السيرفر، وتغيير ساعة الجوال ما يجيب ولا ريال.<br>وكل من يحاول التلاعب باللعبة ينحذف حسابه.</p></div>
-      <p class="za-wish">اللعب النظيف هو اللي يرفع مدينتك 🤝</p>
-      <div class="za-acts"><button class="btn go" type="button" id="cnOk">تمام</button></div></div>`;
-  document.body.append(el); warMusic.play(); // the war's message comes with the war theme (the owner)
-  requestAnimationFrame(() => el.classList.add("on"));
-  try { sfx.event(); } catch { /* sound off */ }
-  el.querySelector("#cnOk").addEventListener("click", () => { sfx.tap(); el.classList.remove("on"); setTimeout(() => { el.remove(); done?.(); }, 350); });
 }
 
 // ---------- the owner's notice of the military count by stage: once for every player ----------

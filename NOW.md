@@ -15,7 +15,12 @@
 
 ## وين وقفنا (2026-12-19, Claude)
 
-**On the work branch, not on main (waiting for «ارفع»)** (the owner: «ابيك تراجع كل الامور وتستكشف الاخطا وكل شي راجع اللعبه … واختبر كل شي»):
+**Released to main, no note** (the owner: «ايه ارفع بدون نشره ووقف الاعلانين القديمه» + «قبل لا ترفع … ليكون تاخر اللعب والمزامنه؟»;
+measured first, the released version against this one on two local servers (scratchpad `e2e/compare.cjs`), a minute in town after
+opening the cup once: cup asks 19 → 2, the town's sync the same (war/state 3 asks, 9 ms; 9 sync asks, 11 ms). The two old notices
+are gone from `zeroEnter` (`js/ui-zero.js`; `warNotice`, `clockNotice` and its names list deleted): a new player gets «كلمة من القلب»
+and the military count only.)
+Before it (the owner: «ابيك تراجع كل الامور وتستكشف الاخطا وكل شي راجع اللعبه … واختبر كل شي»):
 a review after the cup launch. Live server checked first: no errors, a short CPU rise at the launch (16 s a minute), sockets 16 → 29.
 Played the real game as a plain player on a local copy of the server (scratchpad `e2e/`, real Worker on node:sqlite + Playwright). Fixed:
 - **Load:** every player in town asked the whole cup page every 15 s (~63 KB) and each ask scored every live match (`cupSweep`). Now the
@@ -27,8 +32,7 @@ Played the real game as a plain player on a local copy of the server (scratchpad
 - Texts: a one-member alliance is told it takes part alone; the empty invite list; the countdown box counts «٧ أيام و٢٣س» like the
   buttons (`cupHypeCard`); the chip no longer covers «أنشئ تحالفك»; a stray «·» in the coin sheet; the HUD coin updates on closing the cup.
 - Control panel: coins to a town number that doesn't exist were accepted (`townName` says «مدينة» for any number): refused now.
-Tests in `test/cup.test.mjs`; 287 game + 50 trial pass, smoke ok. Cup branch 673ec4f. **Asked the owner:** new players still get two old
-notices (`warNotice` «ساعة الصفر فجر السبت» + a free move, `clockNotice` the 27 Nov deleted accounts' names) in `js/ui-zero.js`.
+Tests in `test/cup.test.mjs`; 287 game + 50 trial pass, smoke ok. Cup branch 673ec4f.
 Not done: the season is one JSON row saved whole on each strike in a match (fine now; split it if matches get heavy).
 
 **Released to main with notes, the cup open to everyone** (the owner: «ارفع كل شي وعلمهم بالنشره وقدامهم ان بدا عداد البطوله وحمسهم له 🔥»):
