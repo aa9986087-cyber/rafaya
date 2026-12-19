@@ -516,7 +516,11 @@ export class WarServer {
     const t = this.world.town(plot);
     if (!t) return null;
     const p = this.world.player(t.owner);
-    return { ...t, created: p?.created || 0, snap: snapBuildings(t.snapshot || "") };
+    // a town's save read once until it changes (19 Dec 2026: a war poll read the same 170 KB save many times over)
+    const raw = t.snapshot || "", memo = (this.snapMemo ||= new Map()), was = memo.get(plot);
+    let snap = was && was.raw === raw ? was.snap : null;
+    if (!snap) { snap = snapBuildings(raw); memo.set(plot, { raw, snap }); if (memo.size > 24) memo.delete(memo.keys().next().value); } // (a few: a big town's list is ~1 MB, the object has 128 MB)
+    return { ...t, created: p?.created || 0, snap };
   }
   /** War damage rows of a town, with repairs counted to now: Map "x:y" → { x, y, bid, wd, rep }. */
   damage(plot, now = this.now()) {
@@ -537,10 +541,14 @@ export class WarServer {
    */
   cleared(plot, snapList = null) {
     const now = this.now(), out = [];
+    // the town's buildings by spot and kind, looked up once (19 Dec 2026: a search of the whole list for every damage row cost
+    // ~70 ms per war poll for a town of 8,700 buildings and 6,000 damaged spots, the biggest part of the server's load in wars)
+    const at = snapList && new Map(snapList.map((b) => [`${b.x}:${b.y}:${b.id}`, b]));
     for (const r of this.db.list("dmg", { k1: String(plot), limit: DMG_ALL })) {
-      if (!r.flat && snapList && !snapList.some((b) => b.x === r.x && b.y === r.y && b.id === r.bid)) { this.db.del("dmg", `${plot}:${r.x}:${r.y}`); continue; } // the damaged building is gone (taken down by its town): its damage goes with it
+      const b = at && at.get(`${r.x}:${r.y}:${r.bid}`);
+      if (!r.flat && snapList && !b) { this.db.del("dmg", `${plot}:${r.x}:${r.y}`); continue; } // the damaged building is gone (taken down by its town): its damage goes with it
       if (!this.rubbleDone(r, now)) continue;
-      const still = snapList ? snapList.some((b) => b.x === r.x && b.y === r.y && b.id === r.bid && !(b.build > 0)) : true;
+      const still = snapList ? !!b && !(b.build > 0) : true;
       if ((snapList && !still) || now - r.clr.end > 3 * 24 * 3600000) { this.db.del("dmg", `${plot}:${r.x}:${r.y}`); continue; }
       out.push({ x: r.x, y: r.y, bid: r.bid, lvl: r.lvl, end: r.clr.end }); // end: the town's game razes the spot once for it, never a new building put there after
     }

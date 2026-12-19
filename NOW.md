@@ -15,6 +15,18 @@
 
 ## وين وقفنا (2026-12-19, Claude)
 
+**Released to main, no note** (the owner: «ارفعها»; live a9cfa94, smoke ok live ×3, the new cup files served): the crests, the draw's weights,
+the match page fixes, the dock's «العمليات» and the war rules for a match (all below).
+**On the work branch, not on main (waiting for «ارفع»)** (the owner: «ابيك تشوف اللعبه اذا موجودين 100 شخص متصل تتحمل اللعبه؟»):
+the whole world is one Durable Object (one thread). Cloudflare's numbers (last 3 days): at most 32 open sockets an hour; the busiest
+minutes were in war evenings (17 Dec 19:00, ~16 connected: 36 s of CPU in a minute = 60% of the object); three short overloads
+(«Durable Object is overloaded», ~20 s each: 15 Dec 00:16, 16 Dec 08:02 and 09:09). A local bench on the real code
+(`scratchpad/bench`, not in the repo): a save of a town of 8,750 buildings ~6 ms, war state with no war ~30 ms; in a big war
+(two such towns, 1,500 strikes, 6,000 damaged spots) a side's war state cost ~120 ms. Two fixes, same results: `cleared()` looks
+the buildings up in a Map (it searched the whole list for every damage row), and `townInfo` keeps each town's read save until it
+changes (`snapMemo`, at most 24 towns): a war poll ~120 → ~60 ms. 281 pass, smoke ok. Next if wanted: one war state worked out
+per war event and served to every poll (the rest is reading thousands of damage and strike rows).
+
 **Released to main, no note** (the owner: «بخيار من يشوف البطوله … اذا ضغطت عليها مو اكتب اساميهم يطلع لي الناس وابحث واحط منهم» → «ارفع هذا بس»):
 in the control panel's «👁️ مين يشوف البطولة» the option «👥 ديرتي وأسماء أختارها» lists the players (`players?q=`, search by name or town);
 a tap adds one, ✕ removes him, each saves at once (`cup()` in `admin.html`). Looked at headless; admin + cache + cup tests pass, smoke ok.
