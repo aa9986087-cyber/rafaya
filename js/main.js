@@ -2044,7 +2044,7 @@ function chatListHtml(id) {
   const today = worldDate(worldNow()).toDateString();
   const when = (at) => { const d = worldDate(at); return d.toLocaleString("ar-SA", today === d.toDateString() ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }); };
   return CHAT.msgs.length ? CHAT.msgs.map((m) => `<div class="chat-msg ${m.name === id?.name ? "mine" : ""}" style="--c:${luxInk(m.name)}">
-        <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot])}${m.town ? `<button type="button" class="chat-town chat-who" data-town="${m.plot}">${m.town}</button>` : m.name}${cupTitleHtml(WARX.st?.jouf?.tags?.[m.plot])}</b></div>
+        <div class="chat-head"><b>${townTagHtml(WARX.st?.jouf?.tags?.[m.plot], true)}${m.town ? `<button type="button" class="chat-town chat-who" data-town="${m.plot}">${m.town}</button>` : m.name}${cupTitleHtml(WARX.st?.jouf?.tags?.[m.plot])}</b></div>
         <p>${m.text}</p><div class="chat-foot"><small>${when(m.at)}</small>${m.name !== id?.name ? `<button type="button" class="chat-rep" data-rep="${m.id}" aria-label="بلّغ">🚩</button>` : ""}</div></div>`).join("") : `<p class="hint">ما أحد كتب للحين. ابدأ السالفة!</p>`;
 }
 /**

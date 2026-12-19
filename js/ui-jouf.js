@@ -372,9 +372,11 @@ function j_stateCelebration() {
   setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 600); }, 3500);
 }
 /** For the town card on the map: the flag, title and alliance badge of a town (from the map's tags). */
-export function townTagHtml(tag) {
+export function townTagHtml(tag, slim = false) {
   if (!tag) return "";
-  return `${tag.flag ? flagSvg(tag.flag, 22) + " " : ""}${tag.pres ? "👑 " : ""}${tag.ally ? `<span class="jf-ally-tag" style="--ally:${tag.ally.color}">${tag.ally.badge} ${jEsc(tag.ally.name)}</span>` : ""}`;
+  // slim (the chat): the alliance shows its badge alone in its colour, not its name (the owner, 19 Dec 2026: «خل التحالف بس يطلع علم له مو اسمه»)
+  const ally = tag.ally ? (slim ? `<span class="jf-ally-tag slim" style="--ally:${tag.ally.color}" title="${jEsc(tag.ally.name)}">${tag.ally.badge}</span>` : `<span class="jf-ally-tag" style="--ally:${tag.ally.color}">${tag.ally.badge} ${jEsc(tag.ally.name)}</span>`) : "";
+  return `${tag.flag ? flagSvg(tag.flag, 22) + " " : ""}${tag.pres ? "👑 " : ""}${ally}`;
 }
 /** The cup's title by a name («🏆 بطل الجوف ١»): gold for the champion, silver for the runner-up, bronze for the semi-finals.
  *  all: every title he won (the map card); else only his best. */

@@ -22,7 +22,7 @@ the old never-shown words map to them, `titleOf`/`titleTag` in `extras.mjs`); th
 `cup: [{t, tier}]` (best first); `cupTitleHtml` (`js/ui-jouf.js`) draws a gold/silver/bronze pill with a slow shine (`.cup-title` in
 `css/style.css`), by the town in the chat (the best one) and on the map card (all). **The chat changed for everyone** (the owner, after
 seeing it crowded: «مايحتاج يطلع اسم الشخص تكفي اسم ديرته والاوسمه اللي كل 3 ايام مايحتاج تطلع بعد»): each line is signed by its town
-alone (`chat-who`, tap = the town as before; no town → the name), with its flag/crown/alliance and cup title; the player's name and the
+alone (`chat-who`, tap = the town as before; no town → the name), with its flag, crown, the alliance as its badge alone in its colour (`townTagHtml(tag, true)`, `.jf-ally-tag.slim`; the owner: «خل التحالف بس يطلع علم له مو اسمه»; the map card keeps the name) and cup title; the player's name and the
 medals are no longer shown in the chat (still on the map card and the war room); the time and 🚩 moved under the text (`.chat-foot`).
 The prizes page shows a preview of the pill. Nothing
 shows until a real season's prizes are paid. Tests: `test/cup-war.test.mjs`, `extras.test.mjs`; 49 trial + 285 game pass, smoke ok.
