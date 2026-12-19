@@ -15,6 +15,19 @@
 
 ## وين وقفنا (2026-12-19, Claude)
 
+**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «أيقونة البطولة وأيقونة أنشئ فريقك أبي يكون عليهم
+وقت … بالأيام وبساعات … أنشئ تحالفك … يوم الأحد» → «مو بداية البطولة يوم الثلوث … بداية القرعة يوم الثلوث، القرعة وتقفل التسجيل» → «اللي يضغط
+على أيقونة البطولة أو … إنشاء التحالف، تطلع له … خيار التعليمات … تشرح … القوائم، الأزرار، كل شيء … بسيط … ممتع»):
+- Server: `cupDates()` in `src/worker.js` (meta `cup_dates`, default `ally` Sun 27 Dec 2026 and `draw` Tue 29 Dec 2026, 8 PM Saudi time =
+  17:00 UTC); `/world/cup` without req answers `{open, dates, now}`; before `ally` a player (not `DEV_PLOT`) gets 403 «إنشاء التحالفات يفتح …»
+  for `CUP_ALLY_ACTIONS` (teamCreate/Invite/Join/Accept/Request/Register). The draw date only counts down: the developer still closes
+  registration and draws from the console. Control panel: «📅 المواعيد» in the cup bar (`cupWhenBox` in `admin.html`, Saudi time fields).
+- Game (`js/cup.js`): a red chip «⏳ ٨ أيام ٥س» on «أنشئ تحالفك» (to `ally`) and «البطولة» (to `draw`), `.cupClock` in `trials/jouf/city.css`;
+  both buttons open `hub()` (the two dates, «📖 شرح البطولة», «🏆 ادخل البطولة» or «🛡️ أنشئ تحالفك» → `paySheet`; before `ally` no way in);
+  `guide()` = the whole cup explained (what, dates, 4 steps, draw, match, who wins, after, protection, prizes and titles, every centre button).
+- Tests: `test/cup.test.mjs` (dates, early join refused, setter); 285 game + 49 trial pass, smoke ok. Looked at with the real `js/cup.js`
+  and stand-in game modules headless (scratchpad `hub/`); not in the real game or on a phone. Players still see nothing (access unchanged).
+
 **On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «ابي بجنب اسمه بالشات او اي مكان … زي التايتلات
 … ابي يكون بطل الجوف 1»): cup titles. The prize form's «الشارة» is now «اللقب جنب اسمه» (defaults بطل الجوف / وصيف الجوف / نخبة الجوف, then « S1» for the season (the owner: «خل فيه حرف S عشان يرمز للموسم 1»);
 the old never-shown words map to them, `titleOf`/`titleTag` in `extras.mjs`); the season's number is added (`seasonNo` in `core.mjs`,

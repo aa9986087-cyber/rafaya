@@ -396,14 +396,22 @@ globalThis.cupServe = async (input, init = {}) => {
 };
 // «خله على كامل الواجهه … يادخلت خانه البطوله تدخل كامله» (the owner, 19 Dec 2026): the cup's room covers the whole screen;
 // a thin bar on top: back to the panel, and who sees the cup (a small sheet)
+// a time as the Saudi clock reads it, for a datetime-local field, and back (UTC+3 all year)
+const ksaInput = (at) => at ? new Date(at + 3 * 3600000).toISOString().slice(0, 16) : "";
+const ksaRead = (v) => { const t = Date.parse(v + ":00Z"); return Number.isFinite(t) ? t - 3 * 3600000 : 0; };
 async function cup() {
-  const { access, error } = await api("cup", { req: { method: "GET", path: "/api/live" } });
+  const { access, dates = {}, error } = await api("cup", { req: { method: "GET", path: "/api/live" } });
   if (tab !== "cup") return;
   if (error) throw new Error(error);
   const modes = [["dev", "🔒 ديرتي بس (المطور)"], ["list", "👥 ديرتي وأسماء أختارها"], ["all", "🌍 كل اللاعبين"]];
   const short = { dev: "🔒 ديرتي بس", list: "👥 أسماء", all: "🌍 الكل" };
   frame(`<div id="cupFull">
-      <div class="cup-bar"><button class="btn" id="cupBack">→ رجوع</button><b>🏆 دوري أبطال الجوف</b><button class="btn" id="cupWho">👁️ ${short[access.mode]}</button></div>
+      <div class="cup-bar"><button class="btn" id="cupBack">→ رجوع</button><b>🏆 دوري أبطال الجوف</b><span class="row" style="gap:6px"><button class="btn" id="cupWhen">📅 المواعيد</button><button class="btn" id="cupWho">👁️ ${short[access.mode]}</button></span></div>
+      <div class="cup-who" id="cupWhenBox" hidden><b>📅 مواعيد البطولة (بتوقيت السعودية)</b>
+        <p class="muted">تطلع عدّاد على زر «أنشئ تحالفك» وزر «البطولة» في ديار اللاعبين. إقفال التسجيل والقرعة تسويها انت من غرفة التحكم بوقتها، العداد يعلم اللاعبين بس. قبل موعد التحالفات ما أحد يقدر ينشئ تحالف أو ينضم (غير ديرتك).</p>
+        <label class="row" style="gap:8px;margin:6px 0"><span>🛡️ يفتح إنشاء التحالفات</span><input type="datetime-local" id="cupAllyAt" value="${ksaInput(dates.ally)}"></label>
+        <label class="row" style="gap:8px;margin:6px 0"><span>🎲 تقفل التسجيل والقرعة</span><input type="datetime-local" id="cupDrawAt" value="${ksaInput(dates.draw)}"></label>
+        <button class="btn go" id="cupWhenSave">احفظ المواعيد</button> <small class="muted" id="cupWhenOk"></small></div>
       <div class="cup-who" id="cupWhoBox" hidden><b>مين يشوف البطولة؟</b><p class="muted">اللاعب يشوف زر البطولة في ديرته بس إذا فتحتها له هنا.</p>
         <div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">${modes.map(([k, t]) => `<button class="btn${access.mode === k ? " go" : ""}" data-cupmode="${k}">${t}</button>`).join("")}</div>
         <div id="cupNames" ${access.mode === "list" ? "" : "hidden"}><small class="muted">اللي يشوفونها غيرك (اضغط ✕ تشيله):</small>
@@ -413,7 +421,16 @@ async function cup() {
       <iframe id="cupRoom" title="غرفة تحكّم البطولة" src="cup/center.html?embed=1&room=1#admin/console"></iframe></div>`);
   document.body.classList.add("cup-full");
   $("cupBack").onclick = () => { document.body.classList.remove("cup-full"); tab = "home"; lastIn.cup = "cup"; scrollTo(0, 0); show(); };
-  $("cupWho").onclick = () => { $("cupWhoBox").hidden = !$("cupWhoBox").hidden; };
+  $("cupWho").onclick = () => { $("cupWhoBox").hidden = !$("cupWhoBox").hidden; $("cupWhenBox").hidden = true; };
+  // «أبي تفتح التحالفات … يوم الأحد … وبداية البطولة يوم الثلاث» (the owner, 19 Dec 2026): the two dates, Saudi time
+  $("cupWhen").onclick = () => { $("cupWhenBox").hidden = !$("cupWhenBox").hidden; $("cupWhoBox").hidden = true; };
+  $("cupWhenSave").onclick = async () => {
+    const ally = ksaRead($("cupAllyAt").value), draw = ksaRead($("cupDrawAt").value);
+    if (!ally || !draw) return alert("اختر التاريخين");
+    if (draw < ally && !confirm("القرعة قبل فتح التحالفات، أكيد؟")) return;
+    const r = await api("cup", { dates: { ally, draw } }); if (r.error) return alert(r.error);
+    $("cupWhenOk").textContent = "✓ انحفظت";
+  };
   const save = async (mode, names) => {
     const r = await api("cup", { access: { mode, names } }); if (r.error) return alert(r.error);
     const a = r.access || { mode, names };

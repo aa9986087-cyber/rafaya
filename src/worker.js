@@ -40,6 +40,9 @@ import { REVIEW_ROUTES, verifyReview } from "./review-access.js";
 import { googleSub } from "./google.js";
 import { createCore as createCupCore, setModeration as setCupModeration } from "./cup/core.mjs";
 const POP_MARKS = [100, 500, 1000, 2500, 5000, 10000, 20000];
+// the cup's alliance actions held until alliances open (cupDates), and a date as the players read it (Saudi time)
+const CUP_ALLY_ACTIONS = new Set(["teamCreate", "teamInvite", "teamJoin", "teamAccept", "teamRequest", "teamRegister"]);
+const cupDay = (at) => new Date(at).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
 
 const MAX_SNAPSHOT = 900_000; // characters of the packed town (the 100 × 100 map: about twice the 72 × 72)
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -1326,6 +1329,18 @@ export class Board extends DurableObject {
     const a = this.cupAccess();
     return a.mode === "all" || (a.mode === "list" && a.names.includes(name));
   }
+  /**
+   * The cup's two dates (the owner, 19 Dec 2026: «أنشئ تحالفك بيوم … الأحد» and «بداية القرعة يوم الثلوث، القرعة وتقفل التسجيل»): when
+   * alliances open (before it only the developer's town can make or join one) and when registration closes and the draw is held (the
+   * developer still closes it and draws from the console); both counted down on the game's two buttons.
+   * Default: Sunday 27 Dec 2026 and Tuesday 29 Dec 2026, 8:00 PM Saudi time. The control panel changes them (meta `cup_dates`).
+   */
+  cupDates() {
+    const row = this.sql.exec("SELECT value FROM meta WHERE key = 'cup_dates'").toArray()[0];
+    const d = { ally: Date.UTC(2026, 11, 27, 17), draw: Date.UTC(2026, 11, 29, 17) };
+    try { const a = JSON.parse(row?.value || "null"); if (a?.ally > 0) d.ally = a.ally; if (a?.draw > 0) d.draw = a.draw; } catch { /* the default */ }
+    return d;
+  }
   /** A real town as the season sees it: its owner, its numbers, its military buildings (and its biggest others), its war account. */
   cupRecord(name, plot) {
     const t = this.sql.exec("SELECT town, pop, era, money, snapshot FROM plots WHERE plot = ?", plot).toArray()[0] || {};
@@ -1381,16 +1396,29 @@ export class Board extends DurableObject {
   /** A player: { open } on its own; with req, the season's answer as he sees it. */
   cupWorld(name, me, body) {
     if (!this.cupOpen(name, me.plot)) return json({ open: false });
-    if (!body.req) return json({ open: true });
+    if (!body.req) return json({ open: true, dates: this.cupDates(), now: Date.now() });
     if (String(body.req.path || "") === "/api/plan") return json(this.cupPlan(+new URLSearchParams(String(body.req.query || "")).get("plot") || 0));
     const core = this.cupCore(), id = "u" + me.plot, at = (this.cupSeen ||= new Map()).get(id);
     if (!core.hasPlayer(id) || !at || Date.now() - at > 600000) { core.upsertPlayer(this.cupRecord(name, me.plot)); this.cupSeen.set(id, Date.now()); }
     try { this.cupSweep(); } catch (e) { console.warn("cup", e); }
-    const [status, reply] = core.handleAs({ player: id, play: true }, this.cupRequest(body.req));
+    const rq = this.cupRequest(body.req);
+    if (rq.method === "POST" && me.plot !== DEV_PLOT && Date.now() < this.cupDates().ally) { // alliances open on their day (the developer's town tries before)
+      let a = ""; try { a = JSON.parse(rq.text).action; } catch { /* not an action */ }
+      if (CUP_ALLY_ACTIONS.has(a)) return json({ status: 403, reply: { error: "إنشاء التحالفات يفتح " + cupDay(this.cupDates().ally) } });
+    }
+    const [status, reply] = core.handleAs({ player: id, play: true }, rq);
     return json({ status, reply });
   }
   /** The owner's control panel: who sees the cup, and the season as its control room. */
   cupAdmin(body) {
+    if (body.dates) {
+      const ok = (v) => Number.isFinite(+v) && +v > Date.UTC(2026, 0, 1) && +v < Date.UTC(2030, 0, 1);
+      if (!ok(body.dates.ally) || !ok(body.dates.draw)) return json({ error: "راجع التاريخين" }, 400);
+      const d = { ally: Math.round(+body.dates.ally), draw: Math.round(+body.dates.draw) };
+      this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('cup_dates', ?)", JSON.stringify(d));
+      try { this.adminLog("cup", { dates: d }); } catch { /* the log never stops a change */ }
+      return json({ dates: this.cupDates() });
+    }
     if (body.access) {
       const mode = ["dev", "list", "all"].includes(body.access.mode) ? body.access.mode : "dev";
       const names = [...new Set((Array.isArray(body.access.names) ? body.access.names : []).map((n) => clean(n, 16)).filter(Boolean))].slice(0, 200);
@@ -1403,7 +1431,7 @@ export class Board extends DurableObject {
     try { this.cupSweep(); } catch (e) { console.warn("cup", e); }
     const [status, reply] = this.cupCore().handleAs({ admin: true, room: true }, req);
     if (req.method === "POST" && status === 200) { try { const a = JSON.parse(req.text); this.adminLog("cup", { action: a.action, player: a.body?.player, team: a.body?.team }); } catch { /* fine */ } }
-    return json({ status, reply, access: this.cupAccess() });
+    return json({ status, reply, access: this.cupAccess(), dates: this.cupDates() });
   }
 
   /** A player's name changes everywhere it is kept. */

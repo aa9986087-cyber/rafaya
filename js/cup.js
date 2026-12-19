@@ -2,11 +2,11 @@
 // lives on the game's server (src/cup, POST /api/world/cup) with real towns only. main.js loads this module only when the server
 // says the cup is open to this player (the developer's town, or whoever the owner opens it to from the control panel).
 // The tournament centre (cup/center.html) asks through cupServe below. cup/ comes from trials/jouf/site.mjs (its branch).
-import { $, S, sheet, worldMode, visiting, playing, worldNow, leaveVisit } from "./main.js";
+import { $, S, sheet, closeSheet, worldMode, visiting, playing, worldNow, leaveVisit } from "./main.js";
 import { WARX, warPoll, startTargeting, stopFollow, followTown, feedLive } from "./ui-war.js";
 import { NAME_KEEP, toast } from "./ui-build.js";
 import { newGame, idx, pack } from "./sim.js";
-import { B } from "./data.js";
+import { B, DEV_PLOT } from "./data.js";
 import { sfx } from "./sound.js";
 import { me, api } from "./ui-online.js";
 
@@ -37,7 +37,7 @@ NAME_KEEP.add("joufCup"); NAME_KEEP.add("joufCenter"); NAME_KEEP.add("joufMake")
 const cup = document.createElement("button");
 cup.id = "joufCup"; cup.type = "button";
 cup.setAttribute("aria-label", "دوري أبطال الجوف");
-cup.innerHTML = `<img src="${BASE}mark.svg" alt="">البطولة`;
+cup.innerHTML = `<img src="${BASE}mark.svg" alt="">البطولة<span class="cupClock" hidden></span>`;
 $("game").append(cup);
 
 // the centre over the town; only the attack goes back to the game («ادخل ديرتها وهاجم»)
@@ -58,12 +58,142 @@ function unzoom() {
   const c = v.content; v.content = c + ", minimum-scale=1"; requestAnimationFrame(() => { v.content = c; });
 }
 function closeCenter() { center.hidden = true; document.body.classList.remove("cup-open"); unzoom(); readGate(); }
-cup.onclick = () => { sfx.tap(); openCenter(); };
+cup.onclick = () => { sfx.tap(); hub("cup"); };
 
 // «أنشئ تحالفك» under the cup until the alliance is complete: pay in the Telegram bot, the developer confirms it
 const make = document.createElement("button");
-make.id = "joufMake"; make.type = "button"; make.hidden = true; make.textContent = "أنشئ تحالفك";
+make.id = "joufMake"; make.type = "button"; make.hidden = true;
+make.innerHTML = '<span class="makeText">أنشئ تحالفك</span><span class="cupClock" hidden></span>';
 $("game").append(make);
+
+// ---------- the two dates on the buttons (the owner, 19 Dec 2026: «أيقونة البطولة وأيقونة أنشئ فريقك أبي يكون عليهم وقت … بالأيام
+// وبساعات»; «بداية القرعة يوم الثلوث، القرعة وتقفل التسجيل»): «أنشئ تحالفك» counts down to the day alliances open, «البطولة» to the
+// draw (registration closes then); the server's cupDates ----------
+let dates = null, skew = 0; // {ally, draw}; the server's clock minus the phone's
+const nowMs = () => Date.now() + skew;
+const AR = (n) => Number(n).toLocaleString("ar-EG");
+const days = (d) => (d === 1 ? "يوم" : d === 2 ? "يومين" : d <= 10 ? `${AR(d)} أيام` : `${AR(d)} يوم`);
+const hours = (h) => (h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h <= 10 ? `${AR(h)} ساعات` : `${AR(h)} ساعة`);
+function left(ms, long = false) { // the chip: «٨ أيام ٥س», «٥س ١٢د», «١٢:٠٥»; long: «٨ أيام و٥ ساعات»
+  const m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mi = m % 60;
+  if (long) return d ? `${days(d)}${h ? ` و${hours(h)}` : ""}` : h ? `${hours(h)}${mi ? ` و${AR(mi)} دقيقة` : ""}` : `${AR(Math.max(1, mi))} دقيقة`;
+  if (d) return `${days(d)}${h ? ` ${AR(h)}س` : ""}`;
+  if (h) return `${AR(h)}س ${AR(mi)}د`;
+  const sec = Math.max(0, Math.floor(ms / 1000) % 60);
+  return `${AR(mi)}:${String(sec).padStart(2, "0").replace(/\d/g, (x) => AR(+x))}`;
+}
+const day = (at) => new Date(at).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+const dayOnly = (at) => new Date(at).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh", weekday: "long", day: "numeric", month: "long" });
+const timeOnly = (at) => "الساعة " + new Date(at).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit" });
+const early = () => !!dates && nowMs() < dates.ally && me()?.plot !== DEV_PLOT; // before alliances open (the developer's town tries early)
+function clocks() {
+  if (!dates) return;
+  const t = nowMs(), put = (btn, at, label) => {
+    const c = btn.querySelector(".cupClock"), on = at > t;
+    c.hidden = !on; if (on) { c.textContent = `⏳ ${left(at - t)}`; c.title = `${label} ${day(at)}`; }
+    btn.classList.toggle("ticking", on);
+  };
+  put(cup, dates.draw, "القرعة");
+  put(make, dates.ally, "يفتح إنشاء التحالفات");
+  if (sheetOpen("cupHub")) document.querySelectorAll("#cupHub [data-left]").forEach((e) => { const at = +e.dataset.left; e.textContent = at > t ? `باقي ${left(at - t, true)}` : e.dataset.done; });
+  setTimeout(clocks, Math.min(dates.ally, dates.draw) - t < 3600000 ? 1000 : 30000);
+}
+const sheetOpen = (id) => !!document.getElementById(id) && !$("sheet").hidden;
+api("/world/cup", { name: me()?.name, secret: me()?.secret }).then((r) => {
+  if (!r?.dates) return;
+  dates = r.dates; skew = r.now ? r.now - Date.now() : 0;
+  clocks();
+}).catch(() => {});
+
+// ---------- the small screen behind both buttons (the owner, 19 Dec 2026: «اللي يضغط على أيقونة البطولة أو أيقونة إنشاء التحالف،
+// تطلع له … خيار التعليمات للبطولة»): the two dates, the guide, and the way in ----------
+function dateCards() {
+  if (!dates) return "";
+  const t = nowMs(), card = (icon, name, at, done) => `<div class="hubDate ${at > t ? "" : "done"}"><i>${icon}</i><b>${name}</b><span>${dayOnly(at)}</span><small>${timeOnly(at)}</small>
+    <em data-left="${at}" data-done="${done}">${at > t ? `باقي ${left(at - t, true)}` : done}</em></div>`;
+  return `<div class="hubDates">${card("🛡️", "يفتح إنشاء التحالفات", dates.ally, "✓ مفتوح الحين")}${card("🎲", "تقفل التسجيل وتبدأ القرعة", dates.draw, "✓ صارت")}</div>`;
+}
+function hub(from) {
+  const lock = early(), pay = from === "make" && gate && !gate.paid && !lock;
+  sheet(`<div id="cupHub"><div class="hubTop"><img src="${BASE}mark.svg" alt=""><div><h2>دوري أبطال الجوف</h2><small>تحالفين يتواجهون بحرب حقيقية… واللي يصمد يتأهل 🔥</small></div></div>
+    ${dateCards()}
+    ${lock ? `<p class="hubNote">⏳ للحين ما فتح إنشاء التحالفات. جهّز ديرتك ودفاعاتها من الحين، واتفق مع اللي بيلعب معك.</p>` : ""}
+    <div class="hubActs">
+      <button type="button" class="hubGuide" id="hubGuide">📖 شرح البطولة<small>كل شي ببساطة: دقيقتين وتفهمها</small></button>
+      ${lock ? "" : pay ? `<button type="button" class="hubGo" id="hubPay">🛡️ أنشئ تحالفك</button>` : `<button type="button" class="hubGo" id="hubIn">🏆 ادخل البطولة</button>`}
+    </div></div>`, "cupHub");
+  $("hubGuide").onclick = () => { sfx.tap(); guide(); };
+  if ($("hubIn")) $("hubIn").onclick = () => { sfx.tap(); closeSheet(); openCenter(); };
+  if ($("hubPay")) $("hubPay").onclick = () => { sfx.tap(); paySheet(); };
+}
+NAME_KEEP.add("cupHub"); NAME_KEEP.add("cupGuide");
+// «تشرح فيها جميع التفاصيل … القوائم، الأزرار، كل شيء … بشكل بسيط ومبسط وسهل وحلو ممتع … يجذبه»
+function guide() {
+  const step = (n, t, d) => `<li><i>${AR(n)}</i><div><b>${t}</b><span>${d}</span></div></li>`;
+  const btn = (icon, t, d) => `<div class="gBtn"><i>${icon}</i><b>${t}</b><span>${d}</span></div>`;
+  const sec = (icon, t, body, cls = "") => `<section class="gSec ${cls}"><h3><i>${icon}</i>${t}</h3>${body}</section>`;
+  sheet(`<div id="cupGuide">
+    <div class="gHero" style="background-image:linear-gradient(180deg,#0b162a10,#0b162aee),url(${BASE}hero.webp)"><img src="${BASE}mark.svg" alt="">
+      <h2>دليل دوري أبطال الجوف</h2><p>كل اللي تحتاجه عشان ترفع الكأس 🏆</p></div>
+
+    ${sec("🏆", "وش هي البطولة؟", `<p>بطولة خروج المغلوب بين تحالفات الجوف. كل تحالف <b>ديرتين</b> (أو ديرة وحدة لو تبي تلعب بروحك).
+      تتواجهون <b>بحرب حقيقية على دياركم</b> بصواريخكم وطياراتكم وسفنكم، واللي يكسب يتأهل للدور اللي بعده… لين النهائي.</p>`)}
+
+    ${dates ? sec("🗓️", "المواعيد", dateCards()) : ""}
+
+    ${sec("🛡️", "كيف تشارك؟ أربع خطوات", `<ol class="gSteps">
+      ${step(1, "اضغط «أنشئ تحالفك»", "يوديك لبوت التلقرام، اكتب فيه اسم ديرتك.")}
+      ${step(2, "ادفع رسوم التحالف", "وأول ما يتأكد دفعك يشتغل لك كل شي.")}
+      ${step(3, "سمّ تحالفك وصمّم شعاره", "شكل الدرع، الألوان، الرمز، النجوم، وحتى حروف اسمكم. خله يخوّف 😎")}
+      ${step(4, "ادعُ شريكك", "يجيه طلب وينضم معك ببلاش، ما يدفع شي.")}</ol>`)}
+
+    ${sec("🎲", "القرعة", `<p>يوم القرعة يقفل التسجيل، وتنفتح <b>شاشة القرعة</b> قدام الكل مباشر: فوق التحالفات، وتحت جدول المواجهات،
+      وكل تحالف ينسحب <b>يطير لمكانه</b> بالجدول ✨</p><p>التحالفات مصنّفة على قوتها، وبالقرعة تشوف «على أي أساس انصنّفتوا؟».
+      وإذا العدد فردي، فيه <b>دور تمهيدي</b> قبل الدور الأول.</p>`)}
+
+    ${sec("⚔️", "المواجهة", `<p>كل مواجهة لها <b>يوم وساعة ومدة</b>، ويوصلك تنبيه «📅 موعد…» قبلها. أول ما تبدأ:</p>
+      <ul class="gList"><li>🎯 تضرب ديار خصمك <b>بدون إعلان حرب</b>، والدرع ما يحميهم (ولا يحميك 😅).</li>
+      <li>🗺️ تشوف «خريطة المواجهة»: دياركم وديار خصمكم بشكلها الحقيقي، والضربات تطير بينكم مباشر.</li>
+      <li>🧱 تقدر تشيل الركام وتبني عادي وقت المواجهة.</li></ul>`)}
+
+    ${sec("📊", "مين يفوز؟", `<p>نفس حساب الحروب العادية بالضبط:</p>
+      <ul class="gList"><li>💥 كل ديرة لها <b>نسبة ضرر</b> من قيمتها، ونسبة التحالف = متوسط ديرتيه.</li>
+      <li>⚡ توصّل خصمك <b>١٠٠٪</b>؟ تفوز على طول.</li>
+      <li>⏱️ خلص الوقت؟ يفوز <b>الأقل ضرر</b>.</li>
+      <li>🤝 تعادل؟ <b>١٥ دقيقة زيادة</b>، وبعدها الاعتراضات تحسمها.</li></ul>
+      <p class="gTip">💡 الحرب ما تنحسب بعدد الصواريخ، تنحسب بالضرر. دافع زين قبل لا تهاجم!</p>`)}
+
+    ${sec("🛠️", "بعد المواجهة", `<ul class="gList"><li>✨ <b>كل شي انضرب يرجع مثل ما كان</b> لحاله، حتى الناس اللي راحوا يرجعون.</li>
+      <li>💸 اللي صرفته يروح: الفلوس والصواريخ والذخيرة والدنانير.</li>
+      <li>🪙 كل ديرة بالتحالف الفايز تاخذ <b>٣ دنانير</b> عن كل فوز.</li></ul>`)}
+
+    ${sec("🔒", "حماية المشاركين", `<p>ديرتك مسجلة بالبطولة؟ <b>محد يقدر يهاجمها</b> برا مواجهتها، وانت بعد ما تهاجم أحد برا البطولة.
+      تركيزك كله للبطولة 💪 والحماية تفك بعد ٦ ساعات من خروجك منها.</p>`)}
+
+    ${sec("👑", "الجوائز والألقاب", `<p>البطل والوصيف ونص النهائي ياخذون <b>ريالات ودنانير ولولو</b>… وفوقها لقب يلمع جنب ديرتك بالشات طول العمر:</p>
+      <div class="gTitles"><span class="cup-title t0">🏆 بطل الجوف S1</span><span class="cup-title t1">🏅 وصيف الجوف S1</span><span class="cup-title t2">🏅 نخبة الجوف S1</span></div>`, "gGold")}
+
+    ${sec("📱", "أزرار مركز البطولة", `<p>تحت بالشريط:</p><div class="gBtns">
+      ${btn("🏠", "الرئيسية", "نشرة البطولة، المواعيد، وآخر الأخبار")}
+      ${btn("📡", "مباشر", "المواجهات الشغالة الحين وتتابعها")}
+      ${btn("🎯", "العمليات", "غرفة عمليات مواجهتك: «ادخل ديرته وهاجم»، «تابعها»، «أصلح الكل»، و«التسليح» تشري وتضيف أسلحتك")}
+      ${btn("🛡️", "تحالفي", "تحالفك وشعاره وشريكك والدعوات")}
+      ${btn("🎲", "القرعة", "شاشة القرعة يوم القرعة")}
+      ${btn("🌳", "الشجرة", "طريقكم للنهائي دور بدور")}</div>
+      <p>ومن <b>«المزيد»</b>:</p><div class="gBtns">
+      ${btn("👥", "التحالفات", "كل المشاركين وشعاراتهم")}
+      ${btn("⚔️", "المواجهات", "كل المواجهات ومواعيدها ونتايجها")}
+      ${btn("📈", "الإحصائيات", "مين أكثر واحد ضرب ومين أكثر واحد صد")}
+      ${btn("🔮", "التوقعات", "توقّع مين يفوز قبل كل مواجهة")}
+      ${btn("🏅", "الجوائز", "وش ياخذ البطل والوصيف ونص النهائي")}
+      ${btn("📜", "سجل الأبطال", "أبطال المواسم اللي فاتت")}
+      ${btn("📖", "القوانين", "القوانين كاملة بالتفصيل")}</div>`)}
+
+    <div class="gEnd"><b>جاهز؟ 🔥</b><span>جهّز دفاعاتك، اختر شريكك، وخل اسم ديرتك يلمع بالذهبي.</span>
+      <button type="button" class="hubGo" id="gBack">تمام، فهمت 👌</button></div>
+  </div>`, "cupGuide");
+  $("gBack").onclick = () => { sfx.tap(); hub(); };
+}
 let gate = null; // {city, paid, bot}
 async function readGate() {
   try {
@@ -72,11 +202,10 @@ async function readGate() {
     gate = p && !(t && t.members.length >= 2) ? { city: p.city, paid: !!s.allyPaid, bot: s.payBot } : null;
   } catch { gate = null; }
   make.hidden = !gate;
-  make.textContent = gate?.paid ? "كمّل تحالفك" : "أنشئ تحالفك";
+  make.querySelector(".makeText").textContent = gate?.paid ? "كمّل تحالفك" : "أنشئ تحالفك";
 }
-make.onclick = () => {
-  sfx.tap();
-  if (!gate) return;
+make.onclick = () => { sfx.tap(); if (gate) hub("make"); };
+function paySheet() {
   if (gate.paid) { openCenter(); return; }
   sheet(`<div id="joufPay"><h2>أنشئ تحالفك</h2>
     <p>البطولة تنفتح لك بعد ما تنشئ تحالفك:</p>
@@ -84,7 +213,7 @@ make.onclick = () => {
       <li>بعد ما يتأكد الدفع افتح البطولة: تسمّي تحالفك وتختار شعاره وتدعو عضوك</li></ol>
     <a class="payGo" href="${esc(gate.bot)}" target="_blank" rel="noopener noreferrer">أنشئ تحالفك عبر التلقرام</a>
     <small>عندك دعوة من تحالف؟ افتح البطولة وانضم بدون دفع.</small></div>`, "cupPay");
-};
+}
 
 // ---------- the raid and «تابع»: the match's war, answered by the cup's server as the player's own city ----------
 let raid = null; // {match, city, token, plot, cities, delta, entering, scene}

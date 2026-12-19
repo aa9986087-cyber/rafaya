@@ -40,7 +40,9 @@ test("the cup on the server: real towns, hidden from players, payment from the c
     return name ? world(name, req) : admin({ req });
   };
 
-  assert.deepEqual(await world("Dev", null), { open: true }); // the developer's town sees it
+  const dev0 = await world("Dev", null);
+  assert.equal(dev0.open, true); // the developer's town sees it, with the two dates its buttons count down to
+  assert.deepEqual(dev0.dates, { ally: Date.UTC(2026, 11, 27, 17), draw: Date.UTC(2026, 11, 29, 17) }); // alliances Sun 27, draw Tue 29 Dec, 8 PM Saudi time
   assert.deepEqual(await world("Khalid", null), { open: false }); // nobody else, yet
   assert.equal((await world("Khalid", { method: "GET", path: "/api/state" })).reply, undefined);
 
@@ -53,11 +55,18 @@ test("the cup on the server: real towns, hidden from players, payment from the c
   assert.equal((await act("Dev", "teamCreate", club)).status, 200);
 
   assert.deepEqual((await admin({ access: { mode: "list", names: ["Khalid"] } })).access, { mode: "list", names: ["Khalid"] });
-  assert.deepEqual(await world("Khalid", null), { open: true });
+  assert.equal((await world("Khalid", null)).open, true);
   assert.deepEqual(await world("Stranger", null), { open: false });
   await state("Khalid"); // he comes in with his town
   assert.equal((await act("Dev", "teamInvite", { player: "u90" })).status, 200);
   const team = (await state("Khalid")).teams[0];
+  // alliances open on their day: before it a player can't join or make one (the developer's town could, above)
+  const later = Date.now() + 86400000;
+  assert.deepEqual((await admin({ dates: { ally: later, draw: later + 3600000 } })).dates, { ally: later, draw: later + 3600000 });
+  const early = await act("Khalid", "teamJoin", { team: team.id });
+  assert.equal(early.status, 403); assert.match(early.reply.error, /إنشاء التحالفات يفتح/);
+  assert.equal((await admin({ dates: { ally: 0, draw: 1 } })).error, "راجع التاريخين");
+  await admin({ dates: { ally: Date.now() - 60000, draw: later } });
   assert.equal((await act("Khalid", "teamJoin", { team: team.id })).status, 200);
   s = await state("Dev");
   assert.deepEqual(s.teams[0].members, ["u714", "u90"]);
