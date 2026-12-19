@@ -35,7 +35,7 @@ the control panel opens `#admin/console` live; who sees it stays the control pan
 - Tests: `core.test.mjs` (console), `test/cup-war.test.mjs` (towns' harm, cup card data, sea, people back); 47 trial + 281 game pass,
   smoke ok; console, draw and match page looked at headless. Not tried on a real phone; the sea in a match not tried with a real port.
 
-**On the work branch, not on main (waiting for «ارفع»)** (the owner, with a screenshot: «القوائم حقت البطوله خله على كامل الواجهه … يادخلت
+**Released to main, no note (the owner: «ارفع»; live 52392a5, smoke ok live ×3)** (the owner, with a screenshot: «القوائم حقت البطوله خله على كامل الواجهه … يادخلت
 خانه البطوله تدخل كامله»): the control panel's «🏆 البطولة» covers the whole screen (`#cupFull` in `admin.html`: a thin bar with «→ رجوع»
 and «👁️ مين يشوفها» that opens the access buttons; the dock hides, `body.cup-full`). Looked at headless; admin + cache tests pass, smoke ok.
 
