@@ -192,31 +192,27 @@ test('developer controls require authorization; no post-lock reseeding',()=>{
   assert.deepEqual(s.weights,weights);
 });
 
-test('only a paid player founds an alliance; the invited one joins free; an uploaded crest waits for the developer',()=>{
+test('only a paid player founds an alliance; the invited one joins free; the crest is drawn, never a picture',()=>{
   const s=start(); delete s.paid;
   assert.throws(()=>action(s,'p5','teamCreate',club),/التلقرام/);
   assert.throws(()=>action(s,'p5','teamPaid',{player:'p5',paid:true}));          // never the player himself
   action(s,null,'teamPaid',{player:'p5',paid:true},true);
   assert.equal(view(s,'p5').allyPaid,true); assert.equal(view(s,'p6').allyPaid,false);
   assert.equal(view(s,'p5').payBot,'https://t.me/GamesVamosbot');
-  const img='data:image/webp;base64,'+'A'.repeat(400);
-  assert.throws(()=>action(s,'p5','teamCreate',{...club,upload:'javascript:alert(1)'}));
-  assert.throws(()=>action(s,'p5','teamCreate',{...club,upload:'data:image/webp;base64,'+'A'.repeat(20000)}));
-  action(s,'p5','teamCreate',{...club,upload:img});
+  const badge={shape:'octa',pat:'rays',rim:'double',sym:'camel',c1:'#b3132b',c2:'#e07a1f',c3:'#ffffff',c4:'#f4c56f',stars:2,txt:'<جو>ف '};
+  action(s,'p5','teamCreate',{...club,badge,upload:'data:image/webp;base64,AAAA'});
   const t=s.teams.find(t=>t.name===club.name);
-  assert.equal(view(s,'p5').teams.find(x=>x.id===t.id).img,img);                  // his own: waiting, shown to him
-  assert.equal(view(s,'p5').teams.find(x=>x.id===t.id).imgState,'pending');
-  assert.equal(view(s,'p1').teams.find(x=>x.id===t.id).img,undefined);            // nobody else until approved
-  assert.equal(view(s,null,true).crestQueue.length,1);
+  const seen=view(s,'p1').teams.find(x=>x.id===t.id);
+  assert.deepEqual(seen.badge,{...badge,txt:'جوف'});                              // everyone sees it at once; letters only
+  assert.equal(seen.img,undefined); assert.equal(t.upload,undefined);             // no pictures any more
+  assert.equal(view(s,null,true).crestQueue,undefined);
+  action(s,'p5','teamEdit',{...club,badge:{...badge,sym:'nope',c1:'red',stars:9}});
+  assert.equal(t.badge.sym,'eagle'); assert.equal(t.badge.c1,'#1c3f94'); assert.equal(t.badge.stars,0); // unknown → the defaults
   assert.throws(()=>action(s,null,'teamPaid',{player:'p5',paid:false},true));      // he founded: the payment stays
   action(s,'p5','teamInvite',{player:'p6'});
   action(s,'p6','teamJoin',{team:t.id});                                          // free
   assert.equal(t.members.length,2);
-  action(s,null,'crestReview',{team:t.id,ok:true},true);
-  assert.equal(view(s,'p1').teams.find(x=>x.id===t.id).img,img);
-  assert.equal(view(s,null,true).crestQueue.length,0);
-  action(s,'p5','teamEdit',{...club,upload:img});
-  action(s,null,'crestReview',{team:t.id,ok:false},true);
-  assert.equal(view(s,'p1').teams.find(x=>x.id===t.id).img,undefined);            // refused: back to the ready crest
-  assert.equal(view(s,'p5').teams.find(x=>x.id===t.id).imgState,'no');
+  assert.ok(view(s,'p1').teams.every(x=>x.badge?.shape));                         // older alliances get a crest from their number
+  assert.ok(view(s,'p5').teams.find(x=>x.id===t.id).parts);                       // its own scores, for the draw's weights box
+  assert.equal(view(s,'p1').teams.find(x=>x.id===t.id).parts,undefined);
 });

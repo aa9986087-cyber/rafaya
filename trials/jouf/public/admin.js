@@ -289,7 +289,7 @@ function teams(s) {
 
 
 // «تاكيد انه دفع … بالتحكم انا اضغط انه سوا تحالف» (the owner, 18 Dec 2026): the leader pays in the Telegram bot and writes
-// his town's name there; here the developer finds that town and opens the cup for it. Uploaded crests wait here too.
+// his town's name there; here the developer finds that town and opens the cup for it.
 let paySearch = '';
 const norm = x => String(x||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ـ\s]/g,'').toLowerCase();
 // the developer tries his own town as a newcomer (the owner, 18 Dec 2026: «ابي اجرب ديرتي مره ثانيه»)
@@ -316,7 +316,6 @@ function tryAgain(s) {
 function pay(s) {
   const paid = new Set(s.paidList || []), lead = new Set(s.teams.map(t=>t.members[0]));
   const rows = s.players.filter(p=>!p.fake).sort((a,b)=>Number(paid.has(b.id))-Number(paid.has(a.id)) || a.city.localeCompare(b.city,'ar'));
-  const queue = s.crestQueue || [];
   return `<div class="ja-stack">
     ${roomOnly && s.newcomerId ? tryAgain(s) : ''}
     ${panel('hand-coins','تأكيد الدفع',`
@@ -334,12 +333,6 @@ function pay(s) {
         <p class="ja-note" id="ja-pay-none" hidden>ما فيه ديرة بهذا الاسم</p>
       </div>
     `)}
-    ${panel('shield-check','شعارات بانتظار موافقتك' + (queue.length ? ' (' + queue.length + ')' : ''),
-      queue.length ? `<div class="ja-list">${queue.map(q => `<div class="ja-row ja-crest-row">
-          <span class="ja-name">${crest({img:q.img},64)}${crest({crest:team(s,q.team)?.crest||0},64)}<b>${esc(q.name)}</b></span>
-          <span class="ja-actions">${command('اعتمد','crestReview','small gold',`data-team="${esc(q.team)}" data-ok="true"`)}${command('ارفض','crestReview','small danger',`data-team="${esc(q.team)}" data-ok="false"`)}</span>
-        </div>`).join('')}</div>` + note('على اليمين الشعار المرفوع، وجنبه الشعار الجاهز اللي يظهر لين تعتمد. الرفض يرجّع التحالف للشعار الجاهز.')
-      : note('ما فيه شعارات مرفوعة تنتظر.'))}
   </div>`;
 }
 
@@ -535,7 +528,7 @@ const labels = {
   registerOpen:'فتح التسجيل', registerClose:'اعتماد الفرق', teamWeights:'تحديث التصنيف',
   teamEligibility:'المشاركة', scheduleDraw:'جدولة القرعة', startDraw:'بدء القرعة', draw:'سحب تحالف',
   pauseDraw:'إيقاف القرعة', resumeDraw:'استكمال القرعة', autoDraw:'إكمال القرعة',
-  scheduleMatch:'موعد مواجهة', fakeTeams:'تحالفات وهمية', clearFake:'مسح الوهميين', devFresh:'ديرتي جديدة', showDraw:'فتح شاشة القرعة', auto:'الهجوم الآلي', teamPaid:'تأكيد الدفع', crestReview:'مراجعة الشعار', introMatch:'التقديم السينمائي', startMatch:'بداية المواجهة', pauseMatch:'إيقاف المواجهة',
+  scheduleMatch:'موعد مواجهة', fakeTeams:'تحالفات وهمية', clearFake:'مسح الوهميين', devFresh:'ديرتي جديدة', showDraw:'فتح شاشة القرعة', auto:'الهجوم الآلي', teamPaid:'تأكيد الدفع', introMatch:'التقديم السينمائي', startMatch:'بداية المواجهة', pauseMatch:'إيقاف المواجهة',
   resumeMatch:'استئناف المواجهة', finishMatch:'محاكاة المواجهة', finishRound:'محاكاة الدور', toFinal:'محاكاة حتى النهائي',
   announce:'إرسال إعلان', payRewards:'توزيع الجوائز', configureRewards:'تعديل الجوائز',
   moderate:'إدارة الجمهور', predict:'توقع', chat:'تشجيع', report:'بلاغ', teamChat:'رسالة تحالف',
@@ -703,10 +696,6 @@ async function execute(s,key,el) {
     body = {player:el.dataset.player, paid:el.dataset.paid === 'true'};
     reason = (body.paid ? 'تأكيد دفع ' : 'إلغاء دفع ') + player(s,body.player).city;
     if (!body.paid) detail = 'تنقفل البطولة عن «' + player(s,body.player).city + '» لين يدفع.';
-  }
-  if (key==='crestReview') {
-    body = {team:el.dataset.team, ok:el.dataset.ok === 'true'};
-    reason = (body.ok ? 'اعتماد شعار ' : 'رفض شعار ') + team(s,body.team).name;
   }
   if (key==='auto') {
     body.auto = el.dataset.auto === 'true';

@@ -157,7 +157,7 @@ export function archive(s, now) {
   const stats = statistics(s), {predictors} = predictions(s,x,now);
   delete stats.totals.spent;
   const teams = s.teams.filter(t => t.frozen || t.registered).map(t => ({
-    id: t.id, name: t.name, crest: t.crest, color: t.color, rating: t.rating,
+    id: t.id, name: t.name, crest: t.crest, badge: t.badge, color: t.color, rating: t.rating,
     members: roster(t).map(id => { const p = find(s.players,id); return { id, name:p.name, city:p.city }; })
   }));
   const matches = s.matches.map(m => ({

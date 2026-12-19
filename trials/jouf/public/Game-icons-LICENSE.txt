@@ -1,0 +1,3 @@
+The alliance crest symbols in badge-symbols.js come from game-icons.net (https://game-icons.net),
+by Lorc, Delapouite and the other game-icons.net authors, licensed under Creative Commons Attribution 3.0
+(CC BY 3.0, https://creativecommons.org/licenses/by/3.0/). Taken from the npm package @iconify-json/game-icons 1.2.4.

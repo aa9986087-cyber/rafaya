@@ -148,7 +148,7 @@ function drawRoom(s){
   const total=r.teams.length,n=r.picks.length,over=n===total,waiting=s.phase==='waiting';
   const drawn=new Set(r.picks.map(p=>p.team));
   const level=id=>Math.floor(2*r.teams.indexOf(id)/total);
-  const chip=id=>{const t=team(s,id);return `<span class="dr-chip ${drawn.has(id)?'gone':''}" data-team="${id}">${crest(t,30)}<b>${esc(t.name)}</b></span>`};
+  const chip=id=>{const t=team(s,id);return `<span class="dr-chip ${drawn.has(id)?'gone':''}" data-team="${id}"><i class="dr-seed">${r.teams.indexOf(id)+1}</i>${crest(t,30)}<b>${esc(t.name)}</b><small class="dr-rate">${t.rating||0}</small></span>`};
   const pots=r.seeded?[0,1].map(k=>`<div class="dr-pot"><h4>${k?'المستوى الثاني':'المستوى الأول'}</h4><div class="dr-chips">${r.teams.filter(id=>level(id)===k).map(chip).join('')}</div></div>`).join('')
     :`<div class="dr-pot"><div class="dr-chips">${r.teams.map(chip).join('')}</div></div>`;
   const byes=r.preliminary&&r.byes.length?`<p class="dr-byes">${icon('crown',15)} متأهلون مباشرة: ${r.byes.map(id=>esc(team(s,id).name)).join('، ')}</p>`:'';
@@ -166,7 +166,30 @@ function drawRoom(s){
       <div class="draw-buttons row">${controls}${over?action('جدول المواجهات','matches','swords','gold'):''}${s.admin?action('غرفة التحكم','admin/draw','sliders-horizontal','small'):''}</div>
     </section>
     <section class="panel dr-table"><h3>${icon('network',18)} جدول ${esc(r.name)}</h3><div class="dr-matches">${table}</div></section>
+    ${weightsBox(s,r)}
   </div>`;
+}
+// «اوزان التصنيف تكون موجوده بالقرعه عشان يشوفون على اي اساس اخترنا تصنيفهم» (the owner, 19 Dec 2026)
+export const PARTS=[
+  ['attack','الهجوم','منصات الصواريخ والمسيّرات والطيران والأسطول الشغالة','rocket'],
+  ['defense','الدفاع','فرص اعتراض الصواريخ والمسيّرات والطوفان وسعة الاعتراضات','shield'],
+  ['economy','الاقتصاد','الدخل اليومي والفلوس','coins'],
+  ['civil','السكان والتطوير','السكان والمرحلة وتطوير المباني','users'],
+  ['stock','المخزون','الصواريخ والمسيّرات المخزّنة','package'],
+  ['wins','الانتصارات','الفوز والخسارة في حروب الجوف','trophy'],
+];
+function weightsBox(s,r){
+  const w=s.weights||{};
+  const mine=s.teams.find(t=>t.members?.includes(s.me)&&r.teams.includes(t.id));
+  const bar=(v,cls='')=>`<span class="dw-bar ${cls}"><i style="width:${Math.max(0,Math.min(100,+v||0))}%"></i></span>`;
+  const rows=PARTS.map(([k,name,what,ic])=>`<div class="dw-row">${icon(ic,17)}<span><b>${name}</b><small>${what}</small></span>${bar(w[k]*2.5)}<strong>${w[k]||0}٪</strong></div>`).join('');
+  const own=mine?.parts?`<div class="dw-mine"><h4>${crest(mine,26)} درجات ${esc(mine.name)} <span class="muted">(تشوفها أنت بس)</span></h4>
+    ${PARTS.map(([k,name])=>`<div class="dw-row"><span><b>${name}</b></span>${bar(mine.parts[k],'own')}<strong>${mine.parts[k]}</strong></div>`).join('')}
+    <p class="muted">التقييم = كل درجة × وزنها ÷ 100 = <b class="ta-gold">${mine.rating||0}</b> · ترتيبكم ${r.teams.indexOf(mine.id)+1} من ${r.teams.length}</p></div>`:'';
+  return `<section class="panel dr-weights"><h3>${icon('scale',18)} على أي أساس انصنّفتوا؟</h3>
+    <p class="muted">كل مدينة تاخذ درجة من 100 في كل جزء تحت. نضرب كل درجة بوزنها ونجمعها، ونأخذ أعلى قيمة للمدينة في آخر ٧ أيام، وتقييم التحالف متوسط مدنه.
+    ${r.seeded?'الرقم جنب كل تحالف ترتيبه، والنص الأعلى هو المستوى الأول، وكل تحالف من المستوى الأول يواجه واحد من الثاني.':'هذا الدور بدون مستويات: السحب عشوائي بين الكل.'}</p>
+    <div class="dw-rows">${rows}</div>${own}</section>`;
 }
 function ceremony(s){
   if(!s.champion)return empty(s);

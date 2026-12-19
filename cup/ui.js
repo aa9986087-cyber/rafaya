@@ -1,4 +1,5 @@
 import icons from './icons.js';
+import { badgeSvg } from './badge-art.js';
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const icon=(name,size=20)=>`<svg class="ico" xmlns="http://www.w3.org/2000/svg" width="${+size}" height="${+size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Object.hasOwn(icons,name)?icons[name]:icons.sparkles}</svg>`;
 export const team=(s,id)=>s.teams.find(t=>t.id===id);
@@ -16,8 +17,8 @@ export const time=ksa({hour:'numeric',minute:'2-digit',hour12:true});
 export const date=ksa({weekday:'short',day:'numeric',month:'short'});
 export function crest(t,size=48){
   if(!t)return icon('shield',size);
-  // an uploaded crest (approved, or waiting for its own alliance): the same size as the ready ones
-  if(typeof t.img==='string'&&t.img.startsWith('data:image/'))return `<img alt="" aria-hidden="true" class="crest crest-up" src="${esc(t.img)}" style="width:${+size}px;height:${+size}px">`;
+  // the alliance's own crest (public/badge.js): drawn, no pictures
+  if(t.badge)return badgeSvg(t.badge,size,'crest badge');
   const index=Math.abs(Number(t.crest)||0),i=index%16;
   // Fixed cells in the transparent atlas. Only one texture for all badges.
   const x=[164,473,781,1089][i%4],y=[161,469,775,1083][Math.floor(i/4)];

@@ -27,6 +27,8 @@ const srv=join(root,'src/cup');
 rmSync(srv,{recursive:true,force:true});mkdirSync(srv,{recursive:true});
 for(const f of ['core.mjs','season.mjs','alliances.mjs','combat.mjs','extras.mjs','crypto-web.mjs'])
   writeFileSync(join(srv,f),'// copied from trials/jouf/'+f+' by trials/jouf/site.mjs (branch «دوري-أبطال-الجوف»): change it there\n'+
-    readFileSync(join(here,f),'utf8').replace(/from ['"]node:crypto['"]/g,"from './crypto-web.mjs'"));
+    readFileSync(join(here,f),'utf8').replace("from './public/badge.js'","from './badge.js'").replace(/from ['"]node:crypto['"]/g,"from './crypto-web.mjs'"));
+// the crest's data and check (public/badge.js), shared with the centre
+writeFileSync(join(srv,'badge.js'),'// copied from trials/jouf/public/badge.js by trials/jouf/site.mjs: change it there\n'+readFileSync(join(here,'public/badge.js'),'utf8'));
 console.log('season server → '+srv);
 console.log('cup → '+out);
