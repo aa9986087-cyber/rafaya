@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { register } from "node:module";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { newGame, pack } from "../js/sim.js";
+
+const loader = `export function resolve(specifier, context, next) {
+  if (specifier === "cloudflare:workers") return { shortCircuit: true, url: "data:text/javascript,export class DurableObject { constructor(ctx) { this.ctx = ctx; } }" };
+  return next(specifier, context);
+}`;
+register(`data:text/javascript,${encodeURIComponent(loader)}`);
+const { Board } = await import("../src/worker.js");
+
+// «دوري أبطال الجوف» on the game's server (the owner, 18 Dec 2026): real towns, hidden until the owner opens it
+test("the cup on the server: real towns, hidden from players, payment from the control panel, invite and join", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const sql = (q, ...a) => db.prepare(q).all(...a);
+  const board = new Board({
+    storage: { sql: { exec(q, ...a) { const rows = sql(q, ...a); return { toArray: () => rows }; } },
+      transactionSync(f) { db.exec("BEGIN"); try { const r = f(); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; } },
+      getAlarm: async () => null, setAlarm: async () => {} },
+    getWebSockets: () => []
+  }, { WAR_TEST: "1" });
+  const h = (v) => createHash("sha256").update(v).digest("hex"), now = Date.now(), tok = "cup-owner";
+  sql("INSERT INTO admintokens (token, at) VALUES (?, ?)", h(tok), now);
+  for (const [name, plot, town] of [["Dev", 714, "الايطريه"], ["Khalid", 90, "خوعا"], ["Stranger", 91, "بعيدة"]]) {
+    sql("INSERT INTO players (name, secret, plot, banned, created) VALUES (?, ?, ?, 0, ?)", name, h("s-" + name), plot, now);
+    const s = newGame(plot, { name: town, site: "world", terrain: "plain" });
+    s.tiles[5].b = { id: "missilepad", lvl: 1 };
+    sql("INSERT INTO plots (plot, owner, town, pop, era, money, updated, snapshot) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", plot, name, town, 60000, 4, 1e6, now, pack(s));
+  }
+  const world = async (name, req) => (await board.fetch(new Request("https://x.test/api/world/cup", { method: "POST", body: JSON.stringify({ name, secret: "s-" + name, req }) }))).json();
+  const admin = async (body) => (await board.fetch(new Request("https://x.test/api/admin/cup", { method: "POST", headers: { "x-admin": tok }, body: JSON.stringify(body) }))).json();
+  const state = async (name) => (await world(name, { method: "GET", path: "/api/state" })).reply.state;
+  const act = async (name, action, body) => {
+    const s = name ? await state(name) : (await admin({ req: { method: "GET", path: "/api/state" } })).reply.state;
+    const req = { method: "POST", path: "/api/action", text: JSON.stringify({ action, body, epoch: s.epoch, requestId: crypto.randomUUID() }) };
+    return name ? world(name, req) : admin({ req });
+  };
+
+  assert.deepEqual(await world("Dev", null), { open: true }); // the developer's town sees it
+  assert.deepEqual(await world("Khalid", null), { open: false }); // nobody else, yet
+  assert.equal((await world("Khalid", { method: "GET", path: "/api/state" })).reply, undefined);
+
+  let s = await state("Dev");
+  assert.equal(s.me, "u714"); assert.equal(s.teams.length, 0); assert.equal(s.admin, false);
+  assert.deepEqual(s.players.map((p) => p.city), ["الايطريه"]); // real towns only, no made-up ones
+  assert.equal((await act("Dev", "teamPaid", { player: "u714", paid: true })).status, 403); // a player can't confirm himself
+  assert.equal((await act(null, "teamPaid", { player: "u714", paid: true })).status, 200); // the owner does, from the panel
+  const club = { name: "عقبان النفود", color: "#2f7d5a", crest: 3, flag: { pat: "halves", em: "horse", c1: "#0f6b3a", c2: "#ffffff" } };
+  assert.equal((await act("Dev", "teamCreate", club)).status, 200);
+
+  assert.deepEqual((await admin({ access: { mode: "list", names: ["Khalid"] } })).access, { mode: "list", names: ["Khalid"] });
+  assert.deepEqual(await world("Khalid", null), { open: true });
+  assert.deepEqual(await world("Stranger", null), { open: false });
+  await state("Khalid"); // he comes in with his town
+  assert.equal((await act("Dev", "teamInvite", { player: "u90" })).status, 200);
+  const team = (await state("Khalid")).teams[0];
+  assert.equal((await act("Khalid", "teamJoin", { team: team.id })).status, 200);
+  s = await state("Dev");
+  assert.deepEqual(s.teams[0].members, ["u714", "u90"]);
+  assert.equal(s.players.find((p) => p.id === "u90").city, "خوعا");
+  const panel = (await admin({ req: { method: "GET", path: "/api/state" } })).reply.state;
+  assert.equal(panel.admin, true); assert.deepEqual(panel.paidList, ["u714"]);
+});

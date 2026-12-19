@@ -1,7 +1,7 @@
 import {esc,icon,team,player,crest,date,time,clock,fmt,go,act,redraw,sound} from './ui.js';
 const stage=(s,m)=>s.rounds.find(r=>r.id===m?.round);
 const live=s=>s.matches.filter(m=>m.status==='live');
-const next=s=>s.matches.filter(m=>m.status==='scheduled').sort((a,b)=>a.startAt-b.startAt);
+const next=s=>s.matches.filter(m=>m.status==='scheduled').sort((a,b)=>(a.startAt??Infinity)-(b.startAt??Infinity));
 const current=s=>s.rounds.at(-1);
 const pct=value=>fmt(Math.round((value||0)*10)/10)+'%';
 const badge=()=>'<span class="broadcast"><i></i> مباشر</span>';
@@ -42,7 +42,7 @@ function battleCard(s,m){
     </div>
     <div class="rivals">${option(a,0)}
       <div class="middle"><div class="versus">VS</div>
-      <div class="card-time">${running?until(s,m.endAt):paused?clock(m.endAt-m.pausedAt):done?'النتيجة':time(m.startAt)}</div></div>
+      <div class="card-time">${running?until(s,m.endAt):paused?clock(m.endAt-m.pausedAt):done?'النتيجة':m.startAt==null?'الموعد قريب':time(m.startAt)}</div></div>
       ${option(b,1)}</div>
     ${running||done||paused?`<div class="losses">
       <div class="loss-label between"><bdi>${pct(m.loss[0])}</bdi>مؤشر الخسارة<bdi>${pct(m.loss[1])}</bdi></div>
@@ -53,7 +53,7 @@ function battleCard(s,m){
 }
 function fixture(s,m){
   const a=team(s,m.a),b=team(s,m.b);
-  return `<button data-go="battle/${m.id}" class="fixture">${pair(a,35)}<span>${time(m.startAt)}<small>${date(m.startAt)}</small></span>${pair(b,35)}</button>`;
+  return `<button data-go="battle/${m.id}" class="fixture">${pair(a,35)}<span>${m.startAt==null?'الموعد<small>يعلنه المطور</small>':`${time(m.startAt)}<small>${date(m.startAt)}</small>`}</span>${pair(b,35)}</button>`;
 }
 function leaderboard(s){
   const list=s.teams.filter(t=>t.rank).sort((a,b)=>a.rank-b.rank).slice(0,4);
@@ -65,9 +65,16 @@ function empty(s){
   return `<section class="panel between empty"><div class="row">${icon(locked?'shuffle':'trophy',26)}<h3>${desc}</h3></div>
     ${locked?action('دخول القرعة','draw','radio','gold'):s.champion?action('التتويج','ceremony','crown','gold'):s.phase==='matches'?action('كل المواجهات','matches','calendar-days'):action('تحالفي','mine','shield')}</section>`;
 }
+// «تطلع على طول دايركت عندهم بالبطولة، يعني بالنشرة» (the owner, 19 Dec 2026): the season's latest notices, match times first
+function bulletin(s){
+  const items=(s.notifications||[]).slice(0,6);
+  if(!items.length)return '';
+  return `<section>${heading('نشرة البطولة','megaphone')}<div class="board cup-news">${items.map(n=>`<div class="cup-note${/📅/.test(n.text)?' cup-date':''}"><span>${esc(n.text)}</span><small>${date(n.at)} · ${time(n.at)}</small></div>`).join('')}</div></section>`;
+}
 function home(s){
   const running=live(s), upcoming=next(s);
   return `${hero(s)}
+  ${bulletin(s)}
   <section>${heading('المواجهات المباشرة','radio','matches','كل المواجهات')}
     ${running.length?`<div class="grid2">${running.map(m=>battleCard(s,m)).join('')}</div>`:empty(s)}</section>
   <div class="lower">
@@ -130,29 +137,59 @@ function bracket(s,view){
     ${full?whole+'</div>':`<div class="tree">${rounds.map(r=>`<div class="branch ${r.preliminary?'prelim':''}"><h3>${r.name}</h3><div>${Array.from({length:r.teams.length/2},(_,i)=>box(r,i)).join('')}</div></div>`).join('')}
     <button class="tree-cup" data-go="${s.champion?'ceremony':'awards'}"><img loading="lazy" src="./cup.webp" width="115" alt="كأس الجوف">${s.champion?pair(team(s,s.champion)):'بطل الجوف'}</button></div></div>`}`;
 }
+// «فوق كل التحالفات … وتحت … الجدول … اضغط الزر ويختار فريق عشوائي والفريق يروح بانميشن حلو من فوق الى تحت مكانه»
+// (the owner, 18 Dec 2026): the alliances of this round on top (by level when seeded), the round's table under them,
+// and each press of «اسحب» (the developer's, on this screen) flies the server's pick down into its seat.
 function drawRoom(s){
   const r=current(s);
   if(!r)return empty(s);
-  if(!s.admin&&s.phase==='waiting'&&s.now<r.openAt)
-    return `<section class="panel draw-stage"><h2>تفتح شاشة قرعة ${r.name} خلال</h2><div class="draw-result">${until(s,r.openAt)}</div></section>`;
-  const total=r.teams.length,n=r.picks.length,over=n===total;
-  const available=r.teams.filter(id=>!r.picks.some(p=>p.team===id));
-  const drawTeam=t=>t?`<div class="chosen">${crest(t,92)}<h3>${esc(t.name)}</h3><b>${icon('shield',15)} ${t.rating}</b>${heroes(s,t).map(p=>`<small>${esc(p.name)} · ${esc(p.city)}</small>`).join('')}</div>`:'<div class="chosen muted"><span class="mystery">؟</span>بانتظار السحب</div>';
-  const offset=Math.max(0,Math.ceil(n/2)-1)*2;
-  const result=n?drawTeam(team(s,r.picks[offset].team))+'<div class="versus">VS</div>'+drawTeam(team(s,r.picks[offset+1]?.team)):`<img src="./cup.webp" width="136" alt="كأس البطولة">`;
-  const waiting=s.phase==='waiting';
-  const choose=''; // the draw's controls are in the control room (the owner, 18 Dec 2026)
+  if(!s.admin&&s.phase==='waiting'&&(r.openAt==null||s.now<r.openAt))
+    return `<section class="panel draw-stage"><h2>قرعة ${r.name}</h2><div class="draw-cap">${r.openAt==null?'تنفتح الشاشة لما يعلن المطور موعد القرعة':'تنفتح شاشة القرعة خلال'}</div>${r.openAt==null?'':`<div class="draw-result">${until(s,r.openAt)}</div>`}</section>`;
+  const total=r.teams.length,n=r.picks.length,over=n===total,waiting=s.phase==='waiting';
+  const drawn=new Set(r.picks.map(p=>p.team));
+  const level=id=>Math.floor(2*r.teams.indexOf(id)/total);
+  const chip=id=>{const t=team(s,id);return `<span class="dr-chip ${drawn.has(id)?'gone':''}" data-team="${id}"><i class="dr-seed">${r.teams.indexOf(id)+1}</i>${crest(t,30)}<b>${esc(t.name)}</b><small class="dr-rate">${t.rating||0}</small></span>`};
+  const pots=r.seeded?[0,1].map(k=>`<div class="dr-pot"><h4>${k?'المستوى الثاني':'المستوى الأول'}</h4><div class="dr-chips">${r.teams.filter(id=>level(id)===k).map(chip).join('')}</div></div>`).join('')
+    :`<div class="dr-pot"><div class="dr-chips">${r.teams.map(chip).join('')}</div></div>`;
+  const byes=r.preliminary&&r.byes.length?`<p class="dr-byes">${icon('crown',15)} متأهلون مباشرة: ${r.byes.map(id=>esc(team(s,id).name)).join('، ')}</p>`:'';
+  const ms=s.matches.filter(m=>m.round===r.id);
+  const seat=k=>{const t=team(s,r.picks[k]?.team);return `<span class="dr-seat ${t?'':'empty'}" data-seat="${k}">${t?crest(t,28)+`<b>${esc(t.name)}</b>`:'<i>؟</i>'}</span>`};
+  const table=Array.from({length:total/2},(_,i)=>{const m=ms[i];return `<div class="dr-match"><small>${r.preliminary?'تمهيدي':'مواجهة'} ${i+1}${m?' · '+date(m.startAt)+' '+time(m.startAt):''}</small>${seat(2*i)}<em>VS</em>${seat(2*i+1)}</div>`}).join('');
+  const cap=waiting?(s.admin?'القرعة جاهزة. اضغط «ابدأ القرعة» لما تبي':'يبدأ السحب قريب'):over?'اكتملت القرعة':r.paused?'توقفت القرعة مؤقتًا':n%2?'نسحب منافس '+esc(team(s,r.picks[n-1].team).name):'المواجهة '+(n/2+1);
+  const controls=!s.admin?'':waiting?(r.openAt==null?shortcut('showDraw','افتح الشاشة للاعبين','eye'):'')+shortcut('startDraw','ابدأ القرعة','play','gold')
+    :over?'':r.paused?shortcut('resumeDraw','كمّل القرعة','play','gold'):shortcut('draw',n%2?'اسحب المنافس':'اسحب','shuffle','gold');
   return `<div class="stack"><div class="between"><h2 class="page-head">قرعة ${r.name}</h2>${s.phase==='draw'&&!r.paused?badge():''}</div>
-    <section class="draw-stage panel">
+    <section class="draw-stage panel dr-stage">
       <div class="between"><span class="row">${icon('users',17)} ${n} / ${total} تحالف</span><span class="row">${icon('eye',17)}<b data-audience>${s.viewers}</b> مشاهد</span></div>
-      <div class="draw-cap">${waiting?'يبدأ السحب خلال':over?'اكتملت القرعة':r.paused?'توقفت القرعة مؤقتًا':n?'المواجهة '+(offset/2+1):'الفرق جاهزة للسحب'}</div>
-      <div class="draw-result">${waiting?until(s,r.drawAt):result}</div>
-      <div class="draw-buttons row">${over?action('جدول المواجهات','matches','swords','gold'):''}${choose}</div>
+      <div class="draw-cap">${cap}</div>
+      <div class="dr-pool">${pots}</div>${byes}
+      <div class="draw-buttons row">${controls}${over?action('جدول المواجهات','matches','swords','gold'):''}${s.admin?action('غرفة التحكم','admin/draw','sliders-horizontal','small'):''}</div>
     </section>
-    <div class="grid2 draw-lists">
-      <section><h3>سجل السحب</h3><div class="board">${r.picks.map((p,i)=>`<button class="between pick" data-go="team/${p.team}"><span class="row"><small>${i+1}</small>${pair(team(s,p.team),32)}</span><small>${time(p.at)} · مواجهة ${Math.floor(i/2)+1}</small></button>`).reverse().join('')||'<p>لم يُسحب أي فريق بعد</p>'}</div></section>
-      <section><h3>${over?'المواجهات':'الفرق المتبقية'}</h3>${over?`<div class="board">${s.matches.filter(m=>m.round===r.id).map(m=>fixture(s,m)).join('')}</div>`:[0,1].map(k=>!r.seeded&&k?'':`<div class="panel pot"><h4>${r.seeded?(k?'المستوى الثاني':'المستوى الأول'):'قرعة مفتوحة'}</h4>${available.filter(t=>!r.seeded||Math.floor(2*r.teams.indexOf(t)/total)===k).map(id=>`<button data-go="team/${id}" class="between">${pair(team(s,id),32)}<b>${team(s,id).rating}</b></button>`).join('')}</div>`).join('')}</section>
-    </div></div>`;
+    <section class="panel dr-table"><h3>${icon('network',18)} جدول ${esc(r.name)}</h3><div class="dr-matches">${table}</div></section>
+    ${weightsBox(s,r)}
+  </div>`;
+}
+// «اوزان التصنيف تكون موجوده بالقرعه عشان يشوفون على اي اساس اخترنا تصنيفهم» (the owner, 19 Dec 2026)
+export const PARTS=[
+  ['attack','الهجوم','منصات الصواريخ والمسيّرات والطيران والأسطول الشغالة','rocket'],
+  ['defense','الدفاع','فرص اعتراض الصواريخ والمسيّرات والطوفان وسعة الاعتراضات','shield'],
+  ['economy','الاقتصاد','الدخل اليومي والفلوس','coins'],
+  ['civil','السكان والتطوير','السكان والمرحلة وتطوير المباني','users'],
+  ['stock','المخزون','الصواريخ والمسيّرات المخزّنة','package'],
+  ['wins','الانتصارات','الفوز والخسارة في حروب الجوف','trophy'],
+];
+function weightsBox(s,r){
+  const w=s.weights||{};
+  const mine=s.teams.find(t=>t.members?.includes(s.me)&&r.teams.includes(t.id));
+  const bar=(v,cls='')=>`<span class="dw-bar ${cls}"><i style="width:${Math.max(0,Math.min(100,+v||0))}%"></i></span>`;
+  const rows=PARTS.map(([k,name,what,ic])=>`<div class="dw-row">${icon(ic,17)}<span><b>${name}</b><small>${what}</small></span>${bar(w[k]*2.5)}<strong>${w[k]||0}٪</strong></div>`).join('');
+  const own=mine?.parts?`<div class="dw-mine"><h4>${crest(mine,26)} درجات ${esc(mine.name)} <span class="muted">(تشوفها أنت بس)</span></h4>
+    ${PARTS.map(([k,name])=>`<div class="dw-row"><span><b>${name}</b></span>${bar(mine.parts[k],'own')}<strong>${mine.parts[k]}</strong></div>`).join('')}
+    <p class="muted">التقييم = كل درجة × وزنها ÷ 100 = <b class="ta-gold">${mine.rating||0}</b> · ترتيبكم ${r.teams.indexOf(mine.id)+1} من ${r.teams.length}</p></div>`:'';
+  return `<section class="panel dr-weights"><h3>${icon('scale',18)} على أي أساس انصنّفتوا؟</h3>
+    <p class="muted">كل مدينة تاخذ درجة من 100 في كل جزء تحت. نضرب كل درجة بوزنها ونجمعها، ونأخذ أعلى قيمة للمدينة في آخر ٧ أيام، وتقييم التحالف متوسط مدنه.
+    ${r.seeded?'الرقم جنب كل تحالف ترتيبه، والنص الأعلى هو المستوى الأول، وكل تحالف من المستوى الأول يواجه واحد من الثاني.':'هذا الدور بدون مستويات: السحب عشوائي بين الكل.'}</p>
+    <div class="dw-rows">${rows}</div>${own}</section>`;
 }
 function ceremony(s){
   if(!s.champion)return empty(s);
@@ -186,7 +223,38 @@ export function render(s,page,id){
   }
 }
 let last,cycle,cheered,releaseCup;
-export function cleanup(){clearTimeout(cycle);releaseCup?.();releaseCup=null}
+// the pick: a quick light runs over the alliances still in the pool, stops on the server's choice, and that alliance
+// flies down into its seat in the table
+function fly(r,n){
+  const id=r.picks[n-1].team, from=document.querySelector(`.dr-chip[data-team="${id}"]`), to=document.querySelector(`.dr-seat[data-seat="${n-1}"]`);
+  if(!from||!to)return;
+  const buttons=document.querySelectorAll('.draw-buttons button');
+  buttons.forEach(b=>b.disabled=true);
+  from.classList.remove('gone');to.classList.add('waiting');
+  const pool=[...document.querySelectorAll('.dr-chip:not(.gone)')];
+  const lit=el=>{pool.forEach(c=>c.classList.toggle('lit',c===el))};
+  const land=()=>{
+    lit(null);
+    const a=from.getBoundingClientRect(),b=to.getBoundingClientRect();
+    const ghost=from.cloneNode(true);ghost.classList.add('dr-ghost');
+    Object.assign(ghost.style,{left:a.left+'px',top:a.top+'px',width:a.width+'px',height:a.height+'px'});
+    document.body.append(ghost);from.classList.add('gone');
+    sound('click');
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      ghost.style.transform=`translate(${b.left+b.width/2-a.left-a.width/2}px,${b.top+b.height/2-a.top-a.height/2}px) scale(1.08)`;
+    }));
+    cycle=setTimeout(()=>{ghost.remove();to.classList.remove('waiting');to.classList.add('landed');sound(n%2?'draw':'win');buttons.forEach(b=>b.disabled=false)},1050);
+  };
+  let i=0;const steps=Math.min(18,6+pool.length);
+  const spin=()=>{
+    if(i>=steps){lit(from);sound('click');cycle=setTimeout(land,550);return}
+    lit(i===steps-1?from:pool[Math.floor(Math.random()*pool.length)]);if(i%2===0)sound('click');
+    cycle=setTimeout(spin,50+2.2*i*i);i++;
+  };
+  to.scrollIntoView?.({block:'nearest',behavior:'smooth'});
+  spin();
+}
+export function cleanup(){clearTimeout(cycle);document.querySelectorAll('.dr-ghost').forEach(g=>g.remove());releaseCup?.();releaseCup=null}
 export function mount(s,page){
   const stage=document.querySelector('.pedestal');
   if(stage)import('./cup.js').then(({present})=>{
@@ -195,26 +263,9 @@ export function mount(s,page){
   if(page==='ceremony'&&s.champion&&cheered!==s.epoch){cheered=s.epoch;sound('win')}
   if(page!=='draw'||!current(s))return;
   const r=current(s),key=s.epoch+r.id,n=r.picks.length;
-  const spin=last?.key===key&&last.n===n-1;
+  const spin=last?.key===key&&last.n===n-1&&n>0;
   last={key,n};
-  const box=document.querySelector('.draw-result');
-  if(spin&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
-    const result=box.innerHTML;
-    const buttons=document.querySelectorAll('.draw-buttons button');
-    buttons.forEach(b=>b.disabled=true);
-    const reel=r.teams.map(t=>team(s,t));
-    const animate=i=>{
-      if(i===19){
-        box.innerHTML=result;box.classList.add('reveal');sound(n%2?'draw':'win');
-        buttons.forEach(b=>b.disabled=false);return;
-      }
-      const t=reel[i%reel.length];
-      box.innerHTML=`<div class="chosen">${crest(t,100)}<h3>${esc(t.name)}</h3></div>`;
-      if(i%3===0)sound('click');
-      cycle=setTimeout(()=>animate(i+1),45+1.5*(i-7)**2);
-    };
-    animate(0);
-  }
+  if(spin&&!matchMedia('(prefers-reduced-motion:reduce)').matches)fly(r,n);
   document.querySelector('.draw-buttons')?.addEventListener('click',async e=>{
     const cmd=e.target.closest('[data-console]')?.dataset.console;
     if(!cmd)return;

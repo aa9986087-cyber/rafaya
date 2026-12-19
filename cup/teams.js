@@ -1,5 +1,7 @@
 import { ALLY_COLORS, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMBLEMS, flagSvg } from './js/jouf.js';
 import { act, go, esc, icon, crest, team, player, fmt, time, date, toast } from './ui.js';
+import { BADGE_SHAPES, BADGE_PATTERNS, BADGE_RIMS, BADGE_COLORS, BADGE_SYMBOLS, cleanBadge, badgeFrom } from './badge.js';
+import { badgeSvg, SYMBOL_ART } from './badge-art.js';
 
 const era = n => n===5 ? 'الحاضرة الكبرى' : 'حاضرة';
 const minEra = s => s.settings?.minEra || 4;
@@ -157,30 +159,76 @@ export function mountChat(s,onPing) {
   };
 }
 
-const upload = {img:'', clear:false}; // a picture picked on this phone, kept across redraws until it is sent
-// the phone makes the picture small (128 px, cut to a square) before it is sent: a few kilobytes, like the ready crests' cell
-function shrink(file) {
-  return new Promise((done,fail)=>{
-    const url=URL.createObjectURL(file), img=new Image();
-    img.onload=()=>{
-      const c=document.createElement('canvas'), n=128; c.width=c.height=n;
-      const side=Math.min(img.width,img.height), g=c.getContext('2d');
-      g.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,n,n);
-      URL.revokeObjectURL(url);
-      for (const [type,q] of [['image/webp',.82],['image/webp',.6],['image/jpeg',.8],['image/jpeg',.6],['image/jpeg',.4]]) {
-        const out=c.toDataURL(type,q);
-        if (out.startsWith('data:'+type) && out.length<=15500) return done(out);
-      }
-      fail(Error('الصورة كبيرة، جرّب صورة ثانية'));
-    };
-    img.onerror=()=>{URL.revokeObjectURL(url);fail(Error('ما قدرت أفتح الصورة'))};
-    img.src=url;
-  });
-}
 const colorNames = ['أخضر','أحمر','أزرق','ذهبي','بنفسجي','فيروزي','نحاسي','فحمي'];
-const crestNames = ['صقر','أسد','ذئب','حصان','أفعى','فهد','نمر','صقر فيروزي','تنين','غزال','فارس','عقرب','قرش','عنقاء','سيوف','دب'];
 const flagColors = ['أخضر','أبيض','أحمر','أسود','أزرق','ذهبي','بنفسجي','فيروزي','بني','برتقالي'];
 const options = (list,selected) => list.map(([k,v])=>`<option value="${k}" ${k===selected?'selected':''}>${esc(v)}</option>`).join('');
+// «تكثر الشعارات ويقدر يخصص الشعار الوانه وتفاصيله» (the owner, 19 Dec 2026): the crest maker, no uploaded pictures
+const COLOR_NAMES=['أخضر غامق','أخضر','أخضر فاتح','فيروزي غامق','فيروزي','أزرق غامق','أزرق','بنفسجي غامق','بنفسجي','وردي',
+  'أحمر غامق','أحمر','برتقالي غامق','برتقالي','ذهبي غامق','ذهبي','بني','أسود','رمادي','فضي','أبيض'];
+const COLOR_ROLES=[['c1','لون الخلفية'],['c2','لون النقش'],['c3','لون الإطار'],['c4','لون الرمز والنجوم']];
+let makerTab='sym';
+const STAR_NAMES=['بدون نجوم','نجمة','نجمتين','٣ نجوم'];
+function badgeOf(form){
+  const v=k=>form.elements['b_'+k]?.value;
+  return cleanBadge({shape:v('shape'),pat:v('pat'),rim:v('rim'),sym:v('sym'),c1:v('c1'),c2:v('c2'),c3:v('c3'),c4:v('c4'),
+    stars:Number(v('stars')),txt:v('txt')||''});
+}
+const radio=(name,value,on,inner,title,key)=>`<label class="bm-pick" title="${esc(title)}"><input type="radio" name="b_${name}" value="${value}" id="bm-${name}-${key}-${value}" aria-label="${esc(title)}" ${on?'checked':''}>${inner}</label>`;
+function makerParts(b,key){
+  return {
+    sym:`<div class="bm-grid bm-syms">${BADGE_SYMBOLS.map(k=>radio('sym',k,b.sym===k,`<svg viewBox="0 0 512 512" width="34" height="34"><path d="${SYMBOL_ART[k][1]}" fill="currentColor"/></svg><small>${esc(SYMBOL_ART[k][0])}</small>`,SYMBOL_ART[k][0],key)).join('')}</div>`,
+    shape:`<h5>الشكل</h5><div class="bm-grid">${BADGE_SHAPES.map(([k,n])=>radio('shape',k,b.shape===k,badgeSvg({...b,shape:k},46)+`<small>${n}</small>`,n,key)).join('')}</div>
+      <h5>النقش</h5><div class="bm-grid">${BADGE_PATTERNS.map(([k,n])=>radio('pat',k,b.pat===k,badgeSvg({...b,pat:k},46)+`<small>${n}</small>`,n,key)).join('')}</div>`,
+    color:COLOR_ROLES.map(([r,label])=>`<h5>${label}</h5><div class="bm-colors">${BADGE_COLORS.map((c,i)=>radio(r,c,b[r]===c,`<span style="background:${c}"></span>`,label+': '+COLOR_NAMES[i],key)).join('')}</div>`).join(''),
+    more:`<h5>الإطار</h5><div class="bm-grid">${BADGE_RIMS.map(([k,n])=>radio('rim',k,b.rim===k,badgeSvg({...b,rim:k},46)+`<small>${n}</small>`,n,key)).join('')}</div>
+      <h5>النجوم</h5><div class="bm-grid">${[0,1,2,3].map(n=>radio('stars',n,b.stars===n,badgeSvg({...b,stars:n},46)+`<small>${STAR_NAMES[n]}</small>`,STAR_NAMES[n],key)).join('')}</div>
+      <label>حروف على الشعار <span class="muted">اختياري، ٣ حروف بالكثير</span><input name="b_txt" id="bm-txt-${key}" maxlength="3" value="${esc(b.txt)}" placeholder="مثل: جوف"></label>`
+  };
+}
+function badgeMaker(t,key){
+  const b=cleanBadge(t?.badge||badgeFrom(Math.floor(Math.random()*500)));
+  const parts=makerParts(b,key);
+  const tabs=[['sym','الرمز','shield'],['shape','الشكل والنقش','shapes'],['color','الألوان','palette'],['more','التفاصيل','type']];
+  return `<fieldset class="bm" data-key="${key}"><legend>شعار التحالف</legend>
+    <div class="bm-head"><div class="bm-prev" id="bm-prev">${badgeSvg(b,112)}</div>
+      <div class="stack"><small class="muted">صمّم شعارك: اختر الرمز والشكل والألوان. يظهر بالقرعة والمواجهات وكل مكان.</small>
+      <button type="button" class="btn small" id="bm-dice">${icon('shuffle',15)} شعار عشوائي</button></div></div>
+    <div class="bm-tabs">${tabs.map(([k,n,ic])=>`<button type="button" class="${k===makerTab?'on':''}" data-bm-tab="${k}">${icon(ic,15)} ${n}</button>`).join('')}</div>
+    ${tabs.map(([k])=>`<div class="bm-panel" data-bm-panel="${k}" ${k===makerTab?'':'hidden'}>${parts[k]}</div>`).join('')}
+  </fieldset>`;
+}
+function wireMaker(form){
+  const box=form.querySelector('.bm'); if(!box) return;
+  const key=box.dataset.key;
+  const refresh=(all)=>{
+    const b=badgeOf(form);
+    document.getElementById('bm-prev').innerHTML=badgeSvg(b,112);
+    if(all){ // the shape, pattern, rim and star pickers show the crest as it is now
+      const parts=makerParts(b,key);
+      for(const k of ['shape','more']){
+        const panel=box.querySelector(`[data-bm-panel="${k}"]`), txt=panel.querySelector('[name=b_txt]');
+        const keep=txt?{v:txt.value,focus:document.activeElement===txt}:null;
+        panel.innerHTML=parts[k];
+        if(keep){const n=panel.querySelector('[name=b_txt]');n.value=keep.v;if(keep.focus)n.focus();}
+      }
+    }
+  };
+  box.addEventListener('change',e=>{ if(e.target.name?.startsWith('b_')) refresh(true); });
+  box.addEventListener('input',e=>{ if(e.target.name==='b_txt') refresh(false); });
+  box.querySelectorAll('[data-bm-tab]').forEach(b=>b.onclick=()=>{
+    makerTab=b.dataset.bmTab;
+    box.querySelectorAll('[data-bm-tab]').forEach(x=>x.classList.toggle('on',x===b));
+    box.querySelectorAll('[data-bm-panel]').forEach(p=>p.hidden=p.dataset.bmPanel!==makerTab);
+  });
+  document.getElementById('bm-dice').onclick=()=>{
+    const r=badgeFrom(Math.floor(Math.random()*5000)), txt=form.elements.b_txt?.value||'';
+    for(const [k,v] of Object.entries({...r,txt})){
+      if(k==='txt'){ if(form.elements.b_txt) form.elements.b_txt.value=v; continue; }
+      const el=form.querySelector(`input[name="b_${k}"][value="${v}"]`); if(el) el.checked=true;
+    }
+    refresh(true);
+  };
+}
 function editor(p,t) {
   const f = t?.flag || {c1:FLAG_COLORS[4],c2:FLAG_COLORS[5],pat:'frame',em:'eagle'};
   const colors = FLAG_COLORS.map((v,i)=>[v,flagColors[i]]);
@@ -190,22 +238,7 @@ function editor(p,t) {
   return `<form class="ta-design stack" id="ta-identity" data-edit="${t?'true':'false'}">
     <label>اسم التحالف<input id="ta-name-${key}" required name="name" minlength="2" maxlength="24" value="${esc(t?.name)}" placeholder="اكتب اسمًا مميزًا"></label>
     <label>الوصف <span class="muted">اختياري</span><input id="ta-desc-${key}" name="description" maxlength="100" value="${esc(t?.description)}" placeholder="عبارة قصيرة عن الفريق"></label>
-    <fieldset><legend>الشعار</legend><div class="ta-logos">
-      ${crestNames.map((label,i)=>`<label title="${label}">
-        <input type="radio" name="crest" value="${i}" aria-label="${label}" id="ta-crest-${key}-${i}" ${i===(t?.crest||0)%16?'checked':''}>
-        ${crest({crest:i},42)}
-      </label>`).join('')}
-    </div></fieldset>
-    <fieldset><legend>أو ارفع شعارك من جوالك</legend>
-      <div class="row ta-upload">
-        <span class="ta-up-prev" id="ta-up-prev">${upload.img ? crest({img:upload.img},56) : t?.img ? crest(t,56) : icon('shield',56)}</span>
-        <label class="btn small">${icon('plus',15)} اختر صورة<input type="file" accept="image/*" id="ta-file" hidden></label>
-        ${upload.img || t?.img ? `<button type="button" class="btn small" id="ta-up-clear">إزالة الصورة</button>` : ''}
-      </div>
-      <small class="muted">${t?.imgState==='pending' && !upload.img ? 'شعارك المرفوع بانتظار موافقة المطور، وبعدها يشوفه الكل.'
-        : t?.imgState==='no' && !upload.img ? 'المطور ما اعتمد الصورة، ويظهر شعارك الجاهز.'
-        : 'المطور يراجع الصورة قبل ما تظهر للناس، وتنعرض بنفس حجم الشعارات الجاهزة. لين يعتمدها يظهر الشعار اللي اخترته فوق.'}</small>
-    </fieldset>
+    ${badgeMaker(t,key)}
     <fieldset><legend>لون التحالف على الخريطة</legend><div class="ta-palette">
       ${palette.map((color,i)=>`<label title="${colorNames[i]||'اللون الحالي'}">
         <input type="radio" name="color" id="ta-color-${key}-${i}" aria-label="${colorNames[i]||'اللون الحالي'}" value="${color}" ${color===activeColor?'checked':''}>
@@ -219,7 +252,7 @@ function editor(p,t) {
           <label>${label}<select id="ta-${name}-${key}" name="${name}">${options(list,f[name])}</select></label>`).join('')}
       </div>
     </div>
-    <small class="muted ta-license">رسوم الأعلام من game-icons.net بقلم Lorc وDelapouite بترخيص
+    <small class="muted ta-license">رسوم الشعارات والأعلام من game-icons.net بقلم Lorc وDelapouite بترخيص
       <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a>
     </small>
     <button class="btn gold">${t?'حفظ الهوية':'إنشاء التحالف'}</button>
@@ -277,8 +310,9 @@ function freeAgent(s,p) {
       </section>
       <section class="panel stack">
         ${title('shield-check','شروط المشاركة')}
-        ${empty(`قائد وعضو آخر من مرحلة ${era(minEra(s))} فما فوق. عند إغلاق التسجيل يثبّت الخادم الأعضاء والتصنيف حتى انتهاء المشاركة.`)}
-        ${empty(s.phase==='registration'?'التسجيل مفتوح الآن. سجّل تحالفك بعد اكتمال العضوين.':s.phase==='alliances'?'يمكنك تجهيز فريقك قبل فتح التسجيل.':'أُغلق تسجيل هذا الموسم. يمكنك تكوين تحالف استعدادًا للموسم المقبل.')}
+        ${s.real ? empty('تدفع وتسوي تحالفك، ويدخل البطولة على طول. تقدر تدعو صاحبك ينضم لك، وإذا ما دعيت أحد تشارك بروحك. قبل القرعة يقفل التسجيل ويثبت الأعضاء.') :
+          empty(`قائد وعضو آخر من مرحلة ${era(minEra(s))} فما فوق. عند إغلاق التسجيل يثبّت الخادم الأعضاء والتصنيف حتى انتهاء المشاركة.`) +
+        empty(s.phase==='registration'?'التسجيل مفتوح الآن. سجّل تحالفك بعد اكتمال العضوين.':s.phase==='alliances'?'يمكنك تجهيز فريقك قبل فتح التسجيل.':'أُغلق تسجيل هذا الموسم. يمكنك تكوين تحالف استعدادًا للموسم المقبل.')}
       </section>
     </div>
     <section class="panel stack">${title('shield','تأسيس تحالف')}${editor(p)}</section>
@@ -308,7 +342,8 @@ function controls(s,t) {
         </form>` : empty('كل اللاعبين المؤهلين في تحالفات.')}
         ${invitee ? `<div class="ta-join"><span>بانتظار ردّ ${esc(invitee.name)}</span>${s.dev?button('role','تجربة قبول الدعوة',invitee.id,'small'):''}</div>`:''}
       </div>` : ''}
-    ${canRegister && t.excluded ? empty('استبعد المطور التحالف من قائمة الموسم.') : canRegister ?
+    ${s.real ? (t.excluded ? empty('استبعد المطور التحالف من البطولة.') : t.registered ? empty('✓ تحالفك مشارك في البطولة. انتظر القرعة.') : '') :
+      canRegister && t.excluded ? empty('استبعد المطور التحالف من قائمة الموسم.') : canRegister ?
       (t.members.length<2 ? empty('لا يمكن التسجيل قبل اكتمال التحالف.') :
       t.registered ? button('teamWithdraw','سحب التسجيل') : button('teamRegister','التسجيل في الدوري','','gold')) :
       (!lead && !t.registered && s.phase==='registration' ? empty('التسجيل متاح لقائد التحالف.') : '')}
@@ -324,7 +359,6 @@ function profile(s,t,mine) {
   const active = s.matches.find(m => ['scheduled','paused','live'].includes(m.status) && [m.a,m.b].includes(t.id));
   return `<div class="stack">
     ${mine && t.members.length<2 ? `<div class="ta-wait row">${icon('lock',18)}<span>البطولة تنفتح لك كاملة لما ينضم عضوك. ${t.members[0]===s.me?'ادعُ لاعبًا من «إدارة التحالف» تحت.':''}</span></div>` : ''}
-    ${mine && t.imgState==='pending' ? `<div class="ta-note">شعارك المرفوع بانتظار موافقة المطور.</div>` : ''}
     ${badge(s,t)}
     <div class="ta-columns"><div class="stack">
       ${members(s,t,mine)}
@@ -372,22 +406,14 @@ export function mount(s) {
     const flag=()=>Object.fromEntries(['c1','c2','em','pat'].map(k=>[k,form.elements[k].value]));
     form.onchange=()=>{ document.querySelector('#ta-flag').innerHTML=flagSvg(flag(),87); };
     form.onchange();
+    wireMaker(form);
     form.onsubmit=async e=>{
       e.preventDefault();
       const vals=Object.fromEntries(new FormData(form));
-      const data={name:vals.name,description:vals.description,color:vals.color,crest:Number(vals.crest),flag:flag()};
-      if(upload.img) data.upload=upload.img; else if(upload.clear) data.upload=null;
-      if(await act(form.dataset.edit==='true'?'teamEdit':'teamCreate',data)) { upload.img=''; upload.clear=false; go('mine'); }
+      const data={name:vals.name,description:vals.description,color:vals.color,badge:badgeOf(form),flag:flag()};
+      if(await act(form.dataset.edit==='true'?'teamEdit':'teamCreate',data)) go('mine');
     };
   }
-  const file=document.getElementById('ta-file');
-  if(file) file.onchange=async()=>{
-    const f=file.files?.[0]; if(!f) return;
-    try { upload.img=await shrink(f); upload.clear=false; document.getElementById('ta-up-prev').innerHTML=crest({img:upload.img},56); }
-    catch(e) { toast(e.message); }
-  };
-  const clear=document.getElementById('ta-up-clear');
-  if(clear) clear.onclick=()=>{ upload.img=''; upload.clear=true; document.getElementById('ta-up-prev').innerHTML=icon('shield',56); clear.remove(); };
   const invite=document.getElementById('ta-invite');
   if(invite) invite.onsubmit=e=>{
     e.preventDefault();

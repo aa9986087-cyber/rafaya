@@ -1,33 +1,29 @@
-// «دوري أبطال الجوف» inside the real game, for the developer's town only (the owner, 18 Dec 2026: «ارفع باللعبه لكن
-// لا تنزل شي … لا يطلع شي للناس … بجرب اني شخص جديد»). main.js loads this module only when the player's plot is
-// DEV_PLOT. The tournament centre (cup/center.html) and its season server (cup/server.js) run in this browser, as the
-// phone-only trial: made-up cities and season, kept on this phone; nothing is sent to the game's server.
-// Built from the trial (trials/jouf/city.js on the branch «دوري-أبطال-الجوف»); cup/ comes from trials/jouf/site.mjs.
+// «دوري أبطال الجوف» inside the real game (the owner, 18 Dec 2026: «ابي اشوف شلون اللعبه فعلا عشان اعرف وش ناقص»): the season
+// lives on the game's server (src/cup, POST /api/world/cup) with real towns only. main.js loads this module only when the server
+// says the cup is open to this player (the developer's town, or whoever the owner opens it to from the control panel).
+// The tournament centre (cup/center.html) asks through cupServe below. cup/ comes from trials/jouf/site.mjs (its branch).
 import { $, S, sheet, worldMode, visiting, playing, worldNow, leaveVisit } from "./main.js";
 import { WARX, warPoll, startTargeting, stopFollow, followTown, feedLive } from "./ui-war.js";
 import { NAME_KEEP, toast } from "./ui-build.js";
 import { newGame, idx, pack } from "./sim.js";
 import { B } from "./data.js";
 import { sfx } from "./sound.js";
-import { me } from "./ui-online.js";
+import { me, api } from "./ui-online.js";
 
 const BASE = "cup/";
 const TOKEN = "static";
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-// the season server in this page: a newcomer with the developer's own name and town (no alliance, nothing paid)
-async function loadServer() {
-  if (globalThis.cupServe) return;
-  const id = me();
-  globalThis.CUP_KEY = "rafaya-cup-dev";
-  globalThis.CUP_ROOM = false; // his control room is in the control panel («🏆 البطولة»), not in the town (the owner, 18 Dec 2026)
-  globalThis.CUP_INITIAL = { scenario: "live", newcomer: { name: id?.name || "المطور", city: (visiting?.home ?? S)?.name || "" } };
-  await new Promise((ok, fail) => {
-    const s = document.createElement("script");
-    s.src = BASE + "server.js"; s.onload = ok; s.onerror = () => fail(Error("ما قدرت أفتح البطولة"));
-    document.head.append(s);
-  });
-}
+// the centre's /api/… calls go to the game's server as this player (his name and key)
+globalThis.CUP_POLL = 4000;
+globalThis.cupServe = async (input, init = {}) => {
+  const url = new URL(typeof input === "string" ? input : input.url, location.href), id = me();
+  const req = { method: (init.method || "GET").toUpperCase(), path: url.pathname.slice(url.pathname.indexOf("/api/")), query: url.search.slice(1), text: init.body || "" };
+  let r;
+  try { r = await api("/world/cup", { name: id?.name, secret: id?.secret, req }); } catch { r = { error: "ما قدرت أوصل للسيرفر" }; }
+  const reply = r?.reply ?? { error: r?.error || (r?.open === false ? "البطولة مقفلة" : "ما زبط") };
+  return new Response(JSON.stringify(reply), { status: r?.status || (r?.open === false ? 403 : 503), headers: { "content-type": "application/json" } });
+};
 const serve = async (path, body) => {
   const r = await globalThis.cupServe(path, body ? { method: "POST", headers: { "content-type": "application/json", "x-jouf-session": TOKEN }, body: JSON.stringify(body) } : { headers: { "x-jouf-session": TOKEN } });
   return r.json();
@@ -209,12 +205,15 @@ globalThis.visualViewport?.addEventListener("resize", () => { if (!center.hidden
 addEventListener("message", (e) => {
   if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
   if (e.data?.cupClose) { sfx.tap(); closeCenter(); return; }
+  // a real match (the game's own war): «هاجمها» goes into that town to aim, as in any war; «تابعها» follows its strikes
+  const hit = e.data?.cupHit, look = e.data?.cupFollow;
+  if (hit && Number.isInteger(hit.plot)) { sfx.tap(); closeCenter(); if (visiting) leaveVisit(); WARX.st = null; warPoll(true).catch(() => {}).finally(() => startTargeting(hit.plot).catch((err) => toast(err.message, "bad"))); return; }
+  if (look && Number.isInteger(look.plot)) { sfx.tap(); closeCenter(); if (WARX.follow) stopFollow(true); followTown(look.plot, String(look.city || "").slice(0, 40)); return; }
   const r = e.data?.cupRaid;
   if (r && typeof r.match === "string" && typeof r.city === "string" && typeof r.token === "string") startRaid(r);
   const w = e.data?.cupWatch;
   if (w && typeof w.match === "string" && typeof w.city === "string" && typeof w.token === "string") startWatch(w);
 });
 
-try { await loadServer(); readGate(); } catch (e) { toast(e.message, "bad"); }
-setInterval(() => { if (worldMode && playing && center.hidden && globalThis.cupServe) readGate(); }, 15000);
-addEventListener("storage", (e) => { if (e.key === "rafaya-cup-dev" && globalThis.cupServe) setTimeout(readGate, 50); }); // a payment confirmed in the control panel shows at once
+readGate();
+setInterval(() => { if (worldMode && playing && center.hidden) readGate(); }, 15000);

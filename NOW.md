@@ -13,7 +13,102 @@
 
 ---
 
-## وين وقفنا (2026-12-18, Claude)
+## وين وقفنا (2026-12-19, Claude)
+
+**Released to main, no note** (the owner: «ارفعها»; live a9cfa94, smoke ok live ×3, the new cup files served): the crests, the draw's weights,
+the match page fixes, the dock's «العمليات» and the war rules for a match (all below).
+**Released to main, no note** (the owner: «ارفعه وسو الخطوة الجاية بعد»; live 2aa9c23, smoke ok live ×3) (before: «ابيك تشوف اللعبه اذا موجودين
+100 شخص متصل تتحمل اللعبه؟»): the whole world is one Durable Object (one thread). Cloudflare's numbers: at most 32 open sockets an hour;
+the busiest minutes in war evenings (17 Dec 19:00, ~16 connected, 400–750 requests a minute, 36 s of CPU in a minute = 60%); three short
+overloads (15 Dec 00:16, 16 Dec 08:02 and 09:09). Fix released: `cleared()` looks the buildings up in a Map, `townInfo` keeps each
+town's read save until it changes (`snapMemo`, at most 24 towns).
+**On the work branch, not on main (waiting for «ارفع»), the next step:** `sqlWarDb` (`js/warserver.js`) keeps each town's whole damage
+(`list("dmg", {k1})`) in memory until one of its rows is written (put/del/delK1 drop that town; each read gets copies, `copy`);
+the world object's own SQL that deletes war rows (`purgePlayer`) and a failed transaction (`txn` in `src/worker.js`, every
+`transactionSync` goes through it) call `forget()`. The memory version (`memWarDb`, trial + tests) unchanged. Bench (`scratchpad/bench`,
+not in the repo, now on node:sqlite): a big war's poll warm ~47 → ~17 ms, cold ~103 → ~44; war state with no war ~30 → ~12 ms.
+Test in `test/war.test.mjs`; 282 pass, smoke ok. Left after it: each war's harm is still worked out once a minute (`hurtNow`, ~37 ms,
+mostly reading its strikes).
+
+**Released to main, no note** (the owner: «بخيار من يشوف البطوله … اذا ضغطت عليها مو اكتب اساميهم يطلع لي الناس وابحث واحط منهم» → «ارفع هذا بس»):
+in the control panel's «👁️ مين يشوف البطولة» the option «👥 ديرتي وأسماء أختارها» lists the players (`players?q=`, search by name or town);
+a tap adds one, ✕ removes him, each saves at once (`cup()` in `admin.html`). Looked at headless; admin + cache + cup tests pass, smoke ok.
+**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «اوزان التصنيف تكون موجوده بالقرعه … وسالفه الصوره
+اللي يضيفها الشخص ابيك تشيلها وابيك تكثر الشعارات ويقدر يخصص الشعار الوانه وتفاصيله … وابيك توريني تجربه» → «كمّل الشعارات وورني التجربة»):
+the draw screen's box «على أي أساس انصنّفتوا؟» (`weightsBox` in `public/center.js`: the weights, and an alliance's own parts 0–100, `parts`
+in `alliancesView`); no more uploaded crest pictures (`takeUpload`, `crestReview`, the panel's queue gone); the crest maker: `public/badge.js`
+(shapes, patterns, rims, 21 colours, 57 symbols, 0–3 stars, up to 3 letters checked by `cleanText`; `cleanBadge`, `badgeFrom`), drawn by
+`badge-art.js` (symbols `badge-symbols.js` from game-icons.net, CC BY 3.0), editor `badgeMaker` in `teams.js`; an alliance without one gets one from its
+number. Copied to `src/cup/badge.js` by `site.mjs`. Then (the owner: «ادخل ديرتها … خل ادخل ديرته … اصلح الكل … التسليح يطلع لي الاسلحه اللي املكها واقدر اشري واضيف»):
+the match page says «ادخل ديرته وهاجم»; «أصلح الكل (n) · cost» (`repair` with `all` in `combat.mjs`); «التسليح» lists what he owns, then each weapon with «عندك N» and +1/+5/+10 (`replenish` in `public/battle.js`). Then (the owner: «غرفه العمليات … تكون تحت مع مباشر والرئيسيه»): the dock's «العمليات» (`myMatch` in `public/app.js`: his live match, else the next, else the last) opens his match at the operations room (`toOps` in `battle.js`). His «أصلح الكل» said «حدّد المبنى»: his phone kept the old trial server.js; the trial copy now asks its files with `?v=3`. Then (the owner: «ابي نفس قوانين الحرب العاديه»): a match's score is counted as in an ordinary war: `cupHurt` in `js/cup-war.js` mirrors `warHurt` (damage the match did not do left out of the worth, mosques out, a cleared rubble's building still counted, the spot worth the bigger of old and new) and `cupPeak` mirrors `hurtPeak` (each town keeps its highest %, table `cuppeak`; building never lowers it; old damage repaired brings it down by that alone). Before, building in a match lowered the % and clearing rubble raised it. The match page's rules say it. Test in `test/cup-war.test.mjs`; 281 pass. 48 trial tests, cup tests pass; looked at headless. Private trial artifact a763f297… (crest,
+draw, live matches, the in-game war). Not tried on a real phone.
+
+**Released to main, no note, only the developer's town sees the cup** (the owner: «ارفع للعبه بس لحد يشوفه غيري»; live b58f3c0, smoke ok live ×3,
+the control panel opens `#admin/console` live; who sees it stays the control panel's setting, default the developer only) (the owner: «تحديد مواعيد
+المباريات ومدتها … حتى الوقت الساعة … وتطلع على طول دايركت عندهم بالبطولة», «ديرة … كأني جديد … بعد ما أخلص … المفروض أنها تطلع لي القرعة»,
+«والأشياء اللي كان فيها نقص اشتغل عليها وخلصها»):
+- Console: the cup's control room is one page in the real season (`cup/console.js`, `devConsole` from `render` in `admin.js`, the
+  control panel opens `#admin/console`): next step, his town («أكّد دفعي», «رجّع ديرتي جديدة» = action `devFresh`, dev id
+  `initial.dev` = "u"+DEV_PLOT from the worker), the draw buttons, the matches by اليوم/بكرة/بعد بكرة with day + hour + length
+  (`scheduleMatch` takes `duration` 15–720 min), live score and «أنهِ الحين», made-up alliances (`fakeTeams {count}`, `clearFake`;
+  players `f…`, `fake: true`, never real towns: `sideOf` keeps only `u…`), a word to players, a fresh season. Old tabs under «كل الأدوات».
+- Real season: a drawn pair has no time (`startAt` null) until the developer sets it; the notice «📅 موعد … · بكرة 9:00 م · مدتها …»
+  goes to everyone's notices and the centre's new «نشرة البطولة» (home). No cap on matches at once.
+- Player: a player with an alliance (one member is enough) sees the whole centre; when the draw's screen opens he is taken to it once a
+  round (`drawCall` in `app.js`). A real match's page (`realRoom` in `battle.js`): each town's harm (`m.towns` from `setLoss`), «هاجمها»
+  (`cupHit` → `startTargeting` in `js/cup.js`), «تابعها» (`cupFollow`).
+- Game: the war room shows a cup opponent with its own card (`cupCard` in `js/ui-warroom.js`: the alliances' loss, the match's clock,
+  only the attack). Sea/port strikes count in a match (`portResolve`, the port and ships' damage put back at the end; burned goods stay
+  burned). The people the match's strikes killed or hurt come back at its end (`cupBack` rows → `state.cupBack` → `js/main.js`, once).
+- Tests: `core.test.mjs` (console), `test/cup-war.test.mjs` (towns' harm, cup card data, sea, people back); 47 trial + 281 game pass,
+  smoke ok; console, draw and match page looked at headless. Not tried on a real phone; the sea in a match not tried with a real port.
+
+**Released to main, no note (the owner: «ارفع»; live 52392a5, smoke ok live ×3)** (the owner, with a screenshot: «القوائم حقت البطوله خله على كامل الواجهه … يادخلت
+خانه البطوله تدخل كامله»): the control panel's «🏆 البطولة» covers the whole screen (`#cupFull` in `admin.html`: a thin bar with «→ رجوع»
+and «👁️ مين يشوفها» that opens the access buttons; the dock hides, `body.cup-full`). Looked at headless; admin + cache tests pass, smoke ok.
+
+## (2026-12-18, Claude)
+
+**On the work branch `claude/ecstatic-davinci-kg0veq` and the branch «دوري-أبطال-الجوف», not on main (waiting for «ارفع»)**:
+1. Registration and draw (the owner: «يشارك اي شخص سوا تحالف يعني دفع وخلص … ومايهم كم عضو … تفتح لهم واجهه بعدين انا اختار وقته …
+فوق كل التحالفات … وتحت … الجدول … اضغط الزر … والفريق يروح بانميشن … اذا صار الرقم فردي … دور تمهيدي»): in the real season
+(`s.real`) a paid founder's alliance takes part the moment it exists, one member or two, any stage (`eligible`, `available`,
+`teamCreate` in `alliances.mjs`). Closing registration makes a round whose draw waits for the developer (`openAt`/`drawAt` null,
+`showDraw`). Draw screen `drawRoom` in `public/center.js`: the alliances on top (two levels), the round's table under, «اسحب» on the
+screen for the developer (control panel ← «🏆 البطولة» ← «القرعة» ← «شاشة القرعة»), each pick flies into its seat (`fly`). Seeding and
+preliminary: the old `planRound`.
+2. Real matches (the owner: «تخرب مدنهم فعلا … بعد نهايه الحرب النظام يصلحها», «نهايه المواجهه كل شي يرجع طبيعي قبل حربهم الا خسائرهم
+بالفلوس والدنانير والؤلو», the weapons used «ماترجع», «يافزو على تيم معين يجيهم 3 دنانير من فوزهم لان مايقدرون يهجمون على احد اذا
+بالبطوله او احد يهجم عليهم»): `js/cup-war.js` (mixin of the war server). The cup core answers `cupGate(from,to)` (`core.mjs`): a live
+match pair → `plan`/`resolve` in `js/warserver.js` let the strike through with no war, shield or «غايب» (`op.cup`, the dmg rows
+tagged `cup`; inside the match clearing rubble and building are as in any war — the owner: «خله طبيعي يقدر يشيل ركام ويبني» — and at the end what is still rubble comes back, a spot he started clearing stays his); a registered town not in its match → blocked from every strike and war (`relAct` too) until 6 h after it leaves.
+The war room lists the opponents as wars (`cupRels` in `state`). Score: each town's harm from the match's strikes over its worth
+less the damage it had at the start (`cupScore`, snapshot `cupsnap` at the first look), side = average; 100 ends it, else the less
+hurt side at the end of time; tie → 15 min, interceptions, draw (`realTick` in `season.mjs`). The end (`cupEnd`): every town's dmg
+rows put back as they were (but rubble being cleared), each town of the winner gets `CUP_DINARS` 3 (the owner: «لكل ديرة ٣ دنانير»). The worker:
+`cupSweep` (alarm every minute while a match runs, cup requests, after each match strike), world hooks `cupGate`/`cupMatches`/`cupScored`.
+The developer can start a match now («startMatch») or end it now («finishMatch»: the less hurt wins); no clock jumps in the real season.
+Tests: `test/cup-war.test.mjs` (a whole match with the war server), `core.test.mjs`; 46 trial + 281 game pass, smoke ok.
+Not done / not tried: on real phones; the cup's battle page still draws the trial's map (not the real strikes); the war room shows a
+cup opponent like a war (its surrender/talk buttons do nothing useful); sea and port raids are not part of a match; people who die in
+a strike don't come back (the town regrows them).
+
+**Released to main, no note; only the developer's town sees it** (the owner: «اذا صار ما حد يشوفها ممتاز أجل ارفع»; before: «ابيك تشيل التجربه من كل
+الاشياء ابي اشوف شلون اللعبه فعلا عشان اعرف وش ناقص» → option 2, the real server version): «دوري أبطال الجوف» runs on the game's
+server. `src/cup/*.mjs` = the season modules copied by `node trials/jouf/site.mjs` from the branch «دوري-أبطال-الجوف» (change them
+there). `cupCore()` in `src/worker.js` keeps the season in the table `cup` (row `season`), real mode (`realSeed`: no made-up towns
+or alliances). `POST /api/world/cup {name, secret, req}`: `{open}` without req; with req the centre's `/api/state|action|live` as
+that player (`handleAs` with `play`: only `PLAYER_ACTIONS`), his town refreshed every 10 min (`cupRecord`: owner, numbers, military
+buildings + 200 biggest others, war account). `POST /api/admin/cup {req}` = the control room; `{access:{mode,names}}` = who sees it
+(meta `cup_access`: `dev` = only `DEV_PLOT` (default), `list` = names, `all`). Game: `enterWorldTown` asks `/world/cup` and loads
+`js/cup.js` only when open; `cupServe` in `js/cup.js` and in `admin.html` (`cup()`: the access buttons + the room iframe). The game's
+in-phone season (`cup/server.js`, localStorage) is gone. Not built yet: registration rules for real towns, the draw and real matches
+(a match on real towns). **The owner decided** («تخرب مدنهم فعلا ولكن بعد نهايه الحرب النظام يصلحها … لكن يكون بالحاله هذي اكيد
+خسر فلوس ودفاعات واشياء واجد»): a match strikes the real towns with the real war system; when it ends the server repairs what the
+match broke (as `finish` in the trial's `combat.mjs` removes its overlay), but what was spent stays spent (money, interceptors,
+weapons, planes' sorties). Next: build that (match ↔ the war server's damage on real towns, the repair at the end). Test `test/cup.test.mjs`; 279 pass, smoke ok; checked
+headless with the real Worker code (newcomer locked → paid from the room → «✓ دفعت»). Not tried on a real phone.
+Live d50b2485dc, smoke ok live ×3. To show it to players later, the owner does it himself: control panel ← «🏆 البطولة» ← «كل اللاعبين» (or names).
 
 **On the work branch `claude/dreamy-noether-thg4kc`, not on main yet (waiting for «ارفع»)** (2026-12-19, the owner: «سو مثلها
 لـ٢٠٠ لاعب وابي الدنانير 3 ومليون ريال لكل شخص وتشكرهم زي شكرك وافضل وتشجعهم ان ينشرون اللعبه وتخلي بطاقه نشر فيها باركود للعبه
@@ -42,6 +137,13 @@ not paid); he confirms payment in the centre's «غرفة التحكّم ← ا�
 `globalThis.RAFAYA_CUP` in `api()` (`js/ui-online.js`). `cup/` is built from the branch «دوري-أبطال-الجوف» by
 `node trials/jouf/site.mjs` and copied to the site (`scripts/copy-site.mjs`). The war-room interceptor label stays on that
 branch. Live e48eaea7cb, smoke ok live ×3. Not tried on a real phone. The real server version (for players) is not built.
+**Then, released, no note** (the owner: «غرفه التحكم … انقله كامله للوحه التحكم وابي تكون واضحه / وابي اجرب ديرتي مره ثانيه» → «ارفع»):
+the cup's control room left the town's centre; it is the control panel's group «🏆 البطولة» (`cup()` in `admin.html`): it loads
+`cup/server.js` (`CUP_ROOM = true`) and shows `cup/center.html?embed=1&room=1#admin/pay` (the room alone, payments first). The game
+opens its session with `room: false` (`CUP_ROOM` in `js/cup.js`). Both pages share the season through localStorage (`reload` in the
+core on the `storage` event; the game's «أنشئ تحالفك» updates at once); «العب كأي لاعب» moves `defaultPlayer`, so the game follows.
+The pay tab starts with «تجربتك: <town>»: steps, where he is, «رجوع لديرتي», «ابدأ من جديد كشخص جديد» (the reset keeps
+`s.newcomer`). Works only on the same phone and browser. Live 5eb8c0e663, smoke ok live ×3. Not tried on a real phone.
 
 **Released to main, no note (the owner: «ارفع»; live, smoke ok live ×3, `/api/world/lockcheck` answers ok live)** (the owner: «حط لي خيار بلوحه
 التحكم اقفل على شخص اللعبه»): «🔒 اقفل اللعبة عليه» / «🔓 افتح اللعبة له» on the player's card in the control panel

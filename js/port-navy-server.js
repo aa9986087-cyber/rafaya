@@ -34,10 +34,14 @@ export const portNavyMixin = {
   portResolve(op, now) {
     const them = this.townInfo(op.to), da = this.acct(op.to), port = this.portOf(da);
     const res = { sea: op.sea, hits: [], dmg: 0, intcUsed: 0, before: 0, after: 0, area: [], flat: 0, blocked: "" };
+    // «دوري أبطال الجوف»: a strike on the sea in its match's time is the match's (the port is put back at its end, js/cup-war.js)
+    const cup = this.cupGateOf?.(op.from, op.to);
+    if (cup?.match) { op.cup = cup.match; this.cupBegin({ id: cup.match, a: cup.a, b: cup.b }); }
     if (!them) res.blocked = "gone";
-    else if (this.shieldUntil(them, now)) res.blocked = "shield";
-    else if (this.awayBlock(them, now)) res.blocked = "away";
-    else if (!op.revenge && relNow(this.rel(op.from, op.to), now, this.cfg).state !== "war") res.blocked = "truce";
+    else if (cup?.block) res.blocked = "cup";
+    else if (!op.cup && this.shieldUntil(them, now)) res.blocked = "shield";
+    else if (!op.cup && this.awayBlock(them, now)) res.blocked = "away";
+    else if (!op.revenge && !op.cup && relNow(this.rel(op.from, op.to), now, this.cfg).state !== "war") res.blocked = "truce";
     else if (op.sea !== "port" && port.prot > now) res.blocked = "prot";
     const p = them ? this.profileOf(them, now) : null, plus = them ? this.allyRadarBonus(op.to) + this.intelBonus(op.to) : 0;
     let tier = -1;
@@ -77,7 +81,7 @@ export const portNavyMixin = {
     this.saveAcct(op.to, da);
     const stopped = res.hits.filter((h) => h.intercepted).length;
     if (res.blocked) {
-      const why = { gone: "الهدف ما عاد موجود", shield: "المدينة دخلت درع الحماية", truce: "دخلت الهدنة قبل الوصول", away: "صاحبها غايب وأخذت حدها من الضربات", prot: "ميناءه دخل الحماية" }[res.blocked];
+      const why = { cup: "المدينة في «دوري أبطال الجوف» (خارج وقت المواجهة)", gone: "الهدف ما عاد موجود", shield: "المدينة دخلت درع الحماية", truce: "دخلت الهدنة قبل الوصول", away: "صاحبها غايب وأخذت حدها من الضربات", prot: "ميناءه دخل الحماية" }[res.blocked];
       this.note(op.from, "result", `📋 ضربتك على ${what} في «${op.toTown}» ما أصابت: ${why}.`, { op: op.id });
     } else if (tier >= 0) {
       const fa = this.acct(op.from); this.stat(fa, "hits"); this.saveAcct(op.from, fa); this.medalCache = null;

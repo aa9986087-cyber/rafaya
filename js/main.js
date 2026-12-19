@@ -1828,7 +1828,10 @@ async function enterWorldTown() {
   restoreTownCamera(S.cam);
   startPlaying();
   save(); worldSync(true);
-  if ((id?.plot === DEV_PLOT || globalThis.RAFAYA_CUP_TEST) && !cupLoad) cupLoad = import("./cup.js").catch((e) => { console.warn("cup", e); cupLoad = null; }); // «دوري أبطال الجوف» for the developer only, a trial in his browser (js/cup.js)
+  if (!cupLoad && id?.secret && !globalThis.RAFAYA_PREVIEW) { // «دوري أبطال الجوف»: only for whom the owner opened it (the developer first; js/cup.js)
+    cupLoad = api("/world/cup", { name: id.name, secret: id.secret }).then((r) => (r?.open || globalThis.RAFAYA_CUP_TEST ? import("./cup.js") : (cupLoad = null)))
+      .catch((e) => { console.warn("cup", e); cupLoad = null; });
+  }
   if (!marketPreview) setTimeout(() => playTruceTrailer(zeroEnter), 1200); // the trailer once (the owner, 8 Dec 2026), then the world's notices and countdown or announcement
   if (S.world.syncConflict) return;
   if (report && gap > 1) deputyReport(report);
@@ -1928,6 +1931,14 @@ export function warApply(st) {
     lost += dead; changed = true;
   }
   home.war.toll = home.war.toll.slice(-200);
+  // «دوري أبطال الجوف»: a match is over and its town is put back; the people its strikes took come back too (each match once)
+  home.war.cupBack ||= [];
+  for (const c of Array.isArray(st.cupBack) ? st.cupBack : []) {
+    if (!c || home.war.cupBack.includes(c.id)) continue;
+    home.war.cupBack.push(c.id);
+    if (c.pop > 0) { home.pop = (home.pop || 0) + c.pop; changed = true; }
+  }
+  home.war.cupBack = home.war.cupBack.slice(-50);
   // a stage lost in a war (the server's word, 28 Nov 2026): the town drops to it and does not rise past it until
   // nothing is left out of action (every building repaired, the rubble cleared); then the server lifts it
   if ("demote" in st) {

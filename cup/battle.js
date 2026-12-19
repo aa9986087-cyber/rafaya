@@ -4,6 +4,7 @@ import {act,toast,redraw,esc,icon,crest,team,fmt,time,date,clock,sound} from "./
 import {mountMap,filmCity,tint} from "./battle-map.js";
 import {teamChat,mountChat} from "./teams.js";
 import {chat,prediction} from "./extras.js";
+import {dayWord,spanWord} from "./console.js";
 
 let view, cleanupMap, introTick;
 // Inside the town (/game's cup, the owner 18 Dec 2026): the same centre, but the attack is the game's own: the player
@@ -93,9 +94,9 @@ function scoreTeam(s,m,id,i) {
 }
 
 function scoreboard(s,m) {
-  const clockText=live(m)?countdown(m.endAt,s):scheduled(m)?countdown(m.startAt,s):paused(m)?
+  const clockText=live(m)?countdown(m.endAt,s):scheduled(m)?(m.startAt==null?"--:--":countdown(m.startAt,s)):paused(m)?
     clock(Math.max(0,m.endAt-m.pausedAt)):clock(Math.max(0,m.endedAt-m.startAt-(m.pausedMs||0)));
-  const status=live(m)?m.overtime?"وقت إضافي":"الوقت المتبقي":scheduled(m)?"تبدأ خلال":done(m)?"مدة المواجهة":"متوقفة";
+  const status=live(m)?m.overtime?"وقت إضافي":"الوقت المتبقي":scheduled(m)?(m.startAt==null?"الموعد قريب":"تبدأ خلال"):done(m)?"مدة المواجهة":"متوقفة";
   return `<section class="bt-score panel">
     ${scoreTeam(s,m,m.a,0)}
     <div class="bt-clock"><small>${status}</small><strong dir="ltr">${clockText}</strong></div>
@@ -175,7 +176,7 @@ function inspectDistrict(s,m,c) {
     "المس مبنى لمعاينة حالته";
   return `<div class="bt-inspect">
     <div>${hint}</div>
-    ${tile&&safe(tile)&&isEnemy&&live(m)?(inGame?action("raid-"+c.id,"ادخل ديرتها وهاجم","gold","swords"):action("choose-tile","حدّد الهدف","gold","target")):""}
+    ${tile&&safe(tile)&&isEnemy&&live(m)?(inGame?action("raid-"+c.id,"ادخل ديرته وهاجم","gold","swords"):action("choose-tile","حدّد الهدف","gold","target")):""}
     ${inGame&&live(m)?action("watch-"+c.id,"تابع الضربات عليها","","eye"):""}
     ${tile&&safe(tile)&&isEnemy&&live(m)&&tile.x>=0?action("ping","اقترح لزميلك","","messages-square"):""}
     ${tile&&me===c&&tile.wd&&live(m)?action("repairs","الإصلاح","","wrench"):""}
@@ -189,7 +190,7 @@ function log(s,m) {
   return `<div class="bt-log" role="log">
     ${[...events].reverse().map(e=>`<button class="bt-entry bt-${e.type}" ${e.to?`data-bt="event-${e.id}"`:"disabled"}>
       <span class="bt-symbol">${icon(typeIcon[m.battle.weapons?.[e.weapon]?.kind]&&e.type==="launch"?typeIcon[m.battle.weapons[e.weapon].kind]:symbols[e.type]||"activity",16)}</span>
-      <span>${esc(e.text)}<small>${time(e.at)} ${e.count?" · "+e.count:""}</small></span>
+      <span>${esc(e.text)}<small>${time(e.at)} ${e.count>1?" · ×"+e.count:""}</small></span>
       ${e.to?icon("chevron-left",14):""}
     </button>`).join("") || empty}
   </div>`;
@@ -283,27 +284,34 @@ function signals(s,m,me,ally) {
   </div>`;
 }
 
+// «التسليح يطلع لي الاسلحه اللي املكها واقدر اشري واضيف» (the owner, 19 Dec 2026): every weapon he can buy, how many he
+// has, and quick buttons to add
 function replenish(s,m,me) {
-  const options=Object.entries(m.battle.weapons).filter(([,v])=>v.price>0);
-  const w=m.battle.weapons[view.buyId];
-  return `<div class="bt-buy">
-    <label>الذخيرة<select data-bsel="buyId">${options.map(([id,v])=>
-      `<option value="${id}"${selected(id===view.buyId)}>${esc(v.name)} · لديك ${me.arsenal?.[id]||0}</option>`).join("")}</select></label>
-    <label>الكمية<select data-bsel="buyCount">${Array.from({length:12},(_,i)=>
-      `<option${selected(i+1===view.buyCount)}>${i+1}</option>`).join("")}</select></label>
-    ${action("buy","شراء · "+bank(w.price*view.buyCount),"gold","shopping-cart")}
-  </div><span class="muted">رصيدك ${bank(me.money)} · تستمر المشتريات معك في الأدوار التالية.</span>`;
+  const cats={missile:"الصواريخ",drone:"المسيّرات",defense:"الدفاع"};
+  const list=Object.entries(m.battle.weapons).filter(([,v])=>v.price>0);
+  const owned=Object.entries(me.arsenal||{}).filter(([id,n])=>n>0&&m.battle.weapons[id]);
+  const row=([id,v])=>{const n=me.arsenal?.[id]||0;
+    return `<article class="bt-arm${n?" has":""}"><div><b>${esc(v.name)}</b><small>عندك <b>${fmt(n)}</b> · الحبة ${bank(v.price)}</small></div>
+      <span class="bt-arm-add">${[1,5,10].map(k=>action("buy-"+id+"-"+k,`<bdi dir="ltr">+${k}</bdi>`,k===1?"gold":"","",me.money<v.price*k||!me.online?"disabled":"")).join("")}</span></article>`};
+  return `<div class="bt-arms">
+    <section><h4>${icon("package",16)} اللي تملكه</h4>${owned.length?`<div class="bt-owned">${owned.map(([id,n])=>`<span>${esc(m.battle.weapons[id].name)} <b>${fmt(n)}</b></span>`).join("")}</div>`:'<p class="muted">ما عندك أسلحة للحين، اشترِ من تحت.</p>'}</section>
+    ${Object.entries(cats).map(([k,label])=>{const items=list.filter(([,v])=>v.kind===k);return items.length?`<section><h4>${label}</h4>${items.map(row).join("")}</section>`:""}).join("")}
+    <span class="muted">رصيدك ${bank(me.money)} · اللي تشتريه يبقى معك في الأدوار الجاية.</span>
+  </div>`;
 }
 
 function repairs(s,m,me) {
   const damaged=me.buildings.filter(b=>b.wd>0).sort((a,b)=>b.wd-a.wd);
   if(me.portDown) damaged.unshift({x:-1,y:-1,wd:100,name:"الميناء الحربي",repairAt:me.portRepairAt,repairCost:me.portRepairCost,preExisting:!me.portRepairCost});
+  const fixable=damaged.filter(b=>!b.flat&&!b.repairAt&&b.repairCost>0), all=fixable.reduce((n,b)=>n+b.repairCost,0);
   return `<div class="bt-repairs">
-    <span class="muted">الرصيد ${bank(me.money)} · الإصلاح لا يخفض مؤشر الخسارة المشترك.</span>
+    <span class="muted">الرصيد ${bank(me.money)} · الإصلاح ما ينزّل مؤشر الخسارة المشترك.</span>
+    ${fixable.length?`<div class="bt-fixall">${action("fixall","أصلح الكل ("+fmt(fixable.length)+") · "+bank(all),"gold","wrench",!me.online?"disabled":"")}
+      ${me.money<all?'<small class="muted">رصيدك ما يكفي الكل: نصلح الأكثر ضررًا أول لين يخلص الرصيد.</small>':""}</div>`:""}
     ${damaged.map(b=>`<article>
       <div>${esc(b.name)} ${pin(b)}<small>الضرر ${percentage(b.wd)}</small></div>
       ${b.flat?"ركام":b.repairAt?countdown(b.repairAt,s):b.preExisting&&!b.repairCost?"ضرر سابق":action("fix-"+b.x+","+b.y,bank(b.repairCost),"","wrench")}
-    </article>`).join("") || '<p>لا توجد أضرار تحتاج إصلاحًا.</p>'}
+    </article>`).join("") || '<p>ما فيه أضرار تحتاج إصلاح.</p>'}
   </div>`;
 }
 
@@ -357,7 +365,7 @@ function raids(s,m,me) {
   return `<section class="bt-form bt-raids">
     <p>الهجوم مثل حروب الرافعية: تدخل ديرة خصمك، تحدد المباني بإصبعك، وتطلق من أسلحتك.</p>
     ${m.battle.cities.filter(t=>t.team!==me.team).map(t=>`<div class="between"><span><b>${esc(t.city)}</b> · ${esc(t.name)} · الخسارة ${percentage(t.damage)}</span>
-      ${action("raid-"+t.id,"ادخل ديرتها وهاجم","gold","swords",!me.online?"disabled":"")}</div>`).join("")}
+      ${action("raid-"+t.id,"ادخل ديرته وهاجم","gold","swords",!me.online?"disabled":"")}</div>`).join("")}
     <small class="muted">الرصيد ${bank(me.money)} · التسليح من تبويب «التسليح» أو من الترسانة داخل اللعبة</small>
   </section>`;
 }
@@ -434,8 +442,51 @@ function broadcast(s,id) {
   return match && {...match,battle:match.battle||s.battle};
 }
 
+// «دوري أبطال الجوف» on the game's server (the owner, 19 Dec 2026: the gaps «اشتغل عليها وخلصها»): a real match is fought in the
+// game's own war, so its page shows the real score (each town's harm, the interceptions) and sends the player into his war room.
+function realRoom(s,m) {
+  const me=s.me, side=[m.a,m.b].findIndex(id=>(team(s,id)?.frozen||team(s,id)?.members||[]).includes(me));
+  const towns=id=>(team(s,id)?.frozen||team(s,id)?.members||[]).map(pid=>{
+    const p=s.players.find(x=>x.id===pid), row=m.towns?.[p?.plot]||{};
+    return {pid,plot:p?.plot,city:p?.city||"مدينة",owner:p?.name||"",hurt:row.hurt||0,fake:!!p?.fake};
+  });
+  const marker=live(m)?"مباشر":scheduled(m)?"قادمة":done(m)?"النتيجة النهائية":"متوقفة";
+  const column=(id,i)=>{
+    const t=team(s,id), enemy=side>=0&&side!==i;
+    return `<section class="panel rt-side" style="--side:${i===0?"#f6c36a":"#71c6ff"}">
+      <h3>${crest(t,34)} ${esc(t?.name)}</h3>
+      <div class="rt-loss"><span>الخسارة</span><b>${percentage(m.loss?.[i])}</b></div><span class="bt-meter"><i style="width:${Math.min(100,m.loss?.[i]||0)}%"></i></span>
+      ${m.stops?`<small class="muted">${icon("shield",14)} اعترض ${fmt(m.stops[i]||0)} ضربة</small>`:""}
+      ${towns(id).map(c=>`<div class="rt-town"><span><b>${esc(c.city)}</b><small>${esc(c.owner)}${c.fake?" · وهمي":""}</small></span>
+        <span class="rt-hurt"><i style="width:${Math.min(100,c.hurt)}%"></i><em>${percentage(c.hurt)}</em></span>
+        ${live(m)&&!c.fake&&inGame?enemy?`<button class="btn small gold" data-rt="hit" data-plot="${c.plot}">${icon("crosshair",15)} هاجمها</button>`
+          :side<0?`<button class="btn small" data-rt="follow" data-plot="${c.plot}" data-city="${esc(c.city)}">${icon("eye",15)} تابعها</button>`:"":""}
+      </div>`).join("")}
+    </section>`;
+  };
+  const when=scheduled(m)?(m.startAt==null?`<section class="panel rt-when">${icon("calendar-days",22)}<b>موعد المواجهة يعلنه المطور قريب</b><small>يوصلك تنبيه أول ما ينحدد</small></section>`
+    :`<section class="panel rt-when">${icon("calendar-days",22)}<b>${dayWord(m.startAt,s.now)} الساعة ${time(m.startAt)}</b><small>مدتها ${spanWord(m.duration)} · تبدأ بعد ${countdown(m.startAt,s)}</small></section>`):"";
+  const w=team(s,m.winner);
+  return `<div class="bt-room rt-room ${isFinal(s,m)?"bt-final":""}">
+    <div class="bt-title"><div class="bt-flow">
+      <button data-go="matches" aria-label="العودة إلى المواجهات">${icon("chevron-right",21)}</button>
+      <h1 class="page-head">${esc(stage(s,m)?.name)}</h1><span class="bt-state ${live(m)?"on":""}">${marker}</span></div></div>
+    ${scoreboard(s,m)}${when}
+    ${done(m)&&w?`<section class="panel rt-won">${icon("trophy",24)}<b>فاز ${esc(w.name)}</b><small>${esc(m.reason||"")}${m.restoredAt?" · رجعت المدن مثل ما كانت":""}${m.prize?.towns?.length?` · كل ديرة فايزة أخذت ${m.prize.dinars} دنانير`:""}</small></section>`:""}
+    ${live(m)&&side>=0?`<section class="panel rt-tip">${icon("swords",20)}<span>اضغط «هاجمها» على ديرة من خصمك: تدخل ديرته من غرفة الحرب وتحدد وتطلق مثل أي حرب. ما يحتاج تعلن حرب.</span></section>`:""}
+    <div class="rt-sides">${column(m.a,0)}${column(m.b,1)}</div>
+    <section class="panel rt-rules"><h3>${icon("book-open",18)} قوانين المواجهة</h3><ul>
+      <li>الضرب حقيقي على المدن، بدون إعلان حرب، والدرع والغياب ما يحمون منه.</li>
+      <li>الخسارة = اللي انكسر من قيمة الديرة في المواجهة، ونتيجة التحالف متوسط ديره. اللي يوصل ١٠٠٪ يخسر علطول.</li>
+      <li>نفس الحروب العادية: النسبة ما تنزل لو بنيت أو صلّحت اللي انضرب فيها، وشيل الركام ما يرفعها عليك.</li>
+      <li>بنهاية الوقت يفوز الأقل خسارة. تعادل: ١٥ دقيقة زيادة، بعدها الاعتراضات، بعدها قرعة.</li>
+      <li>بعد المواجهة ترجع المدن مثل ما كانت، إلا الفلوس والصواريخ والاعتراضات اللي انصرفت. كل ديرة فايزة تاخذ ٣ دنانير.</li></ul></section>
+    ${otherMatches(s,m)}
+  </div>`;
+}
 export function render(s,page,id) {
   const m=broadcast(s,id);
+  if(s.real&&m)return realRoom(s,m);
   if(!m?.battle) return '<div class="panel">لم تتوفر تفاصيل المواجهة. <button class="btn" data-go="matches">المواجهات</button></div>';
   prepare(s,m);
   const me=myCity(s,m);
@@ -554,7 +605,8 @@ async function click(s,m,button) {
   if(cmd==="remove") {view.targets.splice(Number(id),1);view.empty=true}
   if(key==="repairs") {view.op="repair";dest=".bt-ops"}
   if(cmd==="fix") return act("repair",{match,from,x:Number(key.slice(4).split(",")[0]),y:Number(key.slice(4).split(",")[1])});
-  if(key==="buy") return act("buy",{match,from,weapon:view.buyId,count:view.buyCount});
+  if(key==="fixall") return act("repair",{match,from,all:true});
+  if(cmd==="buy") { const [,wid,n]=key.split("-"); return act("buy",{match,from,weapon:wid,count:Number(n)}); }
   if(key==="attack") {
     const state=await act("attack",{match,from,to:view.target,weapon:view.weapon,targets:view.targets});
     if(state) {
@@ -569,6 +621,20 @@ async function click(s,m,button) {
 }
 
 export function mount(s,page,id) {
+  if(sessionStorage.getItem("toOps")){ // opened from the dock's «العمليات»: straight to the operations room
+    sessionStorage.removeItem("toOps");
+    requestAnimationFrame(()=>document.querySelector(".bt-ops,.rt-room")?.scrollIntoView({block:"start"}));
+  }
+  const real=document.querySelector(".rt-room");
+  if(real){
+    real.onclick=e=>{
+      const b=e.target.closest("[data-rt]");
+      if(!b)return;
+      if(b.dataset.rt==="hit")parent.postMessage({cupHit:{plot:+b.dataset.plot}},location.origin);
+      else parent.postMessage({cupFollow:{plot:+b.dataset.plot,city:b.dataset.city}},location.origin);
+    };
+    return;
+  }
   const root=document.querySelector(".bt-room");
   const m=broadcast(s,id);
   if(!root || !m?.battle)return;
