@@ -275,3 +275,10 @@
 .rt-when b,.rt-won b{font-size:17px}.rt-when small,.rt-won small{color:var(--muted,#9aa7bd);width:100%}
 .rt-when .ico,.rt-won .ico,.rt-tip .ico{color:var(--gold)}
 .rt-rules ul{margin:6px 0 0;padding-inline-start:18px;line-height:2}
+/* armament: what he owns, and quick add buttons */
+.bt-arms{display:grid;gap:12px}.bt-arms h4{display:flex;align-items:center;gap:6px;margin:0 0 6px;color:var(--gold);font-size:13px}
+.bt-owned{display:flex;flex-wrap:wrap;gap:6px}.bt-owned span{padding:4px 10px;border-radius:99px;background:#52dca41a;border:1px solid #52dca455;font-size:12px}
+.bt-arm{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;margin-bottom:5px}
+.bt-arm.has{border-color:#52dca455}.bt-arm>div{display:grid}.bt-arm small{color:var(--muted);font-size:11px}
+.bt-arm-add{display:flex;gap:4px;flex:none}.bt-arm-add .btn{min-width:44px;justify-content:center}
+.bt-fixall{display:grid;gap:4px;margin:6px 0}

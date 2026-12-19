@@ -330,3 +330,20 @@ test('The game inside the town: arming from the game is paid by the cup budget; 
   assert.equal(seen.status,'done'); assert.ok(seen.result && seen.x>=GAME_OFF);
   assert.throws(()=>gameRead(s,'op',{match:'m',op:sea.op.id},s.now,{admin:true,player:'b1'}));
 });
+
+test('«أصلح الكل» starts every repair of the match at once; the armament adds what is bought',()=>{
+  const s=fixture();
+  const b=player(s,'b1'), start=b.money;
+  assert.throws(()=>act(s,'repair','b1',{all:true}),/ما فيه أضرار/);
+  attack(s,'a1','b1','missile2',[{x:0,y:0,count:2}]); attack(s,'a2','b1','missile2',[{x:3,y:0,count:2}]);
+  advance(s,AT+MIN);
+  const hurt=city(s,'b1').buildings.filter(x=>x.repairCost>0);
+  assert.ok(hurt.length>=1);
+  const bill=hurt.reduce((n,x)=>n+x.repairCost,0);
+  assert.match(act(s,'repair','b1',{all:true}),/بدأ إصلاح/);
+  assert.equal(b.money,start-bill);
+  assert.ok(city(s,'b1').buildings.every(x=>!x.repairCost));
+  const had=b.arsenal.missile2||0;
+  act(s,'buy','b1',{weapon:'missile2',count:1});
+  assert.equal(b.arsenal.missile2,had+1);
+});
