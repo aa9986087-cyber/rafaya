@@ -118,7 +118,7 @@ a `dinargift` note with `amount` and `share: true`, a chat line and «نشرة �
 shows the riyals too and «📤 انشر اللعبة» (stays until «تمام»); it opens `js/ui-share.js`: a 1080×1350 card drawn on a
 canvas with the game's QR (`media/game-qr-v1.png`, https://rafaya.vamosx.workers.dev/, read back OK from the card),
 «📤 انشر» (the phone's share sheet with the picture and a line; else saves it and copies the text) and «💾 احفظ الصورة».
-Test in `test/admin-panel.test.mjs`; 280 pass, smoke ok; box and card looked at phone-sized. Not tried on a real phone's share sheet.
+Test in `test/admin-panel.test.mjs`; 283 pass, smoke ok; box and card looked at phone-sized. Live: the gift ran at the worker's start (its line is in «نشرة الجوف»), QR and `js/ui-share.js` served, smoke ok live ×3. Not tried on a real phone's share sheet.
 
 **Released to main, no note (the owner: «ارفع بدون نشره»; live, smoke ok live ×3)** (the owner: «الغواصه ابي
 يستخدمه كل 24 ساعه مره / وفيه كلمه بعباره الغواصه مكتوب ماي غيره واكتب ماء»): «الكاسر» reloads in a fixed 24 h, upgrades
