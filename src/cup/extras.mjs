@@ -5,9 +5,9 @@ import { createHash, randomUUID } from './crypto-web.mjs';
 import { cleanText } from './alliances.mjs';
 
 const DEFAULTS = [
-  { title: 'بطل الجوف', badge: 'الشارة الذهبية', money: 100000, dinar: 3, pearl: 0 },
-  { title: 'وصيف الجوف', badge: 'الشارة الفضية', money: 50000, dinar: 2, pearl: 0 },
-  { title: 'نصف النهائي', badge: 'شارة النخبة', money: 25000, dinar: 1, pearl: 0 }
+  { title: 'بطل الجوف', badge: 'بطل الجوف', money: 100000, dinar: 3, pearl: 0 },
+  { title: 'وصيف الجوف', badge: 'وصيف الجوف', money: 50000, dinar: 2, pearl: 0 },
+  { title: 'نصف النهائي', badge: 'نخبة الجوف', money: 25000, dinar: 1, pearl: 0 }
 ];
 const MUTE = 600_000;
 const check = (ok, reason) => { if (!ok) throw new Error(reason); };
@@ -190,14 +190,24 @@ export function archive(s, now) {
   x.places = placements(s);
 }
 
+// The title shown by the winner's name in the game's chat and map («بطل الجوف ١»: the season's number is added by itself).
+// The old default words («الشارة الذهبية» …) were never shown anywhere: they become the new defaults.
+const OLD_BADGES = ['الشارة الذهبية','الشارة الفضية','شارة النخبة'];
+function titleOf(badge, i) {
+  let t = '';
+  try { t = cleanText(String(badge ?? ''), 24); } catch { /* empty or not allowed: the default */ }
+  return !t || OLD_BADGES.includes(t) ? DEFAULTS[i]?.badge || '' : t;
+}
+export const titleTag = (badge, rank, no) => (titleOf(badge, rank) + (no ? ' ' + Number(no).toLocaleString('ar-EG') : '')).trim();
+
 function settings(body) {
   check(Array.isArray(body.rewards) && body.rewards.length === 3, 'راجع المراكز الثلاثة');
-  return body.rewards.map(r => {
+  return body.rewards.map((r,i) => {
     const pearl = r?.pearl ?? 0;
     check(Number.isSafeInteger(r?.money) && r.money >= 0 && r.money <= 100_000_000 &&
       Number.isSafeInteger(r.dinar) && r.dinar >= 0 && r.dinar <= 10000 &&
       Number.isSafeInteger(pearl) && pearl >= 0 && pearl <= 100000, 'راجع قيمة المكافأة');
-    return { title:cleanText(r.title,30), badge:cleanText(r.badge,30), money:r.money, dinar:r.dinar, pearl };
+    return { title:cleanText(r.title,30), badge:titleOf(r.badge,i), money:r.money, dinar:r.dinar, pearl };
   });
 }
 
@@ -344,7 +354,8 @@ export function extrasView(s,now,ctx) {
     history:(s.history || []).map(h => {
       if (ctx.admin || h.at <= now - 20_000 || !h.highlights?.length) return h;
       return {...h,highlights:h.highlights.filter(e => e.at <= now - 20_000)};
-    }), rewards:x.rewards, places:x.places || [], paid:!!x.payouts.length,
+    }), rewards:x.rewards.map((r,i) => ({...r, badge:titleOf(r.badge,i)})), places:x.places || [], paid:!!x.payouts.length,
+    no:(() => { const h = s.history || [], i = h.findIndex(e => e.id === x.archiveId); return i < 0 ? h.length + 1 : h.length - i; })(),
     chatState:{
       appeal:appeal ? appeal.decision || 'waiting' : null,
       paused:!!x.paused[ctx.match], mutedUntil:x.muted[actor?.key] || 0,

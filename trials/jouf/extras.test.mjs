@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extrasAction as act, extrasView as view, archive } from './extras.mjs';
+import { extrasAction as act, extrasView as view, archive, titleTag } from './extras.mjs';
 
 const now = Date.UTC(2026,11,18);
 const admin = { admin:true, viewer:'host', player:'p1', match:'m1' };
@@ -175,4 +175,8 @@ test('the real season: the developer sets the prizes, only real towns are paid, 
   assert.deepEqual(champ.map(o => [o.plot, o.money, o.dinar, o.pearl]), [[1,500000,10,40]]);
   assert.equal(s.players[0].money, 123456); // nothing in the trial's own accounts: the town gets it in the game
   assert.throws(()=>act(s,'payRewards',order,now,admin));
+  // the title by the name: the prize's words and the season's number («بطل الجوف ١»)
+  assert.equal(champ[0].badge, 'بطل الجوف');
+  assert.equal(titleTag(champ[0].badge, 0, 1), 'بطل الجوف ١');
+  assert.equal(titleTag('الشارة الفضية', 1, 2), 'وصيف الجوف ٢'); // an old default word becomes the new default
 });

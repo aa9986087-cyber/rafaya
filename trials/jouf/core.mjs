@@ -4,7 +4,7 @@ import {randomBytes,createHash} from 'node:crypto';
 import {initSeason, tickSeason, seasonView, seasonAction, conflictAllowed} from './season.mjs';
 import {alliancesView, alliancesAction, renewAlliances, ratePlayer} from './alliances.mjs';
 import {combatAction, combatView, gameRead, gameFire} from './combat.mjs';
-import {extrasAction, extrasView} from './extras.mjs';
+import {extrasAction, extrasView, titleTag} from './extras.mjs';
 
 export const key=()=>randomBytes(24).toString('base64url');
 function check(ok,text){if(!ok) throw new Error(text)}
@@ -306,7 +306,9 @@ export function createCore({load=()=>null,persist=()=>{},initial={}}={}){
   }
   // The prizes the game's server still has to put in the towns (extras' payRewards in the real season), and each one paid.
   const pendingPayouts=()=>{ensure();return (s.extras?.payouts||[]).filter(o=>o.game&&!o.sent).map(o=>({key:(s.extras.archiveId||'')+':'+o.id,plot:o.plot,
-    money:o.money||0,dinar:o.dinar||0,pearl:o.pearl||0,title:o.title||'',season:s.name}))};
+    money:o.money||0,dinar:o.dinar||0,pearl:o.pearl||0,title:o.title||'',season:s.name,rank:o.rank,tag:titleTag(o.badge,o.rank,seasonNo())}))};
+  // the season's number among the archived ones (the first season is ١): the title by the winner's name says it
+  const seasonNo=()=>{const h=s.history||[],i=h.findIndex(x=>x.id===s.extras?.archiveId);return i<0?h.length+1:h.length-i;};
   function markPayout(key){
     ensure(); const o=(s.extras?.payouts||[]).find(x=>x.game&&(s.extras.archiveId||'')+':'+x.id===key); if(!o||o.sent)return;
     o.sent=true; o.sentAt=s.now; save();
