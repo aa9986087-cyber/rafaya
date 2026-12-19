@@ -18,10 +18,14 @@
 **Released to main, no note** (the owner: «بخيار من يشوف البطوله … اذا ضغطت عليها مو اكتب اساميهم يطلع لي الناس وابحث واحط منهم» → «ارفع هذا بس»):
 in the control panel's «👁️ مين يشوف البطولة» the option «👥 ديرتي وأسماء أختارها» lists the players (`players?q=`, search by name or town);
 a tap adds one, ✕ removes him, each saves at once (`cup()` in `admin.html`). Looked at headless; admin + cache + cup tests pass, smoke ok.
-**Not released, on the cup branch's worktree only (uncommitted there; the built copy is in `git stash` «badge-wip» on this branch):** the draw screen's
-weights box (`weightsBox` in `public/center.js`, each alliance sees its own parts: `parts` in `alliancesView`), no more uploaded crest pictures,
-and the crest maker (`public/badge.js`, `badge-art.js`, `badge-symbols.js` from game-icons.net CC BY 3.0; editor `badgeMaker` in `teams.js`).
-47 trial tests pass; the headless look of the editor/draw was cut short (the owner stopped it). Next: finish that look, show the owner, wait «ارفع».
+**On the work branch and the cup branch, not on main (waiting for «ارفع»)** (the owner: «اوزان التصنيف تكون موجوده بالقرعه … وسالفه الصوره
+اللي يضيفها الشخص ابيك تشيلها وابيك تكثر الشعارات ويقدر يخصص الشعار الوانه وتفاصيله … وابيك توريني تجربه» → «كمّل الشعارات وورني التجربة»):
+the draw screen's box «على أي أساس انصنّفتوا؟» (`weightsBox` in `public/center.js`: the weights, and an alliance's own parts 0–100, `parts`
+in `alliancesView`); no more uploaded crest pictures (`takeUpload`, `crestReview`, the panel's queue gone); the crest maker: `public/badge.js`
+(shapes, patterns, rims, 21 colours, 57 symbols, 0–3 stars, up to 3 letters checked by `cleanText`; `cleanBadge`, `badgeFrom`), drawn by
+`badge-art.js` (symbols `badge-symbols.js` from game-icons.net, CC BY 3.0), editor `badgeMaker` in `teams.js`; an alliance without one gets one from its
+number. Copied to `src/cup/badge.js` by `site.mjs`. 47 trial tests, cup tests pass; looked at headless. Private trial artifact a763f297… (crest,
+draw, live matches, the in-game war). Not tried on a real phone.
 
 **Released to main, no note, only the developer's town sees the cup** (the owner: «ارفع للعبه بس لحد يشوفه غيري»; live b58f3c0, smoke ok live ×3,
 the control panel opens `#admin/console` live; who sees it stays the control panel's setting, default the developer only) (the owner: «تحديد مواعيد

@@ -7,6 +7,7 @@ import { ERAS, WORLD, worldPlot, townNameKey } from '../../js/data.js';
 import { milProfile, milStat, capacity, interceptChance, WEAPONS, WAR } from '../../js/war.js';
 import { createModeration } from '../../src/moderation.js';
 import { prepareCity } from './combat.mjs';
+import { cleanBadge, badgeFrom } from './badge.js';
 
 const DAY = 86_400_000;
 let moderation = null; // made on first use, or the game server's own (setModeration): its word list is slow to build
@@ -121,6 +122,10 @@ function seedPlayer(i, quality, now, usedPlots) {
   return p;
 }
 const player = (s,id) => s.players.find(p => p.id === id);
+function teamParts(s,members) {
+  const ps = members.map(id=>player(s,id)).filter(p=>p?.scores);
+  return Object.fromEntries(Object.keys(WEIGHTS).map(k=>[k,ps.length ? Math.round(sum(ps,p=>p.scores[k]||0)/ps.length) : 0]));
+}
 const team = (s,id) => s.teams.find(t => t.id === id);
 const memberOf = (s,id) => s.teams.find(t => t.members.includes(id));
 const beforeLock = s => ['alliances','registration'].includes(s.phase);
@@ -221,22 +226,14 @@ function identity(s,body,current) {
   check(/^[\p{L}\p{M}\p{Nd} _-]+$/u.test(name) && name.match(/\p{L}/gu)?.length >= 2, 'اختر اسمًا بحرفين على الأقل');
   check(!s.teams.some(t => t!==current && townNameKey(t.name) === townNameKey(name)), 'اسم التحالف مستخدم');
   const description = body.description ? cleanText(body.description,100,true) : '';
-  check(Number.isInteger(body.crest) && body.crest >= 0 && body.crest <= 15, 'اختر شعار التحالف');
+  const badge = body.badge && typeof body.badge==='object' ? cleanBadge(body.badge)
+    : current?.badge || badgeFrom(Number.isInteger(body.crest) ? body.crest : s.teams.length);
+  if (badge.txt) badge.txt = cleanText(badge.txt,3,true);
   check([...ALLY_COLORS,...FLAG_COLORS,...COLORS].includes(body.color), 'اختر لونًا من القائمة');
   const flag = cleanFlag({c1:body.flag?.c1,c2:body.flag?.c2,pat:body.flag?.pat,
     em:FLAG_EMBLEMS.find(([key])=>key===body.flag?.em)?.[0]});
   check(flag.c1!==flag.c2,'اختر لونين مختلفين للعلم');
-  return {name,description,crest:body.crest,color:body.color,flag};
-}
-// «يرفع من جواله … تجيني بلوحه التحكم … اشوفه واقيمه» (the owner, 18 Dec 2026): a picture the phone made small (128 px),
-// shown to others only once the developer approves it; until then the ready crest stands in.
-export const UPLOAD_MAX = 16000;
-const PICTURE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
-function takeUpload(t,body,now) {
-  if (body.upload === null) { delete t.upload; return; }
-  if (body.upload === undefined) return;
-  check(typeof body.upload==='string' && body.upload.length<=UPLOAD_MAX && PICTURE.test(body.upload),'الصورة كبيرة أو غير مدعومة');
-  t.upload = {img:body.upload,status:'pending',at:now};
+  return {name,description,badge,color:body.color,flag};
 }
 // «تاكيد انه دفع … بالتحكم انا اضغط» (the owner): the leader pays in the Telegram bot, writing his town's name there;
 // the developer finds the town and marks it paid. Only a paid player can found an alliance; the invited one joins free.
@@ -286,7 +283,7 @@ function privateMessage(s,t,p,body,now) {
   t.chat = t.chat.slice(-60);
 }
 
-const ACTIONS = new Set(['fakeTeams','clearFake','devFresh','teamPaid','crestReview','teamEligibility','teamCreate','teamEdit','teamInvite','teamJoin','teamAccept','teamDecline',
+const ACTIONS = new Set(['fakeTeams','clearFake','devFresh','teamPaid','teamEligibility','teamCreate','teamEdit','teamInvite','teamJoin','teamAccept','teamDecline',
   'teamRequest','teamReject','teamCancel','teamLeave','teamKick','teamChat','teamRegister','teamWithdraw','teamWeights']);
 export function alliancesAction(s,action,body,now,ctx) {
   if (!ACTIONS.has(action)) return false;
@@ -306,7 +303,7 @@ export function alliancesAction(s,action,body,now,ctx) {
       s.players.push(...members);
       let name = NAMES[(k-1) % NAMES.length], extra = 1;
       while (s.teams.some(t => townNameKey(t.name) === townNameKey(name))) name = NAMES[(k-1) % NAMES.length]+' '+(++extra);
-      const t = freshTeam('t'+(++s.teamSeq),{name,crest:k%16,color:COLORS[k%COLORS.length],description:'تحالف وهمي للتجربة',
+      const t = freshTeam('t'+(++s.teamSeq),{name,crest:k%16,badge:badgeFrom(k*7+3),color:COLORS[k%COLORS.length],description:'تحالف وهمي للتجربة',
         flag:cleanFlag({c1:FLAG_COLORS[[5,4,3,2,0,6,9,7][k%8]],c2:k%3===2 ? FLAG_COLORS[5] : FLAG_COLORS[1],
           pat:FLAG_PATTERNS[k%FLAG_PATTERNS.length][0],em:EMBLEMS[k%EMBLEMS.length]})},members.map(p=>p.id),now);
       t.registered = true; t.fake = true;
@@ -355,13 +352,6 @@ export function alliancesAction(s,action,body,now,ctx) {
     }
     return body.paid ? 'انفتحت البطولة لـ«'+p.city+'»' : 'أُلغي دفع «'+p.city+'»';
   }
-  if (action==='crestReview') {
-    check(ctx.admin, 'للمطور فقط');
-    const t = team(s,body.team);
-    check(t?.upload?.status==='pending' && typeof body.ok==='boolean', 'ما فيه شعار بانتظار المراجعة');
-    t.upload.status = body.ok ? 'ok' : 'no';
-    return body.ok ? 'اعتمدت شعار '+t.name : 'رفضت شعار '+t.name+' ورجع للشعار الجاهز';
-  }
   if (action==='teamEligibility') {
     check(ctx.admin, 'للمطور فقط');
     check(beforeLock(s), 'اعتمدت المشاركة لهذا الموسم');
@@ -394,7 +384,6 @@ export function alliancesAction(s,action,body,now,ctx) {
     clearOffers(s,me.id);
     const fresh = freshTeam('t'+(++s.teamSeq),info,[me.id],now);
     if (s.real && beforeLock(s)) fresh.registered = true;
-    takeUpload(fresh,body,now);
     s.teams.push(fresh);
     if (beforeLock(s)) rank(s,now);
     return 'أنشأت تحالف '+info.name;
@@ -437,8 +426,8 @@ export function alliancesAction(s,action,body,now,ctx) {
   if (action==='teamEdit') {
     check(!mine.frozen, 'يمكن تحديث هوية التحالف في الموسم المقبل');
     Object.assign(mine,identity(s,body,mine));
-    takeUpload(mine,body,now);
-    return body.upload ? 'تم حفظ الهوية، والشعار بانتظار موافقة المطور' : 'تم تحديث هوية التحالف';
+    delete mine.upload;
+    return 'تم تحديث هوية التحالف';
   }
   if (action==='teamLeave' || action==='teamKick') {
     const id = action==='teamLeave' ? me.id : mine.members[1];
@@ -474,11 +463,15 @@ export function alliancesAction(s,action,body,now,ctx) {
 export function alliancesView(s,now,ctx) {
   const mine = memberOf(s,ctx.player);
   const teams = s.teams.map(({id,name,description,flag,crest,color,since,members,registered,locked,
-    frozen,rank,rating,wins,losses,trophies,excluded,protectedUntil,upload,fake})=>({id,name,description,flag,crest,color,since,members,
+    frozen,rank,rating,wins,losses,trophies,excluded,protectedUntil,fake,badge})=>({id,name,description,flag,crest,color,since,members,
+      // «وسالفه الصوره اللي يضيفها الشخص ابيك تشيلها» (the owner, 19 Dec 2026): every alliance shows a drawn crest;
+      // one made before the crest maker gets one from its number
+      badge:badge || badgeFrom((crest||0)+7*(parseInt(String(id).slice(1))||0)),
       registered,locked,frozen,rank,rating,wins,losses,trophies,excluded,protectedUntil,fake,
-      // an uploaded crest: everyone sees it once approved; its own alliance sees it waiting too
-      ...upload && (upload.status==='ok' || (mine?.id===id && upload.status==='pending')) ? {img:upload.img} : {},
-      ...upload && mine?.id===id ? {imgState:upload.status} : {}}));
+      // «اوزان التصنيف … يشوفون على اي اساس اخترنا تصنيفهم» (the owner, 19 Dec 2026): an alliance sees its own score
+      // in each part of the weights (members' average, 0–100); others see only the total
+      ...(ctx.admin || mine?.id===id) ? {parts:teamParts(s,members)} : {},
+      }));
   const players = s.players.map(({id,name,city,plot,era,rating,trophies,scores,historic,current,pop,fake})=>({
     id,name,city,plot,era,rating,trophies,fake,...ctx.admin ? {scores,historic,current,pop} : {}
   }));
@@ -488,8 +481,7 @@ export function alliancesView(s,now,ctx) {
     allianceRequests:mine?.members[0]===ctx.player ? mine?.requests || [] : [],
     allianceInvites:mine?.members[0]===ctx.player ? mine?.invites || [] : [],
     payBot:PAY_BOT, allyPaid:!!(ctx.player && paid(s,ctx.player)),
-    ...ctx.admin ? {paidList:Object.keys(s.paid||{}),
-      crestQueue:s.teams.filter(t=>t.upload?.status==='pending').map(t=>({team:t.id,name:t.name,img:t.upload.img,at:t.upload.at}))} : {},
+    ...ctx.admin ? {paidList:Object.keys(s.paid||{})} : {},
     myOffers:free ? s.teams.filter(t=>t.invites.includes(ctx.player)).map(t=>t.id) : [],
     myApplications:free ? s.teams.filter(t=>t.requests.includes(ctx.player)).map(t=>t.id) : []
   };
